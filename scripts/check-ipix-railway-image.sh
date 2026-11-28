@@ -7,7 +7,14 @@ image=ipix-railway-check:local
 expected_tag="$(sed -n 's/^OPENBOT_BACKEND_TAG=//p' backend-images.env)"
 test -n "$expected_tag"
 test "$(sed -n 's/^# OpenBot \(v[^,]*\),.*/\1/p' Dockerfile.railway)" = "$expected_tag"
-docker build --file Dockerfile.railway --tag "$image" .
+# Local opt-in for a workstation where Docker bridge egress is broken.
+# Do not bake host networking into the Railway image or runtime.
+case "${IPIX_LOCAL_BUILD_NETWORK:-default}" in
+    default) build_network=default ;;
+    host) build_network=host ;;
+    *) echo "IPIX_LOCAL_BUILD_NETWORK must be default or host" >&2; exit 2 ;;
+esac
+docker build --network "$build_network" --file Dockerfile.railway --tag "$image" .
 test "$(docker image inspect "$image" --format '{{json .Config.Entrypoint}}')" = '["/init"]'
 docker run --rm --network none --user apiuser --entrypoint /bin/sh "$image" -ec '
     test -x /app/bin/openbot

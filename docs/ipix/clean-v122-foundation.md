@@ -113,3 +113,43 @@ activate new engines without separately reviewing its distribution policy.
 Native installer packaging remains opt-in; standard runners and release checks
 are preserved. Customer-owned paths and ignored-file collision protections
 remain in the local updater. No production rollout or database mutation.
+
+## Local image certification — 2026-11-28
+
+The pinned Bun image reached the npm registry with host networking (HTTP 200),
+but the same request on the default Docker bridge timed out. The workstation
+itself reached npm (HTTP 200). The failing bridge path is confirmed; its exact
+DNS, routing, firewall or proxy cause is not yet isolated. Avoid global Docker
+changes while unrelated development stacks are running.
+
+Destination: scripts/check-ipix-railway-image.sh.
+Reference — ADAPT: https://docs.docker.com/reference/dockerfile — build-network
+selection. Use the existing script with a local, explicit network override:
+`IPIX_LOCAL_BUILD_NETWORK=host bash scripts/check-ipix-railway-image.sh`.
+The default remains default networking; reject any other override. Do not
+change Railway's runtime network or pass secrets to the build. The final
+inspection runs with network none and as apiuser.
+
+PASS: complete multi-stage build and existing image inspection, native /init,
+production HTML, iPix branding, required readable/non-writable tenant files,
+both fashion coworkers, no source checkout or .env in the tested paths.
+This proves local image packaging, not hosted Railway runtime certification.
+
+Existing isolated Supabase QA (PR 16, IPI-1505) was rerun successfully:
+two real independent Auth sessions, own profile/org/membership/brand access,
+foreign org/membership/brand denied both ways, anonymous access denied.
+This does not certify OpenBot authentication or memory/files/credential
+isolation. No customer credentials or production data were used.
+
+Identity handoff (IPI-1504/1492): the local Supabase discovery document
+advertises authorization-code/PKCE endpoints, but the checked local config
+has auth.oauth_server.enabled=false. OpenBot supports a native OIDC provider
+with issuer, domains and client credentials. Its current Better Auth session
+and managed Mastra token are not Supabase actor identity. Reference ONLY:
+https://supabase.com/docs/guides/auth/oauth-server/getting-started and
+https://github.com/CopilotKit/OpenBot/blob/v1.2.2/docs/configuration.md .
+Enable and verify OAuth only in the dedicated QA environment after agreeing
+on issuer/callback and consent UI; prove immutable subject and per-user
+credential handoff before authorizing business reads. Do not infer support
+from discovery metadata or register an unsafe token bridge. Actual model
+response, cross-user native workspace isolation and production remain gates.
