@@ -10,6 +10,7 @@ import {
   AcceptServiceTermsResponse,
   GetServiceTermsResponse,
 } from "@/lib/api/generated/people/people.zod";
+import { appConfig } from "@/lib/generated/application-config";
 import { afterTerms } from "@/lib/service-terms/queries";
 import { personBody } from "./accounts-api";
 import { still } from "./page-still";
@@ -51,6 +52,7 @@ const engines = (process.env.OPENBOT_APP_ENGINES ?? "chromium")
   | "webkit"
 )[];
 
+const WELCOME_TITLE = `Welcome to ${appConfig.brand.productName}`;
 const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";
 const ORGANIZATION = "/api/v2/organizations/default";
@@ -530,12 +532,12 @@ describe.skipIf(!asked)("The terms on OpenBot Cloud", () => {
         expect(await agree(page).isChecked()).toBe(true);
         expect(await primary(page).isDisabled()).toBe(false);
         await primary(page).click();
-        await heading(page, "Welcome to OpenBot");
+        await heading(page, WELCOME_TITLE);
         expect(at(page)).toBe("/onboarding");
         expect(server.accepts).toEqual([{ version: "2026-11-21" }]);
         // Agreed: the terms screen sends them on.
         await page.goto(`${ORIGIN}/terms`);
-        await heading(page, "Welcome to OpenBot");
+        await heading(page, WELCOME_TITLE);
       } finally {
         await page.close();
       }
@@ -701,7 +703,7 @@ describe.skipIf(!asked)("On a phone", () => {
         PHONE,
       );
       try {
-        await heading(welcome, "Welcome to OpenBot");
+        await heading(welcome, WELCOME_TITLE);
         found.welcome = await underTheFade(welcome);
       } finally {
         await welcome.close();
@@ -718,7 +720,7 @@ describe.skipIf(!asked)("On a phone", () => {
         found.terms = await underTheFade(page);
         await tick(page);
         await primary(page).click();
-        await heading(page, "Welcome to OpenBot");
+        await heading(page, WELCOME_TITLE);
         found.welcomeAfterTerms = await underTheFade(page);
       } finally {
         await page.close();
@@ -750,7 +752,7 @@ describe.skipIf(!asked)("No terms to agree to", () => {
       const server = new FakeServer("none");
       const page = await open("/", server, engine, "light", WIDE);
       try {
-        await heading(page, "Welcome to OpenBot");
+        await heading(page, WELCOME_TITLE);
         expect(at(page)).toBe("/onboarding");
       } finally {
         await page.close();
@@ -789,7 +791,7 @@ test.skipIf(!asked || !shots)(
             window,
           );
           try {
-            await heading(before, "Welcome to OpenBot");
+            await heading(before, WELCOME_TITLE);
             await shoot(before, "compare-welcome", engine, theme, window);
             await shootEnd(before, "compare-welcome", engine, theme, window);
           } finally {
@@ -811,7 +813,7 @@ test.skipIf(!asked || !shots)(
             await tick(page);
             await shoot(page, "screen-ticked", engine, theme, window);
             await primary(page).click();
-            await heading(page, "Welcome to OpenBot");
+            await heading(page, WELCOME_TITLE);
             await shoot(page, "after-welcome", engine, theme, window);
             await shootEnd(page, "after-welcome", engine, theme, window);
           } finally {
