@@ -1010,13 +1010,13 @@ mod tests {
     #[test]
     fn install_never_asks_for_a_bot_the_folders_release_does_not_include() {
         let root = scratch("old-release");
-        // 1.0.3 had no TypeScript LangGraph Bot. Use the retained Python LangGraph
-        // engine to represent an older release; CrewAI is retired in iPix.
+        // 1.0.3 had Mastra, but no TypeScript LangGraph Bot. The saved
+        // legacy langgraph id now resolves to the default, so use Mastra.
         std::fs::write(
             crate::deployment::images_path(&root),
             "{ \"version\": \"v1.0.3\", \"images\": { \
-             \"agent-langgraph-agui\": { \
-             \"reference\": \"ghcr.io/copilotkit/openbot-agent-langgraph-agui@sha256:abc\" } } }",
+             \"agent-mastra\": { \
+             \"reference\": \"ghcr.io/copilotkit/openbot-agent-mastra@sha256:abc\" } } }",
         )
         .expect("old release manifest is written");
         let asked = Some(choice(DEFAULT_HARNESS));
@@ -1025,14 +1025,14 @@ mod tests {
             .contains("does not include agent-langgraph-ts"));
 
         // The folder's own Bot is kept: its finished install is what Start moves forward.
-        let kept = Some(choice("langgraph"));
+        let kept = Some(choice("mastra"));
         assert_eq!(
             the_release_includes(asked.clone(), kept.clone(), &root),
             kept
         );
         // Without one, a Bot the release has, which installs.
         let instead = the_release_includes(asked.clone(), None, &root);
-        assert_eq!(instead, Some(choice("langgraph")));
+        assert_eq!(instead, Some(choice("mastra")));
         assert!(picked(instead.as_ref(), &root).is_ok());
 
         // Once the folder is on a release with it, the Bot asked for is what installs.

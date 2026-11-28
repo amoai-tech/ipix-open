@@ -390,8 +390,19 @@ test.skipIf(!compose)(
           },
         ]),
       );
+      // iPix validates the package before exec'ing the same server binary.
+      // Retain the exact image, shell and final command checks for older apps.
+      const serverRuns = startedAs.server?.runs ?? [];
+      expect(serverRuns.slice(0, 2)).toEqual(["/bin/sh", "-ec"]);
+      expect(serverRuns).toHaveLength(3);
+      const guard = serverRuns[2] ?? "";
+      expect(guard).toContain(
+        "for file in brand agents channels model knowledge",
+      );
+      expect(guard).toContain("exit 78");
+      expect(guard.trimEnd()).toEndWith("exec /app/bin/openbot server");
       expect(startedAs).toEqual({
-        server: { image: OPENBOT_IMAGE, runs: ["/app/bin/openbot", "server"] },
+        server: { image: OPENBOT_IMAGE, runs: ["/bin/sh", "-ec", guard] },
         "agent-computer": {
           image: OPENBOT_IMAGE,
           runs: ["/app/bin/openbot-computer"],

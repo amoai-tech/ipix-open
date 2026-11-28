@@ -12,6 +12,7 @@
       "tests (shard N of N)": 7,
       "tests": 2,
       "tests (changed files)": 12,
+      "startup (*)": 4,
       "startup (macos-latest)": 4,
       "startup (windows-latest)": 4,
       "typescript langgraph engine": 3,

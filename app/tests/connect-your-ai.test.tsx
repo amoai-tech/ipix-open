@@ -24,6 +24,7 @@ import {
   StartPersonalAiSignInResponse,
 } from "@/lib/api/generated/models/models.zod";
 import { ListOrganizationsResponse } from "@/lib/api/generated/organizations/organizations.zod";
+import { appConfig } from "@/lib/generated/application-config";
 import { personBody } from "./accounts-api";
 import { still } from "./page-still";
 
@@ -74,6 +75,7 @@ const engines = (process.env.OPENBOT_APP_ENGINES ?? "chromium")
   | "webkit"
 )[];
 
+const WELCOME_TITLE = `Welcome to ${appConfig.brand.productName}`;
 const APP = join(import.meta.dir, "..");
 /** On https, as OpenBot Cloud is: the page is a secure context, so the clipboard is offered. */
 const ORIGIN = "https://openbot.test";
@@ -1094,7 +1096,7 @@ describe.skipIf(!asked)("Connect your AI on OpenBot Cloud", () => {
       const page = await open("/", server, engine, "light", WIDE);
       try {
         // The gate sends a new person to onboarding; Welcome first, then Connect your AI.
-        await heading(page, "Welcome to OpenBot");
+        await heading(page, WELCOME_TITLE);
         await page.waitForFunction(
           () =>
             !document
@@ -1333,7 +1335,7 @@ describe.skipIf(!asked)("Connect your AI on OpenBot Cloud", () => {
       const server = new FakeServer("organization");
       const page = await open("/", server, engine, "light", WIDE);
       try {
-        await heading(page, "Welcome to OpenBot");
+        await heading(page, WELCOME_TITLE);
         // One step: no "Step 1 of 2", no Connect your AI.
         expect(await page.locator("[data-onboarding-steps]").count()).toBe(0);
         await page.waitForFunction(
@@ -1437,7 +1439,7 @@ describe.skipIf(!asked)("Connect your AI on OpenBot Cloud", () => {
         WIDE,
       );
       try {
-        await heading(page, "Welcome to OpenBot");
+        await heading(page, WELCOME_TITLE);
         expect(new URL(page.url()).searchParams.get("next")).toBe(
           "/connections/gmail",
         );
@@ -2136,7 +2138,7 @@ describe.skipIf(!asked)("Connect your AI on OpenBot Cloud", () => {
 
   /** Welcome's button, once it can be pressed, and on to Connect your AI with its way out drawn. */
   async function toTheStep(page: Page, other: string) {
-    await heading(page, "Welcome to OpenBot");
+    await heading(page, WELCOME_TITLE);
     await page.waitForFunction(
       () =>
         !document
@@ -3184,7 +3186,7 @@ describe.skipIf(!asked)("Connect your AI on OpenBot Cloud", () => {
             const fresh = new FakeServer("none");
             const page = await open("/", fresh, engine, theme, window);
             try {
-              await heading(page, "Welcome to OpenBot");
+              await heading(page, WELCOME_TITLE);
               await shoot(page, "compare-welcome", engine, theme, window);
               await page.waitForFunction(
                 () =>
