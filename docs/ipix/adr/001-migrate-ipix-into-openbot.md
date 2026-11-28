@@ -7,6 +7,10 @@
 **Legacy migration source only:** https://github.com/amoai-tech/ipixai
 **Source baselines:** legacy 13bf2af385ebbe68a78c652daf5cffa3db95df24; OpenBot v1.1.2 8826a0fe3827b80c519b6b8a274e74efbaef7868. Revalidate before each migration.
 
+## Clean foundation candidate — 2026-11-28
+
+Owner requested a clean official v1.2.2 foundation with isolated iPix configuration. The candidate starts at the release commit, keeps upstream examples and application code unchanged, and explicitly selects config/ipix. Existing main and PRs remain untouched. The earlier v1.1.2 baseline remains historical until the candidate is accepted. See [clean foundation](../clean-v122-foundation.md) for verification and adoption gates.
+
 ## Decision
 
 Build the new iPix application entirely in ipix-open. Copy and adapt proven iPix Mastra agents, tools, workflows, business logic, authorization, approval/save contracts and tests. **The legacy repository is source material, not a backend or runtime dependency.** No calls to the old Next.js application or its deployed APIs in the final architecture. Do not move the old UI wholesale or rebuild the packaged OpenBot server.

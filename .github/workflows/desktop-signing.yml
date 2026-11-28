@@ -70,12 +70,16 @@ jobs:
       artifact: openbot-windows-signed-${{ github.run_id }}-${{ github.run_attempt }}
       # Whether the build carries the updater: every build but a pinned candidate or beta.
       updater: ${{ steps.build.outputs.updater }}
-    if: github.event_name == 'workflow_dispatch' && inputs.signing-mode == 'keyvault'
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.signing-mode == 'keyvault') ||
+      (github.event_name == 'pull_request' && github.event.action == 'labeled' &&
+       github.event.label.name == 'windows-signing' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     environment: windows-signing
     permissions:
       contents: read
       id-token: write
-    runs-on: windows-2025
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'windows-2025' || 'windows-latest' }}
     timeout-minutes: 60
     defaults:
       run:
@@ -171,9 +175,6 @@ jobs:
           WINDOWS_SIGNING: keyvault
           # To read the release's container-images.json when this build is a candidate.
           GH_TOKEN: ${{ github.token }}
-          OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_ID: ${{ vars.OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_ID }}
-          OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET: ${{ secrets.OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET }}
-          OPENBOT_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT: ${{ vars.OPENBOT_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT }}
         run: bun scripts/signed-build.ts win32 x64 src-tauri/tauri.windows-signing.conf.json --bundles nsis
         working-directory: desktop
       # Tauri restores the unsigned build output after bundling. Verify the app

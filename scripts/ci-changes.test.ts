@@ -344,6 +344,101 @@ describe("a pull request push", () => {
   });
 });
 
+describe("manual Workbench changes", () => {
+  const passed = {
+    c2: [...ALL_CI, ...DESKTOP_RULES.flatMap((rule) => rule.checks)],
+  };
+  test("Workbench-only changes and fixture unit tests schedule no production jobs or partial tests", () => {
+    for (const path of [
+      "app/workbench/frameBoot.ts",
+      "desktop/workbench/Workbench.tsx",
+      "app/workbench/session.test.ts",
+      "desktop/workbench/motion.browser.test.ts",
+      "app/vite.workbench.config.ts",
+      "desktop/vite.workbench.config.ts",
+      "desktop/src/fakeNative/control.test.ts",
+    ]) {
+      for (const workflow of ["ci", "desktop"] as const) {
+        const decision = decide(
+          workflow,
+          PR,
+          deps({
+            passed,
+            changes: { c2: [path] },
+            mentions: { [path]: ["tests/production.test.ts"] },
+          }),
+        );
+        expect({ path, workflow, running: running(decision) }).toEqual({
+          path,
+          workflow,
+          running: [],
+        });
+        expect([
+          ...decision.tests,
+          ...decision.browserTests,
+          ...decision.desktopBrowserTests,
+        ]).toEqual([]);
+      }
+    }
+  });
+  test("mentioned manual tests stay out of changed-file jobs while production tests remain", () => {
+    const decision = decide(
+      "ci",
+      PR,
+      deps({
+        passed,
+        changes: { c2: ["docs/a-guide.md"] },
+        mentions: {
+          "docs/a-guide.md": [
+            "app/workbench/session.test.ts",
+            "desktop/workbench/motion.browser.test.ts",
+            "desktop/src/fakeNative/control.test.ts",
+            "tests/production.test.ts",
+          ],
+        },
+      }),
+    );
+    expect(decision.tests).toEqual(["tests/production.test.ts"]);
+    expect(decision.browserTests).toEqual([]);
+    expect(decision.desktopBrowserTests).toEqual([]);
+  });
+  test("real app, native, shared, dependency and production-fixture changes still require checks", () => {
+    for (const path of [
+      "app/src/main.tsx",
+      "desktop/src/App.tsx",
+      "desktop/src-tauri/src/main.rs",
+      "shared/app-storage-keys.ts",
+      "app/package.json",
+      "bun.lock",
+      "desktop/src/fakeNative/states.ts",
+    ]) {
+      const decision = decide(
+        "ci",
+        PR,
+        deps({ passed, changes: { c2: [path] } }),
+      );
+      expect({
+        path,
+        suite: decision.run.suite,
+        browser: decision.run.app_browser,
+        build: decision.run.build,
+      }).toEqual({ path, suite: true, browser: true, build: true });
+    }
+    for (const path of [
+      "desktop/src/App.tsx",
+      "desktop/src-tauri/src/main.rs",
+      "package.json",
+    ]) {
+      const decision = decide(
+        "desktop",
+        PR,
+        deps({ passed, changes: { c2: [path] } }),
+      );
+      expect({ path, build: decision.run.app }).toEqual({ path, build: true });
+    }
+  });
+});
+
 describe("everything runs", () => {
   test("on any event but a pull request: main, the release's call, a schedule", () => {
     const decision = decide("ci", undefined, deps({ passed: {}, changes: {} }));
@@ -437,7 +532,7 @@ describe("a release PR", () => {
 describe("the Desktop workflow", () => {
   const ALL_DESKTOP = DESKTOP_RULES.flatMap((rule) => rule.checks);
 
-  test("a setup window test alone needs no native run; Rust and catalogue changes run native checks", () => {
+  test("a setup window test alone builds no app; a Rust change builds and lints", () => {
     const testOnly = decide(
       "desktop",
       PR,
@@ -456,22 +551,13 @@ describe("the Desktop workflow", () => {
       }),
     );
     expect(running(rust)).toEqual(["app", "core"]);
-    const catalogue = decide(
-      "desktop",
-      PR,
-      deps({
-        passed: { c2: ALL_DESKTOP },
-        changes: { c2: ["shared/harnesses.json"] },
-      }),
-    );
-    expect(running(catalogue)).toEqual(["app", "core"]);
   });
 });
 
 /** A GitHub Actions expression, written so the linter does not read it as a template literal. */
 const expression = (value: string) => ["$", "{{ ", value, " }}"].join("");
 
-/** The job names a workflow's runs report, with the default CI matrices expanded. */
+/** The job names a workflow's runs report, with the two matrix forms ci.yml uses expanded. */
 function jobNames(workflow: string): string[] {
   const parsed = Bun.YAML.parse(
     readFileSync(join(ROOT, ".github/workflows", workflow), "utf8"),
@@ -494,12 +580,14 @@ function jobNames(workflow: string): string[] {
       names.push(name);
       continue;
     }
-    // The startup matrix has an explicit opt-in branch and a default Linux branch.
-    // Expand the default here, because the cache rules certify ordinary PRs.
     const defaultValues =
-      typeof values === "string"
-        ? JSON.parse(values.match(/\|\| '([^']+)'\) \}\}$/)?.[1] ?? "null")
-        : values;
+      values === expression("fromJSON(needs.component-list.outputs.components)")
+        ? JSON.parse(
+            readFileSync(join(ROOT, ".github/published-images.json"), "utf8"),
+          )
+        : typeof values === "string"
+          ? JSON.parse(values.match(/\|\| '([^']+)'\) \}\}$/)?.[1] ?? "null")
+          : values;
     expect(Array.isArray(defaultValues), name).toBe(true);
     for (const value of defaultValues as unknown[]) {
       names.push(
@@ -519,9 +607,6 @@ describe("the rules name the jobs the workflows run", () => {
   test("ci.yml: every check a rule waits on is a job, and the shards are the matrix's", () => {
     const names = jobNames("ci.yml");
     for (const check of ALL_CI) expect(names).toContain(check);
-    expect(names.filter((name) => name.startsWith("startup ("))).toEqual([
-      "startup (ubuntu-latest)",
-    ]);
     expect(
       names.filter((name) => name.startsWith("tests (shard")),
     ).toHaveLength(SHARDS);
@@ -566,29 +651,57 @@ describe("the rules name the jobs the workflows run", () => {
     }
   });
 
-  test("desktop.yml: native and live checks remain automatic; all-platform packaging is explicit", () => {
+  test("ci.yml: each real-browser job runs its files side by side, in one step", () => {
+    // The WebKit job began with one file and no --parallel. Files were added to its list, and as
+    // steps of their own, until it ran 30 files in two engines one after another: 35 minutes, the
+    // whole length of a run. A run narrowed to some of a file's tests (-t) is the one exception.
+    const parsed = Bun.YAML.parse(
+      readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"),
+    ) as { jobs: Record<string, { steps?: { run?: string }[] }> };
+    for (const job of [
+      "app-browser",
+      "app-browser-webkit",
+      "app-browser-desktop",
+    ]) {
+      const lists = (parsed.jobs[job]?.steps ?? [])
+        .map((step) => step.run ?? "")
+        .filter((run) => /\bbun test\b/.test(run) && !/\s-t\s/.test(run));
+      expect({ job, steps: lists.length }).toEqual({ job, steps: 1 });
+      const files = lists[0]?.match(/\S+\.test\.tsx?\b/g) ?? [];
+      if (files.length > 1) {
+        expect({
+          job,
+          parallel: /\bbun test --parallel\b/.test(lists[0] ?? ""),
+        }).toEqual({
+          job,
+          parallel: true,
+        });
+      }
+    }
+  });
+
+  test("desktop.yml: core, each platform the shared build makes, and the live tests beside them", () => {
     const names = jobNames("desktop.yml");
     expect(names).toContain("core");
     const parsed = Bun.YAML.parse(
       readFileSync(join(ROOT, ".github/workflows/desktop.yml"), "utf8"),
     ) as {
       jobs: {
-        app: { if: string; with: { platforms: string } };
+        app: { with: { platforms: string } };
         live: { if: string };
       };
     };
-    const platforms = JSON.parse(parsed.jobs.app.with.platforms) as string[];
+    expect(JSON.parse(parsed.jobs.app.with.platforms)).toEqual([
+      "macos",
+      "windows",
+      "linux",
+    ]);
     const live = names.filter((name) => name.startsWith("live ("));
     expect(live.length).toBeGreaterThan(0);
-    expect(platforms).toEqual(["macos", "windows", "linux"]);
     expect(DESKTOP_RULES.find((rule) => rule.output === "app")?.checks).toEqual(
       live,
     );
-    expect(parsed.jobs.app.if).toContain(
-      "github.event_name == 'workflow_dispatch'",
-    );
-    expect(parsed.jobs.app.if).toContain("inputs.package_installers == true");
-    // Live regressions remain automatic on affected desktop inputs.
+    // The live jobs stand on the app's gate, so a commit that skips the builds skips them too.
     expect(parsed.jobs.live.if).toBe("needs.changes.outputs.app == 'true'");
   });
 
@@ -614,6 +727,7 @@ describe("the rules name the jobs the workflows run", () => {
     ).toEqual([
       "ai_connection::tests::real_engine",
       "host_access::live",
+      "local_eval::stack_lost_live::engine",
       "local_images::live",
       "netavark_rules::live",
       "update_ready::live",

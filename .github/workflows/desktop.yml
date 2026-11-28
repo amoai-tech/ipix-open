@@ -15,9 +15,6 @@ on:
         description: Build complete installers for each desktop platform
         type: boolean
         default: true
-    secrets:
-      OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET:
-        required: false
 
 permissions:
   contents: read
@@ -37,10 +34,11 @@ jobs:
   # What this push has to run (scripts/ci-changes.ts), as in CI: on a pull request, a job whose
   # inputs are unchanged since a commit where it passed is skipped. The setup window's own tests run
   # in CI's suite, so a change to them alone builds no app here, and neither does a release PR that
-  # moves only the versions. Non-PR events select all native tests; packaging remains opt-in.
+  # moves only the versions. Any other event builds everything.
   changes:
     name: changes
     runs-on: ubuntu-latest
+    timeout-minutes: 5 # usually under half a minute
     permissions:
       contents: read
       actions: read
@@ -69,6 +67,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # Cold Rust compilation on a standard runner can take longer.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -119,6 +118,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # usually about 6 minutes
     strategy:
       fail-fast: false
       matrix:
@@ -175,6 +175,12 @@ jobs:
         if: matrix.suite == 'engines'
         run: cargo test --locked --lib netavark_rules::live -- --ignored --test-threads=1
         working-directory: desktop/src-tauri
+      # A backend node pruned while it was stopped, on the runner's Docker: a k3d-shaped node, its
+      # network, image volume and tools container, stopped and pruned, then found gone.
+      - name: Pruned backend node regression tests
+        if: matrix.suite == 'engines'
+        run: cargo test --locked --lib local_eval::stack_lost_live::engine -- --ignored --test-threads=1
+        working-directory: desktop/src-tauri
       # The folder sandbox on the runner's Docker: what a Bot is told when its command fails, runs
       # too long or out of memory, or cannot start, for each way that happens.
       - name: Folder sandbox answer regression tests
@@ -182,7 +188,7 @@ jobs:
         run: cargo test --locked --lib host_access::live -- --ignored --test-threads=1
         working-directory: desktop/src-tauri
 
-  # Full installers are opt-in; release workflows also call the shared builder.
+  # The three artifacts, built by the shared workflow. A pull request build is unchanged: unpinned, no CLI, kept 7 days.
   app:
     name: app
     needs: changes
@@ -195,5 +201,3 @@ jobs:
       manifest_artifact: ""
       retention_days: 7
       platforms: '["macos","windows","linux"]'
-    secrets:
-      OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET: ${{ secrets.OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET }}
