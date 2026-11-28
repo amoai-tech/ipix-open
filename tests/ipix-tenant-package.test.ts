@@ -24,7 +24,7 @@ describe("explicit iPix tenant package", () => {
       product_name: "iPix",
     });
     expect(readFileSync(join(root, ".env.example"), "utf8")).toContain(
-      "TENANT_PACKAGE_DIR=../examples/fintech\n",
+      "TENANT_PACKAGE_DIR=../config/ipix\n",
     );
   });
 

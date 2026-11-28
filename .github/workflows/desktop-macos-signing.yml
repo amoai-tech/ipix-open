@@ -32,35 +32,9 @@ on:
         type: boolean
         default: false
         required: false
-  # Pull requests and pushes to main run only the credential-free checks; the signing job's `if`
-  # admits a `v*` tag or an explicit dispatch and nothing else, so no pull request reaches the
-  # environment.
-  pull_request:
-    paths:
-      - desktop/**
-      - package.json
-      - .github/workflows/desktop-macos-signing.yml
-      - .github/workflows/publish-release.yml
-      - .github/workflows/desktop-build.yml
-      - .github/workflows/desktop-signing.yml
-      - scripts/release-*
-      - scripts/downloads-*
-      - .github/workflows/downloads-sync.yml
-      - docs/releasing.md
+  # Actual release tags or explicit dispatch only.
   push:
-    branches: [main]
     tags: ["v*"]
-    paths:
-      - desktop/**
-      - package.json
-      - .github/workflows/desktop-macos-signing.yml
-      - .github/workflows/publish-release.yml
-      - .github/workflows/desktop-build.yml
-      - .github/workflows/desktop-signing.yml
-      - scripts/release-*
-      - scripts/downloads-*
-      - .github/workflows/downloads-sync.yml
-      - docs/releasing.md
 
 permissions:
   contents: read

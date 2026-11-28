@@ -41,6 +41,7 @@ export type Harness = {
   webSummary: string | null;
   /** The directory a release builds `openbot-<directory>` from, not the id. Null when none. */
   image: string | null;
+  localInstall?: boolean;
   port: number | null;
   healthPath: string | null;
   runPath: string;

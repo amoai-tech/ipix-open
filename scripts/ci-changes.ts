@@ -176,7 +176,7 @@ export const CI_RULES: Rule[] = [
   },
   {
     output: "startup",
-    checks: ["startup (macos-latest)", "startup (windows-latest)"],
+    checks: ["startup (ubuntu-latest)"],
     reads: (path) => isCode(path) || path === "app/tests/build-cache.test.ts",
   },
   {
@@ -227,13 +227,7 @@ export const DESKTOP_RULES: Rule[] = [
   {
     output: "app",
     // The builds, and the Docker regression tests desktop.yml runs beside them on the same gate.
-    checks: [
-      "app / app (macos)",
-      "app / app (windows)",
-      "app / app (linux)",
-      "live (images)",
-      "live (engines)",
-    ],
+    checks: ["live (images)", "live (engines)"],
     // desktop.yml's own path filter, less the docs and the tests the suite runs.
     reads: (path) =>
       (!isDocs(path) &&

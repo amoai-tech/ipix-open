@@ -13,7 +13,8 @@
       "credential": "any-provider",
       "maintainer": "partnership",
       "mark": "crewai",
-      "webCreate": true
+      "webCreate": true,
+      "localInstall": false
     },
     {
       "id": "llamaindex",
@@ -27,7 +28,8 @@
       "credential": "any-provider",
       "maintainer": "first-party",
       "mark": "llamaindex",
-      "webCreate": true
+      "webCreate": true,
+      "localInstall": false
     },
     {
       "id": "agno",
@@ -41,7 +43,8 @@
       "credential": "any-provider",
       "maintainer": "first-party",
       "mark": "agno",
-      "webCreate": true
+      "webCreate": true,
+      "localInstall": false
     },
     {
       "id": "langgraph",
@@ -83,7 +86,8 @@
       "credential": "any-provider",
       "maintainer": "first-party",
       "mark": "google-adk",
-      "webCreate": true
+      "webCreate": true,
+      "localInstall": false
     },
     {
       "id": "antigravity",
@@ -97,7 +101,8 @@
       "credential": "google",
       "maintainer": "first-party",
       "mark": "antigravity",
-      "webCreate": true
+      "webCreate": true,
+      "localInstall": false
     },
     {
       "id": "pydantic-ai",
@@ -111,7 +116,8 @@
       "credential": "any-provider",
       "maintainer": "first-party",
       "mark": "pydantic-ai",
-      "webCreate": true
+      "webCreate": true,
+      "localInstall": false
     },
     {
       "id": "microsoft-agent-framework",
@@ -125,7 +131,8 @@
       "credential": "any-provider",
       "maintainer": "first-party",
       "mark": "microsoft-agent-framework",
-      "webCreate": true
+      "webCreate": true,
+      "localInstall": false
     },
     {
       "id": "claude-agent-sdk",
@@ -167,7 +174,8 @@
       "credential": "any-provider",
       "maintainer": "first-party",
       "mark": "strands",
-      "webCreate": true
+      "webCreate": true,
+      "localInstall": false
     },
     {
       "id": "ag2",
@@ -181,7 +189,8 @@
       "credential": "any-provider",
       "maintainer": "first-party",
       "mark": "ag2",
-      "webCreate": true
+      "webCreate": true,
+      "localInstall": false
     },
     {
       "id": "langroid",
@@ -195,7 +204,8 @@
       "credential": "any-provider",
       "maintainer": "community",
       "mark": "langroid",
-      "webCreate": true
+      "webCreate": true,
+      "localInstall": false
     },
     {
       "id": "mastra",

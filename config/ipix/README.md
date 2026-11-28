@@ -3,9 +3,10 @@
 This is the main iPix web application package, adapted from the pinned OpenBot
 Fintech example. Upstream examples remain unchanged for upgrades and comparison.
 
-- Clean upstream remains unchanged. Select this package explicitly via
-  `TENANT_PACKAGE_DIR` using the documented native loader. The default upstream
-  checkout still uses Fintech, intentionally.
+- The iPix checkout defaults to config/ipix. Select the original Fintech
+  example explicitly with TENANT_PACKAGE_DIR=../examples/fintech. The upstream
+  example files remain unchanged. Compose refuses missing or unreadable required
+  YAML and mounts the iPix package read-only.
 - For a local frontend build set `TENANT_PACKAGE_DIR` to the absolute
   `config/ipix` path; for the packaged Railway image use `/app/config/ipix`.
   The pinned Dockerfile builds the branded frontend and includes the fashion

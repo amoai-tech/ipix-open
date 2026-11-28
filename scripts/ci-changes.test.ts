@@ -567,7 +567,7 @@ function jobNames(workflow: string): string[] {
       {
         name?: string;
         uses?: string;
-        strategy?: { matrix?: Record<string, unknown[]> };
+        strategy?: { matrix?: Record<string, unknown[] | string> };
       }
     >;
   };
@@ -580,11 +580,23 @@ function jobNames(workflow: string): string[] {
       names.push(name);
       continue;
     }
-    for (const value of values as unknown[]) {
+    const defaultValues =
+      values === expression("fromJSON(needs.component-list.outputs.components)")
+        ? JSON.parse(
+            readFileSync(join(ROOT, ".github/published-images.json"), "utf8"),
+          )
+        : typeof values === "string"
+          ? JSON.parse(values.match(/\|\| '([^']+)'\) \}\}$/)?.[1] ?? "null")
+          : values;
+    expect(Array.isArray(defaultValues), name).toBe(true);
+    for (const value of defaultValues as unknown[]) {
       names.push(
         name
           .replace(expression(`matrix.${key}`), String(value))
-          .replace(expression("strategy.job-total"), String(values?.length)),
+          .replace(
+            expression("strategy.job-total"),
+            String(defaultValues.length),
+          ),
       );
     }
   }
@@ -679,11 +691,15 @@ describe("the rules name the jobs the workflows run", () => {
         live: { if: string };
       };
     };
-    const platforms = JSON.parse(parsed.jobs.app.with.platforms) as string[];
+    expect(JSON.parse(parsed.jobs.app.with.platforms)).toEqual([
+      "macos",
+      "windows",
+      "linux",
+    ]);
     const live = names.filter((name) => name.startsWith("live ("));
     expect(live.length).toBeGreaterThan(0);
     expect(DESKTOP_RULES.find((rule) => rule.output === "app")?.checks).toEqual(
-      [...platforms.map((platform) => `app / app (${platform})`), ...live],
+      live,
     );
     // The live jobs stand on the app's gate, so a commit that skips the builds skips them too.
     expect(parsed.jobs.live.if).toBe("needs.changes.outputs.app == 'true'");

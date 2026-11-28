@@ -61,7 +61,7 @@ https://github.com/CopilotKit/OpenBot/blob/v1.2.2/docs/upstream-upgrades.md
 workflow only accepts clean merges and requires an authorized GitHub App for
 workflow changes. No automatic publication/merge/deploy.
 
-This branch deliberately retains upstream agent sources and workflows, without
+The initial clean candidate deliberately retained upstream agent sources and workflows, without
 activating retired frameworks. It is not yet merge-ready: current main contains
 fork-specific Linux-first CI, package guard and updater protections, and other
 customizations. Compare and preserve necessary protections as small reviewed
@@ -95,3 +95,21 @@ hosted artifact before pilot activation; customer release requires human approva
 
 Current result: verified local native and fashion startup. No production
 changes, PR merge, new Railway resources, real model calls, or customer data.
+
+
+## Integration with current iPix main
+
+The integration records both histories, using the clean candidate tree as the
+starting point and explicitly reapplying required iPix safeguards. It preserves
+upstream frontend runtime code, examples and engine source; small build default,
+desktop catalogue, Compose, updater, test and workflow overlays are intentional.
+The iPix package is the default again; Fintech remains an explicit selection.
+Keep the ten retired engine sources for upstream compatibility, but mark their
+local Desktop installation disabled. Keep the new upstream OpenAI Agents SDK
+for the ChatGPT plan contract; it is not seeded into iPix. Upstream component
+build and unit matrices still cover the source tree; provider model probes
+remain scoped to the previous approved set. Do not publish a fork release or
+activate new engines without separately reviewing its distribution policy.
+Native installer packaging remains opt-in; standard runners and release checks
+are preserved. Customer-owned paths and ignored-file collision protections
+remain in the local updater. No production rollout or database mutation.
