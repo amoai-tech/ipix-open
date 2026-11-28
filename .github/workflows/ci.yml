@@ -58,6 +58,8 @@ jobs:
       api: ${{ steps.decide.outputs.api }}
       mobile: ${{ steps.decide.outputs.mobile }}
       app_browser: ${{ steps.decide.outputs.app_browser }}
+      app_webkit: ${{ steps.decide.outputs.app_webkit }}
+      desktop_browser: ${{ steps.decide.outputs.desktop_browser }}
       startup: ${{ steps.decide.outputs.startup }}
       langgraph_ts: ${{ steps.decide.outputs.langgraph_ts }}
       python_harness: ${{ steps.decide.outputs.python_harness }}
@@ -461,7 +463,7 @@ jobs:
   app-browser-webkit:
     name: app (real browser, WebKit)
     needs: changes
-    if: needs.changes.outputs.app_browser == 'true'
+    if: needs.changes.outputs.app_webkit == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30 # usually about 8 minutes
     env:
@@ -499,7 +501,7 @@ jobs:
   app-browser-desktop:
     name: app (real browser, desktop setup window)
     needs: changes
-    if: needs.changes.outputs.app_browser == 'true'
+    if: needs.changes.outputs.desktop_browser == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25 # usually about 6 minutes
     env:
@@ -896,6 +898,12 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
           CHANGES: ${{ needs.changes.result }}
+          CHROMIUM_PLAN: ${{ needs.changes.outputs.app_browser }}
+          CHROMIUM_RESULT: ${{ needs.app-browser.result }}
+          WEBKIT_PLAN: ${{ needs.changes.outputs.app_webkit }}
+          WEBKIT_RESULT: ${{ needs.app-browser-webkit.result }}
+          DESKTOP_PLAN: ${{ needs.changes.outputs.desktop_browser }}
+          DESKTOP_RESULT: ${{ needs.app-browser-desktop.result }}
         run: |
           set -euo pipefail
           echo "$RESULTS"
@@ -903,6 +911,13 @@ jobs:
             echo "::error::Deciding what runs reported $CHANGES, so the skipped checks are not passes."
             exit 1
           fi
+          # An intentionally unselected browser job may skip; a selected job may not.
+          for pair in "$CHROMIUM_PLAN:$CHROMIUM_RESULT" "$WEBKIT_PLAN:$WEBKIT_RESULT" "$DESKTOP_PLAN:$DESKTOP_RESULT"; do
+            case "$pair" in
+              true:success|false:success|false:skipped) ;;
+              *) echo "::error::Invalid or unsatisfied browser check plan: $pair"; exit 1 ;;
+            esac
+          done
           for result in $RESULTS; do
             case "$result" in
               success|skipped) ;;

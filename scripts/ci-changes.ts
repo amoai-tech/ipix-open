@@ -116,20 +116,6 @@ export type Rule = {
   reads: (path: string) => boolean;
 };
 
-const pythonHarness = matcher(
-  "agent-*/**",
-  "shared/**",
-  "examples/**",
-  "*.yml",
-  "*.yaml",
-  ".env*",
-  "backend-images.env",
-  "desktop/src-tauri/telemetry.compose.yml",
-  "tests/compose.test.ts",
-  "package.json",
-  "bun.lock",
-);
-
 /** The harnesses ci.yml's `python-harness` matrix tests, one job each. */
 export const PYTHON_HARNESSES = [
   "agent-crewai",
@@ -146,6 +132,26 @@ export const PYTHON_HARNESSES = [
   "agent-ag2",
   "agent-microsoft",
 ];
+
+// Mastra and TypeScript LangGraph have their own TypeScript checks. Keep
+// unknown/new agent directories conservative rather than silently skipping.
+const pythonHarnessPaths = matcher(
+  "agent-*/**",
+  "shared/**",
+  "examples/**",
+  "*.yml",
+  "*.yaml",
+  ".env*",
+  "backend-images.env",
+  "desktop/src-tauri/telemetry.compose.yml",
+  "tests/compose.test.ts",
+  "package.json",
+  "bun.lock",
+);
+
+const pythonHarness = (path: string) =>
+  pythonHarnessPaths(path) &&
+  !matcher("agent-mastra/**", "agent-langgraph-ts/**")(path);
 
 export const CI_RULES: Rule[] = [
   {
@@ -167,12 +173,32 @@ export const CI_RULES: Rule[] = [
   },
   {
     output: "app_browser",
-    checks: [
-      "app (real browser)",
-      "app (real browser, WebKit)",
-      "app (real browser, desktop setup window)",
-    ],
+    checks: ["app (real browser)"],
     reads: isCode,
+  },
+  {
+    output: "app_webkit",
+    checks: ["app (real browser, WebKit)"],
+    // Keep the full browser gate for web/shared/API/config/unknown changes.
+    // A private engine or native-only implementation is not a WebKit input.
+    reads: (path) =>
+      isCode(path) &&
+      !matcher(
+        "agent-mastra/**",
+        "agent-langgraph-ts/**",
+        "desktop/**",
+        "mobile/**",
+      )(path),
+  },
+  {
+    output: "desktop_browser",
+    checks: ["app (real browser, desktop setup window)"],
+    // The setup fixture bundles desktop/src and imports shared and common
+    // browser helpers. Exclude only known independent implementation trees;
+    // shared/root/build/unknown inputs still invalidate the prior pass.
+    reads: (path) =>
+      isCode(path) &&
+      !matcher("app/**", "extension/**", "mobile/**", "agent-*/**")(path),
   },
   {
     output: "startup",
@@ -464,7 +490,11 @@ function decideSuite(
   // The test files to run on their own: the ones changed since the suite last passed, and every test
   // that names a changed file. Those the full suite or the browser job runs anyway are left out.
   const candidates = new Set<string>();
-  const add = (changes: Change[] | undefined, browser: boolean) => {
+  const add = (
+    changes: Change[] | undefined,
+    browser: boolean,
+    include: (file: string) => boolean = () => true,
+  ) => {
     if (!changes) return;
     const named = changes
       .filter((change) => !manualOnly(change.path))
@@ -476,19 +506,33 @@ function decideSuite(
       ...deps.mentions(named),
     ];
     for (const file of files) {
-      if (isBunTest(file) && isBrowserTest(file, deps) === browser)
+      if (
+        isBunTest(file) &&
+        isBrowserTest(file, deps) === browser &&
+        include(file)
+      )
         candidates.add(file);
     }
   };
   if (!run.suite) add(suiteChanges, false);
-  if (!run.app_browser) {
+  // Each full browser job has its own successful baseline. A changed test
+  // must still run in the relevant engine if that full job is reused/skipped.
+  const browserChanges = (
+    output: "app_browser" | "app_webkit" | "desktop_browser",
+  ) => changesFor(CI_RULES.find((rule) => rule.output === output) as Rule);
+  const appTest = (file: string) => !file.startsWith("desktop/");
+  if (!run.app_browser) add(browserChanges("app_browser"), true, appTest);
+  if (!run.app_webkit)
     add(
-      changesFor(
-        CI_RULES.find((rule) => rule.output === "app_browser") as Rule,
-      ),
+      browserChanges("app_webkit"),
       true,
+      (file) =>
+        appTest(file) && !!deps.read(file)?.includes("OPENBOT_APP_ENGINES"),
     );
-  }
+  if (!run.desktop_browser)
+    add(browserChanges("desktop_browser"), true, (file) =>
+      file.startsWith("desktop/"),
+    );
 
   for (const file of [...candidates].sort()) {
     if (!isBrowserTest(file, deps)) {
