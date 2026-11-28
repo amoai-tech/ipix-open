@@ -1,4 +1,4 @@
-import { afterAll, describe, expect } from "bun:test";
+import { afterEach, describe, expect } from "bun:test";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Browser, Page } from "playwright-core";
@@ -130,8 +130,10 @@ let script: string;
 if (asked) script = await bundle();
 const browsers: Browser[] = [];
 
-afterAll(async () => {
-  await Promise.all(browsers.map((browser) => browser.close()));
+// Each case launches a new browser. Release it even when a case fails, rather
+// than retaining up to 56 browser instances until the whole file finishes.
+afterEach(async () => {
+  await Promise.all(browsers.splice(0).map((browser) => browser.close()));
 });
 
 /** Styles what is on the page now, the dialog included once it is open. */
@@ -213,6 +215,10 @@ async function open(
   if (state === "blockers") return page;
   await remove.click();
   const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  // The first stylesheet was generated before the popup existed. Compile its
+  // newly mounted classes and let layout settle before interacting with it.
+  await style(page);
   await dialog.getByLabel("Type your email address").fill("dana@acme.test");
   await dialog.getByLabel("Type delete my account").fill("delete my account");
   if (state === "reauthenticate") {
