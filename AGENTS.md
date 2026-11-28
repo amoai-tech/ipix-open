@@ -19,3 +19,7 @@ Skills for coding agents live in `.claude/skills/<name>/SKILL.md`. Claude Code f
 own. Other agents: when a task matches a skill, read its `SKILL.md` before starting.
 
 How to contribute, and the checks to run: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## iPix-specific rules
+
+For work on the iPix distribution, also follow [iPix engineering rules](docs/ipix/engineering-rules.md). Keep the upstream examples unchanged and the fashion package in config/ipix.
