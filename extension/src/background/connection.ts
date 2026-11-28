@@ -182,7 +182,7 @@ export function installConnection(deps?: Partial<ConnectionDeps>): void {
         );
   });
   chrome.alarms.onAlarm.addListener((alarm) => {
-    if (alarm.name === KEEP_ALIVE_ALARM) void keepAlive(resolved);
+    if (alarm.name === KEEP_ALIVE_ALARM) return keepAlive(resolved);
   });
   void reconcilePolicy(resolved);
   onPolicyChanged(() => void reconcilePolicy(resolved), resolved.readPolicy);
