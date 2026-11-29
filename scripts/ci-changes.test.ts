@@ -173,6 +173,7 @@ describe("a pull request push", () => {
     expect(running(decision)).toEqual([
       "api",
       "app_browser",
+      "app_webkit",
       "build",
       "startup",
       "static",
@@ -192,6 +193,7 @@ describe("a pull request push", () => {
     expect(running(decision)).toEqual([
       "api",
       "app_browser",
+      "app_webkit",
       "build",
       "startup",
       "static",
@@ -303,6 +305,176 @@ describe("a pull request push", () => {
     expect(decision.desktopBrowserTests).toEqual([
       "desktop/src/setupLayout.browser.test.ts",
     ]);
+  });
+
+  test("browser jobs reuse independent successful baselines", () => {
+    const withoutWebkit = ALL_CI.filter(
+      (name) => name !== "app (real browser, WebKit)",
+    );
+    const decision = decide(
+      "ci",
+      PR,
+      deps({
+        passed: { c2: withoutWebkit },
+        changes: { c2: ["app/tests/task-line.test.ts"] },
+      }),
+    );
+    expect(decision.run.app_browser).toBe(false);
+    expect(decision.run.app_webkit).toBe(true);
+    expect(decision.run.desktop_browser).toBe(false);
+    expect(decision.tests).toEqual(["app/tests/task-line.test.ts"]);
+  });
+
+  test("isolated Mastra source does not schedule Python, WebKit or desktop setup", () => {
+    const decision = decide(
+      "ci",
+      PR,
+      deps({
+        passed: { c2: ALL_CI },
+        changes: { c2: ["agent-mastra/src/mastra/index.ts"] },
+      }),
+    );
+    expect(decision.run.python_harness).toBe(false);
+    expect(decision.run.app_webkit).toBe(false);
+    expect(decision.run.desktop_browser).toBe(false);
+    expect(decision.run.suite).toBe(true);
+    expect(decision.run.build).toBe(true);
+    expect(decision.run.static).toBe(true);
+  });
+
+  test("desktop implementation selects setup but not the full WebKit job", () => {
+    const decision = decide(
+      "ci",
+      PR,
+      deps({
+        passed: { c2: ALL_CI },
+        changes: { c2: ["desktop/src/App.tsx"] },
+      }),
+    );
+    expect(decision.run.desktop_browser).toBe(true);
+    expect(decision.run.app_webkit).toBe(false);
+  });
+
+  test("shared, dependency and unknown code inputs keep browser gates conservative", () => {
+    for (const path of [
+      "shared/agent-orb.ts",
+      "bun.lock",
+      "new-runtime/input.ts",
+    ]) {
+      const decision = decide(
+        "ci",
+        PR,
+        deps({
+          passed: { c2: ALL_CI },
+          changes: { c2: [path] },
+        }),
+      );
+      expect(decision.run.app_browser, path).toBe(true);
+      expect(decision.run.app_webkit, path).toBe(true);
+      expect(decision.run.desktop_browser, path).toBe(true);
+    }
+  });
+
+  test("changed browser tests remain selected even if another full browser gate runs", () => {
+    const webkit = "app/tests/service-terms.test.tsx";
+    const desktop = "desktop/src/setupLayout.browser.test.ts";
+    const decision = decide(
+      "ci",
+      PR,
+      deps({
+        passed: {
+          c2: ALL_CI.filter((name) => name !== "app (real browser)"),
+        },
+        changes: { c2: [webkit, desktop] },
+        files: { [webkit]: "OPENBOT_APP_BROWSER OPENBOT_APP_ENGINES" },
+      }),
+    );
+    expect(decision.run.app_browser).toBe(true);
+    expect(decision.run.app_webkit).toBe(false);
+    expect(decision.run.desktop_browser).toBe(false);
+    expect(decision.webkitTests).toEqual([webkit]);
+    expect(decision.desktopBrowserTests).toEqual([desktop]);
+    expect(decision.run.partial).toBe(true);
+  });
+
+  test("unlisted browser tests run alongside selected full browser jobs", () => {
+    const web = "app/tests/new-fashion.browser.test.ts";
+    const desktop = "desktop/src/new-setup.browser.test.ts";
+    const files = { [web]: "OPENBOT_APP_BROWSER OPENBOT_APP_ENGINES" };
+    const changes = [
+      "app/src/new-fashion.ts",
+      "desktop/src/new-setup.ts",
+      web,
+      desktop,
+    ];
+    for (const passed of [{ c2: ALL_CI }, {}] as Record<string, string[]>[]) {
+      const decision = decide(
+        "ci",
+        PR,
+        deps({
+          passed,
+          changes: { c2: changes, main: changes },
+          files,
+        }),
+      );
+      expect(decision.run.app_browser).toBe(true);
+      expect(decision.run.app_webkit).toBe(true);
+      expect(decision.run.desktop_browser).toBe(true);
+      expect(decision.run.partial).toBe(true);
+      expect(decision.browserTests).toEqual([web]);
+      expect(decision.webkitTests).toEqual([web]);
+      expect(decision.desktopBrowserTests).toEqual([desktop]);
+    }
+  });
+
+  test("full-ci PRs still execute new browser tests outside the fixed lists", () => {
+    const web = "app/tests/new-fashion.browser.test.ts";
+    const decision = decide(
+      "ci",
+      { ...PR, labels: ["full-ci"] },
+      deps({
+        passed: {},
+        changes: { main: [web] },
+        files: { [web]: "OPENBOT_APP_BROWSER OPENBOT_APP_ENGINES" },
+      }),
+    );
+    expect(decision.run.app_browser).toBe(true);
+    expect(decision.run.app_webkit).toBe(true);
+    expect(decision.run.partial).toBe(true);
+    expect(decision.browserTests).toEqual([web]);
+    expect(decision.webkitTests).toEqual([web]);
+  });
+
+  test("unknown agent implementations retain desktop setup coverage", () => {
+    const decision = decide(
+      "ci",
+      PR,
+      deps({
+        passed: { c2: ALL_CI },
+        changes: { c2: ["agent-future/src/index.ts"] },
+      }),
+    );
+    expect(decision.run.desktop_browser).toBe(true);
+    expect(decision.run.app_webkit).toBe(true);
+    expect(decision.run.python_harness).toBe(true);
+  });
+
+  test("Python and shared harness changes still select Python regressions", () => {
+    for (const path of [
+      "agent-crewai/src/agent.py",
+      "agent-new/src/agent.py",
+      "shared/harnesses.json",
+    ]) {
+      const decision = decide(
+        "ci",
+        PR,
+        deps({
+          passed: { c2: ALL_CI },
+          changes: { c2: [path] },
+        }),
+      );
+      expect(decision.run.python_harness, path).toBe(true);
+    }
   });
 
   test("a deleted test is not run, a test that names it is", () => {
@@ -627,6 +799,70 @@ describe("the rules name the jobs the workflows run", () => {
     );
   });
 
+  test("ci.yml: independent browser outputs are wired to the required verify job", () => {
+    const parsed = Bun.YAML.parse(
+      readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"),
+    ) as {
+      jobs: Record<
+        string,
+        {
+          if?: string;
+          needs?: string[];
+          outputs?: Record<string, string>;
+          steps?: { run?: string }[];
+        }
+      >;
+    };
+    expect(Array.isArray(parsed.jobs.verify?.needs)).toBe(true);
+    for (const [job, output] of [
+      ["app-browser", "app_browser"],
+      ["app-browser-webkit", "app_webkit"],
+      ["app-browser-desktop", "desktop_browser"],
+      ["changed-tests", "partial"],
+    ]) {
+      expect(parsed.jobs.changes?.outputs?.[output]).toBe(
+        expression(`steps.decide.outputs.${output}`),
+      );
+      expect(parsed.jobs[job]?.if).toBe(
+        `needs.changes.outputs.${output} == 'true'`,
+      );
+      expect(parsed.jobs.verify?.needs).toContain(job);
+    }
+    expect(parsed.jobs.verify?.if).toBe("always()");
+    const verify = parsed.jobs.verify?.steps?.find((step) => step.run)?.run;
+    if (!verify) throw new Error("Missing verify script");
+    const run = (overrides: Record<string, string>) =>
+      Bun.spawnSync(["bash", "-c", verify], {
+        env: {
+          ...process.env,
+          RESULTS: "success skipped",
+          CHANGES: "success",
+          CHROMIUM_PLAN: "true",
+          CHROMIUM_RESULT: "success",
+          WEBKIT_PLAN: "false",
+          WEBKIT_RESULT: "skipped",
+          DESKTOP_PLAN: "false",
+          DESKTOP_RESULT: "skipped",
+          PARTIAL_PLAN: "false",
+          PARTIAL_RESULT: "skipped",
+          ...overrides,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      }).exitCode;
+    expect(run({})).toBe(0);
+    expect(run({ WEBKIT_PLAN: "true" })).not.toBe(0);
+    expect(run({ DESKTOP_PLAN: "true" })).not.toBe(0);
+    expect(run({ CHROMIUM_RESULT: "skipped" })).not.toBe(0);
+    expect(run({ WEBKIT_PLAN: "" })).not.toBe(0);
+    expect(run({ PARTIAL_PLAN: "true" })).not.toBe(0);
+    expect(run({ PARTIAL_PLAN: "" })).not.toBe(0);
+    expect(run({ PARTIAL_PLAN: "true", PARTIAL_RESULT: "success" })).toBe(0);
+    expect(run({ CHANGES: "failure" })).not.toBe(0);
+    expect(run({ RESULTS: "success failure" })).not.toBe(0);
+    expect(run({ RESULTS: "success cancelled" })).not.toBe(0);
+  });
+
   test("ci.yml: each real-browser job's Playwright image is the playwright-core the root pins", () => {
     // The image's browsers are the builds of its own Playwright version, and playwright-core
     // launches only its own builds, so a bump of one without the other fails the job.
@@ -651,7 +887,7 @@ describe("the rules name the jobs the workflows run", () => {
     }
   });
 
-  test("ci.yml: each real-browser job runs its files side by side, in one step", () => {
+  test("ci.yml: browser lists run in parallel except the isolated latency/layout regressions", () => {
     // The WebKit job began with one file and no --parallel. Files were added to its list, and as
     // steps of their own, until it ran 30 files in two engines one after another: 35 minutes, the
     // whole length of a run. A run narrowed to some of a file's tests (-t) is the one exception.
@@ -666,6 +902,19 @@ describe("the rules name the jobs the workflows run", () => {
       const lists = (parsed.jobs[job]?.steps ?? [])
         .map((step) => step.run ?? "")
         .filter((run) => /\bbun test\b/.test(run) && !/\s-t\s/.test(run));
+      const isolated = [
+        "app/tests/first-message-thinking.test.tsx",
+        "app/tests/conversation-reply-toolbar-layout.test.tsx",
+      ];
+      if (job === "app-browser-webkit") {
+        expect(lists).toHaveLength(2);
+        const serial = lists.shift() ?? "";
+        expect(serial).not.toContain("--parallel");
+        expect(serial.match(/\S+\.test\.tsx?\b/g)?.sort()).toEqual(
+          isolated.sort(),
+        );
+        for (const file of isolated) expect(lists[0]).not.toContain(file);
+      }
       expect({ job, steps: lists.length }).toEqual({ job, steps: 1 });
       const files = lists[0]?.match(/\S+\.test\.tsx?\b/g) ?? [];
       if (files.length > 1) {

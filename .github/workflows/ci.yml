@@ -58,6 +58,8 @@ jobs:
       api: ${{ steps.decide.outputs.api }}
       mobile: ${{ steps.decide.outputs.mobile }}
       app_browser: ${{ steps.decide.outputs.app_browser }}
+      app_webkit: ${{ steps.decide.outputs.app_webkit }}
+      desktop_browser: ${{ steps.decide.outputs.desktop_browser }}
       startup: ${{ steps.decide.outputs.startup }}
       langgraph_ts: ${{ steps.decide.outputs.langgraph_ts }}
       python_harness: ${{ steps.decide.outputs.python_harness }}
@@ -455,13 +457,13 @@ jobs:
   # starved the tests that wait on a clock (a hold's Retry-After, a menu's load). This job began
   # with one file and ran its list one file after another; by 24 November it held 30 files in two
   # engines each, took 35 minutes and was the whole length of a run. Add a new file to this one
-  # list, not a step of its own: a step runs after the one before it. Only a run narrowed to some of
-  # a file's tests (`-t`) gets its own step. scripts/ci-changes.test.ts holds every real-browser
-  # job to this.
+  # list, not a step of its own: a step runs after the one before it. The isolated latency/layout
+  # regressions and a run narrowed to some of a file's tests (`-t`) are explicit exceptions.
+  # scripts/ci-changes.test.ts holds every real-browser job to this.
   app-browser-webkit:
     name: app (real browser, WebKit)
     needs: changes
-    if: needs.changes.outputs.app_browser == 'true'
+    if: needs.changes.outputs.app_webkit == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30 # usually about 8 minutes
     env:
@@ -475,13 +477,24 @@ jobs:
           bun-version: 1.4.3
       - run: bun install --frozen-lockfile
       - run: bun run generate:app-config
+      # Preserve the original 200 ms and pixel thresholds. Run these files
+      # before the eight-worker batch so its competing renderers cannot
+      # starve the timing and layout fixtures. No retries or skipped cases.
+      - name: Isolated latency and reply layout regressions
+        run: |
+          docker run --rm --ipc=host \
+            --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" --workdir "$GITHUB_WORKSPACE" \
+            --volume "$(command -v bun):/usr/local/bin/bun:ro" \
+            --env OPENBOT_APP_BROWSER=1 --env OPENBOT_APP_ENGINES=chromium,webkit \
+            "$PLAYWRIGHT_IMAGE" \
+            bun test app/tests/first-message-thinking.test.tsx app/tests/conversation-reply-toolbar-layout.test.tsx
       - run: |
           docker run --rm --ipc=host \
             --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" --workdir "$GITHUB_WORKSPACE" \
             --volume "$(command -v bun):/usr/local/bin/bun:ro" \
             --env OPENBOT_APP_BROWSER=1 --env OPENBOT_APP_ENGINES=chromium,webkit \
             "$PLAYWRIGHT_IMAGE" \
-            bun test --parallel=8 app/tests/chunk-recovery.test.tsx app/tests/composer-dictation-language.test.tsx app/tests/sidebar-zoom-drag.test.tsx app/tests/service-terms.test.tsx app/tests/move-to-cloud-settings.test.tsx app/tests/moved-elsewhere.test.tsx app/tests/home-no-answer.test.tsx app/tests/section-strip-routines.test.tsx app/tests/organization-members-remove.test.tsx app/tests/settings-tool-cards-admin-layout.test.tsx app/tests/settings-tool-cards-personal.test.tsx app/tests/settings-tool-cards-core.test.tsx app/tests/one-press-connect-layout.test.tsx app/tests/sign-in-reconnect-layout.test.tsx app/tests/admin-notion-one-press-layout.test.tsx app/tests/team-connections-directory-layout.test.tsx app/tests/conversation-switch.test.tsx app/tests/member-rows-long-names.test.tsx app/tests/people-lists.test.tsx app/tests/organization-moving.test.tsx app/tests/organization-removed.test.tsx app/tests/organization-held-reload.test.tsx app/tests/organization-unavailable-pages.test.tsx app/tests/organization-held-actions.test.tsx app/tests/organization-unavailable-admin-pages.test.tsx app/tests/organization-held-recovery.test.tsx app/tests/bot-screen-sharp.test.tsx app/tests/bots-panel-start-conversation.test.tsx app/tests/table-export-browser.test.tsx app/tests/organization-unavailable-chat.test.tsx app/tests/moved-apps-reconnect.test.tsx app/tests/composer-keeps-draft-browser.test.tsx app/tests/conversation-reply-toolbar-layout.test.tsx app/tests/roster-working.test.tsx app/tests/delete-account-layout.test.tsx app/tests/composer-touch-return.test.tsx app/tests/bot-long-instructions-layout.test.tsx app/tests/web-push-browser.test.tsx app/tests/computer-panel-phone-layout.test.tsx app/tests/browse-apps-pages.test.tsx app/tests/hand-back-row-layout.test.tsx app/tests/first-message-thinking.test.tsx app/tests/group-conversation-gutter.test.tsx app/tests/new-conversation-picked-model.test.tsx app/tests/renderer-crash.test.ts app/tests/home-holds-still.test.tsx app/tests/app-frame-skeleton-still.test.tsx
+            bun test --parallel=8 app/tests/chunk-recovery.test.tsx app/tests/composer-dictation-language.test.tsx app/tests/sidebar-zoom-drag.test.tsx app/tests/service-terms.test.tsx app/tests/move-to-cloud-settings.test.tsx app/tests/moved-elsewhere.test.tsx app/tests/home-no-answer.test.tsx app/tests/section-strip-routines.test.tsx app/tests/organization-members-remove.test.tsx app/tests/settings-tool-cards-admin-layout.test.tsx app/tests/settings-tool-cards-personal.test.tsx app/tests/settings-tool-cards-core.test.tsx app/tests/one-press-connect-layout.test.tsx app/tests/sign-in-reconnect-layout.test.tsx app/tests/admin-notion-one-press-layout.test.tsx app/tests/team-connections-directory-layout.test.tsx app/tests/conversation-switch.test.tsx app/tests/member-rows-long-names.test.tsx app/tests/people-lists.test.tsx app/tests/organization-moving.test.tsx app/tests/organization-removed.test.tsx app/tests/organization-held-reload.test.tsx app/tests/organization-unavailable-pages.test.tsx app/tests/organization-held-actions.test.tsx app/tests/organization-unavailable-admin-pages.test.tsx app/tests/organization-held-recovery.test.tsx app/tests/bot-screen-sharp.test.tsx app/tests/bots-panel-start-conversation.test.tsx app/tests/table-export-browser.test.tsx app/tests/organization-unavailable-chat.test.tsx app/tests/moved-apps-reconnect.test.tsx app/tests/composer-keeps-draft-browser.test.tsx app/tests/roster-working.test.tsx app/tests/delete-account-layout.test.tsx app/tests/composer-touch-return.test.tsx app/tests/bot-long-instructions-layout.test.tsx app/tests/web-push-browser.test.tsx app/tests/computer-panel-phone-layout.test.tsx app/tests/browse-apps-pages.test.tsx app/tests/hand-back-row-layout.test.tsx app/tests/group-conversation-gutter.test.tsx app/tests/new-conversation-picked-model.test.tsx app/tests/renderer-crash.test.ts app/tests/home-holds-still.test.tsx app/tests/app-frame-skeleton-still.test.tsx
       # Connect your AI's sign-in code, copied with one press and read back from WebKit's clipboard.
       # Only that test: the rest of the file runs in Chromium in the job above.
       - run: |
@@ -499,7 +512,7 @@ jobs:
   app-browser-desktop:
     name: app (real browser, desktop setup window)
     needs: changes
-    if: needs.changes.outputs.app_browser == 'true'
+    if: needs.changes.outputs.desktop_browser == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25 # usually about 6 minutes
     env:
@@ -896,6 +909,14 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
           CHANGES: ${{ needs.changes.result }}
+          CHROMIUM_PLAN: ${{ needs.changes.outputs.app_browser }}
+          CHROMIUM_RESULT: ${{ needs.app-browser.result }}
+          WEBKIT_PLAN: ${{ needs.changes.outputs.app_webkit }}
+          WEBKIT_RESULT: ${{ needs.app-browser-webkit.result }}
+          DESKTOP_PLAN: ${{ needs.changes.outputs.desktop_browser }}
+          DESKTOP_RESULT: ${{ needs.app-browser-desktop.result }}
+          PARTIAL_PLAN: ${{ needs.changes.outputs.partial }}
+          PARTIAL_RESULT: ${{ needs.changed-tests.result }}
         run: |
           set -euo pipefail
           echo "$RESULTS"
@@ -903,6 +924,13 @@ jobs:
             echo "::error::Deciding what runs reported $CHANGES, so the skipped checks are not passes."
             exit 1
           fi
+          # An intentionally unselected browser/targeted job may skip; a selected job may not.
+          for pair in "$CHROMIUM_PLAN:$CHROMIUM_RESULT" "$WEBKIT_PLAN:$WEBKIT_RESULT" "$DESKTOP_PLAN:$DESKTOP_RESULT" "$PARTIAL_PLAN:$PARTIAL_RESULT"; do
+            case "$pair" in
+              true:success|false:success|false:skipped) ;;
+              *) echo "::error::Invalid or unsatisfied browser check plan: $pair"; exit 1 ;;
+            esac
+          done
           for result in $RESULTS; do
             case "$result" in
               success|skipped) ;;
