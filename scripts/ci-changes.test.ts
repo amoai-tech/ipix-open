@@ -397,6 +397,68 @@ describe("a pull request push", () => {
     expect(decision.run.partial).toBe(true);
   });
 
+  test("unlisted browser tests run alongside selected full browser jobs", () => {
+    const web = "app/tests/new-fashion.browser.test.ts";
+    const desktop = "desktop/src/new-setup.browser.test.ts";
+    const files = { [web]: "OPENBOT_APP_BROWSER OPENBOT_APP_ENGINES" };
+    const changes = [
+      "app/src/new-fashion.ts",
+      "desktop/src/new-setup.ts",
+      web,
+      desktop,
+    ];
+    for (const passed of [{ c2: ALL_CI }, {}] as Record<string, string[]>[]) {
+      const decision = decide(
+        "ci",
+        PR,
+        deps({
+          passed,
+          changes: { c2: changes, main: changes },
+          files,
+        }),
+      );
+      expect(decision.run.app_browser).toBe(true);
+      expect(decision.run.app_webkit).toBe(true);
+      expect(decision.run.desktop_browser).toBe(true);
+      expect(decision.run.partial).toBe(true);
+      expect(decision.browserTests).toEqual([web]);
+      expect(decision.webkitTests).toEqual([web]);
+      expect(decision.desktopBrowserTests).toEqual([desktop]);
+    }
+  });
+
+  test("full-ci PRs still execute new browser tests outside the fixed lists", () => {
+    const web = "app/tests/new-fashion.browser.test.ts";
+    const decision = decide(
+      "ci",
+      { ...PR, labels: ["full-ci"] },
+      deps({
+        passed: {},
+        changes: { main: [web] },
+        files: { [web]: "OPENBOT_APP_BROWSER OPENBOT_APP_ENGINES" },
+      }),
+    );
+    expect(decision.run.app_browser).toBe(true);
+    expect(decision.run.app_webkit).toBe(true);
+    expect(decision.run.partial).toBe(true);
+    expect(decision.browserTests).toEqual([web]);
+    expect(decision.webkitTests).toEqual([web]);
+  });
+
+  test("unknown agent implementations retain desktop setup coverage", () => {
+    const decision = decide(
+      "ci",
+      PR,
+      deps({
+        passed: { c2: ALL_CI },
+        changes: { c2: ["agent-future/src/index.ts"] },
+      }),
+    );
+    expect(decision.run.desktop_browser).toBe(true);
+    expect(decision.run.app_webkit).toBe(true);
+    expect(decision.run.python_harness).toBe(true);
+  });
+
   test("Python and shared harness changes still select Python regressions", () => {
     for (const path of [
       "agent-crewai/src/agent.py",
@@ -751,10 +813,12 @@ describe("the rules name the jobs the workflows run", () => {
         }
       >;
     };
+    expect(Array.isArray(parsed.jobs.verify?.needs)).toBe(true);
     for (const [job, output] of [
       ["app-browser", "app_browser"],
       ["app-browser-webkit", "app_webkit"],
       ["app-browser-desktop", "desktop_browser"],
+      ["changed-tests", "partial"],
     ]) {
       expect(parsed.jobs.changes?.outputs?.[output]).toBe(
         expression(`steps.decide.outputs.${output}`),
@@ -779,6 +843,8 @@ describe("the rules name the jobs the workflows run", () => {
           WEBKIT_RESULT: "skipped",
           DESKTOP_PLAN: "false",
           DESKTOP_RESULT: "skipped",
+          PARTIAL_PLAN: "false",
+          PARTIAL_RESULT: "skipped",
           ...overrides,
         },
         stdout: "pipe",
@@ -789,6 +855,9 @@ describe("the rules name the jobs the workflows run", () => {
     expect(run({ DESKTOP_PLAN: "true" })).not.toBe(0);
     expect(run({ CHROMIUM_RESULT: "skipped" })).not.toBe(0);
     expect(run({ WEBKIT_PLAN: "" })).not.toBe(0);
+    expect(run({ PARTIAL_PLAN: "true" })).not.toBe(0);
+    expect(run({ PARTIAL_PLAN: "" })).not.toBe(0);
+    expect(run({ PARTIAL_PLAN: "true", PARTIAL_RESULT: "success" })).toBe(0);
     expect(run({ CHANGES: "failure" })).not.toBe(0);
     expect(run({ RESULTS: "success failure" })).not.toBe(0);
     expect(run({ RESULTS: "success cancelled" })).not.toBe(0);
@@ -818,7 +887,7 @@ describe("the rules name the jobs the workflows run", () => {
     }
   });
 
-  test("ci.yml: each real-browser job runs its files side by side, in one step", () => {
+  test("ci.yml: browser lists run in parallel except the isolated latency/layout regressions", () => {
     // The WebKit job began with one file and no --parallel. Files were added to its list, and as
     // steps of their own, until it ran 30 files in two engines one after another: 35 minutes, the
     // whole length of a run. A run narrowed to some of a file's tests (-t) is the one exception.
@@ -833,6 +902,19 @@ describe("the rules name the jobs the workflows run", () => {
       const lists = (parsed.jobs[job]?.steps ?? [])
         .map((step) => step.run ?? "")
         .filter((run) => /\bbun test\b/.test(run) && !/\s-t\s/.test(run));
+      const isolated = [
+        "app/tests/first-message-thinking.test.tsx",
+        "app/tests/conversation-reply-toolbar-layout.test.tsx",
+      ];
+      if (job === "app-browser-webkit") {
+        expect(lists).toHaveLength(2);
+        const serial = lists.shift() ?? "";
+        expect(serial).not.toContain("--parallel");
+        expect(serial.match(/\S+\.test\.tsx?\b/g)?.sort()).toEqual(
+          isolated.sort(),
+        );
+        for (const file of isolated) expect(lists[0]).not.toContain(file);
+      }
       expect({ job, steps: lists.length }).toEqual({ job, steps: 1 });
       const files = lists[0]?.match(/\S+\.test\.tsx?\b/g) ?? [];
       if (files.length > 1) {

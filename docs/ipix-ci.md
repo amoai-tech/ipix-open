@@ -68,8 +68,10 @@ baseline.
 
 Source changes with no successful baseline still run the applicable full jobs;
 unknown inputs remain conservative. The existing changed-file runner covers
-browser tests for a reused full browser job, including WebKit and desktop
-cases even when another full browser job runs. The full-ci label, main CI,
+changed browser tests independently of full browser jobs, including when
+the same full job is selected. The fixed full lists may not contain a changed
+test; conservatively allow duplicates rather than lose coverage. The required
+verify job also rejects a selected changed-files job that skips. The full-ci label, main CI,
 manual certification and release calls retain full coverage. No test files,
 security checks, production authorization checks or branch protections are
 removed. The Python matrix remains grouped for shared or Python changes;
@@ -96,3 +98,22 @@ Implementation references:
 Checkpoint: the policy tests pass, shared/unknown inputs retain checks,
 and a test-only PR can reuse independent green baselines. Measure actual
 hosted duration after integration; 3–5 minutes is a target, not a guarantee.
+
+### Pre-merge browser stability and coverage
+
+The previous PR run failed reply-toolbar spacing (78px vs 2px) and two
+Thinking timings (233ms and 236ms vs 200ms). Keep those assertions unchanged.
+Run the two affected files serially before the existing eight-worker batch,
+using the same pinned Playwright image. This is a resource-isolation change,
+not proof that renderer crashes or genuine latency regressions are impossible.
+Reference: https://playwright.dev/docs/ci — prioritize reproducible worker
+allocation; adapt that principle to the existing Bun browser command, not a
+new test runner. Check both engines, preserve the complete file inventory,
+and require the hosted workflow to pass.
+
+The selector also schedules changed browser files when a full job is selected,
+including full-ci PRs and ordinary missing-baseline cases. A selected targeted
+job must succeed, and verify.needs must be an actual dependency array. This
+intentionally permits some duplicate execution when a changed file is already
+in a full list. Future improvements should measure duplicate execution before
+introducing a separate inventory or rewriting the selector.
