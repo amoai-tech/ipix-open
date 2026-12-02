@@ -6,6 +6,11 @@ import {
 } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
+import {
+  deliverArtifactActivity,
+  parseArtifactActivity,
+  resyncArtifacts,
+} from "@/lib/artifacts/activity";
 import { HELD_OUT_NOW, holdOut, SSO_REQUIRED_CLOSE } from "@/lib/auth/held-out";
 import { CAPABILITIES } from "@/lib/client";
 import { nudgeMoment } from "@/lib/notices";
@@ -16,7 +21,7 @@ import {
 import { currentOrganizationId } from "@/lib/organizations/current";
 import { apiSocketPath, socketUrl as buildSocketUrl } from "@/lib/socket-url";
 import { type BotTask, taskKeys } from "@/lib/tasks/queries";
-import { forgetHeardBusy, noteBusyHeard } from "./held-busy";
+import { forgetHeardBusy, noteBusyHeard, withOwnTurnHeld } from "./held-busy";
 import {
   type AgentChannel,
   type ChannelPage,
@@ -407,7 +412,9 @@ function readAgainWhenLanded(queryClient: QueryClient, query: Query): void {
 function readTasksOfConversation(queryClient: QueryClient, channelId: string) {
   const cache = queryClient.getQueryCache();
   for (const query of cache.findAll({ queryKey: taskKeys.ones })) {
-    const card = query.state.data as BotTask | undefined;
+    const card = query.state.data as BotTask | null | undefined;
+    // A task this OpenBot has no such task for (`taskQueryOptions`) is never asked about again.
+    if (card === null) continue;
     // A task with no conversation that asked for it (a check-in's) is read on any change, as before.
     if (
       card?.originChannelId &&
@@ -477,12 +484,15 @@ export function applyToRoster(
   // Held apart from the cache as well, so a read of the roster that says nothing of it keeps it.
   if (activity.busy !== undefined)
     noteBusyHeard(activity.channelId, activity.busy);
+  // A run's end said while this tab's own turn goes on leaves its row working (`withOwnTurnHeld`).
+  const shown = withOwnTurnHeld(activity);
+  if (!shown) return;
   let listed = true;
   queryClient.setQueryData(
     channelKeys.list(),
     (data: ChannelCache | undefined) => {
       if (!data) return data;
-      const patched = applyChannelEvent(data, activity);
+      const patched = applyChannelEvent(data, shown);
       if (patched !== "unknown") return patched;
       listed = false;
       return data;
@@ -558,6 +568,8 @@ export function applyToBotLists(
   activity: ChannelActivityEvent,
 ): void {
   const moves = saidSomething(activity);
+  const shown = withOwnTurnHeld(activity);
+  if (!shown) return;
   const missing: { botId: string; query: Query }[] = [];
   for (const query of queryClient
     .getQueryCache()
@@ -565,7 +577,7 @@ export function applyToBotLists(
     const botId = query.queryKey[2];
     const data = query.state.data as ChannelCache | undefined;
     if (typeof botId !== "string" || !data) continue;
-    const patched = applyChannelEvent(data, activity);
+    const patched = applyChannelEvent(data, shown);
     if (patched !== "unknown") {
       /*
        * A patch reorders only the page that holds the row. Past a Bot's first page (after Show
@@ -641,6 +653,8 @@ export function useChannelEvents() {
          * let go of: the read below is the best word there is. This tab's own turns stay held.
          */
         forgetHeardBusy();
+        // An artifact open on screen reads its comments and viewers again, as the roster does.
+        resyncArtifacts();
         // Recover events missed while the socket was disconnected.
         void queryClient.invalidateQueries({ queryKey: channelKeys.list() });
         void queryClient.invalidateQueries({ queryKey: channelKeys.details() });
@@ -648,12 +662,22 @@ export function useChannelEvents() {
       };
 
       socket.onmessage = (message) => {
+        /*
+         * What changed on an artifact this person has open (lib/artifacts/activity.ts): its own
+         * listeners take it, and the roster never sees it. It names no conversation.
+         */
+        const artifact = parseArtifactActivity(message.data);
+        if (artifact) {
+          deliverArtifactActivity(artifact);
+          return;
+        }
         const parsed = parseChannelSocketMessage(message.data);
         if (!parsed) return;
 
         // Refetch rather than patch: there is no delta to apply. Checked before anything reads
         // `channelId`, because this message has none.
         if (isResync(parsed)) {
+          resyncArtifacts();
           void queryClient.invalidateQueries({ queryKey: channelKeys.list() });
           void queryClient.invalidateQueries({
             queryKey: channelKeys.details(),

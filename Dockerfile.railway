@@ -10,7 +10,7 @@ COPY management-agent/package.json management-agent/package.json
 COPY tokens/package.json tokens/package.json
 RUN bun install --frozen-lockfile
 COPY tsconfig.base.json release-policy.json ./
-COPY app/index.html app/vite.config.ts app/tsconfig.json app/
+COPY app/index.html app/artifact-print.html app/vite.config.ts app/tsconfig.json app/
 COPY app/src/ app/src/
 COPY app/public/ app/public/
 COPY tokens/ tokens/
@@ -21,8 +21,8 @@ COPY config/ipix/ config/ipix/
 ENV TENANT_PACKAGE_DIR=/src/config/ipix
 RUN bun run --filter app build
 
-# OpenBot v1.2.2, verified against the official release container-images.json.
-FROM ghcr.io/copilotkit/openbot@sha256:6d1aa900d87574a9b523b201fafbe4aebf717dd85b814745b7ef5c1fef16bd89
+# OpenBot v1.2.7, verified against the attested official release manifest.
+FROM ghcr.io/copilotkit/openbot@sha256:4ce33fbb81b434b6de3d120a77e31c11dbede08a62029048e423c3dce74a9cdb
 RUN rm -rf /app/app/dist
 COPY --from=frontend /src/app/dist/ /app/app/dist/
 COPY --from=frontend /src/config/ipix/ /app/config/ipix/
