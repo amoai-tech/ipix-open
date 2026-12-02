@@ -1,6 +1,6 @@
 # OpenBot v1.2.7 — upgrade execution and verification
 
-Status: upgrade preparation only; no upstream source integration or runtime version change yet. Do not merge this preparation on its own as a completed upgrade.
+Status: official source integration completed and pushed in commit `42bf4e513dd682d8fcf673c658f32d352af42664`. The repository version and Railway image pin are v1.2.7. Full hosted CI, actual image startup, isolated migration/recovery and authenticated tenant verification remain release gates. Do not merge or deploy until those gates pass and a human approves.
 
 ## Outcome
 
@@ -10,7 +10,7 @@ Upgrade iPix from official v1.2.2 to v1.2.7 in one reviewed integration while pr
 
 Destination: source tree and .openbot-upstream.json.
 Reference: https://github.com/CopilotKit/OpenBot/blob/v1.2.7/docs/upstream-upgrades.md — Prepare a fork integration; https://github.com/amoai-tech/ipix-open/blob/main/scripts/integrate-upstream.ts — existing local integration CLI.
-Use the verified tag v1.2.7 at 843b8029f210eee732b52f9458e4b23582111d44 and current recorded `upstreamCommit` (not `previousUpstreamCommit`) bf3c31dacafc23a3c93dc7776ccb673890c45921. Recheck both and latest origin/main before integrating. Do not blindly copy upstream defaults, overwrite config/ipix, squash history, resolve conflicts with blanket ours/theirs or edit migration history.
+Historical integration procedure (already completed for this candidate; do not rerun against the upgraded branch). Use the verified tag v1.2.7 at 843b8029f210eee732b52f9458e4b23582111d44 and the original v1.2.2 `upstreamCommit` (not `previousUpstreamCommit`) bf3c31dacafc23a3c93dc7776ccb673890c45921. Recheck both and latest origin/main before integrating. Do not blindly copy upstream defaults, overwrite config/ipix, squash history, resolve conflicts with blanket ours/theirs or edit migration history.
 
 **Preferred:** run the existing [Propose upstream upgrade workflow](https://github.com/amoai-tech/ipix-open/actions/workflows/upstream-upgrade.yml) on main with the verified tag and commit. It requires opt-in and a properly scoped GitHub App for workflow changes. It starts from main and creates its own upgrade PR on success; it does not update this preparation branch. Review the generated candidate and consolidate into one upgrade PR before merging anything. Do not run both integration paths concurrently.
 
@@ -31,6 +31,11 @@ Use the verified tag v1.2.7 at 843b8029f210eee732b52f9458e4b23582111d44 and curr
     "refs/heads/main:refs/remotes/origin/main" \
     "refs/heads/$PR_BRANCH:refs/remotes/origin/$PR_BRANCH"
   PR_HEAD=$(git rev-parse "refs/remotes/origin/$PR_BRANCH")
+  # Push all intended preparation commits first, including commits on other local branches.
+  # If a local preparation branch exists, refuse to omit any of its commits.
+  if git show-ref --verify --quiet "refs/heads/$PR_BRANCH"; then
+    git merge-base --is-ancestor "refs/heads/$PR_BRANCH" "$PR_HEAD"
+  fi
   git merge-base --is-ancestor refs/remotes/origin/main "$PR_HEAD"
   test "$(git show "$PR_HEAD:.openbot-upstream.json" | jq -er '.upstreamCommit')" = "$BASELINE"
   test "$(git ls-remote https://github.com/CopilotKit/OpenBot.git refs/tags/v1.2.7 | cut -f1)" = "$UPSTREAM_COMMIT"
@@ -47,7 +52,7 @@ Use the verified tag v1.2.7 at 843b8029f210eee732b52f9458e4b23582111d44 and curr
 )
 ```
 
-The existing script resolves the base ref in the original repository before cloning, so the exact fetched PR commit is valid. The distinct local candidate branch avoids a name collision and preserves the preparation commits. If the ancestry check fails, first merge current main into the PR branch in a separate clean issue worktree, resolve conflicts individually, test and push normally; then rerun the block with a new candidate directory. If the recorded baseline changed, stop and reassess the target release. If the integrator exits 2, inspect its retained conflict/check report, resolve deliberately and complete the upstream record and checks before continuing. Do not bypass the failed checks.
+The existing script resolves the base ref in the original repository before cloning, so the exact fetched PR commit is valid. The distinct local candidate branch avoids a name collision. Push all intended preparation commits before integrating; the ancestry guard refuses an unpushed or divergent local preparation branch. Reconcile those commits in a separate clean issue worktree, merge current main if necessary, resolve conflicts individually, test and push normally. Should the recorded baseline change, stop and reassess the target release. An integrator exit of 2 requires inspecting its retained conflict/check report and completing the upstream record and checks before continuing. Do not bypass failed checks.
 
 After completing steps 2 and 3, verify the report, commit the reviewed runtime/policy adjustments and run the following publication checks. The candidate's automatically configured origin is the local source checkout, not necessarily GitHub; push explicitly to the canonical GitHub repository. Fetch the current remote heads first and stop if either is no longer an ancestor. No force-push is allowed.
 
@@ -110,10 +115,12 @@ bun run test:ci
 bash scripts/check-ipix-railway-image.sh
 ```
 
-Confirm test paths and commands still exist after integration; adapt only to upstream changes. Run required hosted CI including Chromium/WebKit and applicable desktop upgrade checks. Verify exact SHA, deployed image and /release (if supported), /health, synthetic authenticated fashion chat, reload/restart, approval controls, organization A/B denial, and backup/restore. Coordinate Railway packaging with PR #14 and isolated account tests with PR #16. Do not deploy or merge without human approval. Production domain and entitlement remain unverified.
+Confirm test paths and commands still exist after integration; adapt only to upstream changes. Run all mandatory GitHub Actions checks, including Chromium, WebKit and applicable desktop upgrade checks. Verify exact SHA, deployed image and /release (if supported), /health, synthetic authenticated fashion chat, reload/restart, approval controls, organization A/B denial, and backup/restore. Coordinate Railway packaging with PR #14 and isolated account tests with PR #16. Do not deploy or merge without human approval. Production domain and entitlement remain unverified.
 
-## Status at creation
+## Implementation evidence and remaining gates
 
-GitHub main inspected at d0e19a2fa97dc9eee7448611b25c4a06002ff75f. Upstream tag verified through GitHub. Local workstation command remains pending; no source integration, package install, tests or migrations executed. Graphify does not index ipix-open. This document is a durable handoff, not evidence of implementation. Keep the PR draft until actual source integration and exact-head verification are complete.
+GitHub main was inspected at d0e19a2fa97dc9eee7448611b25c4a06002ff75f. The hosted integration reported three conflicts; the official local CLI reproduced them. Commit 42bf4e513dd682d8fcf673c658f32d352af42664 includes both histories and the resolved integration, was pushed to PR #24, and preserves config/ipix. Bun 1.4.3 frozen install, 148 focused tests, format, lint, types, frontend build and API lint passed. The two targeted real-browser files finished with 96 passes, two optional screenshot skips and no failures. These are local proofs of that commit, not full hosted CI or deployed application proof. The release manifest attestation and matching Railway digest were verified. The full CI run found a sunset-window compatibility failure and a release-startup test mismatch; use the latest PR checks for current results.
+
+Graphify does not index ipix-open. Database migration/recovery, installed App least-privilege authentication, authenticated staging workflows, tenant isolation and live deployment are still unverified. Keep the PR unmerged until all applicable release gates are proven and a human approves.
 
 Linear: https://linear.app/amo100/issue/IPI-1490
