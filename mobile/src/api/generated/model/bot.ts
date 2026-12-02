@@ -38,12 +38,14 @@ export interface Bot {
    * @nullable
    */
   endpoint: string | null;
-  /** Whether a key is set for its address. Never the key. */
+  /** Whether a key is set for its address. Never the key. Set or replace it with updateBot's auth, and remove it with removeBotKey. A run its address refuses with 401 or 403 ends in a RUN_ERROR whose code is BOT_KEY_REFUSED, so a client can offer the way to this Bot's key. */
   hasAuth: boolean;
   /** Whether it holds a credential for calling OpenBot's tools back. Never the credential. */
   hasCallbackToken: boolean;
   /** Whether its owner asked for it to have a computer of its own. isolationActive says whether it has one now. */
   isolated: boolean;
+  /** The computer it works on: browser, the Bot's own browser computer, which every Bot has unless told otherwise; or windows, the Windows computer of the person it works for: in a conversation, theirs; in a routine, its owner's. One at a time. Experimental. */
+  computer?: string;
   /** What the starter Bot is told, kept apart from its role description. Only the starter Bot has instructions. */
   instructions?: string;
   /** What runs it, by the name a person reads ("LangChain", "OpenBot"). Absent when OpenBot doesn't know. */

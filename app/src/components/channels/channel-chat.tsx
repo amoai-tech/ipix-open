@@ -24,6 +24,7 @@ import {
   shownAnswer,
   useConversationQuestion,
 } from "@/components/approvals/question-notice";
+import { BotKeyRefusedNotice } from "@/components/channels/bot-key-refused-notice";
 import { ChannelWorkRows } from "@/components/channels/channel-work";
 import { attachmentModality } from "@/components/channels/chat-messages";
 import { toAgentOptions } from "@/components/channels/composer";
@@ -42,12 +43,14 @@ import {
 } from "@/components/channels/stopped-connection-notice";
 import {
   seedMessage,
+  shownTranscript,
   takeFirstMessage,
   transcriptMessages,
 } from "@/components/channels/transcript-messages";
 import { VoiceCallWidget } from "@/components/channels/voice-call-widget";
 import { HandoffResumeNotice } from "@/components/computer/handoff-resume-notice";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
+import { BOT_KEY_REFUSED } from "@/lib/agents/key-link";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import {
   answerPersonQuestionMutationOptions,
@@ -84,7 +87,11 @@ import {
 } from "@/lib/channels/turns-finished-away";
 import { publishedPlaygroundQueryOptions } from "@/lib/components/queries";
 import { useConversationActivity } from "@/lib/computers/activity";
-import { channelAgentId, useActiveBot } from "@/lib/copilot/active-bot";
+import {
+  channelAgentId,
+  useActiveBot,
+  useActiveBotIs,
+} from "@/lib/copilot/active-bot";
 import {
   observeApprovalAgent,
   whileObserved,
@@ -96,6 +103,7 @@ import {
   followCarriedRun,
   followServerTurn,
   isTurnWork,
+  letGoHere,
   serverCarriesTurn,
   stopCarriedTurn,
   turnAnswered,
@@ -104,13 +112,22 @@ import {
 import { ConversationProvider } from "@/lib/copilot/conversation";
 import { afterMs, joinWithin } from "@/lib/copilot/join-thread";
 import {
+  keepTranscript,
+  keptTranscript,
+  transcriptEra,
+} from "@/lib/copilot/kept-transcripts";
+import {
   askRunEnding,
   askRunGoing,
   askRunLiveness,
+  askTimes,
+  type QuietEnding,
   quietRunPeriod,
   RUN_ENDED_UNHEARD,
   RUN_UNREACHABLE,
+  SILENT_AFTER_ASKS,
   startedRunId,
+  UNANSWERED_TRIES,
   watchQuietRun,
 } from "@/lib/copilot/quiet-run";
 import {
@@ -126,13 +143,17 @@ import {
   followLastRun,
   laterRunFailure,
   laterRunReason,
+  type RunFailure,
   refusedForPerson,
   refusedRun,
   requestNotMade,
+  runErrorCode,
   stoppedReason,
   TURN_CUT_OFF,
 } from "@/lib/copilot/stopped-turn";
 import {
+  HISTORY_READ_CEILING_MS,
+  readShare,
   readThreadMessages,
   withCurrentA2uiVersions,
 } from "@/lib/copilot/thread-messages";
@@ -749,6 +770,15 @@ export function ChannelChat({
   const fresh = first !== null;
   const firstOfFresh = useRef(fresh);
 
+  /**
+   * What this conversation showed the last time it was open, drawn while its history is read again
+   * (`lib/copilot/kept-transcripts.ts`). Taken once per mount. None for a conversation just started
+   * from the compose screen: it has no history, and its first message is already drawn.
+   */
+  const [kept] = useState(() =>
+    seed === null ? keptTranscript(channel.threadId) : null,
+  );
+
   /** Cleared by the send-on-mount effect without restarting it. */
   const seedRef = useRef(first);
 
@@ -800,6 +830,11 @@ export function ChannelChat({
    * swaps in, so no read of the store adds it back (`snapshot-removed.ts`).
    */
   const snapshotRemoved = useRef(new Set<string>());
+  /**
+   * The reads of this conversation's history that share one request while it is on its way: the
+   * opening's, the one after a slow join and the refreshes (`HISTORY_READ_CEILING_MS`).
+   */
+  const [historyShare] = useState(readShare);
   useEffect(
     () => watchSnapshotRemovals(agent, snapshotRemoved.current),
     [agent],
@@ -855,8 +890,11 @@ export function ChannelChat({
    * ends in a failed run (`followLastRun`), so the failure is still there after a reload. Cleared by
    * the next turn.
    */
-  // Its sentence, or the server's refusal kept whole when it is OpenBot holding off (drawn calmly).
-  const [runError, setRunError] = useState<Failure | null>(null);
+  /*
+   * Its sentence, or the server's refusal kept whole when it is OpenBot holding off (drawn calmly),
+   * with the RUN_ERROR's code where it carried one (`BOT_KEY_REFUSED` draws the way to the key).
+   */
+  const [runError, setRunError] = useState<RunFailure | null>(null);
   // A hold is about now: said until the organization answers again, then gone (lib/held-ends.ts).
   useClearWhenHoldEnds(runError, () =>
     setRunError((shown) => (shown === runError ? null : shown)),
@@ -929,7 +967,13 @@ export function ChannelChat({
     let answering = false;
     // This run's stored copy is on screen, so the cleanup has it to take down.
     let earlyUp = false;
-    const early = readThreadMessages(channel.threadId, runtimeAgentId);
+    // Shared, so every read of this opening is this one request: see `HISTORY_READ_CEILING_MS`.
+    // Only what is newer than what was kept, when anything was (`historyAnchor`).
+    const early = readThreadMessages(channel.threadId, runtimeAgentId, {
+      share: historyShare,
+      known: kept?.messages,
+      knownUnreadable: kept?.unreadable,
+    });
     void early.then((stored) => {
       if (
         current &&
@@ -953,7 +997,7 @@ export function ChannelChat({
     void (async () => {
       let joined: "connected" | "deadline" | "gave up" = "deadline";
       // How a kept join's turn was found to have ended, and how to stop watching it.
-      let keptEnded: "over" | "unreachable" | null = null;
+      let keptEnded: QuietEnding | null = null;
       // The run the join last heard start, to ask how it ended.
       let keptRunId: string | null = null;
       let stopKept = () => {};
@@ -1003,6 +1047,8 @@ export function ChannelChat({
             const quiet = watchQuietRun({
               ask: () => askRunLiveness(channel.id),
               quietMs: quietRunPeriod.ms,
+              // Going on the server with nothing heard here: followed by a join of its own below.
+              silentAfter: SILENT_AFTER_ASKS,
             });
             const hearing = agent.subscribe({
               onEvent: ({ event }) => {
@@ -1046,7 +1092,12 @@ export function ChannelChat({
        */
       // What this join said of a turn that ended unheard, for a turn it then finds went on.
       let saidStopped: Failure | null = null;
-      if (keptEnded !== null && current && turnsRef.current === 0) {
+      if (
+        keptEnded !== null &&
+        keptEnded !== "silent" &&
+        current &&
+        turnsRef.current === 0
+      ) {
         setRestoring(false);
         const finished =
           keptEnded === "over" &&
@@ -1072,7 +1123,10 @@ export function ChannelChat({
        */
       const failed = joined === "connected" ? lastRun.failure() : null;
       if (failed !== null && current && turnsRef.current === 0) {
-        setRunError((shown) => shown ?? { message: failed });
+        const code = lastRun.failureCode();
+        setRunError(
+          (shown) => shown ?? { message: failed, ...(code ? { code } : {}) },
+        );
       }
 
       /*
@@ -1114,7 +1168,13 @@ export function ChannelChat({
         const fresh =
           joined === "connected" && usable !== null
             ? usable
-            : await readThreadMessages(channel.threadId, runtimeAgentId);
+            : // The opening's read, if it is still on its way: asked again, a long history is
+              // built again from the start.
+              await readThreadMessages(channel.threadId, runtimeAgentId, {
+                share: historyShare,
+                known: kept?.messages,
+                knownUnreadable: kept?.unreadable,
+              });
         // A read that worked counts: one failing after it does not say the history is lost.
         const stored =
           fresh.availability === "unavailable" && usable !== null
@@ -1164,15 +1224,18 @@ export function ChannelChat({
       } finally {
         // Cleared on failure too: placeholders over an empty transcript promise messages that are
         // never coming. The stored copy goes in the same commit as the history takes its place.
+        // EXCEPT A READ STILL ON ITS WAY, which the refresh below waits for: the history of a long
+        // conversation is coming, and the placeholder says so until it is here or every try has
+        // failed (`pull`). Taken down here, the conversation showed as empty in the meantime.
         if (current) {
           earlyUp = false;
-          setRestoring(false);
+          if (!(askAgain && pullHistoryRef.current)) setRestoring(false);
           setEarlyHistory(null);
         }
         // Release even on join/restore failure; the gate orders messages, not withholds them.
         openJoinGate.current();
       }
-      if (askAgain && current) pullHistoryRef.current?.();
+      if (askAgain && current) pullHistoryRef.current?.({ opening: true });
       /*
        * A TURN THE SERVER IS STILL CARRYING ON IS FOLLOWED FROM HERE. The join above streams the run
        * going when the conversation opened, and ends with it; the server then carries the turn on in
@@ -1192,7 +1255,8 @@ export function ChannelChat({
         const followed = await followServerTurn({
           agent,
           conversationId: channel.id,
-          heard: keptRunId,
+          // A run this join stopped hearing is followed too, by a join of its own.
+          heard: keptEnded === "silent" ? null : keptRunId,
           join: () => {
             if (!following) {
               following = true;
@@ -1242,6 +1306,9 @@ export function ChannelChat({
     runtimeAgentId,
     joins,
     fresh,
+    historyShare,
+    // Taken once per mount, so it never restarts the join; read by the history reads above.
+    kept,
   ]);
 
   /*
@@ -1262,7 +1329,9 @@ export function ChannelChat({
    * the platform's read of the thread can be a beat behind it.
    */
   /* The read below, for a turn that ends without the roster saying so: see `carryingOn`. */
-  const pullHistoryRef = useRef<(() => void) | null>(null);
+  const pullHistoryRef = useRef<
+    ((asked?: { opening?: boolean }) => void) | null
+  >(null);
   /*
    * NOT WHILE THIS TAB'S OWN TURN IS GOING. A Bot's line said here from elsewhere can land while a
    * turn of this tab's is still reaching it: a task the Bot handed off finishes and its result is
@@ -1301,11 +1370,16 @@ export function ChannelChat({
     let lastSeen = initialActivity;
     let cancelled = false;
 
-    const pull = () => {
+    /*
+     * `opening`: read for the opening, whose own read may still be on its way and is joined. Any
+     * other read is for news (a Bot's turn, a turn finished away, OpenBot answering again), which a
+     * read begun before it may not hold, so it asks the store again.
+     */
+    const pull = ({ opening = false }: { opening?: boolean } = {}) => {
       const version = ++historyReadVersion.current;
       const isCurrent = () =>
         !cancelled && version === historyReadVersion.current;
-      void (async () => {
+      const refresh = async () => {
         /*
          * NOT BEFORE THE JOIN HAS REPLAYED THE THREAD. The join (above) rebuilds the transcript by
          * replaying the thread's events onto the messages the agent holds when it starts, and a Bot's
@@ -1332,21 +1406,41 @@ export function ChannelChat({
             await new Promise((resolve) => setTimeout(resolve, delayMs));
           }
           if (!isCurrent()) return;
-          const stored = await readThreadMessages(
-            channel.threadId,
-            runtimeAgentId,
-          );
+          /*
+           * WAITED FOR, HOWEVER LONG A LONG HISTORY TAKES, and the opening's read joined rather than
+           * asked again: nothing here holds a message back, so a read that is only slow is not a
+           * failure. "Unavailable" is now the store refusing, or not answering in all that time.
+           */
+          const read = () =>
+            readThreadMessages(channel.threadId, runtimeAgentId, {
+              share: historyShare,
+              fresh: !opening,
+              deadlineMs: HISTORY_READ_CEILING_MS,
+            });
+          let stored = await read();
+          /*
+           * REFUSED FOR TOO MANY REQUESTS (429), IT IS ASKED AGAIN, NOT SAID TO BE GONE. Nothing is
+           * lost: the store says to come back a little later. The next read waits the Retry-After it
+           * gave, doubled for each refusal in a row (`sharedRead`), for as long as it is refused, and
+           * what is on screen stays. It used to count as a failed try, and three tries inside one
+           * Retry-After said "Couldn't load earlier messages" about a conversation that had lost
+           * nothing, and never read it again.
+           */
+          while (stored.tooManyRequests && isCurrent()) stored = await read();
           if (!isCurrent()) return;
           // A turn of this tab's began while the read was out: it is read again once that ends.
           if (ownTurnGoing()) return;
           if (stored.availability === "unavailable") {
             // Only an exhausted refresh with no successful read is a failure to announce. Keep the
-            // last known ready notice when the store already answered this refresh cycle.
-            if (delayMs === 1500 && !sawReady) {
+            // last known ready notice when the store already answered this refresh cycle. A store
+            // that gave no answer in all that time is not asked again at once: it would only build
+            // the same history again, behind the one it is still building.
+            if ((delayMs === 1500 || stored.noAnswer) && !sawReady) {
               setHistoryAvailability("unavailable");
               setHistoryReadFailed(true);
               unanswered.current = true;
             }
+            if (stored.noAnswer) return;
             continue;
           }
           sawReady = true;
@@ -1364,6 +1458,15 @@ export function ChannelChat({
           current.setMessages(messages);
           return;
         }
+      };
+      void (async () => {
+        try {
+          await refresh();
+        } finally {
+          // The placeholder an opening left up for this read (see the join's `finally`) comes
+          // down with it, whatever it found. A later read that took over takes it down itself.
+          if (isCurrent()) setRestoring(false);
+        }
       })();
     };
 
@@ -1379,7 +1482,7 @@ export function ChannelChat({
      * A turn of this channel that outlived the chat it was started in, finished now. Its reply was stored and never
      * streamed here, so it is read: see `turns-finished-away.ts`.
      */
-    const offFinishedAway = onTurnFinishedAway(channel.id, pull);
+    const offFinishedAway = onTurnFinishedAway(channel.id, () => pull());
     /*
      * A Bot's line in this conversation that the list has no row to carry: a task's thread, kept
      * out of the list. Read as a listed conversation's is, and not when it is this tab's own
@@ -1417,7 +1520,7 @@ export function ChannelChat({
         !sameActivity(selfReportedBotActivity.current, initialActivity) &&
         !openedWith(initialActivity)
       ) {
-        pull();
+        pull({ opening: true });
       }
     })();
     return () => {
@@ -1433,6 +1536,7 @@ export function ChannelChat({
     joinGatePromise,
     joinedPromise,
     runtimeAgentId,
+    historyShare,
   ]);
 
   /*
@@ -1469,6 +1573,8 @@ export function ChannelChat({
 
   // Tool calls from this conversation act on this coworker's own computer.
   useActiveBot(runtimeAgentId);
+  // The calls in what was kept are drawn for this Bot only once it is the one declared (`useActiveBotIs`).
+  const declared = useActiveBotIs(runtimeAgentId);
   // And what they did there is what the Activity pane beside its screen lists, whichever way they ran.
   useConversationActivity(runtimeAgentId, agent.messages);
 
@@ -1507,6 +1613,42 @@ export function ChannelChat({
     voicePending: voiceArchive.pending,
     voiceWaitedOut,
   });
+
+  /*
+   * Kept on leaving, for the next time it is opened: what the agent holds once its history is in.
+   * Not when the history never came in (still loading, unavailable, or only the stored copy drawn over
+   * a replay still going): what the agent holds then is part of the conversation, and the picture
+   * kept before is the better one.
+   */
+  const historyInRef = useRef(false);
+  historyInRef.current =
+    !historyLoading && earlyHistory === null && historyAvailability === "ready";
+  /*
+   * NOT WHILE ITS BOT IS WORKING. What is on screen of a turn still going is part way, and drawn
+   * again from memory nothing would be running on that screen yet: a command still running on the
+   * computer read "Run a command, interrupted" until the join caught up with the turn. Such a
+   * conversation loads as one never kept, and what was kept before it is let go.
+   */
+  const workingRef = useRef(false);
+  /*
+   * And how many of its stored messages could not be read, so a conversation opened again still says
+   * so: its next read is of the whole history rather than only what is new (`knownUnreadable`).
+   */
+  const unreadableRef = useRef(unreadable);
+  unreadableRef.current = unreadable;
+  useEffect(() => {
+    const threadId = channel.threadId;
+    // Into the store it opened in: signing out empties it before this conversation closes.
+    const openedIn = transcriptEra();
+    return () => {
+      if (!historyInRef.current) return;
+      keepTranscript(
+        threadId,
+        workingRef.current ? [] : agentRef.current.messages,
+        { openedIn, unreadable: unreadableRef.current },
+      );
+    };
+  }, [channel.threadId]);
   // While the connection line shows, it says why the history is missing; this does not repeat it.
   const historyNotice = connection.lost
     ? null
@@ -1557,6 +1699,14 @@ export function ChannelChat({
    * does, and the box is left empty: handed back with Send ready, it only asked to be refused again.
    */
   const turnRefused = useRef(false);
+  /**
+   * The run going now already said why it failed, in its RUN_ERROR. The runtime's client then fails
+   * the run as well (`onRunFailed`, carrying the same words), which for a turn still counted here
+   * said the failure a second time and, said without the RUN_ERROR's code, dropped the way on that
+   * code draws: found in OpenBot Cloud's real product, where a Bot's agent refusing its key ended
+   * the turn with no link to the key. Cleared as each run starts.
+   */
+  const runErrorSaid = useRef(false);
   /** A run of the turn going here failed because its stream reached this browser out of shape. */
   const streamBroke = useRef(false);
   /** The person stopped the turn going here (Stop, or Send now): a run it aborted is not a failure. */
@@ -1733,6 +1883,11 @@ export function ChannelChat({
    * The server's run goes on after the browser's copy of it fails, so the store can be a moment
    * behind: read again, a little later each time, until it holds every Bot message this turn drew
    * and none of them shorter than drawn here. A read that never gets there still merges what it has.
+   *
+   * Each read is given as long as an ask about the run is (`askTimes`), not the moment a message
+   * waiting to be sent can spare. Found on OpenBot Cloud with the server taking 10 to 30 seconds to
+   * answer anything: a run that finished could not be read back in a second and a half, four times
+   * over, and the turn said the Bot had stopped.
    */
   const readBackFromThread = async (
     target: typeof agent,
@@ -1740,7 +1895,13 @@ export function ChannelChat({
   ): Promise<boolean> => {
     for (const delayMs of READ_BACK_DELAYS_MS) {
       await afterMs(delayMs);
-      const stored = await readThreadMessages(channel.threadId, runtimeAgentId);
+      const stored = await readThreadMessages(
+        channel.threadId,
+        runtimeAgentId,
+        {
+          deadlineMs: askTimes.answerMs,
+        },
+      );
       if (stored.availability !== "ready") continue;
       const merged = mergeStoredMessages(target.messages, stored.messages, {
         readBack: true,
@@ -1808,6 +1969,9 @@ export function ChannelChat({
     if (isReadyRef.current) {
       await joinGatePromise;
     }
+    // Sent while a long history is still on its way (`pull`): the turn shows rather than waiting
+    // behind the placeholder, and the history is read again once the turn is over.
+    setRestoring(false);
 
     // Every wait is behind us, so this is the agent the screen is actually rendering. Read once and
     // used throughout, so the message, the repair and the run cannot land on two different agents.
@@ -1972,6 +2136,8 @@ export function ChannelChat({
             return going.liveness;
           },
           quietMs: quietRunPeriod.ms,
+          // This run going on the server with nothing of it heard here: joined again below.
+          silentAfter: SILENT_AFTER_ASKS,
         });
         const hearing = target.subscribe({
           /*
@@ -2013,6 +2179,12 @@ export function ChannelChat({
           hearing.unsubscribe();
         });
         if (ended !== "ran") {
+          /*
+           * THIS RUN IS GOING ON THE SERVER AND NOTHING OF IT REACHES HERE (`SILENT_AFTER_ASKS`).
+           * Not stopped: its stream is let go of, and the thread is joined again below, which
+           * replays what this browser missed and streams the rest of the run in.
+           */
+          const silent = ended === "silent";
           // The run is let go of here; whatever it does later is not this turn's any more.
           run.catch(() => undefined);
           /*
@@ -2023,20 +2195,25 @@ export function ChannelChat({
            */
           stoppedHere.current = true;
           // Not while the server carries the turn on: a stop reaches the thread's run, which is its.
-          if (carried === null) {
+          // Nor a run going that this browser only stopped hearing: it is followed below.
+          if (carried === null && !silent) {
             try {
               copilotkit.stopAgent({ agent: target });
             } catch {
               // Nothing left to stop.
             }
-          }
+          } else letGoHere(copilotkit, target);
           const detached = target.detachActiveRun().catch(() => undefined);
           awaitingReply.current = false;
+          // Whether the follow below ended on asks the server did not answer.
+          let lostTouch = false;
           // What the thread holds is what was saved: read back when the runtime can be asked.
-          if (ended === "over") {
-            let ending = heardRunId
-              ? await askRunEnding(channel.id, heardRunId)
-              : "unknown";
+          if (ended === "over" || silent) {
+            // A run still going has no ending yet: it is asked for once the run is followed to it.
+            let ending =
+              heardRunId && !silent
+                ? await askRunEnding(channel.id, heardRunId)
+                : "unknown";
             /*
              * A TURN THE SERVER CARRIED ON IS FOLLOWED, AND JUDGED BY ITS LAST RUN. The server runs a
              * Bot's computer steps itself and carries a turn on in runs of its own: past a run's step
@@ -2048,37 +2225,61 @@ export function ChannelChat({
              * judged by the last run the thread holds. What a replay says of a run that failed
              * along the way is not this turn's last word, so it is not said (`quietReplay`).
              */
-            if (carried !== null || ending !== "finished") {
+            if (carried !== null || silent || ending !== "finished") {
               await detached;
               quietReplay.current = true;
               let last: string | null = null;
               try {
-                const replayed = await followCarriedRun({
-                  agent: target,
-                  join: joinThread(target),
-                  conversationId: channel.id,
-                  quietMs: quietRunPeriod.ms,
-                });
-                last = replayed.runId;
-                if (
-                  replayed.ended === "joined" &&
-                  !turnAnswered(target.messages)
-                )
-                  last =
-                    (await followServerTurn({
-                      agent: target,
-                      conversationId: channel.id,
-                      heard: last ?? heardRunId,
-                      join: joinThread(target),
-                      quietMs: quietRunPeriod.ms,
-                      stopped: stoppedSince(stops),
-                    })) ?? last;
+                /*
+                 * A RUN STILL GOING IS FOLLOWED AGAIN, NOT SAID TO HAVE STOPPED. Found on OpenBot
+                 * Cloud: a Bot's subagents worked for minutes with nothing of the run reaching the
+                 * page, the server too slow meanwhile to answer the page's asks in time, and the
+                 * follow ended on the asks it could not answer. The run was asked how it ended while
+                 * it was still going, and the turn said "The Bot stopped before it finished" over a
+                 * run that went on to succeed. A run the server says has no ending yet, followed by a
+                 * join that lost touch with it, is followed again, as often as a quiet run is asked
+                 * about (`UNANSWERED_TRIES`), each time as long as the server answers.
+                 */
+                for (let round = 1; ; round += 1) {
+                  const replayed = await followCarriedRun({
+                    agent: target,
+                    join: joinThread(target),
+                    conversationId: channel.id,
+                    quietMs: quietRunPeriod.ms,
+                  });
+                  last = replayed.runId ?? last;
+                  lostTouch = replayed.ended === "unreachable";
+                  if (
+                    replayed.ended === "joined" &&
+                    !turnAnswered(target.messages)
+                  )
+                    last =
+                      (await followServerTurn({
+                        agent: target,
+                        conversationId: channel.id,
+                        heard: last ?? heardRunId,
+                        join: joinThread(target),
+                        quietMs: quietRunPeriod.ms,
+                        stopped: stoppedSince(stops),
+                      })) ?? last;
+                  // The run the turn is judged by: the last one the thread holds.
+                  const judged: string | null =
+                    last ?? carried ?? (silent ? heardRunId : null);
+                  if (judged === null || (judged === heardRunId && !silent))
+                    break;
+                  ending = await askRunEnding(channel.id, judged);
+                  if (
+                    !(lostTouch && ending === "going") ||
+                    round >= UNANSWERED_TRIES ||
+                    stoppedSince(stops)()
+                  )
+                    break;
+                }
               } finally {
                 quietReplay.current = false;
               }
-              last ??= carried;
-              if (last !== null && last !== heardRunId)
-                ending = await askRunEnding(channel.id, last);
+              // The server says the run stopped: that is what is said, in touch or not.
+              if (ending === "stopped") lostTouch = false;
             }
             const whole = await readBackFromThread(target, existingMessageIds);
             if (whole) reportReadBack(target);
@@ -2116,8 +2317,15 @@ export function ChannelChat({
            * the conversation follows its next run as it appears (`carriedByServer`).
            */
           if (carriedByServerRef.current) break;
+          /*
+           * A run this browser lost touch with is not said to have stopped unless the server says it
+           * did: OpenBot lost touch with it, which is what happened.
+           */
           setRunError({
-            message: ended === "over" ? RUN_ENDED_UNHEARD : RUN_UNREACHABLE,
+            message:
+              ended === "unreachable" || lostTouch
+                ? RUN_UNREACHABLE
+                : RUN_ENDED_UNHEARD,
           });
           break;
         }
@@ -2366,6 +2574,8 @@ export function ChannelChat({
       truer?: Promise<Failure>,
       /** The server refused the run for the person; see `turnRefused`. */
       refused = false,
+      /** The code the RUN_ERROR that ended it carried, kept with the sentence (`RunFailure`). */
+      code?: string,
     ) => {
       if (quietReplay.current) return;
       if (!awaitingReply.current && !(laterRun && turnsRef.current > 0)) return;
@@ -2380,7 +2590,15 @@ export function ChannelChat({
        */
       const refusedMessage = refused ? turnMessageId.current : null;
       const say = (sentence: Failure) => {
-        if (refusedMessage === null) return setRunError(sentence);
+        if (refusedMessage === null)
+          // The same failure said again without its code keeps the code (`RunFailure`).
+          return setRunError((shown) =>
+            shown?.code &&
+            shown.message === sentence.message &&
+            !(sentence as RunFailure).code
+              ? shown
+              : sentence,
+          );
         setRefusals((now) =>
           new Map(now).set(refusedMessage, sentence.message),
         );
@@ -2389,7 +2607,7 @@ export function ChannelChat({
           queryKey: channelKeys.refusedTurns(channel.id),
         });
       };
-      if (!truer) return say({ message });
+      if (!truer) return say({ message, ...(code ? { code } : {}) });
       void truer.then((sentence) => {
         // The next turn clears the failure; a sentence about the one before it is dropped.
         if (turnFailure.current !== message) return;
@@ -2400,15 +2618,20 @@ export function ChannelChat({
     const subscription = agent.subscribe?.({
       // Both surfaces fall back to the same sentence, from the same place, so a person who uses
       // both is not told two different things about the same silence.
+      onRunInitialized: () => {
+        runErrorSaid.current = false;
+      },
       onRunErrorEvent: ({ event }) => {
         // Seen failing here is read, though the roster never hears of it (mark-read.ts).
         runEndedIn(channel.id);
+        runErrorSaid.current = true;
         fail(
           stoppedReason(event?.message),
           true,
           undefined,
           // Or a turn the server keeps as refused: its Bot's engine couldn't take it.
           refusedForPerson(event?.message) || refusedRun(event),
+          runErrorCode(event),
         );
       },
       onRunFailed: ({ error }) => {
@@ -2437,6 +2660,8 @@ export function ChannelChat({
            * after one, and said again here it was the refusal a second time, as the turn's last line.
            */
           if (stoppedHere.current || turnRefused.current) return;
+          // Nor a run whose RUN_ERROR already said why, code and all (`runErrorSaid`).
+          if (runErrorSaid.current) return;
           const said = laterRunFailure(error);
           // A request refused may be OpenBot holding off, which the server is asked about first.
           if (said)
@@ -2674,10 +2899,30 @@ export function ChannelChat({
    * running, so what is typed meanwhile is queued, and a turn waits for the join gate.
    */
   const earlyShown = earlyHistory !== null;
-  // Every render, as the transcript's messages always were: the agent's list changes in place.
+  /*
+   * Every render, as the transcript's messages always were: the agent's list changes in place. The
+   * stored history while the join replays it, which empties the agent (see `earlyHistory`), and
+   * before even that read is in, what was kept from the last time this conversation was open.
+   */
+  const shown = shownTranscript({
+    live: earlyShown ? earlyHistory : agent.messages,
+    kept: declared ? (kept?.messages ?? null) : null,
+    loading: historyLoading,
+  });
+  /**
+   * A copy is on screen, not the agent's messages: the stored history the join is replaying, or what
+   * was kept from last time. Either is drawn as described above, with nothing in it that adds a turn.
+   */
+  const copyShown = earlyShown || shown.fromKept;
+  // A turn going, as `pending` below counts one: what is on screen is not kept on leaving.
+  workingRef.current =
+    agent.isRunning ||
+    turnsInFlight > 0 ||
+    turnsAway > 0 ||
+    carryingOn ||
+    carriedByServer;
   const refused = withRefusedTurns(
-    // The stored history while the join replays it, which empties the agent: see `earlyHistory`.
-    transcriptMessages(earlyShown ? earlyHistory : agent.messages, seed),
+    transcriptMessages(shown.messages, seed),
     storedRefusals ?? [],
   );
   for (const [messageId, sentence] of refusals)
@@ -2690,7 +2935,7 @@ export function ChannelChat({
       agentId={localAgentId}
       threadId={channel.threadId}
     >
-      <ConversationProvider ask={earlyShown ? null : askFromComponent}>
+      <ConversationProvider ask={copyShown ? null : askFromComponent}>
         <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
           <VoiceCallWidget
             call={call}
@@ -2708,12 +2953,6 @@ export function ChannelChat({
             // Remounted per conversation, so opening one puts the caret in its composer once.
             autoFocus
             threadId={channel.threadId}
-            // The clock beside `+`: a routine for the Bot this conversation talks to, posting here.
-            routine={
-              channel.active
-                ? { agentId: runtimeAgentId, channelId: channel.id }
-                : undefined
-            }
             voiceCall={
               call.available
                 ? {
@@ -2795,7 +3034,7 @@ export function ChannelChat({
                 <QuestionNotice
                   avatarSeed={botSeed}
                   botName={botName}
-                  disabled={earlyShown}
+                  disabled={copyShown}
                   onAnswered={answerTo}
                   question={question}
                 />
@@ -2814,7 +3053,7 @@ export function ChannelChat({
                 <HandoffResumeNotice
                   botId={runtimeAgentId}
                   agent={agent}
-                  ready={isReady && !restoring && !earlyShown && channel.active}
+                  ready={isReady && !restoring && !copyShown && channel.active}
                   run={async () => {
                     setRunsInFlight((count) => count + 1);
                     try {
@@ -2919,7 +3158,9 @@ export function ChannelChat({
              * above.
              */
             queueWhileBusy
-            restoring={historyLoading}
+            // Not while what was kept from last time is up: that is a transcript, drawn as one.
+            restoring={historyLoading && !shown.fromKept}
+            kept={shown.fromKept}
             /*
              * Read-only, because one place that stops every renderer from acting on the stored copy
              * is safer than guarding each one: an A2UI surface's button sends its press straight to
@@ -2927,7 +3168,7 @@ export function ChannelChat({
              * has not confirmed. Only the stored copy's rows: what is queued meanwhile can still be
              * taken back. This lasts at most until the join ends or a live turn takes the screen.
              */
-            readOnly={earlyShown}
+            readOnly={copyShown}
             /*
              * The run, not the turn. Stop reaches a run through the core's abort controller, and that
              * controller does not exist until `say` has finished waiting for the runtime agent — so
@@ -2964,15 +3205,29 @@ export function ChannelChat({
              * the conversation's connection stopped.
              */
             stoppedNotice={
-              (runError !== null || refused.refusals.size > 0) && picksModel ? (
-                <StoppedConnectionNotice
-                  channelId={channel.id}
-                  onChooseModel={() => openComposerModelPicker()}
-                  said={[
-                    ...(runError !== null ? [runError.message] : []),
-                    ...refused.refusals.values(),
-                  ]}
-                />
+              runError?.code === BOT_KEY_REFUSED ||
+              ((runError !== null || refused.refusals.size > 0) &&
+                picksModel) ? (
+                <>
+                  {/*
+                   * The Bot's agent refused its key: the way to the key, under the turn, for
+                   * whoever manages the Bot. The run that ended is this conversation's Bot's.
+                   */}
+                  {runError?.code === BOT_KEY_REFUSED ? (
+                    <BotKeyRefusedNotice botId={runtimeAgentId} />
+                  ) : null}
+                  {(runError !== null || refused.refusals.size > 0) &&
+                  picksModel ? (
+                    <StoppedConnectionNotice
+                      channelId={channel.id}
+                      onChooseModel={() => openComposerModelPicker()}
+                      said={[
+                        ...(runError !== null ? [runError.message] : []),
+                        ...refused.refusals.values(),
+                      ]}
+                    />
+                  ) : null}
+                </>
               ) : undefined
             }
             /*
