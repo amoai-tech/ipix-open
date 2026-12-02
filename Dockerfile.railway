@@ -10,7 +10,7 @@ COPY management-agent/package.json management-agent/package.json
 COPY tokens/package.json tokens/package.json
 RUN bun install --frozen-lockfile
 COPY tsconfig.base.json release-policy.json ./
-COPY app/index.html app/vite.config.ts app/tsconfig.json app/
+COPY app/index.html app/artifact-print.html app/vite.config.ts app/tsconfig.json app/
 COPY app/src/ app/src/
 COPY app/public/ app/public/
 COPY tokens/ tokens/

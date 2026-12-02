@@ -22,6 +22,7 @@ docker run --rm --network none --user apiuser --entrypoint /bin/sh "$image" -ec 
     test "$PORT" = 3001
     test "$SERVER_PORT" = 3001
     test -s /app/app/dist/index.html
+    test -s /app/app/dist/artifact-print.html
     if grep -q __OPENBOT_WS_PORT__ /app/app/dist/index.html; then
         echo "Dev-only socket port in production HTML" >&2
         exit 1

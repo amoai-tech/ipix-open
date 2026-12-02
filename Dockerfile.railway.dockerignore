@@ -8,6 +8,7 @@
 !app/
 !app/package.json
 !app/index.html
+!app/artifact-print.html
 !app/vite.config.ts
 !app/tsconfig.json
 !app/src/
