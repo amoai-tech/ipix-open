@@ -10,30 +10,69 @@ Upgrade iPix from official v1.2.2 to v1.2.7 in one reviewed integration while pr
 
 Destination: source tree and .openbot-upstream.json.
 Reference: https://github.com/CopilotKit/OpenBot/blob/v1.2.7/docs/upstream-upgrades.md — Prepare a fork integration; https://github.com/amoai-tech/ipix-open/blob/main/scripts/integrate-upstream.ts — existing local integration CLI.
-Use the verified tag v1.2.7 at 843b8029f210eee732b52f9458e4b23582111d44 and recorded previous upstream commit bf3c31dacafc23a3c93dc7776ccb673890c45921. Recheck both and latest origin/main before integrating. Do not blindly copy upstream defaults, overwrite config/ipix, squash history, resolve conflicts with blanket ours/theirs or edit migration history.
+Use the verified tag v1.2.7 at 843b8029f210eee732b52f9458e4b23582111d44 and current recorded `upstreamCommit` (not `previousUpstreamCommit`) bf3c31dacafc23a3c93dc7776ccb673890c45921. Recheck both and latest origin/main before integrating. Do not blindly copy upstream defaults, overwrite config/ipix, squash history, resolve conflicts with blanket ours/theirs or edit migration history.
 
-On the development workstation, use a NEW standalone candidate under /home/sk/ipix-open-wt/ (not a worktree in /tmp). Do not reset the canonical checkout. The CLI reads the local source ref; fetch origin/main first and verify the candidate starts at the same commit.
+**Preferred:** run the existing [Propose upstream upgrade workflow](https://github.com/amoai-tech/ipix-open/actions/workflows/upstream-upgrade.yml) on main with the verified tag and commit. It requires opt-in and a properly scoped GitHub App for workflow changes. It starts from main and creates its own upgrade PR on success; it does not update this preparation branch. Review the generated candidate and consolidate into one upgrade PR before merging anything. Do not run both integration paths concurrently.
+
+**Local fallback:** use the official integration CLI on the existing preparation branch, not main alone. Set `IPIX_CHECKOUT` to the absolute path of the canonical checkout and `CANDIDATE_DIR` to a new absolute path beneath the dedicated sibling worktree directory required by [iPix engineering rules](engineering-rules.md). On the designated workstation use its prescribed directory; CI-managed checkouts are exempt from the developer worktree location rule. The parent directory must exist; the candidate itself must not exist. The candidate is a standalone clone, not a linked worktree. Do not reset or modify the canonical checkout's working files. The following commands require Bash, Git, jq and the repository-pinned Bun.
 
 ```bash
-cd /home/sk/ipix-open
-git fetch origin main
-git ls-remote https://github.com/CopilotKit/OpenBot.git refs/tags/v1.2.7
-git show origin/main:.openbot-upstream.json
-bun scripts/integrate-upstream.ts \
-  --repository . \
-  --output /home/sk/ipix-open-wt/ipi-1490-v127-candidate \
-  --branch chore/ipi-1490-openbot-v1.2.7 \
-  --base refs/remotes/origin/main \
-  --baseline bf3c31dacafc23a3c93dc7776ccb673890c45921 \
-  --upstream https://github.com/CopilotKit/OpenBot.git \
-  --tag refs/tags/v1.2.7 \
-  --commit 843b8029f210eee732b52f9458e4b23582111d44 \
-  --checks ci
+(
+  set -euo pipefail
+  : "${IPIX_CHECKOUT:?Set the canonical checkout path}"
+  : "${CANDIDATE_DIR:?Set a new absolute candidate path}"
+  cd "$IPIX_CHECKOUT"
+  test -d "$(dirname "$CANDIDATE_DIR")"
+  test ! -e "$CANDIDATE_DIR"
+  PR_BRANCH=chore/ipi-1490-openbot-v1.2.7
+  UPSTREAM_COMMIT=843b8029f210eee732b52f9458e4b23582111d44
+  BASELINE=bf3c31dacafc23a3c93dc7776ccb673890c45921
+  git fetch origin \
+    "refs/heads/main:refs/remotes/origin/main" \
+    "refs/heads/$PR_BRANCH:refs/remotes/origin/$PR_BRANCH"
+  PR_HEAD=$(git rev-parse "refs/remotes/origin/$PR_BRANCH")
+  git merge-base --is-ancestor refs/remotes/origin/main "$PR_HEAD"
+  test "$(git show "$PR_HEAD:.openbot-upstream.json" | jq -er '.upstreamCommit')" = "$BASELINE"
+  test "$(git ls-remote https://github.com/CopilotKit/OpenBot.git refs/tags/v1.2.7 | cut -f1)" = "$UPSTREAM_COMMIT"
+  bun scripts/integrate-upstream.ts \
+    --repository "$IPIX_CHECKOUT" \
+    --output "$CANDIDATE_DIR" \
+    --branch upgrade/ipi-1490-v1.2.7-local \
+    --base "$PR_HEAD" \
+    --baseline "$BASELINE" \
+    --upstream https://github.com/CopilotKit/OpenBot.git \
+    --tag refs/tags/v1.2.7 \
+    --commit "$UPSTREAM_COMMIT" \
+    --checks ci
+)
 ```
 
-If the local integrator requires a local branch ref, use a clean source checkout with main equal to origin/main as described in the official guide; do not reset unrelated local changes. Inspect retained conflicts/report if it exits 2. The hosted alternative is the existing https://github.com/amoai-tech/ipix-open/actions/workflows/upstream-upgrade.yml (requires opt-in, and a properly scoped upgrade GitHub App for workflow changes). Do not create a second upgrade PR: reconcile the candidate into this branch preserving both histories and the preparation commit, then push normally. Never force-push.
+The existing script resolves the base ref in the original repository before cloning, so the exact fetched PR commit is valid. The distinct local candidate branch avoids a name collision and preserves the preparation commits. If the ancestry check fails, first merge current main into the PR branch in a separate clean issue worktree, resolve conflicts individually, test and push normally; then rerun the block with a new candidate directory. If the recorded baseline changed, stop and reassess the target release. If the integrator exits 2, inspect its retained conflict/check report, resolve deliberately and complete the upstream record and checks before continuing. Do not bypass the failed checks.
 
-PASS: candidate includes current main and verified upstream commit as ancestors; .openbot-upstream.json matches the accepted tag; config/ipix and all existing security/CI safeguards retained or explicitly reviewed.
+After completing steps 2 and 3, verify the report, commit the reviewed runtime/policy adjustments and run the following publication checks. The candidate's automatically configured origin is the local source checkout, not necessarily GitHub; push explicitly to the canonical GitHub repository. Fetch the current remote heads first and stop if either is no longer an ancestor. No force-push is allowed.
+
+```bash
+(
+  set -euo pipefail
+  cd "${CANDIDATE_DIR:?Set the candidate path}"
+  PR_BRANCH=chore/ipi-1490-openbot-v1.2.7
+  IPIX_REMOTE=https://github.com/amoai-tech/ipix-open.git
+  git fetch "$IPIX_REMOTE" \
+    "refs/heads/main:refs/remotes/ipix/main" \
+    "refs/heads/$PR_BRANCH:refs/remotes/ipix/$PR_BRANCH"
+  git merge-base --is-ancestor refs/remotes/ipix/main HEAD
+  git merge-base --is-ancestor "refs/remotes/ipix/$PR_BRANCH" HEAD
+  git merge-base --is-ancestor 843b8029f210eee732b52f9458e4b23582111d44 HEAD
+  test "$(jq -er '.upstreamCommit' .openbot-upstream.json)" = 843b8029f210eee732b52f9458e4b23582111d44
+  test -z "$(git status --porcelain)"
+  git diff --check refs/remotes/ipix/main...HEAD
+  git push "$IPIX_REMOTE" "HEAD:refs/heads/$PR_BRANCH"
+)
+```
+
+If the remote branch moves during the push, a non-fast-forward rejection is expected: fetch, reconcile the new commits, and rerun verification. This updates PR #24 without rewriting its history.
+
+PASS: candidate includes current main, current preparation branch and verified upstream commit as ancestors; .openbot-upstream.json matches the accepted tag; config/ipix and all existing security/CI safeguards retained or explicitly reviewed.
 
 ## 2. Align runtime and migration policy — ADAPT
 
@@ -42,10 +81,12 @@ References:
 - https://github.com/CopilotKit/OpenBot/releases/tag/v1.2.3 — four startup migrations, 0194–0197.
 - https://github.com/CopilotKit/OpenBot/releases/tag/v1.2.4 — six startup migrations, 0198–0203; audit secret scrubbing and request limits.
 - https://github.com/CopilotKit/OpenBot/releases/tag/v1.2.5 — three startup migrations, 0204–0206; optional versioned artifact storage and separate origin.
+- https://github.com/CopilotKit/OpenBot/releases/tag/v1.2.6 — no new migrations or settings; schema remains `0206_artifacts_collab`. Review artifact permission compatibility, account-deletion safeguards, conversation scroll and person-wait recovery. Test permissions and recovery using synthetic identities only; do not exercise account deletion on real customers.
 - https://github.com/CopilotKit/OpenBot/releases/tag/v1.2.7 — no additional migrations; desktop sign-in repair.
+- https://github.com/CopilotKit/OpenBot/blob/v1.2.6/release-policy.json and https://github.com/CopilotKit/OpenBot/blob/v1.2.7/release-policy.json — both include `0193_ai_connections_privatemode` in `database.from`, target `0206_artifacts_collab`, and list v1.2.2 in `upgrade.fromVersions`. v1.2.7 also accepts v1.2.6. Both declare `rollbackCompatible: false` and `recovery: restore-backup`. Review these contracts for the fork rather than copying them blindly.
 - https://github.com/CopilotKit/OpenBot/releases/download/v1.2.7/release-manifest.json — verify official immutable image references and publisher attestation following the upstream guide.
 
-Use the release's actual image digest and coordinated frontend/backend versions. The upstream source checkout and Railway Dockerfile must agree. Review the database transition from 0193_ai_connections_privatemode to 0206_artifacts_collab; verify against actual manifest. Never assume a previous binary can recover a migrated database, and do not enable public artifact sharing or storage until separately approved. Use isolated synthetic storage and backup/restore; no production credentials or customer writes.
+Use the release's actual image digest and coordinated frontend/backend versions. The upstream source checkout and Railway Dockerfile must agree. Review the 13 startup migrations (4 + 6 + 3 + 0 + 0) across v1.2.3–v1.2.7, from 0193_ai_connections_privatemode to 0206_artifacts_collab; verify against actual manifest and isolated runtime. Never assume a previous binary can recover a migrated database, and do not enable public artifact sharing or storage until separately approved. Use isolated synthetic storage and backup/restore; no production credentials or customer writes.
 
 PASS: immutable image provenance, paired frontend/backend, reviewed compatible release policy, successful direct migration and recovery rehearsal. STOP if source or image identity, license or data isolation is unproven.
 
