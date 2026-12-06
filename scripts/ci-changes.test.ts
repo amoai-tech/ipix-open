@@ -68,6 +68,20 @@ const running = (decision: ReturnType<typeof decide>) =>
     .map(([output]) => output)
     .sort();
 
+test("same-repository upstream upgrade PRs always get full CI", () => {
+  const pr = { ...PR, headRef: "upgrade/upstream-123" };
+  const proof = deps({
+    passed: { c2: ALL_CI },
+    changes: { c2: ["README.md"] },
+  });
+  expect(running(decide("ci", pr, proof))).toEqual(
+    running(decide("ci", undefined, proof)),
+  );
+  expect(running(decide("desktop", pr, proof))).toEqual(
+    running(decide("desktop", undefined, proof)),
+  );
+});
+
 describe("what a changed file is", () => {
   test("documents, tests and code, on paths from this tree", () => {
     for (const path of [

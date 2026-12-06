@@ -910,7 +910,9 @@ jobs:
     timeout-minutes: 5 # usually seconds
     if: >-
       github.event_name != 'pull_request' ||
-      contains(github.event.pull_request.labels.*.name, 'full-ci')
+      contains(github.event.pull_request.labels.*.name, 'full-ci') ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.head_ref, 'upgrade/upstream-'))
     outputs:
       components: ${{ steps.list.outputs.components }}
     steps:
@@ -980,21 +982,42 @@ jobs:
   # remembering to add it to a list, and a job that was skipped for the wrong reason is not a pass.
   # A job `changes` found nothing to do for is skipped and passes; `changes` itself must succeed, so
   # a decision that failed skips nothing.
+  ipix-release-pin:
+    name: iPix release image provenance
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify version, migration target and attested image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/verify-ipix-release-pin.sh
+
   verify:
     name: verify
     runs-on: ubuntu-latest
     timeout-minutes: 5 # usually seconds
     if: always()
-    needs: [changes, static, api, mobile, app-browser, app-browser-webkit, app-browser-desktop, test, test-total, changed-tests, startup, langgraph-ts, python-harness, python-harness-compose, build, component-list, component-dockerfiles]
+    needs: [changes, static, api, mobile, app-browser, app-browser-webkit, app-browser-desktop, test, test-total, changed-tests, startup, langgraph-ts, python-harness, python-harness-compose, build, component-list, component-dockerfiles, ipix-release-pin]
     steps:
       - name: Require every check
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          RELEASE_PIN: ${{ needs.ipix-release-pin.result }}
           CHANGES: ${{ needs.changes.result }}
           QUEUE_RUN: ${{ needs.changes.outputs.queue_run }}
         run: |
           set -euo pipefail
           echo "$RESULTS"
+          if [ "$RELEASE_PIN" != success ]; then
+            echo "::error::iPix release provenance must pass."
+            exit 1
+          fi
           if [ -n "$QUEUE_RUN" ]; then
             echo "::notice::Tested in the merge queue: $QUEUE_RUN"
             echo "Tested in the merge queue: $QUEUE_RUN" >> "$GITHUB_STEP_SUMMARY"
