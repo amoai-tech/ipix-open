@@ -872,6 +872,12 @@ describe("the rules name the jobs the workflows run", () => {
     expect(list).toContain(
       'bun test --parallel="$TEST_WORKERS" --timeout="$TEST_TIMEOUT_MS" ',
     );
+    const clipboard = (job?.steps ?? [])
+      .map((step) => step.run ?? "")
+      .find((run) => run.includes("copies with one press"));
+    expect(clipboard).toContain(
+      'bun test --timeout="$TEST_TIMEOUT_MS" app/tests/connect-your-ai.test.tsx',
+    );
   });
 
   test("desktop.yml: core, each platform the shared build makes, and the live tests beside them", () => {

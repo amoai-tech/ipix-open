@@ -51,12 +51,12 @@ During advisory rollout, the owning worker performs the review handoff
 before ending its session. With ID, ACTOR and TOKEN set to its current
 task ID, unique session actor and fencing token, run:
 
-    npx -y @tasks-md/cli@0.10.2 update "$ID" --backend git-native --as "$ACTOR" --claim "$TOKEN" --blocked review-pending --json
+    DO_NOT_TRACK=1 npx -y @tasks-md/cli@0.10.2 update "$ID" --backend git-native --as "$ACTOR" --claim "$TOKEN" --blocked review-pending --json
 
 Require exit 0 and JSON status ok, then verify the live remote entry is
 blocked for review and still owned by this actor/token. Only then run:
 
-    npx -y @tasks-md/cli@0.10.2 unclaim "$ID" --backend git-native --as "$ACTOR" --claim "$TOKEN" --json
+    DO_NOT_TRACK=1 npx -y @tasks-md/cli@0.10.2 unclaim "$ID" --backend git-native --as "$ACTOR" --claim "$TOKEN" --json
 
 Require exit 0 and JSON status ok; verify the shared entry remains blocked
 and unclaimed. On failure, stop and report; do not release unblocked work.
