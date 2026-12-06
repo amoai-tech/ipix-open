@@ -23,3 +23,15 @@ How to contribute, and the checks to run: [CONTRIBUTING.md](CONTRIBUTING.md).
 ## iPix-specific rules
 
 For work on the iPix distribution, also follow [iPix engineering rules](docs/ipix/engineering-rules.md). Keep the upstream examples unchanged and the fashion package in config/ipix.
+
+## Task Management
+
+Linear owns product scope, dependencies and completion. The git-native
+tasks-claims log owns execution claims; TASKS.md is a generated snapshot.
+Use the next-task skill for one task per session and the worktree conventions
+in docs/ipix/engineering-rules.md. Verify live Linear, GitHub and the shared
+claim before acting. If a dependency, claim, network or approval is missing,
+stop and report the exact unblock action.
+Authorized feature PR updates are allowed. Production writes and merges
+require the applicable human approval. Keep review-pending tasks blocked.
+See docs/ipix/tasks-queue.md for sync and rollout.
