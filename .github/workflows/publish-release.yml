@@ -330,6 +330,7 @@ jobs:
       # CI's `changes` job asks for it, and a called job cannot have more than its caller grants. On
       # this push event it reads nothing and runs every check.
       actions: read
+      attestations: read
 
   # Main CI is Linux-first. When its result replaces the full release suite,
   # run only the missing startup regressions on the exact release commit.

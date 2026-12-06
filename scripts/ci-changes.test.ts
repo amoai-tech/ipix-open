@@ -68,6 +68,30 @@ const running = (decision: ReturnType<typeof decide>) =>
     .map(([output]) => output)
     .sort();
 
+test("same-repository upstream upgrade PRs always get full CI and Desktop", () => {
+  const pr = {
+    ...PR,
+    headRef: "upgrade/upstream-123",
+    headRepository: "copilotkit/openbot",
+  };
+  const proof = deps({
+    passed: {
+      c2: [...ALL_CI, ...DESKTOP_RULES.flatMap((rule) => rule.checks)],
+    },
+    changes: { c2: ["README.md"] },
+  });
+  expect(running(decide("ci", pr, proof))).toEqual(
+    [...CI_RULES, SUITE_RULE].map((rule) => rule.output).sort(),
+  );
+  expect(running(decide("desktop", pr, proof))).toEqual(["app", "core"]);
+  expect(
+    running(
+      decide("desktop", { ...pr, headRepository: "another/openbot" }, proof),
+    ),
+  ).toEqual([]);
+  expect(running(decide("desktop", PR, proof))).toEqual([]);
+});
+
 describe("what a changed file is", () => {
   test("documents, tests and code, on paths from this tree", () => {
     for (const path of [

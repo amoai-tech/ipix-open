@@ -371,6 +371,12 @@ export function decide(
 ): Decision {
   const rules = rulesOf(workflow);
   if (!pr) return everything(rules, "Not a pull request: everything runs.");
+  if (
+    pr.headRepository.toLowerCase() === pr.repository.toLowerCase() &&
+    pr.headRef.startsWith("upgrade/upstream-")
+  ) {
+    return everything(rules, "OpenBot upgrade: everything runs.");
+  }
   if (pr.labels.includes("full-ci")) {
     return everything(rules, "Labelled full-ci: everything runs.");
   }

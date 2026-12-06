@@ -1,4 +1,5 @@
 name: Propose upstream upgrade
+run-name: OpenBot upgrade ${{ inputs.tag }}
 
 # Forks explicitly opt in. This creates a candidate and PR; it never deploys or merges one.
 #
@@ -37,7 +38,6 @@ jobs:
       contents: read
     outputs:
       status: ${{ steps.status.outputs.status }}
-      baseline: ${{ steps.baseline.outputs.baseline }}
     env:
       UPSTREAM_REPOSITORY: ${{ vars.OPENBOT_UPSTREAM_REPOSITORY || 'CopilotKit/openbot' }}
       UPSTREAM_BASELINE: ${{ vars.OPENBOT_UPSTREAM_COMMIT }}
@@ -63,15 +63,17 @@ jobs:
         name: Resolve recorded upstream baseline
         run: |
           set -euo pipefail
-          [[ "$UPSTREAM_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
-          if [ -z "$UPSTREAM_BASELINE" ] && [ -f .openbot-upstream.json ]; then
-            recorded_repository="$(jq -r .upstreamRepository .openbot-upstream.json)"
-            if [ "$recorded_repository" != "$UPSTREAM_REPOSITORY" ] && [ "$recorded_repository" != "https://github.com/$UPSTREAM_REPOSITORY.git" ]; then
-              echo "::error::Recorded upstream repository differs from configured upstream."
-              exit 1
-            fi
-            UPSTREAM_BASELINE="$(jq -r .upstreamCommit .openbot-upstream.json)"
+          bun scripts/ipix-upstream-repository.ts
+          [[ "$UPSTREAM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --max-time 30 "https://api.github.com/repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
+            jq -e --arg tag "$UPSTREAM_TAG" '.tag_name == $tag and .draft == false and .prerelease == false and (.published_at | type == "string")' >/dev/null ||
+            { echo "::error::Exact tag must have a published stable upstream release."; exit 1; }
+          recorded_commit="$(jq -er .upstreamCommit .openbot-upstream.json)"
+          if [[ -n "$UPSTREAM_BASELINE" && "$UPSTREAM_BASELINE" != "$recorded_commit" ]]; then
+            echo "::error::OPENBOT_UPSTREAM_COMMIT differs from the recorded baseline. Remove the bootstrap variable or set it to the trusted recorded commit, then retry manually."
+            exit 1
           fi
+          UPSTREAM_BASELINE="$recorded_commit"
           [[ "$UPSTREAM_BASELINE" =~ ^[0-9a-f]{40}$ ]]
           echo "UPSTREAM_BASELINE=$UPSTREAM_BASELINE" >> "$GITHUB_ENV"
           echo "baseline=$UPSTREAM_BASELINE" >> "$GITHUB_OUTPUT"
@@ -147,15 +149,15 @@ jobs:
   publish:
     name: push and propose
     needs: integrate
-    if: needs.integrate.outputs.status == 'ready'
+    if: needs.integrate.outputs.status == 'ready' && vars.OPENBOT_UPGRADE_PUBLISH_ISOLATED == 'true'
+    environment: ipix-upstream-publish
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     env:
       UPSTREAM_REPOSITORY: ${{ vars.OPENBOT_UPSTREAM_REPOSITORY || 'CopilotKit/openbot' }}
-      UPSTREAM_BASELINE: ${{ needs.integrate.outputs.baseline }}
+      UPSTREAM_BASELINE: ${{ vars.OPENBOT_UPSTREAM_COMMIT }}
       UPSTREAM_TAG: ${{ inputs.tag }}
       UPSTREAM_COMMIT: ${{ inputs.commit }}
       UPGRADE_BRANCH: upgrade/upstream-${{ github.run_id }}
@@ -174,23 +176,53 @@ jobs:
         with:
           name: upstream-bundle-${{ github.run_id }}
           path: ${{ runner.temp }}/upstream-bundle
-      # GITHUB_TOKEN cannot push a change to .github/workflows, and a pull request it opens gets CI
-      # runs that wait for a maintainer's approval. A GitHub App installation token has neither
-      # limit. Configure one with contents, pull requests and workflows write.
+      # iPix requires a repository-scoped App token; no default-token write fallback.
+      - name: Resolve baseline again from trusted main
+        run: |
+          set -euo pipefail
+          bun scripts/ipix-upstream-repository.ts
+          [[ "$UPSTREAM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --max-time 30 "https://api.github.com/repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
+            jq -e --arg tag "$UPSTREAM_TAG" '.tag_name == $tag and .draft == false and .prerelease == false and (.published_at | type == "string")' >/dev/null ||
+            { echo "::error::Exact tag must have a published stable upstream release."; exit 1; }
+          recorded_commit="$(jq -er .upstreamCommit .openbot-upstream.json)"
+          [[ "$recorded_commit" =~ ^[0-9a-f]{40}$ ]]
+          if [[ -n "$UPSTREAM_BASELINE" && "$UPSTREAM_BASELINE" != "$recorded_commit" ]]; then
+            echo "::error::OPENBOT_UPSTREAM_COMMIT differs from the recorded baseline. Remove the bootstrap variable or set it to the trusted recorded commit, then retry manually."
+            exit 1
+          fi
+          echo "UPSTREAM_BASELINE=$recorded_commit" >> "$GITHUB_ENV"
+          [[ "$UPSTREAM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$UPSTREAM_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          current="v$(jq -er .version package.json)"
+          [[ "$current" != "$UPSTREAM_TAG" ]]
+          [[ "$(printf '%s\n' "$current" "$UPSTREAM_TAG" | sort -V | tail -1)" == "$UPSTREAM_TAG" ]]
+          refs="$(git ls-remote --exit-code "https://github.com/$UPSTREAM_REPOSITORY.git" "refs/tags/$UPSTREAM_TAG" "refs/tags/$UPSTREAM_TAG^{}")"
+          tagged="$(printf '%s\n' "$refs" | awk -v ref="refs/tags/$UPSTREAM_TAG" '$2 == ref {print $1}')"
+          peeled="$(printf '%s\n' "$refs" | awk -v ref="refs/tags/$UPSTREAM_TAG^{}" '$2 == ref {print $1}')"
+          [[ "${peeled:-$tagged}" == "$UPSTREAM_COMMIT" ]]
+      - name: Require configured upgrade App
+        env:
+          APP_CLIENT_ID: ${{ vars.OPENBOT_UPGRADE_APP_CLIENT_ID }}
+        run: |
+          if [[ -z "$APP_CLIENT_ID" ]]; then
+            echo "::error::Configure the scoped upgrade GitHub App before publishing."
+            exit 1
+          fi
       - id: app-token
         if: vars.OPENBOT_UPGRADE_APP_CLIENT_ID != ''
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.OPENBOT_UPGRADE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.OPENBOT_UPGRADE_APP_PRIVATE_KEY }}
+          private-key: ${{ secrets.OPENBOT_UPGRADE_ENV_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
           permission-workflows: write
       - id: push
         name: Verify the candidate and push it
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
-          TOKEN_KIND: ${{ steps.app-token.outputs.token && 'app' || 'github-token' }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TOKEN_KIND: app
           # Credentials for this one push, through gh, and no hook can run.
           GIT_CONFIG_COUNT: "3"
           GIT_CONFIG_KEY_0: credential.helper
@@ -201,7 +233,13 @@ jobs:
           GIT_CONFIG_VALUE_2: /dev/null
         run: |
           set -euo pipefail
-          echo "TOKEN_KIND=$TOKEN_KIND" >> "$GITHUB_ENV"
+          [[ -n "$GH_TOKEN" ]] || { echo "::error::Scoped App token required"; exit 1; }
+          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,url,title --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"
+          if [[ -n "$existing" ]]; then
+            printf 'An upgrade PR already exists:\n%s\n' "$existing" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Finish the existing upgrade PR before publishing another."
+            exit 1
+          fi
           bun scripts/integrate-upstream.ts \
             --publish-bundle "$RUNNER_TEMP/upstream-bundle/candidate.bundle" \
             --repository "$GITHUB_WORKSPACE" --branch "$UPGRADE_BRANCH" \
@@ -212,7 +250,7 @@ jobs:
             --token-kind "$TOKEN_KIND" --summary "$RUNNER_TEMP/verified.json"
       - name: Propose the integration
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -222,12 +260,16 @@ jobs:
             echo "Integrates upstream $UPSTREAM_TAG at $UPSTREAM_COMMIT."
             echo
             echo "Previous upstream baseline: $UPSTREAM_BASELINE."
+            echo "Current source version: $(jq -r .version package.json)."
+            echo "Release notes: https://github.com/$UPSTREAM_REPOSITORY/releases/tag/$UPSTREAM_TAG"
+            echo
+            echo "### Required before merge or deployment"
+            echo "- [ ] Review iPix configuration and API compatibility."
+            echo "- [ ] Verify full CI, security and the attested Railway image digest."
+            echo "- [ ] Verify migration starting/target schema, backup and isolated restore."
+            echo "- [ ] Obtain human approval; deployment and live authenticated certification are separate."
             echo "Candidate remains unaccepted until review and distribution CI pass. Deployment is a separate action."
             echo
-            if [ "$TOKEN_KIND" != app ]; then
-              echo "**CI must be started by hand.** This pull request was opened with \`GITHUB_TOKEN\` because no upgrade GitHub App is configured, so its CI runs wait for a maintainer to approve them (\"Approve workflows to run\" on this pull request). \`GITHUB_TOKEN\` also cannot push changes to \`.github/workflows\`, so an upstream release that changes workflows needs the App."
-              echo
-            fi
             echo "The integration job's regression report and the retained candidate: $RUN_URL"
             echo
             echo "Changed paths:"
@@ -238,12 +280,12 @@ jobs:
             echo
             echo "Before publishing a release from this, review migration and configuration changes and write that release's version, starting versions, database transition, downtime and recovery into \`release-policy.json\`."
           } > "$RUNNER_TEMP/upstream-pr.md"
+          verified_base="$(jq -er .startCommit "$RUNNER_TEMP/verified.json")"
+          remote_main="$(git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)"
+          if [[ "$remote_main" != "$verified_base" ]]; then
+            echo "::error::Main advanced after candidate push. Do not propose this stale branch; retry manually against current main."
+            exit 1
+          fi
           gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$UPGRADE_BRANCH" \
             --title "Integrate upstream $UPSTREAM_TAG" --body-file "$RUNNER_TEMP/upstream-pr.md"
-          if [ "$TOKEN_KIND" != app ]; then
-            {
-              echo "### CI must be started by hand"
-              echo
-              echo "No upgrade GitHub App is configured (OPENBOT_UPGRADE_APP_CLIENT_ID and OPENBOT_UPGRADE_APP_PRIVATE_KEY), so the pull request was opened with GITHUB_TOKEN. Its CI runs wait for a maintainer to approve them on the pull request, and this token cannot push changes to .github/workflows."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+          echo "Upgrade PR proposed with the scoped GitHub App." >> "$GITHUB_STEP_SUMMARY"
