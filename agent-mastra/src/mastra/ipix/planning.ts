@@ -14,11 +14,12 @@ export type ChannelSpec = {
 export type LoadChannelSpecs = (
   channels: readonly string[],
 ) => Promise<Map<string, ChannelSpec>>;
+
 import {
+  type Assumption,
   CurrencySchema,
   emptyResult,
   planningResultFields,
-  type Assumption,
 } from "./planning-types";
 
 /**
@@ -433,22 +434,36 @@ export const generateShotListDraft = createTool({
       styleKeywords,
     } = input;
 
-    const { shots, uncoveredDeliverableWarnings } = buildShotListFromReferences(
-      selectedDeliverables as SelectedDeliverable[],
-      trustedReferenceShotTypes as TrustedReferenceShotType[],
-      productNames,
-      { productCategory, modelType, styleKeywords },
-    );
+    const { shots, uncoveredDeliverableWarnings, uncoveredProductWarnings } =
+      buildShotListFromReferences(
+        selectedDeliverables as SelectedDeliverable[],
+        trustedReferenceShotTypes as TrustedReferenceShotType[],
+        productNames,
+        { productCategory, modelType, styleKeywords },
+      );
 
     // An uncovered deliverable means no trusted reference fits that channel —
     // that's missing business input (a reference gap), not a successful
     // draft; report needs_input with the partial shots still attached rather
     // than status: "ok" hiding the gap inside warnings.
-    if (uncoveredDeliverableWarnings.length > 0) {
+    if (
+      uncoveredDeliverableWarnings.length > 0 ||
+      uncoveredProductWarnings.length > 0
+    ) {
       return {
         ...emptyResult("needs_input", [
           ...uncoveredDeliverableWarnings,
-          "Provide a compatible trustedReferenceShotTypes entry for the channel(s) above, or drop them from selectedDeliverables.",
+          ...(uncoveredDeliverableWarnings.length > 0
+            ? [
+                "Provide a compatible trustedReferenceShotTypes entry for the channel(s) above, or drop them from selectedDeliverables.",
+              ]
+            : []),
+          ...uncoveredProductWarnings,
+          ...(uncoveredProductWarnings.length > 0
+            ? [
+                "Review the shot assignments and provide sourced coverage for each requested look.",
+              ]
+            : []),
         ]),
         shots,
         totalShots: shots.length,

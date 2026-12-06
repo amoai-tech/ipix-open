@@ -29,6 +29,10 @@ test("six-look draft reuses sourced shots, estimated budget and explicit gaps", 
   expect(ShootPlanSchema.safeParse(plan).success).toBe(true);
   expect(plan.deliverablesResult.totalAssets).toBeGreaterThan(0);
   expect(plan.shotListResult?.totalShots).toBeGreaterThan(0);
+  expect(plan.shotListResult?.status).toBe("needs_input");
+  expect(plan.missingInputs).toContain(
+    "Requested look 6 (Look 6) has no sourced shot",
+  );
   expect(
     plan.referencesUsed.every((ref) => ref.id === "synthetic-front-reference"),
   ).toBe(true);
@@ -56,4 +60,27 @@ test("missing trusted references produce no fabricated shots or complete budget"
   expect(plan.shotListResult).toBeNull();
   expect(plan.budgetResult.status).toBe("needs_input");
   expect(plan.referencesUsed).toEqual([]);
+});
+
+test("one named look with compatible sourced shots does not report a look gap", async () => {
+  const plan = await composeShootPlan(
+    { ...input, productNames: ["Look 1"] },
+    {
+      loadChannelSpecs,
+      loadTrustedShotReferences: async () => [
+        {
+          id: "synthetic-front-reference",
+          angle: "Front",
+          description: "Full outfit",
+          channelFit: ["shopify_pdp"],
+        },
+      ],
+    },
+  );
+  expect(plan.shotListResult?.status).toBe("ok");
+  expect(
+    plan.missingInputs.some((message) =>
+      message.includes("has no sourced shot"),
+    ),
+  ).toBe(false);
 });

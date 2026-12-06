@@ -622,14 +622,31 @@ enum ServerFailure {
     NoAnswer(String),
     /// It answered, and not as it should: another token, an older server, an unreadable body.
     Answered(String),
+    /// It answered 429: over its limit for now, and to be asked again after this long
+    /// (`rate_limited`). It is there and the token is good, so nothing here ends.
+    Busy(Duration),
 }
 
 impl std::fmt::Display for ServerFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NoAnswer(said) | Self::Answered(said) => f.write_str(said),
+            Self::Busy(wait) => write!(
+                f,
+                "the server is over its limit; asked again in {}s",
+                wait.as_secs()
+            ),
         }
     }
+}
+
+/// The server's answer read as a `ServerFailure` when it is not a success: `Busy` for a 429, else
+/// `Answered` with `what` and the status.
+fn answered_failure(response: &reqwest::blocking::Response, what: &str) -> ServerFailure {
+    if crate::rate_limited::is(response.status().as_u16()) {
+        return ServerFailure::Busy(crate::rate_limited::wait(response.headers()));
+    }
+    ServerFailure::Answered(format!("{what} failed with HTTP {}", response.status()))
 }
 
 /**
@@ -649,6 +666,9 @@ token, a server older than the route), and Stop and Quit, which stop this broker
 them. A restart the container engine makes alone is held the same way: nothing here can tell it
 from one the Status window asked for, and the host token, which survives both, is what proves the
 server that comes back is this computer's own.
+
+A 429 (the server over its limit, `rate_limited`) is the server answering. It ends nothing, not
+the folders and not the work in flight, and the next ask waits for the `Retry-After` it gave.
 */
 fn broker_loop(inner: Arc<Inner>) {
     let client = match Client::builder()
@@ -672,6 +692,12 @@ fn broker_loop(inner: Arc<Inner>) {
                         "[host access] the server answers again; {restored} folder grant(s) handed back"
                     );
                     holding_since = None;
+                }
+                // Back, and over its limit: it answered, so it is not away. The folders stay held
+                // and are offered again once the wait it gave is over.
+                Err(ServerFailure::Busy(wait)) => {
+                    inner.rest(wait);
+                    continue;
                 }
                 Err(ServerFailure::NoAnswer(error)) => {
                     if since.elapsed() >= inner.config.server_away_grace {
@@ -703,6 +729,15 @@ fn broker_loop(inner: Arc<Inner>) {
         match inner.next_operation(&client) {
             Ok(Some(operation)) => inner.spawn_operation(client.clone(), operation),
             Ok(None) => thread::sleep(inner.config.poll_interval),
+            // Over its limit: the grants and the work in flight are as good as they were. Asked
+            // again only after the wait it gave, never at the usual interval.
+            Err(ServerFailure::Busy(wait)) => {
+                log::info!(
+                    "[host access] the server is over its limit; asking again in {} s",
+                    wait.as_secs()
+                );
+                inner.rest(wait);
+            }
             Err(ServerFailure::NoAnswer(error)) if inner.holds_live_grants() => {
                 log::warn!(
                     "[host access] the server is not answering; holding this computer's folders for up to {} s while it comes back: {error}",
@@ -728,6 +763,20 @@ fn broker_loop(inner: Arc<Inner>) {
 impl Inner {
     fn is_stopped(&self) -> bool {
         self.state.lock().expect("host state poisoned").stopped
+    }
+
+    /// Waits `wait`, and at least a poll interval, before the next ask: a server over its limit
+    /// said how long (`ServerFailure::Busy`). In steps, so Stop ends the wait.
+    fn rest(&self, wait: Duration) {
+        let until = Instant::now() + wait.max(self.config.poll_interval);
+        let step = self.config.poll_interval.max(Duration::from_millis(10));
+        while !self.is_stopped() {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            thread::sleep(left.min(step));
+        }
     }
 
     fn revoke_all_and_stop(&self) -> HostAccessResult<()> {
@@ -767,6 +816,10 @@ impl Inner {
         struct Restored {
             restored: Vec<String>,
         }
+        // Stop must not return while a request can still hand its folders back to the server.
+        // Keep the snapshot and HTTP exchange inside the same effect boundary as Stop. The
+        // broker's client bounds the wait to 15 seconds; the state lock is free during HTTP.
+        let _effect = self.effect_lock.lock().expect("host effect lock poisoned");
         let held = self
             .state
             .lock()
@@ -794,10 +847,7 @@ impl Inner {
                 ServerFailure::NoAnswer(format!("Could not hand the folders back: {error}"))
             })?;
         if !response.status().is_success() {
-            return Err(ServerFailure::Answered(format!(
-                "Handing the folders back failed with HTTP {}",
-                response.status()
-            )));
+            return Err(answered_failure(&response, "Handing the folders back"));
         }
         let restored = response.json::<Restored>().map_err(|error| {
             ServerFailure::Answered(format!(
@@ -861,10 +911,7 @@ impl Inner {
                 ServerFailure::NoAnswer(format!("Could not poll host operation: {error}"))
             })?;
         if !response.status().is_success() {
-            return Err(ServerFailure::Answered(format!(
-                "Host operation poll failed with HTTP {}",
-                response.status()
-            )));
+            return Err(answered_failure(&response, "Host operation poll"));
         }
         let poll = response.json::<DesktopPollResponse>().map_err(|error| {
             ServerFailure::Answered(format!(
@@ -1631,6 +1678,9 @@ impl Inner {
         }
         start.arg(name);
         start.stdout(Stdio::piped()).stderr(Stdio::piped());
+        // Counted from before the engine starts the container, so it is never shorter than the
+        // time the sandbox's `timeout` counted inside it.
+        let started = Instant::now();
         let mut child = start.spawn().map_err(|error| {
             HostAccessError::Runtime(format!("Could not run container engine: {error}"))
         })?;
@@ -1674,6 +1724,7 @@ impl Inner {
             }
             thread::sleep(Duration::from_millis(100));
         }
+        let ran_for = started.elapsed();
         let status = child.wait().map_err(|error| {
             HostAccessError::Runtime(format!("Could not reap host process: {error}"))
         })?;
@@ -1690,6 +1741,7 @@ impl Inner {
             return Ok(Ran {
                 exit_code: 0,
                 oom_killed: false,
+                ran_for,
                 output,
                 truncated,
             });
@@ -1713,6 +1765,7 @@ impl Inner {
             Some(end) if end.engine_error.is_empty() && end.exit_code != 0 => Ok(Ran {
                 exit_code: end.exit_code,
                 oom_killed: end.oom_killed,
+                ran_for,
                 output,
                 truncated,
             }),
@@ -1921,9 +1974,14 @@ fn append_container_create_args(
         Engine::Podman => "bind-nonrecursive=true",
     };
     let readonly = if writable { "" } else { ",readonly" };
+    // The grant keeps its folder canonical for containment checks, which on Windows is the
+    // extended-length form, `\\?\D:\...`. Docker refuses that form as a bind source, so the
+    // mount names the same folder plainly. `plain` keeps the prefix when it carries meaning
+    // (a device name, a trailing space): nothing plainer names that folder.
+    let mount_source = crate::paths::plain(root.to_path_buf());
     command.arg(format!(
         "type=bind,src={},dst={APPROVED_MOUNT}{readonly},{bind_recursion}",
-        root.display()
+        mount_source.display()
     ));
     command.arg("--user");
     command.arg(format!("{uid}:{gid}"));
@@ -2278,6 +2336,8 @@ fn fresh_container_name(operation_id: &str) -> String {
 struct Ran {
     exit_code: i64,
     oom_killed: bool,
+    /// How long the container ran, from before the engine started it until it ended.
+    ran_for: Duration,
     output: Vec<u8>,
     /// Whether anything was dropped from the start of `output` to keep it under the limit.
     truncated: bool,
@@ -2343,16 +2403,27 @@ fn keep_tail(mut bytes: Vec<u8>, limit: usize) -> (Vec<u8>, bool) {
     (bytes, true)
 }
 
-/// What the sandbox itself stopped, whatever was running in it: too long, or too much memory.
+/**
+What the sandbox itself stopped, whatever was running in it: too long, or too much memory.
+
+The time limit's `timeout` stops a command only once it has run for the limit, so a command that
+ended sooner was not stopped for time, whatever its exit code. Before the limit, the memory limit is
+what kills a command (exit 137, SIGKILL): `timeout` sends its kill only after the limit, and the
+engine's only after the limit too. The engine's own `OOMKilled` is not enough to tell: Docker on
+cgroup v2 left it false for about one in nine commands its memory limit killed, measured, when the
+process killed was the command's and not the container's first, and it stayed false. Those were told
+they had run for more than 30 seconds, after half a second.
+*/
 fn stopped_by_sandbox(ran: &Ran, config: &HostAccessConfig) -> Option<HostAccessError> {
-    if ran.oom_killed {
+    let out_of_time = ran.ran_for >= config.operation_timeout;
+    if ran.oom_killed || (ran.exit_code == KILLED_EXIT && !out_of_time) {
         return Some(HostAccessError::Sandbox(format!(
             "The command used more than the local sandbox's {} of memory, so it was stopped. Work \
              on less at once, for example read a large file in parts.",
             config.memory
         )));
     }
-    if ran.exit_code == TIMEOUT_EXIT || ran.exit_code == KILLED_EXIT {
+    if out_of_time && (ran.exit_code == TIMEOUT_EXIT || ran.exit_code == KILLED_EXIT) {
         return Some(timed_out(config));
     }
     None
@@ -3092,6 +3163,75 @@ mod tests {
             .iter()
             .any(|arg| arg.contains("docker.sock") || arg.contains("podman.sock")));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A granted folder is kept canonical, `\\?\D:\...` on Windows; Docker rejects that form as a
+    /// bind source, so the mount names the same folder plainly (#1763).
+    #[cfg(windows)]
+    #[test]
+    fn docker_mount_source_drops_the_extended_length_prefix() {
+        let root = PathBuf::from(r"\\?\D:\dev\MyProject");
+        let config = HostAccessConfig::new(
+            "http://127.0.0.1:3001",
+            "token",
+            Address::new(Engine::Docker, None),
+            DEFAULT_IMAGE,
+            vec![],
+        );
+        let mut command = quiet_command("docker");
+        append_container_create_args(
+            &mut command,
+            &config,
+            "test-instance",
+            "case",
+            &root,
+            false,
+            "true",
+        );
+        let args: Vec<_> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        let mount = args
+            .iter()
+            .find(|arg| arg.starts_with("type=bind,"))
+            .expect("bind mount");
+        assert!(mount.contains(r"src=D:\dev\MyProject"), "{mount}");
+        assert!(!mount.contains(r"\\?\"), "{mount}");
+    }
+
+    /// The prefix stays when it carries meaning: `plain` cannot spell such a folder without it,
+    /// and inventing a different spelling would mount somewhere else.
+    #[cfg(windows)]
+    #[test]
+    fn docker_mount_source_keeps_a_prefix_that_carries_meaning() {
+        let root = PathBuf::from(r"\\?\D:\dev\CON");
+        let config = HostAccessConfig::new(
+            "http://127.0.0.1:3001",
+            "token",
+            Address::new(Engine::Docker, None),
+            DEFAULT_IMAGE,
+            vec![],
+        );
+        let mut command = quiet_command("docker");
+        append_container_create_args(
+            &mut command,
+            &config,
+            "test-instance",
+            "case",
+            &root,
+            false,
+            "true",
+        );
+        let args: Vec<_> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        let mount = args
+            .iter()
+            .find(|arg| arg.starts_with("type=bind,"))
+            .expect("bind mount");
+        assert!(mount.contains(r"src=\\?\D:\dev\CON"), "{mount}");
     }
 
     #[test]
@@ -3916,6 +4056,9 @@ mod tests {
         assert!(inner.require_grant(&operation).is_err());
     }
 
+    /// The body of the server's 429, as the real one sends it.
+    const OVER_THE_LIMIT: &str = r#"{"type":"https://open.bot/errors/rate-limited","title":"Too Many Requests","status":429,"code":"RATE_LIMITED","detail":"Too many call attempts. Try again in a moment."}"#;
+
     /// A server the broker polls that can be taken down and brought back on the same address, as a
     /// restart does: while down it drops every connection unanswered. Records what it answered.
     struct RestartingServer {
@@ -3923,6 +4066,8 @@ mod tests {
         up: Arc<std::sync::atomic::AtomicBool>,
         /// What it answers a hand-back with.
         restore_status: Arc<Mutex<u16>>,
+        /// While set, a poll is answered 429 with this `Retry-After`, as a server over its limit.
+        polls_limited: Arc<Mutex<Option<u64>>>,
         seen: Arc<Mutex<Vec<(String, String)>>>,
         dropped: Arc<AtomicUsize>,
         done: Arc<std::sync::atomic::AtomicBool>,
@@ -3936,6 +4081,7 @@ mod tests {
             let base_url = format!("http://{}", listener.local_addr().unwrap());
             let up = Arc::new(std::sync::atomic::AtomicBool::new(true));
             let restore_status = Arc::new(Mutex::new(200_u16));
+            let polls_limited = Arc::new(Mutex::new(None));
             let seen = Arc::new(Mutex::new(Vec::new()));
             let dropped = Arc::new(AtomicUsize::new(0));
             let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -3946,6 +4092,7 @@ mod tests {
                 dropped.clone(),
                 done.clone(),
             );
+            let worker_limited = polls_limited.clone();
             let thread = thread::spawn(move || loop {
                 let mut stream = match listener.accept() {
                     Ok((stream, _)) => stream,
@@ -3999,27 +4146,46 @@ mod tests {
                     continue;
                 }
                 let body = String::from_utf8(body).unwrap();
-                let (status, answer) = if path.ends_with("/desktop/next") {
-                    (200, r#"{"operations":[],"leaseMs":15000}"#.to_string())
-                } else if path.ends_with("/desktop/restore") {
-                    let status = *worker_status.lock().unwrap();
-                    let presented: serde_json::Value = serde_json::from_str(&body).unwrap();
-                    let restored = presented["grants"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .map(|grant| grant["grantId"].clone())
-                        .collect::<Vec<_>>();
+                let limited = *worker_limited.lock().unwrap();
+                let (status, answer) =
+                    if let (true, Some(_)) = (path.ends_with("/desktop/next"), limited) {
+                        (429, OVER_THE_LIMIT.to_string())
+                    } else if path.ends_with("/desktop/next") {
+                        (200, r#"{"operations":[],"leaseMs":15000}"#.to_string())
+                    } else if path.ends_with("/desktop/restore") {
+                        let status = *worker_status.lock().unwrap();
+                        let presented: serde_json::Value = serde_json::from_str(&body).unwrap();
+                        let restored = presented["grants"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|grant| grant["grantId"].clone())
+                            .collect::<Vec<_>>();
+                        (
+                            status,
+                            serde_json::json!({ "restored": restored }).to_string(),
+                        )
+                    } else {
+                        (404, "{}".to_string())
+                    };
+                worker_seen.lock().unwrap().push((path, body));
+                // A 429 is the real one's: a problem, and how long to wait (one second for a
+                // hand-back over the limit).
+                let (kind, wait) = if status == 429 {
                     (
-                        status,
-                        serde_json::json!({ "restored": restored }).to_string(),
+                        "application/problem+json",
+                        format!("Retry-After: {}\r\n", limited.unwrap_or(1)),
                     )
                 } else {
-                    (404, "{}".to_string())
+                    ("application/json", String::new())
                 };
-                worker_seen.lock().unwrap().push((path, body));
+                let answer = if status == 429 {
+                    OVER_THE_LIMIT.to_string()
+                } else {
+                    answer
+                };
                 let response = format!(
-                    "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                    "HTTP/1.1 {status} Answer\r\nContent-Type: {kind}\r\n{wait}Content-Length: {}\r\nConnection: close\r\n\r\n{answer}",
                     answer.len()
                 );
                 let _ = stream.write_all(response.as_bytes());
@@ -4028,6 +4194,7 @@ mod tests {
                 base_url,
                 up,
                 restore_status,
+                polls_limited,
                 seen,
                 dropped,
                 done,
@@ -4205,6 +4372,137 @@ mod tests {
         let _ = fs::remove_dir_all(root);
     }
 
+    /*
+     * A server over its limit answers 429. The broker read that as a failed poll and ended every
+     * folder the person had approved, then asked again at its usual interval, which kept the server
+     * over its limit. A 429 is the server answering: the folders stay, and the next ask waits for
+     * the Retry-After it gave. The same for a hand-back after a restart.
+     */
+    #[test]
+    fn a_server_over_its_limit_keeps_the_folders_and_is_asked_again_only_after_its_wait() {
+        let server = RestartingServer::start();
+        let (host, root) = polling_broker(&server, Duration::from_secs(60));
+        wait_until("the broker polled", || server.asked("/desktop/next") >= 2);
+
+        *server.polls_limited.lock().unwrap() = Some(1);
+        let before = server.asked("/desktop/next");
+        wait_until("a poll was answered 429", || {
+            server.asked("/desktop/next") > before
+        });
+        let limited_at = Instant::now();
+        let answered_429 = server.asked("/desktop/next");
+        // The poll interval is 20 ms: at that pace this would be some thirty more polls.
+        thread::sleep(Duration::from_millis(600));
+        assert!(
+            server.asked("/desktop/next") <= answered_429 + 1,
+            "asked {} more times within the second it said to wait",
+            server.asked("/desktop/next") - answered_429
+        );
+        assert!(grant_is_live(&host), "a 429 ended the folders");
+
+        *server.polls_limited.lock().unwrap() = None;
+        wait_until("the broker asked again", || {
+            server.asked("/desktop/next") > answered_429 + 1
+        });
+        assert!(limited_at.elapsed() >= Duration::from_millis(900));
+        assert!(grant_is_live(&host));
+        host.stop_with_machine_stopped();
+        let _ = fs::remove_dir_all(root);
+
+        // Back after a restart, and over its limit for the hand-back: still held, offered again
+        // after the wait, and taken.
+        let server = RestartingServer::start();
+        *server.restore_status.lock().unwrap() = 429;
+        let (host, root) = polling_broker(&server, Duration::from_secs(60));
+        wait_until("the broker polled", || server.asked("/desktop/next") >= 1);
+        restart(&server);
+        wait_until("the folders were offered back", || {
+            server.asked("/desktop/restore") >= 1
+        });
+        thread::sleep(Duration::from_millis(500));
+        assert_eq!(server.asked("/desktop/restore"), 1, "asked again too soon");
+        assert!(
+            grant_is_live(&host),
+            "a 429 to the hand-back ended the folders"
+        );
+        *server.restore_status.lock().unwrap() = 200;
+        wait_until("the folders were offered back again", || {
+            server.asked("/desktop/restore") >= 2
+        });
+        let polls = server.asked("/desktop/next");
+        wait_until("the broker polled after the hand-back", || {
+            server.asked("/desktop/next") > polls
+        });
+        assert!(grant_is_live(&host));
+        host.stop_with_machine_stopped();
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn stop_waits_for_a_folder_hand_back_already_in_flight() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        let (arrived_tx, arrived_rx) = mpsc::channel();
+        let (reply_tx, reply_rx) = mpsc::channel();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            assert!(line.starts_with("POST /api/host-access/desktop/restore "));
+            let mut length = 0;
+            loop {
+                line.clear();
+                reader.read_line(&mut line).unwrap();
+                if line.trim().is_empty() {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':') {
+                    if name.eq_ignore_ascii_case("content-length") {
+                        length = value.trim().parse::<usize>().unwrap();
+                    }
+                }
+            }
+            reader.read_exact(&mut vec![0; length]).unwrap();
+            arrived_tx.send(()).unwrap();
+            reply_rx.recv().unwrap();
+            let answer = r#"{"restored":["grant"]}"#;
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}", answer.len()).unwrap();
+        });
+        let inner = Arc::new(shown_inner(&base_url, Arc::new(DenyAllApprovalUi)));
+        let root = inner.state.lock().unwrap().grants["grant"].root.clone();
+        let restoring = inner.clone();
+        let restore = thread::spawn(move || restoring.restore_grants(&Client::new()));
+        arrived_rx.recv_timeout(Duration::from_secs(20)).unwrap();
+        let host = HostAccess { inner };
+        // The request has arrived and its response is held, so this checks the serialization
+        // boundary even if the scheduler delays the Stop thread below.
+        let restore_holds_effect_lock = host.inner.effect_lock.try_lock().is_err();
+        let stopping = host.inner.clone();
+        let (stopped_tx, stopped_rx) = mpsc::channel();
+        let stop = thread::spawn(move || {
+            let host = HostAccess { inner: stopping };
+            host.stop_with_machine_stopped();
+            stopped_tx.send(()).unwrap();
+        });
+        let finished_before_reply = stopped_rx.recv_timeout(Duration::from_millis(100)).is_ok();
+        // Always release and join the workers, including when checking the unfixed race.
+        reply_tx.send(()).unwrap();
+        restore.join().unwrap().unwrap();
+        stop.join().unwrap();
+        server.join().unwrap();
+        assert!(
+            restore_holds_effect_lock,
+            "hand-back bypassed Stop's effect lock"
+        );
+        assert!(
+            !finished_before_reply,
+            "Stop returned while a hand-back was still in flight"
+        );
+        assert!(!grant_is_live(&host));
+        let _ = fs::remove_dir_all(root);
+    }
+
     #[test]
     fn ordinary_child_folder_under_home_is_allowed_but_home_itself_is_not() {
         let Some(home) = home_dir() else {
@@ -4260,6 +4558,53 @@ mod tests {
         let raw = HostAccessError::Denied("Host path /Users/example/.ssh is unavailable".into());
         let said = public_error_message(&raw, &config);
         assert!(!said.contains("/Users/example"));
+    }
+
+    /*
+     * FOUND IN CI, on the live sandbox test: a command its 32m memory limit killed after 0.4 s was
+     * told it had run for more than 30 seconds. Docker on cgroup v2 reports `OOMKilled` false for
+     * some of the commands its memory limit kills (4 of 35 on a measured runner, and false still a
+     * second later), and exit 137 was read as the time limit's kill. The exit codes and timings are
+     * the ones measured there.
+     */
+    #[test]
+    fn a_kill_before_the_time_limit_is_the_memory_limit_and_never_the_time_limit() {
+        let mut config = HostAccessConfig::new(
+            "http://127.0.0.1:3001",
+            "token",
+            Address::new(Engine::Docker, None),
+            DEFAULT_IMAGE,
+            vec![],
+        );
+        config.memory = "32m".into();
+        let said = |exit_code, oom_killed, ran_for| {
+            let ran = Ran {
+                exit_code,
+                oom_killed,
+                ran_for,
+                output: Vec::new(),
+                truncated: false,
+            };
+            stopped_by_sandbox(&ran, &config).map(|stopped| stopped.to_string())
+        };
+        let memory = Some(
+            "The command used more than the local sandbox's 32m of memory, so it was stopped. \
+             Work on less at once, for example read a large file in parts."
+                .to_owned(),
+        );
+        let time = Some(timed_out_sentence(&config));
+        let (soon, late) = (Duration::from_millis(400), config.operation_timeout);
+
+        // Killed by its memory limit, with the flag and without it.
+        assert_eq!(said(137, true, soon), memory);
+        assert_eq!(said(137, false, soon), memory);
+        // Stopped by its time limit: TERM was enough, or it took the KILL after it.
+        assert_eq!(said(124, false, late + Duration::from_secs(1)), time);
+        assert_eq!(said(137, false, late + Duration::from_secs(1)), time);
+        // A 124 of the command's own, before the limit, is its exit code and not the sandbox's.
+        assert_eq!(said(124, false, soon), None);
+        assert_eq!(said(1, false, soon), None);
+        assert_eq!(said(0, false, soon), None);
     }
 }
 

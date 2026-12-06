@@ -8,7 +8,7 @@ import {
   IconLoader2,
   IconPlayerRecordFilled,
   IconTrash,
-} from "@tabler/icons-react";
+} from "@/components/icons";
 import { type UseMutationOptions, useMutation } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -299,12 +299,12 @@ export function StoppedIcon({
   return stopped.empty || stopped.kept || stopped.retrying ? (
     <IconAlertTriangle
       aria-hidden="true"
-      className={cn("text-amber-600 dark:text-amber-400", className)}
+      className={cn("text-warning", className)}
     />
   ) : (
     <IconCircleCheck
       aria-hidden="true"
-      className={cn("text-emerald-600 dark:text-emerald-400", className)}
+      className={cn("text-success", className)}
     />
   );
 }

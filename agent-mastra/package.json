@@ -3,10 +3,11 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@ai-sdk/anthropic": "*",
-    "@ai-sdk/openai": "*",
-    "@mastra/core": "*",
-    "mastra": "*",
+    "@ai-sdk/anthropic": "4.0.97",
+    "@ai-sdk/openai": "4.0.109",
+    "@mastra/core": "1.87.0",
+    "mastra": "1.41.0",
     "zod": "4.6.7"
-  }
+  },
+  "packageManager": "bun@1.4.3"
 }

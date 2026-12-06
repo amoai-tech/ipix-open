@@ -218,7 +218,11 @@ export function buildShotListFromReferences(
   trustedReferenceShotTypes: TrustedReferenceShotType[],
   productNames: string[] = [],
   selectionContext: ReferenceSelectionContext = {},
-): { shots: BuiltShot[]; uncoveredDeliverableWarnings: string[] } {
+): {
+  shots: BuiltShot[];
+  uncoveredDeliverableWarnings: string[];
+  uncoveredProductWarnings: string[];
+} {
   const allowedReferenceIds = new Set(
     trustedReferenceShotTypes.map((r) => r.id),
   );
@@ -228,6 +232,7 @@ export function buildShotListFromReferences(
   // (or fallback-generated) id can collide across deliverables, which would
   // otherwise make one deliverable's shots incorrectly cover another's.
   const uncoveredDeliverableWarnings: string[] = [];
+  const coveredProductPositions = new Set<number>();
 
   for (let di = 0; di < selectedDeliverables.length; di++) {
     const deliverable = selectedDeliverables[di];
@@ -251,10 +256,13 @@ export function buildShotListFromReferences(
     // using productNames[0] — with one name every shot still gets it, with
     // several each deliverable's shots get their own instead of discarding
     // every name after the first.
+    const productPosition =
+      productNames.length > 0 ? di % productNames.length : undefined;
     const productName =
-      productNames.length > 0
-        ? productNames[di % productNames.length]
-        : undefined;
+      productPosition === undefined ? undefined : productNames[productPosition];
+    if (productPosition !== undefined && productName?.trim()) {
+      coveredProductPositions.add(productPosition);
+    }
 
     for (const ref of refs) {
       if (!allowedReferenceIds.has(ref.id)) {
@@ -275,5 +283,14 @@ export function buildShotListFromReferences(
     }
   }
 
-  return { shots, uncoveredDeliverableWarnings };
+  // A named look needs at least one sourced shot; matching one deliverable
+  // does not prove that every requested look is represented.
+  const uncoveredProductWarnings = productNames.flatMap((name, index) =>
+    coveredProductPositions.has(index)
+      ? []
+      : [
+          `Requested look ${index + 1} (${name.trim() || "unnamed"}) has no sourced shot`,
+        ],
+  );
+  return { shots, uncoveredDeliverableWarnings, uncoveredProductWarnings };
 }

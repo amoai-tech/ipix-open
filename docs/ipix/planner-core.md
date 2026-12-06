@@ -9,7 +9,7 @@ This first migration slice runs the existing deterministic iPix shoot planner wi
 - ADAPT: https://github.com/amoai-tech/ipixai/blob/13bf2af385ebbe68a78c652daf5cffa3db95df24/src/mastra/tools/planning.ts — four existing tools; replace Next.js request-cookie reader with mandatory server-side reader injection.
 - ADAPT: https://github.com/amoai-tech/ipixai/blob/13bf2af385ebbe68a78c652daf5cffa3db95df24/src/mastra/tools/compose-shoot-plan.ts — same composition engine; explicitly pass trusted reference readers, validate input, fail when required tools are unavailable. Do not copy the old Next.js authorization client or register tools with browser-supplied reference authority.
 
-Destination: agent-mastra/src/mastra/ipix/. Existing Mastra Core 1.82.0 and locked Zod 4.6.7 are used. No model, memory, remote transport or live application registration is added.
+Destination: agent-mastra/src/mastra/ipix/. Current merged Mastra Core 1.87.0, CLI 1.41.0, Bun 1.4.3 and locked Zod 4.6.7 are used. No model, memory, remote transport or live application registration is added.
 
 ## Verification
 
@@ -19,7 +19,7 @@ bun install --frozen-lockfile --ignore-scripts
 bun test src/mastra/ipix/compose-shoot-plan.test.ts
 ```
 
-Synthetic six-look Shopify request produces 12 proposed assets, 5 draft shots from a single synthetic reference, and a USD 4,365 estimated budget. It is intentionally incomplete: the shots do not establish complete six-look coverage, and missing production fields stay needs_input. Empty references produce no shots or complete budget. Two focused cases passed. No live references or market pricing were asserted.
+Synthetic six-look Shopify request produces 12 proposed assets, 5 draft shots from a single synthetic reference, and a USD 4,365 estimated budget. It is intentionally incomplete: the shots do not establish complete six-look coverage, and missing production fields stay needs_input. Empty references produce no shots or complete budget. The draft explicitly reports each uncovered named look and remains needs_input; no invented shots or coverage claims. No live references or market pricing were asserted.
 
 ## Next product slice
 
