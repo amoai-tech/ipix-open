@@ -26,13 +26,12 @@ For work on the iPix distribution, also follow [iPix engineering rules](docs/ipi
 
 ## Task Management
 
-Linear remains the authority for product scope, ownership, dependencies and
-completion. TASKS.md is a small execution queue, not a second backlog.
-Use the project-local next-task skill for one task per session. Recheck live
-Linear and GitHub ownership before claiming; reuse the issue-specific worktree.
-The file backend is best-effort: one coordinator must serialize claims; it is
-not a collision-free fleet. Stop on unavailable evidence or unchanged blockers.
-Remove a task only after its Linear acceptance criteria and completion are
-verified; keep PR-review or deployment-pending work in the queue.
-Do not merge, publish, deploy, or make sensitive changes without the required
-human approval. Do not roam into other repositories or automatically add work.
+Linear owns product scope, dependencies and completion. The git-native
+tasks-claims log owns execution claims; TASKS.md is a generated snapshot.
+Use the next-task skill for one task per session and the worktree conventions
+in docs/ipix/engineering-rules.md. Verify live Linear, GitHub and the shared
+claim before acting. If a dependency, claim, network or approval is missing,
+stop and report the exact unblock action.
+Authorized feature PR updates are allowed. Production writes and merges
+require the applicable human approval. Keep review-pending tasks blocked.
+See docs/ipix/tasks-queue.md for sync and rollout.

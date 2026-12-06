@@ -1,0 +1,45 @@
+# Adapted from fleet init. Advisory during rollout; no secrets or write token.
+name: tasks-claim-check
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  claim-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+      - name: Validate task queue and claims
+        env:
+          DO_NOT_TRACK: "1"
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ENFORCE: ${{ vars.TASKS_CLAIM_ENFORCE }}
+        shell: bash
+        run: |
+          if [ -f TASKS.md ]; then
+            npx -y @tasks-md/lint@0.10.2 TASKS.md
+          fi
+          git diff --name-only -z "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/tasks-paths"
+          mapfile -d '' paths < "$RUNNER_TEMP/tasks-paths"
+          [ "${#paths[@]}" -gt 0 ] || exit 0
+          task=$(git log "$BASE_SHA..$HEAD_SHA" --format='%(trailers:key=Task,valueonly)' | grep -m1 . || true)
+          claim=$(git log "$BASE_SHA..$HEAD_SHA" --format='%(trailers:key=Task-Claim,valueonly)' | grep -m1 . || true)
+          if git show-ref --verify --quiet refs/remotes/origin/tasks-claims; then
+            git branch tasks-claims refs/remotes/origin/tasks-claims
+            if npx -y @tasks-md/cli@0.10.2 check-push --task="$task" --claim="$claim" -- "${paths[@]}"; then
+              exit 0
+            fi
+          fi
+          if [ "$ENFORCE" = 1 ]; then
+            echo "::error::No verified live task claim"
+            exit 1
+          fi
+          echo "::warning::Claim enforcement is advisory during rollout"

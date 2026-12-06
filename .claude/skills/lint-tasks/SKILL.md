@@ -1,11 +1,10 @@
 ---
 name: lint-tasks
-description: Validate the iPix Open execution queue against the tasks.md spec.
+description: Validate the iPix Open task snapshot and shared claim backend.
+disable-model-invocation: true
 ---
 
 # Lint Tasks
-
-Adapted from https://github.com/tasksmd/tasks.md/tree/main/commands/claude/skills/lint-tasks.
 
 From the iPix Open git root run:
 
@@ -14,6 +13,6 @@ DO_NOT_TRACK=1 npx -y @tasks-md/lint@0.10.2 TASKS.md
 DO_NOT_TRACK=1 npx -y @tasks-md/cli@0.10.2 doctor
 ```
 
-Report actual results. Correct format errors only; never remove tasks
-or alter status automatically. Linear and human approval govern completion.
-The optional fleet-hook warning does not authorize migrating the backend.
+Report actual results. The snapshot is generated; correct queue state via
+reviewed native operations, not automatic edits or removal. See
+docs/ipix/tasks-queue.md.
