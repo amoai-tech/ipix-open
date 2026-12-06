@@ -114,6 +114,40 @@ describe("what a changed file is", () => {
 });
 
 describe("a pull request push", () => {
+  test("Mastra dependency and provider changes require the real runtime test", () => {
+    for (const path of [
+      "agent-mastra/package.json",
+      "agent-mastra/bun.lock",
+      "agent-mastra/Dockerfile",
+      "agent-mastra/src/mastra/provider-env.ts",
+      "shared/model-providers.json",
+      "shared/model-providers.ts",
+      "shared/listen-port.ts",
+      "renovate.json",
+      "scripts/ipix-mastra-docker-smoke.sh",
+      "scripts/check-ipix-mastra-pins.sh",
+    ]) {
+      const decision = decide(
+        "ci",
+        PR,
+        deps({ passed: { c2: ALL_CI }, changes: { c2: [path] } }),
+      );
+      expect(decision.run.ipix_mastra_docker).toBe(true);
+    }
+  });
+
+  test("unrelated workflow edits do not select Mastra Docker", () => {
+    const decision = decide(
+      "ci",
+      PR,
+      deps({
+        passed: { c2: ALL_CI },
+        changes: { c2: [".github/workflows/desktop.yml"] },
+      }),
+    );
+    expect(decision.run.ipix_mastra_docker).toBe(false);
+  });
+
   test("one test file changed since a green push runs that test and the lint, nothing else", () => {
     const decision = decide(
       "ci",
