@@ -14,7 +14,13 @@ public_get() {
 }
 manifest="$tmp/release-manifest.json"
 public_get "https://github.com/CopilotKit/OpenBot/releases/download/$version/release-manifest.json" -o "$manifest"
-digest="$(sha256sum "$manifest" | cut -d' ' -f1)"
+# GNU/Linux and stock macOS provide different SHA-256 commands.
+if command -v sha256sum >/dev/null 2>&1; then
+  digest="$(sha256sum "$manifest" | cut -d' ' -f1)"
+else
+  digest="$(shasum -a 256 "$manifest" | cut -d' ' -f1)"
+fi
+[[ "$digest" =~ ^[0-9a-f]{64}$ ]]
 public_get "https://api.github.com/repos/CopilotKit/OpenBot/attestations/sha256:$digest" |
   jq -ce '.attestations[].bundle | select(type == "object")' > "$tmp/bundles.jsonl"
 test -s "$tmp/bundles.jsonl"

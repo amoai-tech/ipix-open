@@ -34,6 +34,7 @@
       "component list": 1,
       "component dockerfile (*)": 10,
       "iPix release image provenance": 3,
+      "iPix Mastra Docker runtime": 5,
       "verify": 1
     }
   },

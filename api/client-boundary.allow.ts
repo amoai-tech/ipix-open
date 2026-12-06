@@ -498,6 +498,12 @@ export const ALLOWED: Allowed[] = [
     rule: "hand-built-v2",
     why: "read-only shell smoke without a generated client verifies anonymous access to the documented listBots operation is refused",
   },
+  {
+    file: "scripts/ipix-mastra-docker-smoke.sh",
+    what: /^(\/health|\/api\/agents)$/,
+    rule: "third-party",
+    why: "the disposable no-network Mastra container's native HTTP endpoints, never OpenBot's server",
+  },
   // Scripts that run and stop a server on this machine.
   {
     file: "scripts/update-local.ts",

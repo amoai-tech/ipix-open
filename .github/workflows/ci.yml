@@ -63,6 +63,7 @@ jobs:
       # To read which jobs passed on the commits this one sits on.
       actions: read
     outputs:
+      ipix_mastra_docker: ${{ steps.decide.outputs.ipix_mastra_docker }}
       static: ${{ steps.decide.outputs.static }}
       api: ${{ steps.decide.outputs.api }}
       mobile: ${{ steps.decide.outputs.mobile }}
@@ -1016,12 +1017,39 @@ jobs:
       - if: failure()
         uses: $/.github/actions/stop-on-failure
 
+  ipix-mastra-docker:
+    name: iPix Mastra Docker runtime
+    needs: changes
+    if: needs.changes.outputs.ipix_mastra_docker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Reject accidental managed Mastra downgrades
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
+            : "${BASE_SHA:?Missing comparison base SHA}"
+          fi
+          bash scripts/check-ipix-mastra-pins.sh "$BASE_SHA"
+      - run: docker build -f agent-mastra/Dockerfile -t ipix-mastra:ci-smoke .
+      - run: bash scripts/ipix-mastra-docker-smoke.sh ipix-mastra:ci-smoke
+      - if: failure()
+        uses: $/.github/actions/stop-on-failure
+
   verify:
     name: verify
     runs-on: ubuntu-latest
     timeout-minutes: 5 # usually seconds
     if: always()
-    needs: [changes, static, api, mobile, app-browser, app-browser-webkit, app-browser-desktop, test, test-total, changed-tests, startup, langgraph-ts, python-harness, python-harness-compose, build, component-list, component-dockerfiles, ipix-release-pin]
+    needs: [changes, static, api, mobile, app-browser, app-browser-webkit, app-browser-desktop, test, test-total, changed-tests, startup, langgraph-ts, python-harness, python-harness-compose, build, component-list, component-dockerfiles, ipix-release-pin, ipix-mastra-docker]
     steps:
       - name: Require every check
         env:
@@ -1029,6 +1057,8 @@ jobs:
           RELEASE_PIN: ${{ needs.ipix-release-pin.result }}
           RELEASE_PIN_REQUIRED: ${{ github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'upgrade/upstream-')) }}
           CHANGES: ${{ needs.changes.result }}
+          MASTRA_SELECTED: ${{ needs.changes.outputs.ipix_mastra_docker }}
+          MASTRA_RESULT: ${{ needs.ipix-mastra-docker.result }}
           QUEUE_RUN: ${{ needs.changes.outputs.queue_run }}
         run: |
           set -euo pipefail
@@ -1043,6 +1073,10 @@ jobs:
           fi
           if [ "$CHANGES" != success ]; then
             echo "::error::Deciding what runs reported $CHANGES, so the skipped checks are not passes."
+            exit 1
+          fi
+          if [ "$MASTRA_SELECTED" = true ] && [ "$MASTRA_RESULT" != success ]; then
+            echo "::error::Selected Mastra runtime check must pass."
             exit 1
           fi
           for result in $RESULTS; do

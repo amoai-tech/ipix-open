@@ -1,6 +1,6 @@
 # Mastra, as a Bot. Bun and Mastra's own server, because Mastra serves its AG-UI route itself
 # rather than handing back a handler to mount.
-FROM oven/bun:1.4-alpine
+FROM oven/bun:1.4.3-alpine@sha256:629e17411f1f129dbec3af78d5af9c9f2a937435c80349437206c6b0b7422373
 
 WORKDIR /app
 COPY agent-mastra/package.json agent-mastra/bun.lock ./
@@ -17,4 +17,6 @@ RUN bunx mastra build --dir src/mastra
 
 ENV PORT=4213
 EXPOSE 4213
-CMD ["bunx", "mastra", "start"]
+# Preload empty-provider normalization before CLI imports; use installed pinned CLI.
+USER bun
+CMD ["bun", "--preload", "/app/src/mastra/provider-env.ts", "/app/node_modules/mastra/dist/index.js", "start"]
