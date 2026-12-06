@@ -109,7 +109,7 @@ const command = (cmd: string, args: string[]) =>
     stdio: ["ignore", "pipe", "inherit"],
   }).trim();
 
-export function publicReleasePages(getPage: (page: number) => unknown) {
+export function publicReleasePages(getPage: (_page: number) => unknown) {
   const releases: PublishedRelease[] = [];
   for (let page = 1; ; page++) {
     const batch = getPage(page);
