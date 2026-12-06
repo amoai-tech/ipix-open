@@ -96,7 +96,7 @@ test("merge-queue pin check compares against the event base and fails without it
       { steps: { name?: string; env?: Record<string, string>; run?: string }[] }
     >;
   };
-  const step = parsed.jobs["ipix-mastra-docker"]?.steps.find(
+  const step = parsed.jobs["ipix-mastra-docker"].steps.find(
     (item) => item.name === "Reject accidental managed Mastra downgrades",
   );
   expect(step?.env?.BASE_SHA).toBe(
