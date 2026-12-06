@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "event_id": "evt-ebc53488-ecae-40e2-81c7-56d5a651c930",
+  "task_id": "ipi-1512",
+  "event_type": "created",
+  "actor_id": "tasks-md",
+  "instance_id": "tasks-md-cli",
+  "created_at": "2026-12-06T02:36:33.252Z",
+  "parent_event_ids": [],
+  "payload": {
+    "title": "Identify the legacy database objects needed for the first iPix Open workflow",
+    "priority": "P0",
+    "tags": [
+      "database",
+      "planning"
+    ],
+    "body": "https://linear.app/amo100/issue/IPI-1512 — review the existing IPI-1511 plan worktree and coordinate with IPI-1506 before starting. Restrict this entry to read-only inventory and dependency mapping; no production writes or migrations.",
+    "blocked": "rollout-review — confirm PR #28, live Linear ownership and existing plan before enabling execution."
+  }
+}
