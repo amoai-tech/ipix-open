@@ -63,15 +63,10 @@ jobs:
         name: Resolve recorded upstream baseline
         run: |
           set -euo pipefail
-          [[ "$UPSTREAM_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
-          if [ -z "$UPSTREAM_BASELINE" ] && [ -f .openbot-upstream.json ]; then
-            recorded_repository="$(jq -r .upstreamRepository .openbot-upstream.json)"
-            if [ "$recorded_repository" != "$UPSTREAM_REPOSITORY" ] && [ "$recorded_repository" != "https://github.com/$UPSTREAM_REPOSITORY.git" ]; then
-              echo "::error::Recorded upstream repository differs from configured upstream."
-              exit 1
-            fi
-            UPSTREAM_BASELINE="$(jq -r .upstreamCommit .openbot-upstream.json)"
-          fi
+          bun scripts/ipix-upstream-repository.ts
+          recorded_commit="$(jq -er .upstreamCommit .openbot-upstream.json)"
+          [[ -z "$UPSTREAM_BASELINE" || "$UPSTREAM_BASELINE" == "$recorded_commit" ]]
+          UPSTREAM_BASELINE="$recorded_commit"
           [[ "$UPSTREAM_BASELINE" =~ ^[0-9a-f]{40}$ ]]
           echo "UPSTREAM_BASELINE=$UPSTREAM_BASELINE" >> "$GITHUB_ENV"
           echo "baseline=$UPSTREAM_BASELINE" >> "$GITHUB_OUTPUT"
@@ -177,10 +172,8 @@ jobs:
       - name: Resolve baseline again from trusted main
         run: |
           set -euo pipefail
-          [[ "$UPSTREAM_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
-          recorded_repository="$(jq -er .upstreamRepository .openbot-upstream.json)"
+          bun scripts/ipix-upstream-repository.ts
           recorded_commit="$(jq -er .upstreamCommit .openbot-upstream.json)"
-          [[ "$recorded_repository" == "$UPSTREAM_REPOSITORY" ]]
           [[ "$recorded_commit" =~ ^[0-9a-f]{40}$ ]]
           [[ -z "$UPSTREAM_BASELINE" || "$UPSTREAM_BASELINE" == "$recorded_commit" ]]
           echo "UPSTREAM_BASELINE=$recorded_commit" >> "$GITHUB_ENV"

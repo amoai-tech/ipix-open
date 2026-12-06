@@ -479,6 +479,25 @@ export const ALLOWED: Allowed[] = [
     rule: "third-party",
     why: "model providers' listings and the harness images the model check starts on this machine, never OpenBot's server",
   },
+  // Read-only deployment verification, with no authenticated session.
+  {
+    file: "scripts/verify-ipix-live.sh",
+    what: /^(\/health|\/release)$/,
+    rule: "before-sign-in",
+    why: "verify health and upstream release identity of the deployed server",
+  },
+  {
+    file: "scripts/verify-ipix-live.sh",
+    what: "/api/auth/get-session",
+    rule: "sign-in-protocol",
+    why: "verify the sign-in protocol returns no anonymous session",
+  },
+  {
+    file: "scripts/verify-ipix-live.sh",
+    what: "/api/v2/organizations/00000000-0000-0000-0000-000000000000/bots",
+    rule: "hand-built-v2",
+    why: "read-only shell smoke without a generated client verifies anonymous access to the documented listBots operation is refused",
+  },
   // Scripts that run and stop a server on this machine.
   {
     file: "scripts/update-local.ts",

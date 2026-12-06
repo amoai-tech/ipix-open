@@ -33,6 +33,7 @@
       "build": 3,
       "component list": 1,
       "component dockerfile (*)": 10,
+      "iPix release image provenance": 3,
       "verify": 1
     }
   },

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { resolveUpstreamRepository } from "./ipix-upstream-repository";
 import { parseVersion } from "./release-version";
 
 type Release = { tag_name: string; draft: boolean; prerelease: boolean };
@@ -11,16 +12,23 @@ export function upgradeDecision(
   pulls: Pull[],
   runs: Run[],
 ) {
-  if (release.draft !== false || release.prerelease !== false)
+  if (
+    typeof release.draft !== "boolean" ||
+    typeof release.prerelease !== "boolean" ||
+    release.draft ||
+    release.prerelease
+  )
     return "unstable";
   if (!/^v\d+\.\d+\.\d+$/.test(release.tag_name))
     throw new Error("Expected a stable vMAJOR.MINOR.PATCH tag");
   const from = parseVersion(current);
   const to = parseVersion(release.tag_name.slice(1));
-  if (from.pre || to.pre)
+  if (from.pre !== undefined || to.pre !== undefined)
     throw new Error("Only stable source upgrades are supported");
   const comparison =
-    to.major - from.major || to.minor - from.minor || to.patch - from.patch;
+    [to.major - from.major, to.minor - from.minor, to.patch - from.patch].find(
+      (delta) => delta !== 0,
+    ) ?? 0;
   if (comparison <= 0) return "current";
   if (
     pulls.some(
@@ -48,7 +56,11 @@ if (import.meta.main) {
   const repo = process.env.GITHUB_REPOSITORY;
   if (repo !== "amoai-tech/ipix-open")
     throw new Error("Unexpected iPix repository");
-  const upstream = "CopilotKit/OpenBot";
+  const recorded = JSON.parse(readFileSync(".openbot-upstream.json", "utf8"));
+  const upstream = resolveUpstreamRepository(
+    process.env.UPSTREAM_REPOSITORY ?? "",
+    recorded.upstreamRepository,
+  );
   const workflow = "upstream-upgrade.yml";
   const current = JSON.parse(readFileSync("package.json", "utf8")).version;
   const release: Release = JSON.parse(

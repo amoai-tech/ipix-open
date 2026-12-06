@@ -30,6 +30,7 @@ jobs:
       - name: Detect and dispatch only a new stable release
         env:
           GH_TOKEN: ${{ github.token }}
+          UPSTREAM_REPOSITORY: ${{ vars.OPENBOT_UPSTREAM_REPOSITORY || 'CopilotKit/openbot' }}
         run: |
           set -euo pipefail
           bun scripts/ipix-upstream-check.ts | tee -a "$GITHUB_STEP_SUMMARY"

@@ -997,6 +997,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/verify-ipix-release-pin.sh
+      - if: failure()
+        uses: $/.github/actions/stop-on-failure
 
   verify:
     name: verify
