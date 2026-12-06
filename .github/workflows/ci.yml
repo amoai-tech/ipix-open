@@ -984,6 +984,7 @@ jobs:
   # a decision that failed skips nothing.
   ipix-release-pin:
     name: iPix release image provenance
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'upgrade/upstream-')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1011,12 +1012,13 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
           RELEASE_PIN: ${{ needs.ipix-release-pin.result }}
+          RELEASE_PIN_REQUIRED: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'upgrade/upstream-') }}
           CHANGES: ${{ needs.changes.result }}
           QUEUE_RUN: ${{ needs.changes.outputs.queue_run }}
         run: |
           set -euo pipefail
           echo "$RESULTS"
-          if [ "$RELEASE_PIN" != success ]; then
+          if [ "$RELEASE_PIN_REQUIRED" = true ] && [ "$RELEASE_PIN" != success ]; then
             echo "::error::iPix release provenance must pass."
             exit 1
           fi

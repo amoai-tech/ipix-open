@@ -138,6 +138,8 @@ test("all upgrade stages use the same configured repository and trusted record c
       step.run?.includes("bun scripts/ipix-upstream-repository.ts"),
     )?.run;
     expect(baseline).toBeDefined();
+    expect(baseline).toContain("releases/tags/$UPSTREAM_TAG");
+    expect(baseline).toContain(".draft == false and .prerelease == false");
     expect(baseline).toContain(
       'if [[ -n "$UPSTREAM_BASELINE" && "$UPSTREAM_BASELINE" != "$recorded_commit" ]]; then',
     );
@@ -147,4 +149,101 @@ test("all upgrade stages use the same configured repository and trusted record c
     expect(baseline).toContain("then retry manually.");
     expect(baseline).toContain("exit 1");
   }
+});
+
+test("stable selection ignores publication order, drafts, prereleases and malformed tags", () => {
+  const published = { ...latest, published_at: "2026-01-01T00:00:00Z" };
+  expect(
+    detector.greatestStableRelease([
+      { ...published, tag_name: "v1.10.0" },
+      { ...published, tag_name: "v1.9.99" },
+      { ...published, tag_name: "v9.0.0", draft: true },
+      { ...published, tag_name: "v9.0.0", prerelease: true },
+      { ...published, tag_name: "v99.0.0", published_at: null },
+      { ...published, tag_name: "v999.0.0;bad" },
+    ])?.tag_name,
+  ).toBe("v1.10.0");
+  expect(detector.greatestStableRelease([])).toBeUndefined();
+});
+
+test("a canceled queued candidate can retry, but a started integration counts", () => {
+  const run = { displayTitle: "OpenBot upgrade v1.2.11", status: "completed" };
+  expect(detector.integrationStarted([])).toBe(false);
+  const name = "Integrate in isolated clone and run fork regression commands";
+  expect(
+    detector.integrationStarted([
+      { steps: [{ name, conclusion: "skipped", started_at: null }] },
+    ]),
+  ).toBe(false);
+  expect(
+    detector.integrationStarted([
+      { steps: [{ name, conclusion: "cancelled", started_at: "2026-01-01" }] },
+    ]),
+  ).toBe(true);
+  expect(
+    detector.upgradeDecision(
+      "1.2.7",
+      latest,
+      [],
+      [{ ...run, attempted: false }],
+    ),
+  ).toBe("dispatch");
+  expect(
+    detector.upgradeDecision(
+      "1.2.7",
+      latest,
+      [],
+      [{ ...run, attempted: true }],
+    ),
+  ).toBe("already-attempted");
+});
+
+test("detector entrypoint rejects a mismatched repository before calling the API", () => {
+  const run = Bun.spawnSync(
+    [process.execPath, "scripts/ipix-upstream-check.ts"],
+    {
+      cwd: new URL("..", import.meta.url).pathname,
+      env: {
+        ...process.env,
+        GITHUB_REPOSITORY: "amoai-tech/ipix-open",
+        UPSTREAM_REPOSITORY: "another/openbot",
+        PATH: "",
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  expect(run.exitCode).not.toBe(0);
+  expect(run.stderr.toString()).toContain(
+    "Recorded upstream repository differs from configured upstream",
+  );
+});
+
+test("provenance gate is required only for same-repository upgrade PRs", () => {
+  const workflow = Bun.YAML.parse(
+    readFileSync(
+      new URL("../.github/workflows/ci.yml", import.meta.url),
+      "utf8",
+    ),
+  ) as {
+    jobs: Record<
+      string,
+      { if?: string; steps: { env?: Record<string, string>; run?: string }[] }
+    >;
+  };
+  const condition = workflow.jobs["ipix-release-pin"]?.if;
+  expect(condition).toContain("github.event_name == 'pull_request'");
+  expect(condition).toContain("head.repo.full_name == github.repository");
+  expect(condition).toContain(
+    "startsWith(github.head_ref, 'upgrade/upstream-')",
+  );
+  const verify = workflow.jobs.verify?.steps.find(
+    (step) => step.env?.RELEASE_PIN_REQUIRED,
+  );
+  expect(verify?.env?.RELEASE_PIN_REQUIRED).toBe(
+    ["$", "{{ ", condition, " }}"].join(""),
+  );
+  expect(verify?.run).toContain(
+    '[ "$RELEASE_PIN_REQUIRED" = true ] && [ "$RELEASE_PIN" != success ]',
+  );
 });

@@ -357,7 +357,7 @@ export function decide(
   const rules = rulesOf(workflow);
   if (!pr) return everything(rules, "Not a pull request: everything runs.");
   if (
-    pr.headRepository === pr.repository &&
+    pr.headRepository.toLowerCase() === pr.repository.toLowerCase() &&
     pr.headRef.startsWith("upgrade/upstream-")
   ) {
     return everything(rules, "OpenBot upgrade: everything runs.");

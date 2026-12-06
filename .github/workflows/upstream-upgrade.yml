@@ -64,6 +64,11 @@ jobs:
         run: |
           set -euo pipefail
           bun scripts/ipix-upstream-repository.ts
+          [[ "$UPSTREAM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          curl --fail --silent --show-error --max-time 20 --proto '=https' \
+            "https://api.github.com/repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
+            jq -e --arg tag "$UPSTREAM_TAG" '.tag_name == $tag and .draft == false and .prerelease == false and (.published_at | type == "string")' >/dev/null ||
+            { echo "::error::Exact tag must have a published stable upstream release."; exit 1; }
           recorded_commit="$(jq -er .upstreamCommit .openbot-upstream.json)"
           if [[ -n "$UPSTREAM_BASELINE" && "$UPSTREAM_BASELINE" != "$recorded_commit" ]]; then
             echo "::error::OPENBOT_UPSTREAM_COMMIT differs from the recorded baseline. Remove the bootstrap variable or set it to the trusted recorded commit, then retry manually."
@@ -145,7 +150,8 @@ jobs:
   publish:
     name: push and propose
     needs: integrate
-    if: needs.integrate.outputs.status == 'ready'
+    if: needs.integrate.outputs.status == 'ready' && vars.OPENBOT_UPGRADE_PUBLISH_ISOLATED == 'true'
+    environment: ipix-upstream-publish
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -176,6 +182,11 @@ jobs:
         run: |
           set -euo pipefail
           bun scripts/ipix-upstream-repository.ts
+          [[ "$UPSTREAM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          curl --fail --silent --show-error --max-time 20 --proto '=https' \
+            "https://api.github.com/repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
+            jq -e --arg tag "$UPSTREAM_TAG" '.tag_name == $tag and .draft == false and .prerelease == false and (.published_at | type == "string")' >/dev/null ||
+            { echo "::error::Exact tag must have a published stable upstream release."; exit 1; }
           recorded_commit="$(jq -er .upstreamCommit .openbot-upstream.json)"
           [[ "$recorded_commit" =~ ^[0-9a-f]{40}$ ]]
           if [[ -n "$UPSTREAM_BASELINE" && "$UPSTREAM_BASELINE" != "$recorded_commit" ]]; then
@@ -205,7 +216,7 @@ jobs:
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.OPENBOT_UPGRADE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.OPENBOT_UPGRADE_APP_PRIVATE_KEY }}
+          private-key: ${{ secrets.OPENBOT_UPGRADE_ENV_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
           permission-workflows: write
@@ -271,6 +282,12 @@ jobs:
             echo
             echo "Before publishing a release from this, review migration and configuration changes and write that release's version, starting versions, database transition, downtime and recovery into \`release-policy.json\`."
           } > "$RUNNER_TEMP/upstream-pr.md"
+          verified_base="$(jq -er .startCommit "$RUNNER_TEMP/verified.json")"
+          remote_main="$(git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)"
+          if [[ "$remote_main" != "$verified_base" ]]; then
+            echo "::error::Main advanced after candidate push. Do not propose this stale branch; retry manually against current main."
+            exit 1
+          fi
           gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$UPGRADE_BRANCH" \
             --title "Integrate upstream $UPSTREAM_TAG" --body-file "$RUNNER_TEMP/upstream-pr.md"
           echo "Upgrade PR proposed with the scoped GitHub App." >> "$GITHUB_STEP_SUMMARY"

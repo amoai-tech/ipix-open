@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   detect:
-    if: github.ref == 'refs/heads/main' && vars.OPENBOT_UPSTREAM_UPGRADES == 'true' && vars.OPENBOT_UPSTREAM_AUTO_CHECK == 'true'
+    if: github.ref == 'refs/heads/main' && vars.OPENBOT_UPSTREAM_UPGRADES == 'true' && vars.OPENBOT_UPSTREAM_AUTO_CHECK == 'true' && vars.OPENBOT_UPGRADE_PUBLISH_ISOLATED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

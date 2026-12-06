@@ -4,6 +4,7 @@ on:
 
 permissions:
   contents: read
+  attestations: read
 
 jobs:
   smoke:
@@ -15,4 +16,6 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify live release identity and anonymous access
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/verify-ipix-live.sh

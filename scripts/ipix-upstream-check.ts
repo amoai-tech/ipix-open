@@ -4,8 +4,57 @@ import { resolveUpstreamRepository } from "./ipix-upstream-repository";
 import { parseVersion } from "./release-version";
 
 type Release = { tag_name: string; draft: boolean; prerelease: boolean };
+type PublishedRelease = Release & { published_at: string | null };
 type Pull = { headRefName: string; title: string; url?: string };
-type Run = { displayTitle: string; status: string };
+type Run = { displayTitle: string; status: string; attempted?: boolean };
+type ApiRun = {
+  id: number;
+  display_title: string;
+  status: string;
+  conclusion: string | null;
+};
+
+function compareStable(a: string, b: string) {
+  const from = parseVersion(b);
+  const to = parseVersion(a);
+  return (
+    [to.major - from.major, to.minor - from.minor, to.patch - from.patch].find(
+      (delta) => delta !== 0,
+    ) ?? 0
+  );
+}
+
+export function greatestStableRelease(releases: PublishedRelease[]) {
+  return releases
+    .filter(
+      (r) =>
+        r.draft === false &&
+        r.prerelease === false &&
+        typeof r.published_at === "string" &&
+        /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(r.tag_name),
+    )
+    .sort((a, b) => compareStable(b.tag_name.slice(1), a.tag_name.slice(1)))[0];
+}
+
+export function integrationStarted(
+  jobs: {
+    steps?: {
+      name: string;
+      started_at?: string | null;
+      conclusion?: string | null;
+    }[];
+  }[],
+) {
+  return jobs.some((job) =>
+    job.steps?.some(
+      (step) =>
+        step.name ===
+          "Integrate in isolated clone and run fork regression commands" &&
+        Boolean(step.started_at) &&
+        step.conclusion !== "skipped",
+    ),
+  );
+}
 export function upgradeDecision(
   current: string,
   release: Release,
@@ -40,7 +89,11 @@ export function upgradeDecision(
     return "open-pr";
   if (runs.some((r) => r.status !== "completed")) return "active-run";
   if (
-    runs.some((r) => r.displayTitle === `OpenBot upgrade ${release.tag_name}`)
+    runs.some(
+      (r) =>
+        r.attempted !== false &&
+        r.displayTitle === `OpenBot upgrade ${release.tag_name}`,
+    )
   )
     return "already-attempted";
   return "dispatch";
@@ -49,6 +102,7 @@ export function upgradeDecision(
 const command = (cmd: string, args: string[]) =>
   execFileSync(cmd, args, {
     encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
     stdio: ["ignore", "pipe", "inherit"],
   }).trim();
 
@@ -63,9 +117,16 @@ if (import.meta.main) {
   );
   const workflow = "upstream-upgrade.yml";
   const current = JSON.parse(readFileSync("package.json", "utf8")).version;
-  const release: Release = JSON.parse(
-    command("gh", ["api", `repos/${upstream}/releases/latest`]),
-  );
+  const releases = JSON.parse(
+    command("gh", [
+      "api",
+      "--paginate",
+      "--slurp",
+      `repos/${upstream}/releases?per_page=100`,
+    ]),
+  ) as PublishedRelease[][];
+  const release = greatestStableRelease(releases.flat());
+  if (!release) throw new Error("No published stable upstream release found");
   const pulls: Pull[] = JSON.parse(
     command("gh", [
       "pr",
@@ -80,22 +141,35 @@ if (import.meta.main) {
       "headRefName,title,url",
     ]),
   );
-  // Native workflow-run history is also the retry ledger. A prior attempt of the
-  // same release needs a deliberate manual dispatch, not daily retries.
-  const runs: Run[] = JSON.parse(
+  // GitHub's retained workflow history is the retry ledger. Paginate rather than
+  // forgetting older attempts after 100 runs. A canceled queued run did not attempt integration.
+  const pages = JSON.parse(
     command("gh", [
-      "run",
-      "list",
-      "-R",
-      repo,
-      "--workflow",
-      workflow,
-      "--limit",
-      "100",
-      "--json",
-      "displayTitle,status",
+      "api",
+      "--paginate",
+      "--slurp",
+      `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`,
     ]),
-  );
+  ) as { workflow_runs: ApiRun[] }[];
+  const runs: Run[] = pages
+    .flatMap((page) => page.workflow_runs)
+    .map((run) => {
+      const relevant =
+        run.display_title === `OpenBot upgrade ${release.tag_name}`;
+      let attempted = run.conclusion !== "skipped";
+      if (relevant && run.conclusion === "cancelled") {
+        const jobs = JSON.parse(
+          command("gh", [
+            "api",
+            "--paginate",
+            "--slurp",
+            `repos/${repo}/actions/runs/${run.id}/jobs?filter=all&per_page=100`,
+          ]),
+        ) as { jobs: Parameters<typeof integrationStarted>[0] }[];
+        attempted = integrationStarted(jobs.flatMap((page) => page.jobs));
+      }
+      return { displayTitle: run.display_title, status: run.status, attempted };
+    });
   const decision = upgradeDecision(current, release, pulls, runs);
   console.log(`OpenBot ${current} -> ${release.tag_name}: ${decision}`);
   if (decision === "dispatch") {
