@@ -1,0 +1,209 @@
+# Phase 2 — Make iPix an upgradeable OpenBot distribution
+
+**Status:** Proposed architecture and implementation plan; not an accepted migration, deployment or security certification.
+**Tracking:** [IPI-1489](https://linear.app/amo100/issue/IPI-1489), under [IPI-1488](https://linear.app/amo100/issue/IPI-1488).
+**Baseline inspected:** 2026-12-06, [iPix main 0107b56b](https://github.com/amoai-tech/ipix-open/commit/0107b56ba780017a18f3c8349eb3935f0f8b798c), recorded OpenBot [843b8029](https://github.com/CopilotKit/OpenBot/commit/843b8029f210eee732b52f9458e4b23582111d44), release policy v1.2.7; Mastra Core 1.87.0, CLI 1.41.0, Bun 1.4.3. Recheck all pins before implementation. MDE reference: [fcdee5f9](https://github.com/amoai-tech/Open-mde/commit/fcdee5f9430fbc2dcdc43be27a823645e7631385).
+
+## 1. Outcome and decision
+
+Upgrade OpenBot without rebuilding the fashion product. Keep one GitHub repository, one canonical iPix tenant package, the native OpenBot application and one managed Mastra runtime. Use Supabase for fashion business truth and Cloudinary for media. The legacy iPix repository supplies audited migration code only; never call its deployed app.
+
+**Recommended change:** move the source tenant package from `config/ipix/` to `examples/ipix/` to match the MDE distribution convention. This is a repository organization choice, not a new native OpenBot requirement. A directory rename alone does not reduce merge conflicts; reducing changes to upstream files, maintaining explicit protected paths and testing upgrades does. Preserve the existing image runtime path `/app/config/ipix` during the first migration, so current Railway variables and the running volume need not change. Never maintain two editable copies of the tenant package.
+
+This proposal deliberately differs from [ADR 001](adr/001-migrate-ipix-into-openbot.md), [engineering rules](engineering-rules.md), AGENTS.md and the existing Mastra skill. Until the owner accepts this decision and a reviewed implementation PR updates those documents and tests atomically, **config/ipix remains canonical**. Preserve all upstream examples. Do not interpret approval of this documentation as authorization to move files, enable agents, change credentials, migrate databases or deploy.
+
+Example: a designer signs in, selects Brand A, requests a six-look Shopify shoot, receives an evidence-backed draft and budget, edits it and approves it. iPix saves exactly the approved revision once. Brand B cannot read the draft, conversation, assets or shoot. After an OpenBot upgrade the same workflow and history still work.
+
+## 2. Current evidence versus target
+
+| Component | Observed on the baseline | Target |
+| --- | --- | --- |
+| OpenBot | Digest-pinned vendor server; checkout frontend packaged by Dockerfile.railway | Keep native server, tenant loader, UI, policy, approvals and runtime |
+| Fashion package | config/ipix with two built-in Bots; remote Planner absent | One examples/ipix source, same tenant and seed identities |
+| app | Native React/Vite app; no app/src diff against recorded upstream at inspection | Native routes, generated API client and reusable catalog; narrowly scoped fashion extensions only |
+| agent-mastra | Generic openbot agent and managed service-token middleware; exact pins | Private ipix-mastra service; register migrated Planner only after auth gates |
+| management-agent | Native Kubernetes management/enrollment code, one changed source file against upstream | Preserve upstream management lifecycle; no Railway management service |
+| Supabase | No tracked supabase tree on inspected main; database work in separate PRs/tasks | Reviewed migrations, grants, RLS and one deployment owner |
+| Railway | Existing ipix-open-pilot with persistent PostgreSQL volume; newer deployments waiting for CI at inspection | Existing OpenBot service plus private Mastra in isolated QA first |
+| MDE | Three deployed services in development: OpenBot, Mastra and profile | Reference deployment pattern only; no MDE runtime dependency |
+| Planner | PR #17 contains deterministic core and synthetic tests, not registered on main | One native Planner with verified identity, streaming and approved save |
+
+Graphify did not index ipix-open; direct Git comparison, pinned GitHub files and Railway service inventory were used instead. Inspection is not proof of runtime compatibility. Full production auth, signed resource-bound OAuth, restore, native Planner streaming and hosted integration remain open. Do not mark existing Linear items complete based on this plan.
+
+## 3. Target source layout and ownership
+
+```text
+ipix-open/
+  app/                         upstream React/Vite app; minimal extension points
+  shared/ api/ tokens/         upstream contracts and design system
+  management-agent/            upstream Kubernetes management; no fashion logic
+  examples/ipix/               proposed canonical tenant source
+    brand.yaml
+    agents.yaml
+    channels.yaml
+    model.yaml
+    knowledge.yaml
+    skills.yaml
+    agents/ catalog/
+    README.md
+    .env.example               names/placeholders only, if needed
+    Dockerfile                 move existing build recipe if compatibility proven
+    data/                      optional narrow identity/business adapter only
+  agent-mastra/
+    Dockerfile
+    src/mastra/index.ts         native registration and transport
+    src/mastra/ipix/            fashion Planner logic, tools, workflows and tests
+  supabase/                    owned by database workstream, not a second schema
+    migrations/
+    tests/
+  docs/ipix/
+```
+
+The root Dockerfile may remain the supported Railway entry point if moving it would create needless breakage. Do not add another frontend, copied Mastra harness, second Planner, custom AG-UI transport, duplicate login, memory store or parallel migration executor. Keep the root build context because the Dockerfiles consume shared packages. If an iPix-only runtime is necessary to isolate generic Bots, deploy the same owned source as a distinct instance rather than clone the codebase. Keep the generic harness unchanged except reviewed registration/compatibility hooks.
+
+```mermaid
+flowchart TD
+    U[Signed-in fashion customer] --> O[OpenBot and CopilotKit]
+    O --> G[Native governed tool gateway]
+    O -->|Native Mastra bridge| M[Private iPix Mastra]
+    G --> A[Verified identity and membership boundary]
+    M --> A
+    A --> S[(Supabase fashion data and RLS)]
+    A --> C[Cloudinary authorized assets]
+    O --> P[(OpenBot PostgreSQL)]
+    O --> I[CopilotKit Intelligence]
+    A -.-> Q[Optional private profile bridge]
+    Q -.-> S
+```
+
+Only OpenBot is public. The identity boundary is logical: it may be existing trusted server/tool code, not a mandatory new service. Keep OpenBot operational storage, Intelligence threads/memory, optional Mastra state and Supabase business records distinct; explicitly decide the owner of each record before wiring persistence.
+
+## 4. Implementation sequence and source mapping
+
+Each step uses a separate existing task/PR, with reviewed handoffs. Reconcile active worktrees and PRs before editing; do not reassign tasks or alter their dependencies merely because this plan exists. All checks below are future acceptance gates.
+
+### Step 1 — P0: isolate the tenant package and keep upgrades safe
+
+**Owner:** [IPI-1491](https://linear.app/amo100/issue/IPI-1491) and [PR 14](https://github.com/amoai-tech/ipix-open/pull/14); coordinate IPI-1490. Proposed policy approved first.
+
+**ADAPT:** [pinned native tenant package contract](https://github.com/CopilotKit/OpenBot/blob/843b8029f210eee732b52f9458e4b23582111d44/docs/configuration.md#tenant-package) and [MDE tenant package](https://github.com/amoai-tech/Open-mde/tree/fcdee5f9430fbc2dcdc43be27a823645e7631385/examples/mde). Use the five required YAML files, optional skills/agents and branding build pattern. Do not copy MDE agents, organization IDs, prompts or credentials.
+
+- Inventory paths using git grep and compare against the recorded upstream commit; move existing YAML and catalog unchanged first. Preserve tenant.id, agent and channel IDs, skill slugs, deployment ID, grants, history and volume. No reseeding by deletion.
+- Update `scripts/generate-app-config.ts`, `.env.example`, `docker-compose.yml`, `Dockerfile.railway` and its dockerignore, `scripts/check-ipix-railway-image.sh`, `tests/ipix-default-package.test.ts`, `tests/ipix-tenant-package.test.ts`, and all actual consumers. Use the existing image path and a read-only mount while the source path changes. If an old explicit local path is supported, resolve it safely to the one canonical source, test it and document deprecation; do not create a second config. Refuse wrong or missing packages.
+- **ADAPT:** [current integrate-upstream.ts](https://github.com/amoai-tech/ipix-open/blob/0107b56ba780017a18f3c8349eb3935f0f8b798c/scripts/integrate-upstream.ts) and [update-local.ts](https://github.com/amoai-tech/ipix-open/blob/0107b56ba780017a18f3c8349eb3935f0f8b798c/scripts/update-local.ts). They explicitly protect config/ipix. Protect the new source path AND detect old-path edits, renames and unexpected recreation throughout transition. Preserve all user-supplied protected paths, clean-merge verification and independent publisher. Update `tests/update-local.test.ts`, `tests/upstream-upgrade-publish.test.ts`, CI selection, release pin checks and relevant docs/skills. Do not weaken protections or allow candidate code to run with publishing credentials.
+- Update AGENTS.md, ADR, engineering rules, runbooks, skill paths and all consumers in the same implementation change. Review active PRs #14–17 and DB plan before moving shared paths.
+- **PASS:** identical package contents and stable seeds, successful native image build and frontend branding, missing path rejected, explicit upstream example still loads, existing deployment config compatible, two starts with no duplicates, upgrade candidate altering protected paths refused; PR-relative diff contains no unrelated core edits.
+- **STOP:** package identity drift, stale path, lost protection, unexpected grants, or existing installation state uncertain.
+
+### Step 2 — P0: deploy a private managed Mastra runtime
+
+**Owner:** IPI-1491 (deployment), [IPI-1514](https://linear.app/amo100/issue/IPI-1514) (pins), [IPI-1493](https://linear.app/amo100/issue/IPI-1493) (agent). No need to wait for the folder move to verify the standalone image in isolated QA.
+
+**ADAPT:** [iPix Dockerfile](https://github.com/amoai-tech/ipix-open/blob/0107b56ba780017a18f3c8349eb3935f0f8b798c/agent-mastra/Dockerfile), [native harness index](https://github.com/amoai-tech/ipix-open/blob/0107b56ba780017a18f3c8349eb3935f0f8b798c/agent-mastra/src/mastra/index.ts), [MDE deployment guide](https://github.com/amoai-tech/Open-mde/blob/fcdee5f9430fbc2dcdc43be27a823645e7631385/examples/mde/README.md). Reuse frozen Bun install, build at image time, managed token denial, port 4213 and health probe; do not copy MDE secrets or activate its agent.
+
+| Railway service | Build | Exposure and data |
+| --- | --- | --- |
+| ipix-open-pilot (retain existing name initially) | Dockerfile.railway from repo root | Public HTTPS, port 3001, existing OpenBot PostgreSQL volume |
+| ipix-mastra (proposed) | agent-mastra/Dockerfile from repo root | Private only, port 4213, no volume unless required by verified state owner |
+| ipix-profile (conditional) | reviewed narrow adapter, location decided in Step 3 | Private only; no new DB or port chosen until necessary |
+
+Use a separate QA environment and isolated volume/Intelligence/Supabase/media targets. Railway private DNS is environment-scoped. Use service references and native secret management, not copied values; verify network reachability from OpenBot and no public domain/TCP proxy on private services. Candidate OpenBot settings from MDE are PICKED_HARNESS_URL, PICKED_HARNESS_IMAGE, AGENT_ENDPOINT_ALLOWED_HOSTS and MANAGED_AGENT_TOKEN; verify exact names/semantics against the pinned runtime, including reference syntax and host/port. A harness token identifies a service, never a customer. Keep it out of browsers, tool payloads and logs. A model gateway credential must not grant business access. Verify port binding including private IPv6 behavior.
+
+**REFERENCE:** https://docs.railway.com/deployments/monorepo (root context and complete dependency-aware watch paths); https://docs.railway.com/networking/private-networking (internal DNS); https://docs.railway.com/deployments/healthchecks (startup readiness, not continuous monitoring); https://docs.railway.com/deployments/github-autodeploys (CI gating, not human release approval); https://docs.railway.com/volumes/backups (backup plus actual restore proof). Configure both services' health checks, explicit deployment approval, bounded resource limits, rollback and sanitized logs. Watch shared packages, config, Dockerfiles, locks and relevant CI—not merely the service directory. Never disable required CI or deploy unreviewed main. Do not change the existing production volume or service name to make a pilot pass.
+
+**PASS:** build digest and fork SHA match reviewed revision; private health and authenticated discovery pass; invalid token fails; native generic roster and current pilot unaffected. STOP on unauthorized routes, uncertain credentials, state persistence, backup or incompatible revision. Do not register a customer Planner yet.
+
+### Step 3 — P0: prove identity and data access; decide profile service
+
+**Owner:** [IPI-1504](https://linear.app/amo100/issue/IPI-1504), [IPI-1492](https://linear.app/amo100/issue/IPI-1492) / [PR 15](https://github.com/amoai-tech/ipix-open/pull/15), [IPI-1505](https://linear.app/amo100/issue/IPI-1505) / [PR 16](https://github.com/amoai-tech/ipix-open/pull/16). Database ownership: [IPI-1506](https://linear.app/amo100/issue/IPI-1506), [IPI-1511](https://linear.app/amo100/issue/IPI-1511), [IPI-1512](https://linear.app/amo100/issue/IPI-1512), [IPI-1513](https://linear.app/amo100/issue/IPI-1513).
+
+**ADAPT:** [MDE identity and profile implementation](https://github.com/amoai-tech/Open-mde/tree/fcdee5f9430fbc2dcdc43be27a823645e7631385/examples/mde/data), specifically identity.ts, profile-http.ts, provision.ts and server.ts. Read the supported native session verification, narrow route and server-selected identity patterns. Do not copy the MDE organization mapping, business database roles or single-community assumptions. iPix is multi-brand. Verify native OpenBot identity/authority and available entitlement first; a profile service is conditional, not a second Auth provider. If native forwarding works, use it. If it does not, propose a reviewed private bridge under examples/ipix/data or other agreed extension point and prove it against the actual image. Do not introduce a custom token scheme just to make a demo succeed.
+
+**REFERENCE:** https://mastra.ai/docs/guides/authentication-identity and https://mastra.ai/docs/server/request-context — trusted authentication and runtime context. Current docs are not a guarantee these exact APIs ship in 1.87.0; inspect installed types, lockfile and bundled adapter. Resolve verified user, issuer, audience, signature, expiry and current membership/role on the server before any data access. Resource IDs and model context are not authority. Use user-scoped RLS operations; if a narrow server RPC is necessary, review grants, search_path and ownership, default-deny and recheck identity inside the transaction. No service-role key as a user substitute.
+
+**REFERENCE:** https://supabase.com/docs/guides/database/postgres/row-level-security, https://supabase.com/docs/guides/deployment/managing-environments and https://supabase.com/docs/guides/local-development/cli-workflows. Keep OpenBot migrations and Supabase business migrations separate, inventory actual tables, constraints, indexes, grants, policies, RPCs, functions, triggers, views and Storage. Use CLI local migrations and one reviewed migration owner; no schema reset or blind legacy migration replay against hosted data. RLS is row protection, not column permission. Test direct REST, GraphQL, RPC and Storage, not only UI filtering.
+
+Ordinary OpenBot-to-Mastra identity forwarding and external MCP OAuth are separate contracts. Keep resource-bound MCP fail-closed; do not relax audience or client restrictions. [Supabase Auth PR 2894](https://github.com/supabase/auth/pull/2894) was previously observed unmerged; verify shipped issuer support, issue/refresh and revocation before enabling that external path. Reuse guarded loopback synthetic QA; older broad-bound QA must not be used until isolated. No production test users, shared customer memory or public management MCP.
+
+**PASS:** two genuine independent QA sessions; A and B own reads succeed; foreign brands, threads, assets, direct API and attempted writes denied; expired/wrong issuer/forged token and revoked membership denied; actual native stream carries trusted user context across continuation and retry. Record allowed/denied evidence. STOP if only service authentication, mocked claims or email matching works.
+
+### Step 4 — P1: register the real Planner and one native UI journey
+
+**Owner:** [IPI-1493 / PR 17](https://github.com/amoai-tech/ipix-open/pull/17), [IPI-1494](https://linear.app/amo100/issue/IPI-1494), [IPI-1508](https://linear.app/amo100/issue/IPI-1508), [IPI-1509](https://linear.app/amo100/issue/IPI-1509).
+
+**ADAPT:** [OpenBot framework guide at recorded upstream](https://github.com/CopilotKit/OpenBot/blob/843b8029f210eee732b52f9458e4b23582111d44/docs/agent-frameworks.md#mastra) and [AG-UI Mastra receiver guide](https://github.com/ag-ui-protocol/ag-ui/blob/96caee88f5e441d4901d626b5d199a3e9de7c667/integrations/mastra/typescript/README.md#per-run-guidance). Upstream describes native Mastra with @ag-ui/mastra 2.1.0 or later, authenticated guidance authority, processor and capabilities route; earlier adapters need different handling. The existing harness already implements guidance consumption and capabilities. Verify the actual bridge version bundled in the vendor server and installed receiver APIs; use one compatible receiver, never add a second processor by default. Prove standing role and granted tools reach the model exactly once on every run and tool-result/approval continuation. Guidance is not authorization.
+
+**COPY+CLEAN / ADAPT:** reuse existing deterministic Planner in PR 17 under agent-mastra/src/mastra/ipix; preserve exact managed pins and source-backed shot coverage. Register one stable agent only after Step 3; reuse native discovery (shared/harnesses.ts, reachedThroughMastra), native CopilotKit catalog (app/src/lib/copilot/a2ui.ts), workspace (app/src/routes/_authed/_app/index.tsx) and generated API client. No new CopilotKit runtime, duplicate Planner or custom SSE. Use native patterns from [OpenBot architecture](https://github.com/CopilotKit/OpenBot/blob/843b8029f210eee732b52f9458e4b23582111d44/docs/architecture.md), not undocumented packaged backend source. Read full app-guidelines, design-system and api-and-migrations rules before touching screens, requests, tokens or schemas. Preserve 12-month API compatibility. Keep app/src changes narrowly scoped to reusable fashion components, not a replacement app.
+
+**PASS:** authenticated natural-language six-look request streams structured assets, sourced shots, estimated budget and explicit missing inputs; no fake coverage; role and tool guidance once on first turn and continuation; responsive UI, errors, denied tools, refresh and Stop; no customer data until authorized. STOP on unsupported adapter, lost guidance, wrong roster, cross-tenant data or uncontrolled memory.
+
+### Step 5 — P1: approve, save and certify the first workflow
+
+**Owner:** [IPI-1495](https://linear.app/amo100/issue/IPI-1495), [IPI-1496](https://linear.app/amo100/issue/IPI-1496), [IPI-1497](https://linear.app/amo100/issue/IPI-1497), with [IPI-1507](https://linear.app/amo100/issue/IPI-1507) for providers and [IPI-1510](https://linear.app/amo100/issue/IPI-1510) for tool grants.
+
+**ADAPT:** [ADR 001](adr/001-migrate-ipix-into-openbot.md) approval/save references, native OpenBot [approval documentation](https://github.com/CopilotKit/OpenBot/blob/843b8029f210eee732b52f9458e4b23582111d44/docs/approvals.md), and [Mastra workflows](https://mastra.ai/docs/workflows/overview). Verify actual native approval API and existing legacy save contract before wiring. AI proposes; person edits/approves exact revision; server revalidates current role, resource and revision; idempotent transaction writes once; read back canonical result and audit. Reject or cancel means no write. No autonomous publishing, payments or deletion.
+
+**PASS:** two QA users, own-data read and approved save; changed/stale revision refused, duplicate retries produce one shoot, reject/no write, disconnect/restart recovers the correct state, no cross-brand access. Replay actual browser flow, provider compatibility and telemetry, approved volume and DB backup/restore, separate release and customer launch approval. STOP before production if any security or recovery test fails.
+
+## 5. Upgrade policy: keep platform maintenance separate from fashion features
+
+| Area | Owner and automation | Acceptance |
+| --- | --- | --- |
+| OpenBot | IPI-1490, existing upstream-upgrade workflow and integrate-upstream.ts | Verify published tag, official attestation and matching image, review conflicts, protect tenant and custom extensions |
+| Mastra | IPI-1514, Renovate and exact managed dependency pins | Frozen lockfile, provider compatibility, Docker smoke, native stream regression |
+| Frontend | Native app, narrow iPix extension modules | Generated API compatibility, existing design system, browser tests |
+| management-agent | Upstream cluster lifecycle | Preserve enrollment, certificate, promotion, backup and Kube contracts; no standalone Railway agent |
+| Supabase | IPI-1506 / IPI-1511 | Reviewed SQL migrations, RLS/grants, actual local replay, independent backup and restore |
+| Deployment | IPI-1497, Railway | Approved exact revision, startup health, signed-in smoke, logs and rollback |
+
+**REFERENCE:** [current upstream automation runbook](upstream-automation.md), [Mastra runbook](mastra-upgrades.md), [official upstream upgrade guide](https://github.com/CopilotKit/OpenBot/blob/843b8029f210eee732b52f9458e4b23582111d44/docs/upstream-upgrades.md), [Renovate](https://docs.renovatebot.com/). Keep automation as proposal-and-test, never automatic acceptance or silent force-push. PR #26 merged at this baseline; operational setup and first genuine automated proposal still need evidence. PR #27 merged, not proof of deployed standalone Mastra.
+
+**management-agent is not a fashion AI agent.** Its [entry point](https://github.com/amoai-tech/ipix-open/blob/0107b56ba780017a18f3c8349eb3935f0f8b798c/management-agent/src/main.ts) uses Kube, enrollment and ManagementClient; its [Dockerfile](https://github.com/amoai-tech/ipix-open/blob/0107b56ba780017a18f3c8349eb3935f0f8b798c/management-agent/Dockerfile) includes kubectl. Keep source and tests for upstream compatibility. Review the one existing enroll.ts diff rather than remove it blindly. Do not deploy it to Railway just because it appears in the monorepo. Kubernetes management is a separate future entitlement/topology decision.
+
+Upgrade rehearsal: record upstream baseline and current accepted fork SHA, run existing proposal workflow on a verified stable release in isolated QA, prove protected custom paths survive, run full required CI, then compare the real six-look journey before/after. Test backup/restore with matching keys and schema; release-policy.json controls recovery, not a guessed image rollback. Never downgrade a DB by changing an image tag alone. Track conflict count and manual core-file edits per upgrade; baseline measurements are pending, target zero unrelated custom core changes and zero lost tenant files. Do not claim a percentage improvement before measuring.
+
+## 6. Verification and release checklist
+
+Run in issue-specific worktrees using the repo's pinned Bun version. These commands are planned, not executed by this documentation PR. Check installed command options and actual test paths on each revision. Do not bypass preloads or CI selectors. Use approved local-only QA for tests that create state.
+
+```bash
+bun install --frozen-lockfile
+bun run format:check
+bun run lint
+bun run typecheck
+bun test tests/ipix-default-package.test.ts tests/ipix-tenant-package.test.ts
+bun test tests/update-local.test.ts tests/upstream-upgrade-publish.test.ts
+bun test tests/upstream-upgrade-checks.test.ts scripts/ipix-ci-policy.test.ts scripts/ci-changes.test.ts
+(cd agent-mastra && bun install --frozen-lockfile)
+bun test agent-mastra/src/mastra/index.test.ts scripts/ipix-mastra-policy.test.ts
+bash scripts/check-ipix-mastra-pins.sh
+bash scripts/check-ipix-railway-image.sh
+docker build -f agent-mastra/Dockerfile -t ipix-mastra:qa .
+bash scripts/ipix-mastra-docker-smoke.sh ipix-mastra:qa
+```
+
+Use existing Planner tests when PR 17 is incorporated, full required CI, real browser QA and existing database runners after the DB workstream provides the verified schema. Supabase CLI `supabase test db` applies to pgTAP suites only; other regression SQL uses its reviewed runner. Preserve exact-head logs, test counts, screenshots, deployed fork SHA and vendor digest without credentials. Review provider HTTP 403 and unsupported features explicitly rather than mark all providers compatible.
+
+- [ ] Approved Phase 2 decision; one canonical package; previous paths and consumers reconciled.
+- [ ] Upstream examples unchanged, protected tenant files and local overrides survive real upgrade.
+- [ ] Package builds and loads; seed IDs, roles, grants, history and existing volume preserved.
+- [ ] Managed Mastra private image and native discovery/stream proof.
+- [ ] Verified per-user identity, two-brand allow/deny and direct API authorization proof.
+- [ ] Complete six-look draft/review/save workflow, reject/retry/Stop/restart proof.
+- [ ] Real browser, accessibility, provider and CI regression checks pass.
+- [ ] QA backup restore and production release plan approved; no unapproved live migration.
+- [ ] Exact production release identity, health and signed-in synthetic journey verified after separately approved deployment.
+
+## 7. Decision and scope of this PR
+
+This documentation PR proposes Phase 2 and maps existing tasks. It does not move the package, edit CI, add services, modify a database, change production settings or change task statuses to Done. Obtain architecture approval; then implement Step 1 while isolated deployment and QA foundations progress independently under their existing owners. No new product epic or duplicate engineering task is necessary. The first milestone is the secure photoshoot journey, not a new set of dashboards.
+
+Requested upstream references (moving main for research, not a release pin):
+https://github.com/CopilotKit/openbot
+https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md
+https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md
+
+Current iPix source entry points:
+https://github.com/amoai-tech/ipix-open/tree/main/app
+https://github.com/amoai-tech/ipix-open/tree/main/agent-mastra
+https://github.com/amoai-tech/ipix-open/tree/main/management-agent
