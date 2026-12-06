@@ -121,6 +121,8 @@ describe("a pull request push", () => {
       "agent-mastra/Dockerfile",
       "agent-mastra/src/mastra/provider-env.ts",
       "shared/model-providers.json",
+      "shared/model-providers.ts",
+      "shared/listen-port.ts",
       "renovate.json",
       "scripts/ipix-mastra-docker-smoke.sh",
       "scripts/check-ipix-mastra-pins.sh",
@@ -132,6 +134,18 @@ describe("a pull request push", () => {
       );
       expect(decision.run.ipix_mastra_docker).toBe(true);
     }
+  });
+
+  test("unrelated workflow edits do not select Mastra Docker", () => {
+    const decision = decide(
+      "ci",
+      PR,
+      deps({
+        passed: { c2: ALL_CI },
+        changes: { c2: [".github/workflows/desktop.yml"] },
+      }),
+    );
+    expect(decision.run.ipix_mastra_docker).toBe(false);
   });
 
   test("one test file changed since a green push runs that test and the lint, nothing else", () => {

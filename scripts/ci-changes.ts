@@ -170,7 +170,7 @@ export const CI_RULES: Rule[] = [
         "scripts/check-ipix-mastra-pins.sh",
         "renovate.json",
         ".dockerignore",
-      )(path) || ciInputs(path),
+      )(path) || ciInputs(path), // Recheck changes to the CI definition or shared actions.
   },
   {
     output: "static",

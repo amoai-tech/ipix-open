@@ -13,7 +13,7 @@
       "automerge": false
     },
     {
-      "description": "Only manage the scoped managed Mastra package family.",
+      "description": "Deny Bun updates by default; the following scoped allow rule overrides this (Renovate merges all matching rules in order).",
       "matchManagers": ["bun"],
       "enabled": false
     },

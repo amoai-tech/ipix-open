@@ -1,22 +1,18 @@
 import { expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const root = join(import.meta.dir, "..");
+import config from "../renovate.json";
+import pins from "../agent-mastra/package.json";
+
+const guardSource = new URL("./check-ipix-mastra-pins.sh", import.meta.url);
 test("Renovate only opts in the managed Mastra Bun family and disables inherited automerge", () => {
-  const config = JSON.parse(readFileSync(join(root, "renovate.json"), "utf8"));
   expect(config.enabledManagers).toEqual(["github-actions", "bun"]);
   expect(config.automerge).toBe(false);
   expect(config.dependencyDashboard.enabled).toBe(true);
+  expect(config.packageRules).toHaveLength(3);
   const [actions, deny, allow] = config.packageRules;
   expect(actions).toMatchObject({
     matchManagers: ["github-actions"],
@@ -37,31 +33,29 @@ test("Renovate only opts in the managed Mastra Bun family and disables inherited
   });
 });
 
-test("pin guard accepts compatible forward pins but rejects wildcards and downgrades", () => {
+test("pin guard accepts compatible forward pins but rejects wildcards and downgrades", async () => {
   const dir = mkdtempSync(join(tmpdir(), "ipix-mastra-pins-"));
   try {
     const git = (...args: string[]) =>
       execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
-    mkdirSync(join(dir, "scripts"));
-    mkdirSync(join(dir, "agent-mastra"));
-    copyFileSync(
-      join(root, "scripts/check-ipix-mastra-pins.sh"),
+    // All writes are confined to the private mkdtemp fixture. Bun.write creates
+    // parent directories; never read or write paths from PR or user input.
+    await Bun.write(
       join(dir, "scripts/check-ipix-mastra-pins.sh"),
+      Bun.file(guardSource),
     );
     const manifest = join(dir, "agent-mastra/package.json");
-    const pins = JSON.parse(
-      readFileSync(join(root, "agent-mastra/package.json"), "utf8"),
-    );
-    const write = (core: string) =>
-      writeFileSync(
+    const write = async (core: string) => {
+      await Bun.write(
         manifest,
         JSON.stringify({
           ...pins,
           dependencies: { ...pins.dependencies, "@mastra/core": core },
         }),
       );
+    };
     git("init", "-q");
-    write("1.87.0");
+    await write("1.87.0");
     git("add", "agent-mastra/package.json");
     git(
       "-c",
@@ -81,12 +75,76 @@ test("pin guard accepts compatible forward pins but rejects wildcards and downgr
         encoding: "utf8",
       });
     expect(check().status).toBe(0);
-    write("1.88.0");
+    await write("1.88.0");
     expect(check().status).toBe(0);
-    write("1.82.0");
+    await write("1.82.0");
     expect(check().status).toBe(1);
-    write("*");
+    await write("*");
     expect(check().status).toBe(1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("merge-queue pin check compares against the event base and fails without it", async () => {
+  const workflow = await Bun.file(
+    new URL("../.github/workflows/ci.yml", import.meta.url),
+  ).text();
+  const parsed = Bun.YAML.parse(workflow) as {
+    jobs: Record<
+      string,
+      { steps: { name?: string; env?: Record<string, string>; run?: string }[] }
+    >;
+  };
+  const step = parsed.jobs["ipix-mastra-docker"]?.steps.find(
+    (item) => item.name === "Reject accidental managed Mastra downgrades",
+  );
+  expect(step?.env?.BASE_SHA).toBe(
+    "$" +
+      "{{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}",
+  );
+  const result = spawnSync("bash", ["-c", step?.run ?? ""], {
+    env: { ...process.env, GITHUB_EVENT_NAME: "merge_group", BASE_SHA: "" },
+    encoding: "utf8",
+  });
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("Missing comparison base SHA");
+});
+
+test("health timeout prints container logs before cleanup", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ipix-mastra-health-"));
+  try {
+    const docker = join(dir, "docker");
+    const sleep = join(dir, "sleep");
+    const trace = join(dir, "trace");
+    await Bun.write(
+      docker,
+      `#!/bin/sh
+case "$1" in
+  run) exit 0 ;;
+  inspect) echo true ;;
+  exec) exit 1 ;;
+  logs) echo "fixture: provider startup stalled"; echo logs >> "$TRACE" ;;
+  rm) echo cleanup >> "$TRACE" ;;
+  *) exit 2 ;;
+esac
+`,
+    );
+    await Bun.write(sleep, "#!/bin/sh\nexit 0\n");
+    execFileSync("chmod", ["+x", docker, sleep]);
+    const result = spawnSync(
+      "bash",
+      ["scripts/ipix-mastra-docker-smoke.sh", "fixture"],
+      {
+        cwd: new URL("..", import.meta.url),
+        env: { PATH: `${dir}:${process.env.PATH}`, TRACE: trace },
+        encoding: "utf8",
+      },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("native Mastra health not ready");
+    expect(result.stdout).toContain("fixture: provider startup stalled");
+    expect(await Bun.file(trace).text()).toBe("logs\ncleanup\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -996,8 +996,13 @@ jobs:
           fetch-depth: 0
       - name: Reject accidental managed Mastra downgrades
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: bash scripts/check-ipix-mastra-pins.sh "$BASE_SHA"
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
+            : "${BASE_SHA:?Missing comparison base SHA}"
+          fi
+          bash scripts/check-ipix-mastra-pins.sh "$BASE_SHA"
       - run: docker build -f agent-mastra/Dockerfile -t ipix-mastra:ci-smoke .
       - run: bash scripts/ipix-mastra-docker-smoke.sh ipix-mastra:ci-smoke
       - if: failure()

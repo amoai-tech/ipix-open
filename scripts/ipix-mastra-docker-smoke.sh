@@ -25,7 +25,11 @@ for provider in openai anthropic; do
     if docker exec "$name" bun -e 'const r=await fetch("http://127.0.0.1:4213/health",{signal:AbortSignal.timeout(1000)});if(!r.ok)process.exit(1)' >/dev/null 2>&1; then ready=true; break; fi
     sleep 1
   done
-  [[ "$ready" = true ]] || { echo "::error::$provider native Mastra health not ready"; exit 1; }
+  if [[ "$ready" != true ]]; then
+    echo "::error::$provider native Mastra health not ready"
+    docker logs "$name" || true
+    exit 1
+  fi
   docker exec -e EXPECTED_CORE="$expected" -e EXPECTED_CLI="$cli" "$name" bun -e '
     const base="http://127.0.0.1:4213";
     const token=process.env.MANAGED_AGENT_TOKEN;
