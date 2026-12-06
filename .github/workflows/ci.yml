@@ -984,20 +984,35 @@ jobs:
   # a decision that failed skips nothing.
   ipix-release-pin:
     name: iPix release image provenance
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'upgrade/upstream-')
+    if: github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'upgrade/upstream-'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
-      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
       - name: Verify version, migration target and attested image
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/verify-ipix-release-pin.sh
+          MERGE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == merge_group ]]; then
+            # Examine the whole queued tree, including earlier PRs. A queue ref
+            # names only one PR; it cannot classify every upgrade in the group.
+            [[ "$MERGE_BASE" =~ ^[0-9a-f]{40}$ ]]
+            git merge-base --is-ancestor "$MERGE_BASE" HEAD
+            if git diff --quiet "$MERGE_BASE" HEAD -- .openbot-upstream.json; then
+              echo "No upstream baseline change in this merge group."
+              exit 0
+            else
+              status=$?
+              [[ "$status" == 1 ]]
+            fi
+          fi
+          bash scripts/verify-ipix-release-pin.sh
       - if: failure()
         uses: $/.github/actions/stop-on-failure
 
@@ -1012,7 +1027,7 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
           RELEASE_PIN: ${{ needs.ipix-release-pin.result }}
-          RELEASE_PIN_REQUIRED: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'upgrade/upstream-') }}
+          RELEASE_PIN_REQUIRED: ${{ github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'upgrade/upstream-')) }}
           CHANGES: ${{ needs.changes.result }}
           QUEUE_RUN: ${{ needs.changes.outputs.queue_run }}
         run: |

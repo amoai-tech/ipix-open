@@ -109,6 +109,17 @@ const command = (cmd: string, args: string[]) =>
     stdio: ["ignore", "pipe", "inherit"],
   }).trim();
 
+export function publicReleasePages(getPage: (page: number) => unknown) {
+  const releases: PublishedRelease[] = [];
+  for (let page = 1; ; page++) {
+    const batch = getPage(page);
+    if (!Array.isArray(batch))
+      throw new Error("Invalid upstream releases response");
+    releases.push(...batch);
+    if (batch.length < 100) return releases;
+  }
+}
+
 if (import.meta.main) {
   const repo = process.env.GITHUB_REPOSITORY;
   if (repo !== "amoai-tech/ipix-open")
@@ -120,15 +131,30 @@ if (import.meta.main) {
   );
   const workflow = "upstream-upgrade.yml";
   const current = JSON.parse(readFileSync("package.json", "utf8")).version;
-  const releases = JSON.parse(
-    command("gh", [
-      "api",
-      "--paginate",
-      "--slurp",
-      `repos/${upstream}/releases?per_page=100`,
-    ]),
-  ) as PublishedRelease[][];
-  const release = greatestStableRelease(releases.flat());
+  // Public upstream reads do not need the fork's workflow token. Keep gh for
+  // this repository's PR, workflow-history and dispatch operations only.
+  const releases = publicReleasePages((page) =>
+    JSON.parse(
+      command("curl", [
+        "-q",
+        "--fail",
+        "--silent",
+        "--show-error",
+        "--location",
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
+        "--retry",
+        "2",
+        "--retry-all-errors",
+        "--max-time",
+        "30",
+        `https://api.github.com/repos/${upstream}/releases?per_page=100&page=${page}`,
+      ]),
+    ),
+  );
+  const release = greatestStableRelease(releases);
   if (!release) throw new Error("No published stable upstream release found");
   const pulls: Pull[] = JSON.parse(
     command("gh", [

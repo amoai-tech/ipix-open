@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import * as detector from "../scripts/ipix-upstream-check";
 import { resolveUpstreamRepository } from "../scripts/ipix-upstream-repository";
 
@@ -139,6 +147,7 @@ test("all upgrade stages use the same configured repository and trusted record c
     )?.run;
     expect(baseline).toBeDefined();
     expect(baseline).toContain("releases/tags/$UPSTREAM_TAG");
+    expect(baseline).toContain("curl -q --fail");
     expect(baseline).toContain(".draft == false and .prerelease == false");
     expect(baseline).toContain(
       'if [[ -n "$UPSTREAM_BASELINE" && "$UPSTREAM_BASELINE" != "$recorded_commit" ]]; then',
@@ -223,7 +232,7 @@ test("detector entrypoint rejects a mismatched repository before calling the API
   );
 });
 
-test("provenance gate is required only for same-repository upgrade PRs", () => {
+test("provenance gate is required for same-repository upgrade PRs and merge groups", () => {
   const workflow = Bun.YAML.parse(
     readFileSync(
       new URL("../.github/workflows/ci.yml", import.meta.url),
@@ -237,10 +246,20 @@ test("provenance gate is required only for same-repository upgrade PRs", () => {
   };
   const condition = workflow.jobs["ipix-release-pin"]?.if;
   expect(condition).toContain("github.event_name == 'pull_request'");
+  expect(condition).toContain("github.event_name == 'merge_group'");
   expect(condition).toContain("head.repo.full_name == github.repository");
   expect(condition).toContain(
     "startsWith(github.head_ref, 'upgrade/upstream-')",
   );
+  const pin = workflow.jobs["ipix-release-pin"]?.steps.find((step) =>
+    step.run?.includes("verify-ipix-release-pin.sh"),
+  );
+  expect(pin?.run).toContain('git merge-base --is-ancestor "$MERGE_BASE" HEAD');
+  expect(pin?.run).toContain(
+    'git diff --quiet "$MERGE_BASE" HEAD -- .openbot-upstream.json',
+  );
+  expect(pin?.run).toContain('[[ "$status" == 1 ]]');
+  expect(pin?.env?.GH_TOKEN).toBeUndefined();
   const verify = workflow.jobs.verify?.steps.find(
     (step) => step.env?.RELEASE_PIN_REQUIRED,
   );
@@ -250,4 +269,80 @@ test("provenance gate is required only for same-repository upgrade PRs", () => {
   expect(verify?.run).toContain(
     '[ "$RELEASE_PIN_REQUIRED" = true ] && [ "$RELEASE_PIN" != success ]',
   );
+});
+
+test("public release pagination fails closed instead of truncating or trusting an error response", () => {
+  const published = { ...latest, published_at: "2026-01-01T00:00:00Z" };
+  const pages: number[] = [];
+  const result = detector.publicReleasePages((page) => {
+    pages.push(page);
+    return page === 1
+      ? Array(100).fill(published)
+      : [{ ...published, tag_name: "v2.0.0" }];
+  });
+  expect(pages).toEqual([1, 2]);
+  expect(detector.greatestStableRelease(result)?.tag_name).toBe("v2.0.0");
+  expect(() =>
+    detector.publicReleasePages(() => ({ message: "rate limited" })),
+  ).toThrow();
+});
+
+test("merge group verifies changed upstream pins and rejects bad or missing base", () => {
+  const workflow = Bun.YAML.parse(
+    readFileSync(
+      new URL("../.github/workflows/ci.yml", import.meta.url),
+      "utf8",
+    ),
+  ) as { jobs: Record<string, { steps: { run?: string }[] }> };
+  const run = workflow.jobs["ipix-release-pin"]!.steps.find((step) =>
+    step.run?.includes("verify-ipix-release-pin.sh"),
+  )!.run!;
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-queue-test-"));
+  const git = (...args: string[]) => {
+    const result = Bun.spawnSync(["git", ...args], {
+      cwd,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+    return result.stdout.toString().trim();
+  };
+  try {
+    git("init", "-q");
+    git("config", "user.name", "CI test");
+    git("config", "user.email", "ci@example.invalid");
+    git("config", "commit.gpgsign", "false");
+    writeFileSync(join(cwd, ".openbot-upstream.json"), "baseline");
+    mkdirSync(join(cwd, "scripts"));
+    writeFileSync(join(cwd, "scripts/verify-ipix-release-pin.sh"), "exit 17\n");
+    git("add", ".");
+    git("commit", "-qm", "base");
+    const base = git("rev-parse", "HEAD");
+    const check = (event: string, mergeBase: string) =>
+      Bun.spawnSync(["bash", "-c", run], {
+        cwd,
+        env: {
+          ...process.env,
+          GITHUB_EVENT_NAME: event,
+          MERGE_BASE: mergeBase,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      }).exitCode;
+    writeFileSync(join(cwd, "package.json"), "{}");
+    git("add", ".");
+    git("commit", "-qm", "ordinary change");
+    expect(check("merge_group", base)).toBe(0);
+    expect(check("merge_group", "")).not.toBe(0);
+    expect(check("merge_group", "a".repeat(40))).not.toBe(0);
+    expect(check("pull_request", "")).toBe(17);
+    writeFileSync(join(cwd, ".openbot-upstream.json"), "upgrade");
+    git("add", ".");
+    git("commit", "-qm", "upgrade");
+    expect(check("merge_group", base)).toBe(17);
+    writeFileSync(join(cwd, "scripts/verify-ipix-release-pin.sh"), "exit 0\n");
+    expect(check("merge_group", base)).toBe(0);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });

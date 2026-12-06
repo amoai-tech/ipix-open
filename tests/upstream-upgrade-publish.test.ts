@@ -506,10 +506,12 @@ describe("the upstream upgrade workflow", () => {
     const readTokenSteps = integrateJob.steps.filter(
       (step) => step.env?.GH_TOKEN,
     );
-    expect(readTokenSteps).toHaveLength(1);
-    expect(readTokenSteps[0]?.env?.GH_TOKEN).toBe(expression("github.token"));
-    expect(readTokenSteps[0]?.run).toContain("gh api");
-    expect(readTokenSteps[0]?.run).not.toContain("--output");
+    expect(readTokenSteps).toHaveLength(0);
+    const preflight = integrateJob.steps.find((step) =>
+      step.run?.includes("releases/tags/"),
+    );
+    expect(preflight?.run).toContain("curl -q --fail");
+    expect(preflight?.run).not.toContain("--output");
     expect(
       JSON.stringify(
         integrateJob.steps.find((step) => step.run?.includes("--output")),

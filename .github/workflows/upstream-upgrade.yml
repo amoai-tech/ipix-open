@@ -61,13 +61,11 @@ jobs:
           bun-version: 1.4.3
       - id: baseline
         name: Resolve recorded upstream baseline
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           bun scripts/ipix-upstream-repository.ts
           [[ "$UPSTREAM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          gh api "repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
+          curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --max-time 30 "https://api.github.com/repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
             jq -e --arg tag "$UPSTREAM_TAG" '.tag_name == $tag and .draft == false and .prerelease == false and (.published_at | type == "string")' >/dev/null ||
             { echo "::error::Exact tag must have a published stable upstream release."; exit 1; }
           recorded_commit="$(jq -er .upstreamCommit .openbot-upstream.json)"
@@ -180,13 +178,11 @@ jobs:
           path: ${{ runner.temp }}/upstream-bundle
       # iPix requires a repository-scoped App token; no default-token write fallback.
       - name: Resolve baseline again from trusted main
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           bun scripts/ipix-upstream-repository.ts
           [[ "$UPSTREAM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          gh api "repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
+          curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --max-time 30 "https://api.github.com/repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
             jq -e --arg tag "$UPSTREAM_TAG" '.tag_name == $tag and .draft == false and .prerelease == false and (.published_at | type == "string")' >/dev/null ||
             { echo "::error::Exact tag must have a published stable upstream release."; exit 1; }
           recorded_commit="$(jq -er .upstreamCommit .openbot-upstream.json)"

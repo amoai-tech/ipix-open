@@ -8,9 +8,18 @@ test "$(jq -er .version release-policy.json)" = "$version"
 test "$(sed -n 's/^OPENBOT_BACKEND_TAG=//p' backend-images.env)" = "$version"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-gh release download "$version" --repo CopilotKit/OpenBot --pattern release-manifest.json --dir "$tmp"
+# Public upstream reads must not depend on this fork's repository-scoped token.
+public_get() {
+  curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --max-time 30 "$@"
+}
 manifest="$tmp/release-manifest.json"
-gh attestation verify "$manifest" --repo CopilotKit/OpenBot --signer-workflow CopilotKit/OpenBot/.github/workflows/publish-release.yml >&2
+public_get "https://github.com/CopilotKit/OpenBot/releases/download/$version/release-manifest.json" -o "$manifest"
+digest="$(sha256sum "$manifest" | cut -d' ' -f1)"
+public_get "https://api.github.com/repos/CopilotKit/OpenBot/attestations/sha256:$digest" |
+  jq -ce '.attestations[].bundle | select(type == "object")' > "$tmp/bundles.jsonl"
+test -s "$tmp/bundles.jsonl"
+# Verify the bytes and signer using GitHub CLI's local-bundle mode, not an authenticated upstream API call.
+GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 gh attestation verify "$manifest" --bundle "$tmp/bundles.jsonl" --repo CopilotKit/OpenBot --signer-workflow CopilotKit/OpenBot/.github/workflows/publish-release.yml >&2
 test "$(jq -er .version "$manifest")" = "$version"
 test "$(jq -er .distribution.channel "$manifest")" = stable
 test "$(jq -er '.distribution.repository | ascii_downcase' "$manifest")" = copilotkit/openbot
