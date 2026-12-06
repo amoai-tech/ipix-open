@@ -161,6 +161,10 @@ test("stable selection ignores publication order, drafts, prereleases and malfor
       { ...published, tag_name: "v9.0.0", prerelease: true },
       { ...published, tag_name: "v99.0.0", published_at: null },
       { ...published, tag_name: "v999.0.0;bad" },
+      {
+        tag_name: "v100.0.0",
+        published_at: published.published_at,
+      } as typeof published,
     ])?.tag_name,
   ).toBe("v1.10.0");
   expect(detector.greatestStableRelease([])).toBeUndefined();

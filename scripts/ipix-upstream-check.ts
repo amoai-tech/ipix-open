@@ -28,12 +28,15 @@ export function greatestStableRelease(releases: PublishedRelease[]) {
   return releases
     .filter(
       (r) =>
-        r.draft === false &&
-        r.prerelease === false &&
+        typeof r.draft === "boolean" &&
+        typeof r.prerelease === "boolean" &&
+        !r.draft &&
+        !r.prerelease &&
         typeof r.published_at === "string" &&
         /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(r.tag_name),
     )
-    .sort((a, b) => compareStable(b.tag_name.slice(1), a.tag_name.slice(1)))[0];
+    .sort((a, b) => compareStable(b.tag_name.slice(1), a.tag_name.slice(1)))
+    .at(0);
 }
 
 export function integrationStarted(
