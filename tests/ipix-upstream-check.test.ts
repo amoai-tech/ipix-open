@@ -134,10 +134,17 @@ test("all upgrade stages use the same configured repository and trusted record c
   for (const name of ["integrate", "publish"]) {
     const job = upgrade[name]!;
     expect(job.env?.UPSTREAM_REPOSITORY).toBe(configured);
-    expect(
-      job.steps.some((step) =>
-        step.run?.includes("bun scripts/ipix-upstream-repository.ts"),
-      ),
-    ).toBe(true);
+    const baseline = job.steps.find((step) =>
+      step.run?.includes("bun scripts/ipix-upstream-repository.ts"),
+    )?.run;
+    expect(baseline).toBeDefined();
+    expect(baseline).toContain(
+      'if [[ -n "$UPSTREAM_BASELINE" && "$UPSTREAM_BASELINE" != "$recorded_commit" ]]; then',
+    );
+    expect(baseline).toContain(
+      "::error::OPENBOT_UPSTREAM_COMMIT differs from the recorded baseline.",
+    );
+    expect(baseline).toContain("then retry manually.");
+    expect(baseline).toContain("exit 1");
   }
 });

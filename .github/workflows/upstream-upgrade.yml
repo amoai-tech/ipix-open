@@ -65,7 +65,10 @@ jobs:
           set -euo pipefail
           bun scripts/ipix-upstream-repository.ts
           recorded_commit="$(jq -er .upstreamCommit .openbot-upstream.json)"
-          [[ -z "$UPSTREAM_BASELINE" || "$UPSTREAM_BASELINE" == "$recorded_commit" ]]
+          if [[ -n "$UPSTREAM_BASELINE" && "$UPSTREAM_BASELINE" != "$recorded_commit" ]]; then
+            echo "::error::OPENBOT_UPSTREAM_COMMIT differs from the recorded baseline. Remove the bootstrap variable or set it to the trusted recorded commit, then retry manually."
+            exit 1
+          fi
           UPSTREAM_BASELINE="$recorded_commit"
           [[ "$UPSTREAM_BASELINE" =~ ^[0-9a-f]{40}$ ]]
           echo "UPSTREAM_BASELINE=$UPSTREAM_BASELINE" >> "$GITHUB_ENV"
@@ -175,7 +178,10 @@ jobs:
           bun scripts/ipix-upstream-repository.ts
           recorded_commit="$(jq -er .upstreamCommit .openbot-upstream.json)"
           [[ "$recorded_commit" =~ ^[0-9a-f]{40}$ ]]
-          [[ -z "$UPSTREAM_BASELINE" || "$UPSTREAM_BASELINE" == "$recorded_commit" ]]
+          if [[ -n "$UPSTREAM_BASELINE" && "$UPSTREAM_BASELINE" != "$recorded_commit" ]]; then
+            echo "::error::OPENBOT_UPSTREAM_COMMIT differs from the recorded baseline. Remove the bootstrap variable or set it to the trusted recorded commit, then retry manually."
+            exit 1
+          fi
           echo "UPSTREAM_BASELINE=$recorded_commit" >> "$GITHUB_ENV"
           [[ "$UPSTREAM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$UPSTREAM_COMMIT" =~ ^[0-9a-f]{40}$ ]]
