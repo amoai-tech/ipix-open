@@ -47,16 +47,30 @@ Use list --backend git-native --json to see claims. Use claim ID --as ACTOR
 Use a unique actor per session and retain its fencing token. Use heartbeat
 ID --as ACTOR --claim TOKEN --json before expiry, after long actions and
 before push; verify the live owner/token. Use Task and Task-Claim trailers.
-For review, coordinator first blocks the entry with update --blocked
-review-pending using the active claim, then releases with unclaim and the
-same fencing token. For Done, reconcile Linear first, then coordinator
-explicitly unblocks, claims and completes with the current token.
+During advisory rollout, the owning worker performs the review handoff
+before ending its session. With ID, ACTOR and TOKEN set to its current
+task ID, unique session actor and fencing token, run:
+
+    npx -y @tasks-md/cli@0.10.2 update "$ID" --backend git-native --as "$ACTOR" --claim "$TOKEN" --blocked review-pending --json
+
+Require exit 0 and JSON status ok, then verify the live remote entry is
+blocked for review and still owned by this actor/token. Only then run:
+
+    npx -y @tasks-md/cli@0.10.2 unclaim "$ID" --backend git-native --as "$ACTOR" --claim "$TOKEN" --json
+
+Require exit 0 and JSON status ok; verify the shared entry remains blocked
+and unclaimed. On failure, stop and report; do not release unblocked work.
+For Done, reconcile Linear first; the coordinator explicitly unblocks,
+claims and completes with the current token.
 For expired claims verify the old worker stopped; preserve its worktree.
 
 ## CI and recovery
 
 The claim check is advisory until the owner approves the required-check
-rollout. The snapshot workflow is manual/read-only, with no automatic
+rollout. A released review claim fails a later enforced check; before enabling
+hard enforcement, approve and test a review/merge lease lifecycle that keeps
+a valid claim through required checks. A check verifies a point-in-time log,
+not a permanent authorization. The snapshot workflow is manual/read-only, with no automatic
 compaction or forced ref changes. Render to a temporary file, lint, then
 submit a normal snapshot-only PR. Never edit the snapshot for state.
 No database, Railway or product runtime changes. To pause, keep all entries
