@@ -33,6 +33,7 @@
       "build": 3,
       "component list": 1,
       "component dockerfile (*)": 10,
+      "iPix Mastra Docker runtime": 5,
       "verify": 1
     }
   },

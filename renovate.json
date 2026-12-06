@@ -1,5 +1,35 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["local>CopilotKit/renovate"],
-  "dependencyDashboard": false
+  "dependencyDashboard": {
+    "enabled": true
+  },
+  "enabledManagers": ["github-actions", "bun"],
+  "automerge": false,
+  "packageRules": [
+    {
+      "description": "All GitHub Action changes require human review.",
+      "matchManagers": ["github-actions"],
+      "automerge": false
+    },
+    {
+      "description": "Only manage the scoped managed Mastra package family.",
+      "matchManagers": ["bun"],
+      "enabled": false
+    },
+    {
+      "description": "Group stable compatible managed Mastra packages; review before merge.",
+      "matchManagers": ["bun"],
+      "matchFileNames": ["agent-mastra/package.json", "agent-mastra/bun.lock"],
+      "matchPackageNames": ["mastra", "@mastra/**"],
+      "enabled": true,
+      "groupName": "Managed Mastra runtime",
+      "rangeStrategy": "pin",
+      "ignoreUnstable": true,
+      "separateMajorMinor": true,
+      "minimumReleaseAge": "3 days",
+      "automerge": false,
+      "internalChecksFilter": "strict"
+    }
+  ]
 }
