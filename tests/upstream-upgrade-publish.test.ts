@@ -503,7 +503,18 @@ describe("the upstream upgrade workflow", () => {
     const [publishName, publishJob] = publish[0]!;
     expect(integrateJob.permissions).toEqual({ contents: "read" });
     expect(JSON.stringify(integrateJob)).not.toContain("secrets.");
-    expect(JSON.stringify(integrateJob)).not.toContain("GH_TOKEN");
+    const readTokenSteps = integrateJob.steps.filter(
+      (step) => step.env?.GH_TOKEN,
+    );
+    expect(readTokenSteps).toHaveLength(1);
+    expect(readTokenSteps[0]?.env?.GH_TOKEN).toBe(expression("github.token"));
+    expect(readTokenSteps[0]?.run).toContain("gh api");
+    expect(readTokenSteps[0]?.run).not.toContain("--output");
+    expect(
+      JSON.stringify(
+        integrateJob.steps.find((step) => step.run?.includes("--output")),
+      ),
+    ).not.toContain("GH_TOKEN");
     expect(publishJob.permissions).toEqual({ contents: "read" });
     expect(publishJob.needs).toBe(integrate[0]![0]);
     expect(publishName).not.toBe(integrate[0]![0]);

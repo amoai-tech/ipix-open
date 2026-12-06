@@ -142,7 +142,7 @@ if (import.meta.main) {
     ]),
   );
   // GitHub's retained workflow history is the retry ledger. Paginate rather than
-  // forgetting older attempts after 100 runs. A canceled queued run did not attempt integration.
+  // forgetting older attempts after 100 runs. Only runs that actually reached integration count as attempts.
   const pages = JSON.parse(
     command("gh", [
       "api",
@@ -156,8 +156,12 @@ if (import.meta.main) {
     .map((run) => {
       const relevant =
         run.display_title === `OpenBot upgrade ${release.tag_name}`;
-      let attempted = run.conclusion !== "skipped";
-      if (relevant && run.conclusion === "cancelled") {
+      let attempted = false;
+      if (
+        relevant &&
+        run.status === "completed" &&
+        run.conclusion !== "skipped"
+      ) {
         const jobs = JSON.parse(
           command("gh", [
             "api",
