@@ -87,13 +87,19 @@ the original text-only catalog and approval APIs are unchanged. A separate
 `list_shoot_reference_media()` invoker RPC checks the same current session and
 membership boundary as the text catalog. It returns locators, not delivery URLs
 or permission to sign them. The table has RLS enabled, no direct API-role table
-grants, and no public delivery mode.
+grants, and no public delivery mode. The migration explicitly revokes grants
+from every API role before granting only the authenticated reader, including
+when hosted default ACLs differ. The guarded smoke tests this with permissive
+defaults inside a rollback-only local transaction.
 
 The public repository contains synthetic test metadata only. The actual
 16-image import manifest and rendered SQL must remain private in the controlled
 IPI-1532 release artifacts. Render offline with
 `python3 -I scripts/ipix-reference-media-import.py PRIVATE_JSON > PRIVATE_SQL`;
-inspect and checksum the output, verify exact asset versions and documented
+inspect and checksum the output (base64 is transport encoding, not encryption).
+The generated script uses psql variables and fixed SQL; it must be executed
+with `psql -X -v ON_ERROR_STOP=1 --single-transaction -f PRIVATE_SQL` through
+the approved private release connection, not a generic SQL editor. Verify exact asset versions and documented
 reuse rights, then execute only after the reviewed schema migration and explicit
 release authorization. The renderer resolves stable reference keys to destination
 UUIDs, rejects unknown or conflicting links and preserves an identical retry.

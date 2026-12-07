@@ -3,6 +3,7 @@
 Usage: python3 -I scripts/ipix-reference-media-import.py PRIVATE_JSON > PRIVATE_SQL
 The SQL must be reviewed and executed by the IPI-1532 release owner.
 """
+from base64 import b64encode
 from datetime import datetime
 import json
 from pathlib import Path
@@ -15,47 +16,66 @@ FIELDS = {
 }
 
 
+def validate_identity(row):
+    if not re.fullmatch(r"[a-z0-9_]+", row["reference_key"]):
+        raise ValueError("Invalid reference key")
+    if not re.fullmatch(r"[0-9a-f]{32}", row["cloudinary_asset_id"]):
+        raise ValueError("Invalid asset ID")
+    if not re.fullmatch(r"[a-zA-Z0-9_./-]{1,255}", row["public_id"]):
+        raise ValueError("Invalid public ID")
+    version = row["version"]
+    if not isinstance(version, int) or isinstance(version, bool) or not 0 < version < 2**63:
+        raise ValueError("Invalid asset version")
+
+
+def validate_delivery(row):
+    if row["resource_type"] != "image" or row["delivery_type"] != "authenticated":
+        raise ValueError("Only authenticated image delivery is allowed")
+    if row["format"] not in {"jpg", "jpeg", "png", "webp", "avif"}:
+        raise ValueError("Unsupported image format")
+
+
+def validate_provenance(row):
+    if not row["provenance_source"].strip():
+        raise ValueError("Missing provenance")
+    approved_at = datetime.fromisoformat(row["source_approved_at"].replace("Z", "+00:00"))
+    if approved_at.tzinfo is None:
+        raise ValueError("Missing source approval timestamp timezone")
+
+
+def validate_row(row):
+    if not isinstance(row, dict) or set(row) != FIELDS:
+        raise ValueError("Unexpected reference media fields")
+    if not all(isinstance(row[f], str) for f in FIELDS - {"version"}):
+        raise ValueError("Invalid reference media field type")
+    validate_identity(row)
+    validate_delivery(row)
+    validate_provenance(row)
+
+
 def validate(rows):
     if not isinstance(rows, list) or len(rows) != 16:
         raise ValueError("Expected exactly 16 reviewed reference images")
     for row in rows:
-        if not isinstance(row, dict) or set(row) != FIELDS:
-            raise ValueError("Unexpected reference media fields")
-        if not all(isinstance(row[f], str) for f in FIELDS - {"version"}):
-            raise ValueError("Invalid reference media field type")
-        if not re.fullmatch(r"[a-z0-9_]+", row["reference_key"]):
-            raise ValueError("Invalid reference key")
-        if not re.fullmatch(r"[0-9a-f]{32}", row["cloudinary_asset_id"]):
-            raise ValueError("Invalid asset ID")
-        if not re.fullmatch(r"[a-zA-Z0-9_./-]{1,255}", row["public_id"]):
-            raise ValueError("Invalid public ID")
-        if type(row["version"]) is not int or not 0 < row["version"] < 2**63:
-            raise ValueError("Invalid asset version")
-        if row["resource_type"] != "image" or row["delivery_type"] != "authenticated":
-            raise ValueError("Only authenticated image delivery is allowed")
-        if row["format"] not in {"jpg", "jpeg", "png", "webp", "avif"}:
-            raise ValueError("Unsupported image format")
-        if not row["provenance_source"].strip():
-            raise ValueError("Missing provenance")
-        if datetime.fromisoformat(row["source_approved_at"].replace("Z", "+00:00")).tzinfo is None:
-            raise ValueError("Missing source approval timestamp timezone")
+        validate_row(row)
     for field in ("reference_key", "cloudinary_asset_id", "public_id"):
         if len({row[field] for row in rows}) != len(rows):
             raise ValueError("Duplicate reference media identity")
-    payload = json.dumps(sorted(rows, key=lambda row: row["reference_key"]), ensure_ascii=True)
-    if "$media_catalog$" in payload or "$media_import$" in payload:
-        raise ValueError("Unexpected SQL delimiter in payload")
-    return payload
+    return json.dumps(sorted(rows, key=lambda row: row["reference_key"]), ensure_ascii=True)
 
 
-def render(rows):
-    payload = validate(rows)
-    # DML-only, atomic; all target UUIDs resolved by stable reference keys.
-    # Exact full comparison is deliberately strict for this initial 16-row import.
-    return """-- Reviewed IPI-1520 reference media import; keep real asset locators private.
+# Static SQL: psql quotes the base64 payload as a SQL literal, then PostgreSQL
+# decodes it as JSON data. No user-controlled text is interpolated into SQL.
+# Use psql -X -v ON_ERROR_STOP=1 --single-transaction -f PRIVATE_SQL.
+IMPORT_SQL = r"""-- Reviewed IPI-1520 reference media import; keep real asset locators private.
+select set_config('ipix.reference_media_payload',
+  convert_from(decode(:'media_payload', 'base64'), 'UTF8'), true) as media_payload_loaded
+\gset
+\unset media_payload
+\unset media_payload_loaded
 do $media_import$
 declare
-  expected jsonb := $media_catalog$""" + payload + """$media_catalog$::jsonb;
+  expected jsonb := current_setting('ipix.reference_media_payload')::jsonb;
   actual_count integer;
 begin
   perform set_config('lock_timeout','5s',true);
@@ -97,6 +117,13 @@ begin
 end
 $media_import$;
 """
+
+
+def render(rows):
+    # Base64 contains no psql metacharacters, quotes or whitespace. Only the
+    # variable assignment is dynamic; the executable SQL is always identical.
+    encoded = b64encode(validate(rows).encode("utf-8")).decode("ascii")
+    return "\n".join((r"\set media_payload " + encoded, IMPORT_SQL))
 
 
 if __name__ == "__main__":

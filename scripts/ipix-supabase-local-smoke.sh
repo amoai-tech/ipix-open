@@ -13,7 +13,7 @@ migration_checksums="$(cat <<'CHECKSUMS'
 83b0f51ec5e24f6ebb83b4be7a62f4d6c923d621d25634b3eef25f60d923a918  20261207111057_core_shoot.sql
 ebead4a6b0711850495a99de530a58c8197fa8b3ca8de87a724d764abaa53353  20261207135600_core_schema_quality.sql
 040ae4bd6b4c5635d41be839d94b0cf9a67ce1baa9e48069d1cb2ec29f99bb46  20261207165000_seed_shot_type_references.sql
-f260278665a6e4a9258a51471de6cc67cff65709fe872214d4d736cc1432194d  20261207180045_core_reference_media.sql
+70aa71ff7de55ff761178de6b38b5ccd51ddddcda945fb014534c60b1fed6ebb  20261207180045_core_reference_media.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -202,16 +202,27 @@ grep -Fq 'ERROR:  Photography reference seed differs from reviewed catalog' "$sc
 [[ "$(local_psql "$seed_snapshot_sql")" == "$seed_before" ]]
 echo "PASS: unexpected extra reference key independently rejected and rolled back."
 echo "PASS: 49 reference rows, repeat stable, both independent negative cases rolled back."
+# Prove the actual migration revokes inherited grants, even when defaults
+# differ from the shadow database. Only the empty disposable table is recreated,
+# inside a transaction that always rolls back.
+[[ "$(local_psql 'select count(*) from shoot.shot_type_reference_media;')" == 0 ]]
+{
+  cat "$root/supabase/tests/reference_media_acl_setup.sql"
+  cat "$root/supabase/migrations/20261207180045_core_reference_media.sql"
+  cat "$root/supabase/tests/reference_media_acl_assert.sql"
+} | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f -
+echo "PASS: migration removes permissive default table and function grants."
+python3 -I "$root/supabase/tests/reference_media_import_test.py"
 # Use the same offline import renderer with synthetic metadata in CI.
 [[ "$(local_psql 'select count(*) from shoot.shot_type_reference_media;')" == 0 ]]
 python3 -I "$root/scripts/ipix-reference-media-import.py" "$root/supabase/tests/fixtures/reference_media.json" >"$scratch/reference-media.sql"
-docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction <"$scratch/reference-media.sql"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction -f - <"$scratch/reference-media.sql"
 [[ "$(local_psql 'select count(*) from shoot.shot_type_reference_media;')" == 16 ]]
 media_snapshot_sql="select md5(jsonb_agg(to_jsonb(m) order by m.reference_id)::text) from shoot.shot_type_reference_media m;"
 media_before="$(local_psql "$media_snapshot_sql")"
-docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction <"$scratch/reference-media.sql"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction -f - <"$scratch/reference-media.sql"
 [[ "$(local_psql "$media_snapshot_sql")" == "$media_before" ]]
-if { printf "%s\n" "update shoot.shot_type_reference_media set version=version+1;"; cat "$scratch/reference-media.sql"; } | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction >"$scratch/reference-media-conflict.log" 2>&1; then
+if { printf "%s\n" "update shoot.shot_type_reference_media set version=version+1;"; cat "$scratch/reference-media.sql"; } | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction -f - >"$scratch/reference-media-conflict.log" 2>&1; then
   echo "Unexpected conflicting media metadata accepted." >&2; exit 1
 fi
 grep -Fq 'ERROR:  Reference media import differs from reviewed catalog' "$scratch/reference-media-conflict.log"

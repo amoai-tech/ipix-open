@@ -38,6 +38,10 @@ create table "shoot"."shot_type_reference_media" (
 alter table "shoot"."shot_type_reference_media"
   enable row level security;
 
+-- pg-delta omits no-op revokes on a restrictive shadow database. Preserve
+-- explicit deny-by-default ACLs even when deployment defaults differ.
+revoke all on table shoot.shot_type_reference_media from public, anon, authenticated, service_role;
+
 create or replace function ipix_private.list_shoot_reference_media()
   returns jsonb
   language sql
@@ -69,7 +73,7 @@ $function$;
 
 revoke all
   on function "public"."list_shoot_reference_media"()
-  from public, "anon", "service_role";
+  from public, anon, authenticated, service_role;
 
 alter table "shoot"."shot_type_reference_media"
   add constraint "shot_type_reference_media_reference_id_fkey"
@@ -79,7 +83,7 @@ alter table "shoot"."shot_type_reference_media"
 comment on table "shoot"."shot_type_reference_media" is
   'Curated shared photography reference image metadata; Cloudinary owns authenticated media bytes. Legacy approval timestamp is provenance, not a new customer approval.';
 
-revoke all on function "ipix_private"."list_shoot_reference_media"() from public;
+revoke all on function ipix_private.list_shoot_reference_media() from public, anon, authenticated, service_role;
 
 grant execute
   on function "ipix_private"."list_shoot_reference_media"()
