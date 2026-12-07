@@ -1,0 +1,18 @@
+docs/ipix/README.md
+  h_d6ab5cbf015cfa 23
+docs/ipix/phase-2-upgradeable-architecture.md
+  h_d6ab5cbf015cfa 55,64,109
+tests/ipix-runtime-pin.test.ts
+  h_d6ab5cbf015cfa 97-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9220cb0863eff57233a2f67624fff04b6958df49",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
