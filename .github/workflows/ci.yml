@@ -1062,8 +1062,12 @@ jobs:
           version: 3.2.0
       - name: Reject remote arguments
         run: |
-          if bash scripts/ipix-supabase-local-smoke.sh --remote; then
+          if output="$(bash scripts/ipix-supabase-local-smoke.sh --remote 2>&1)"; then
             echo "::error::Local smoke accepted a remote argument"
+            exit 1
+          fi
+          if [[ "$output" != "This smoke accepts no arguments (local only)." ]]; then
+            echo "::error::Local smoke failed without the expected remote rejection"
             exit 1
           fi
       - name: Prove independent local replay twice

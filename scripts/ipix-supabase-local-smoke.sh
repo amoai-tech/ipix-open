@@ -18,31 +18,53 @@ project="ipixcore$(basename "$scratch" | tr -cd '[:alnum:]' | tr '[:upper:]' '[:
 network="$project-loopback"
 docker_local() { env -i PATH="$PATH" HOME="$scratch/home" DOCKER_HOST=unix:///var/run/docker.sock docker "$@"; }
 cli() { env -i PATH="$PATH" HOME="$scratch/home" DOCKER_HOST=unix:///var/run/docker.sock supabase --workdir "$scratch" "$@"; }
+network_id=""
 cleanup_allowed=false
 cleanup() {
   local code=$?
   trap - EXIT
   if [[ "$cleanup_allowed" == true ]]; then
-    # Only this unique disposable project, never an existing QA project.
-    if ! cli stop --project-id "$project" >"$scratch/stop.log" 2>&1 ||
-       [[ -n "$(docker_local ps --filter "label=com.supabase.cli.project=$project" --format '{{.Names}}')" ]]; then
-      echo "Local smoke cleanup failed; inspect $scratch (private logs)." >&2
+    # Only this unique, preflight-empty disposable project.
+    if ! cli stop --project-id "$project" --no-backup >"$scratch/stop.log" 2>&1; then
       code=1
+    fi
+    if ! remaining="$(docker_local ps -a --filter "label=com.supabase.cli.project=$project" --format '{{.Names}}')" || [[ -n "$remaining" ]]; then
+      code=1
+    fi
+    if ! remaining="$(docker_local volume ls --filter "label=com.supabase.cli.project=$project" --format '{{.Name}}')" || [[ -n "$remaining" ]]; then
+      code=1
+    fi
+  fi
+  if [[ -n "$network_id" ]]; then
+    # Delete by the exact network ID returned by this invocation's create.
+    if ! networks="$(docker_local network ls --no-trunc --format '{{.ID}}')"; then
+      code=1
+    elif grep -Fxq "$network_id" <<<"$networks"; then
+      docker_local network rm "$network_id" >/dev/null 2>&1 || code=1
     fi
   fi
   if [[ "$code" != 0 ]]; then
     echo "Smoke failed; private logs retained in $scratch." >&2
   else
-    echo "Smoke passed; disposable stack stopped."
+    # Only the freshly allocated private scratch directory.
+    if ! rm -r -- "$scratch"; then code=1; fi
+    if [[ "$code" == 0 ]]; then echo "Smoke passed; disposable resources removed."; fi
   fi
   exit "$code"
 }
 trap cleanup EXIT
 [[ "$(cli --version 2>/dev/null)" == 3.2.0 ]] || { echo "Supabase CLI 3.2.0 required." >&2; exit 1; }
 [[ -S /var/run/docker.sock ]] || { echo "Local Docker socket required." >&2; exit 1; }
-[[ -z "$(docker_local ps -a --filter "label=com.supabase.cli.project=$project" --format '{{.Names}}')" ]]
-[[ -z "$(docker_local network ls --filter "name=^$network$" --format '{{.Name}}')" ]]
-[[ -z "$(ss -ltnH | awk '{print $4}' | grep -E ':(56320|56321|56322|56323|56324|56327|56329)$' || true)" ]] || { echo "Local smoke ports occupied." >&2; exit 1; }
+existing="$(docker_local ps -a --filter "label=com.supabase.cli.project=$project" --format '{{.Names}}')"
+[[ -z "$existing" ]]
+existing="$(docker_local network ls --filter "name=^$network$" --format '{{.Name}}')"
+[[ -z "$existing" ]]
+existing="$(docker_local volume ls --filter "label=com.supabase.cli.project=$project" --format '{{.Name}}')"
+[[ -z "$existing" ]]
+listeners="$(ss -ltnH)" || { echo "Cannot inspect local ports." >&2; exit 1; }
+if awk '{print $4}' <<<"$listeners" | grep -E ':(56320|56321|56322|56323|56324|56327|56329)$' >/dev/null; then
+  echo "Local smoke ports occupied." >&2; exit 1
+fi
 # Copy the tracked, local config only. Do not copy .env, profiles, link markers or data.
 python3 - "$root/supabase/config.toml" "$scratch/supabase/config.toml" "$project" <<'PY'
 import sys, tomllib
@@ -56,10 +78,11 @@ assert c["api"]["port"] == 56321 and c["api"]["auto_expose_new_tables"] is False
 assert c["api"]["schemas"] == ["public", "graphql_public"]
 assert c["db"]["migrations"]["enabled"] and not c["db"]["seed"]["enabled"]
 assert not c.get("remotes")
-assert c["auth"]["site_url"] == "http://127.0.0.1:4175"
+assert c["auth"]["site_url"] == "http://127.0.0.1:3010"
+assert c["auth"]["additional_redirect_urls"] == ["http://127.0.0.1:3010", "http://localhost:3010"]
 Path(dst).write_text(s.replace('project_id = "ipixcore"', f'project_id = "{project}"', 1))
 PY
-docker_local network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null
+network_id="$(docker_local network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network")"
 [[ "$(docker_local network inspect "$network" --format '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}')" == 127.0.0.1 ]]
 cleanup_allowed=true
 cli start --network-id "$network" -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >"$scratch/start.log" 2>&1
@@ -79,6 +102,30 @@ done
 [[ ! -e "$scratch/supabase/.temp/project-ref" ]]
 count="$(docker_local exec "supabase_db_$project" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','planner','talent');")"
 [[ "$count" == 0 ]]
-cli migration list >"$scratch/ledger.log" 2>&1
-! grep -Eq '^[[:space:]]*[0-9]{14}' "$scratch/ledger.log"
+# Query the verified local container directly, not a CLI-selected remote target
+# or presentation-format migration listing. ON_ERROR_STOP fails on any query error.
+ledger_sql="$(cat <<'SQL'
+do $$ begin
+  if to_regclass('supabase_migrations.schema_migrations') is not null then
+    if exists (select 1 from supabase_migrations.schema_migrations) then
+      raise exception 'Migration ledger not empty.';
+    end if;
+  end if;
+end $$;
+SQL
+)"
+local_psql() {
+  docker_local exec "supabase_db_$project" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c "$1"
+}
+local_psql "$ledger_sql" >"$scratch/ledger.log" 2>&1
+# Real negative regression in this disposable DB only. The transaction aborts
+# on the expected error, so no fake migration can survive the connection.
+if local_psql "begin; create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations (version text primary key); insert into supabase_migrations.schema_migrations(version) values ('20990101000000'); $ledger_sql rollback;" >"$scratch/ledger-negative.log" 2>&1; then
+  echo "Nonempty migration ledger was accepted." >&2; exit 1
+fi
+grep -Fq 'ERROR:  Migration ledger not empty.' "$scratch/ledger-negative.log" || {
+  echo "Negative ledger test failed for an unexpected reason." >&2; exit 1
+}
+local_psql "$ledger_sql" >"$scratch/ledger.log" 2>&1
+echo "PASS: nonempty ledger rejected and synthetic transaction rolled back."
 echo "PASS: four local services, loopback only, zero business tables, empty migration ledger."
