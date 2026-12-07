@@ -7,7 +7,7 @@
 **Tech stack:** PostgreSQL 17, Supabase Auth/Data API/RLS, pinned CLI 3.2.0 (locally verified), OpenBot v1.2.7 recorded pin, native CopilotKit and managed Mastra.
 **Tracking:** [IPI-1511](https://linear.app/amo100/issue/IPI-1511), [IPI-1512](https://linear.app/amo100/issue/IPI-1512) and [IPI-1513](https://linear.app/amo100/issue/IPI-1513).
 **Baseline:** [iPix Open main 0107b56b](https://github.com/amoai-tech/ipix-open/commit/0107b56ba780017a18f3c8349eb3935f0f8b798c), [legacy 13bf2af3](https://github.com/amoai-tech/ipixai/commit/13bf2af385ebbe68a78c652daf5cffa3db95df24), [recorded OpenBot 843b8029](https://github.com/CopilotKit/OpenBot/commit/843b8029f210eee732b52f9458e4b23582111d44).
-**Planning inputs:** Owner-supplied database inventory and recommended architecture, local untracked docs/ipix/supa/01-Supabase.md (343 lines) and 02-Supabase-plan.md (495 lines, dated Dec 2). Reviewed relevant sections, excluding exported UI/CSS. These two local notes are not on inspected main and are not copied into this PR. This standalone plan reconciles them with current live metadata. Existing [ADR](../adr/001-migrate-ipix-into-openbot.md), [engineering rules](../engineering-rules.md) and [API/migration rules](../../api-and-migrations.md) remain authoritative. Phase 2 [PR 30](https://github.com/amoai-tech/ipix-open/pull/30) is a separate proposal; retain config/ipix until approved migration.
+**Planning inputs:** Owner-supplied database inventory and architectural requirements reconciled with current live metadata and pinned repository sources. This self-contained plan supersedes earlier Supabase planning drafts for implementation guidance once approved; unresolved decisions below remain gates. Existing [ADR](../adr/001-migrate-ipix-into-openbot.md), [engineering rules](../engineering-rules.md) and [API/migration rules](../../api-and-migrations.md) remain authoritative. Phase 2 [PR 30](https://github.com/amoai-tech/ipix-open/pull/30) is a separate architecture proposal; config/ipix remains canonical.
 
 ## 1. Live evidence and recommendation
 
@@ -30,7 +30,7 @@ Build a clean business database, not a clone of the legacy application. Read-onl
 
 [Legacy project](https://supabase.com/dashboard/project/nvdlhrodvevgwdsneplk/editor) and [new project](https://supabase.com/dashboard/project/zjaybqqzobhyvknzfrph/editor) both report ACTIVE_HEALTHY / PostgreSQL 17. New project has zero listed migrations and zero Edge Functions. All 115 legacy application-domain tables (public, shoot, planner, talent) and 38 Mastra tables have RLS enabled; this does not certify policies or grants. Counts include legacy application infrastructure such as public migration tracking; they are not 115 distinct valuable business features. No customer rows, Auth identities, secrets, vault contents or media were exported. New project is the intended target but nonproduction-only until its environment assignment and release gates are explicitly approved. Do not create or pay for another hosted project as part of this plan.
 
-Graphify indexes legacy iPix, not iPix Open; direct Git and catalog evidence used. Current main has no tracked supabase tree. The old planning worktree had no PR, no diff and was behind main; fast-forwarded cleanly for this document. Existing QA and migration owners retain their scope.
+Graphify indexes legacy iPix, not iPix Open; direct Git and catalog evidence used. Current main has no tracked supabase tree. Existing QA and migration owners retain their scope.
 
 ## 2. Storage ownership and integration
 
@@ -60,7 +60,7 @@ These ten are a deliberately narrow **candidate** contract for a preconfigured a
 | 5 | shoot.shoot_plan_approvals | Exact reviewed AI draft and decision | ADAPT; brand, workflow run, revision, plan/hash, expiry, actor, decision and replay data |
 | 6 | shoot.shoots | Canonical production and budget | ADAPT; brand, unique approval_id, approved revision/hash, dates/status/budget |
 | 7 | shoot.shoot_deliverables | 12 commerce, 6 campaign, 6 social photos | ADAPT; shoot_id, channel, format, quantity |
-| 8 | shoot.shot_type_references | Approved style/angle reference catalog | RETAIN contract and vetted seed data; global read-only or tenant-scoped explicitly |
+| 8 | shoot.shot_type_references | Approved style/angle reference catalog | RETAIN contract and vetted seed data; ownership and read scope decided in the manifest |
 | 9 | shoot.shot_list | Individual creative shot | ADAPT; shoot_id, reference_id, channel, order, notes |
 | 10 | shoot.shot_deliverable_links | One shot satisfies one or more deliverables | ADAPT; composite link identity and same-shoot invariant |
 
@@ -68,7 +68,7 @@ The actual legacy save RPC reads approvals and brands and inserts shoots, delive
 
 **Budget evidence:** live shoot.shoots includes estimated_budget numeric, actual_cost numeric, currency text and budget_breakdown jsonb. save_approved_shoot reads budgetResult and persists estimated_budget/currency/budget_breakdown. No separate budget table needed for estimate; verify precision, nonnegative quantities, currency and breakdown totals; do not treat estimates as actual costs. Exact six-look example: 24 photos, estimated USD 2,500, approved revision 2, one saved shoot after retries.
 
-**Membership evidence:** legacy org_members has PK (org_id,user_id) AND unique(user_id). One user can belong to one org in that legacy contract. Keep for first slice only if accepted; if agencies need multi-org membership, explicitly revise uniqueness, onboarding, active-org resolution and every policy/test. Never choose an arbitrary first org or trust browser orgId. Brand and org IDs are distinct.
+**Membership evidence:** legacy org_members has PK (org_id,user_id) AND unique(user_id). One user can belong to one org in that legacy contract. IPI-1504/1492 and the product owner must accept the membership model before IPI-1513 writes policies; if agencies need multi-org membership, explicitly revise uniqueness, onboarding, active-org resolution and every policy/test. Never choose an arbitrary first org or trust browser orgId. Brand and org IDs are distinct.
 
 ## 4. Expand toward 27 Core candidates (not a hard cap)
 
@@ -126,7 +126,7 @@ ADAPT exact legacy sources:
 
 ## 7. Security and database design gates
 
-Default deny. Keep one verified identity contract (IPI-1504/1492): validate issuer, audience, signature, expiry, user binding and current membership/role server-side. Supabase Auth user identity, OpenBot session and managed harness token are different credentials. No trust in editable user metadata, conversation/thread IDs, AI outputs, email matching, shared service tokens or client org IDs. Preserve current native API boundary. Prove authenticated direct access cannot bypass server controls. If a server-mediated path does not supply a user-scoped Supabase credential, prove the precise alternative actor binding and effective DB role; do not claim auth.uid()-based RLS works or use broad service-role bypass.
+Default deny. Keep one verified identity contract (IPI-1504/1492): validate issuer, audience, signature, expiry, user binding and current membership/role server-side. Supabase Auth user identity, OpenBot session and managed harness token are different credentials. No trust in editable user metadata, conversation/thread IDs, AI outputs, email matching, shared service tokens or client org IDs. Preserve current native API boundary. Prove authenticated direct access cannot bypass server controls. For reads, any proposed alternative server-mediated actor binding must prove its effective DB role and authorization before use. For the existing decision/save RPC contract, forward the real human's verified user-scoped Supabase JWT through a request-scoped client from the trusted server. If that credential cannot be obtained or forwarded securely, STOP; do not substitute a service-role or managed harness token or widen EXECUTE. Do not claim auth.uid()-based RLS works without actual actor proof.
 
 - Use UUID primary keys consistent with source contracts; NOT NULL required tenant fields; FK/check/unique constraints; explicit deletion and retention rules. Composite tenant-scoped FK/unique parents or equally strong normalized invariant; no cross-tenant links, mutable ownership or cross-shoot links.
 - Enable RLS in the same migration as business tables. Define effective grants and schema USAGE explicitly; no automatic broad grants to new tables. Separate API exposure from RLS. Expose only schemas/objects needed by actual consumers; older plan's public/shoot/planner exposure is a candidate, not automatic. Private helpers/internal tables stay unexposed. Views use security_invoker where appropriate.
@@ -145,15 +145,29 @@ Use existing task owners; no new epics or parallel schema writer. This PR docume
 | --- | --- | --- | --- |
 | A — parallel | [IPI-1512](https://linear.app/amo100/issue/IPI-1512) | docs/ipix/data/migration-manifest.md/json; catalog-first per-object dependency/consumer map, approved seed inventory | PASS full closure; STOP on unresolved referenced object |
 | B — parallel | [IPI-1504](https://linear.app/amo100/issue/IPI-1504), [IPI-1492](https://linear.app/amo100/issue/IPI-1492) | docs/ipix/data/identity-contract.md, permission matrix; real actor forwarding proof using native runtime | PASS genuine identity and denials; STOP service token alone |
-| C — parallel | [IPI-1506](https://linear.app/amo100/issue/IPI-1506) | supabase/config.toml, schemas, migrations, tests and target guards; existing CI selector/verify job | PASS reproducible local replay, one approved writer; STOP mixed legacy ledger or ambiguous target |
-| D | [IPI-1513](https://linear.app/amo100/issue/IPI-1513) | dependency-closed identity, brand, shoot SQL; reviewed reference seeds; generated types | PASS A/B/C requirements before activation, local tests; STOP missing grants, RLS or constraints |
+| C — parallel | [IPI-1506](https://linear.app/amo100/issue/IPI-1506) | supabase/config.toml, target guards, existing CI selector/verify job and empty independent migration ledger; tooling-only smoke tests, no business DDL, seeds or domain tests | PASS empty local replay, tracked migration path and agreed single-writer handoff; STOP mixed legacy ledger, business SQL or ambiguous target |
+| D | [IPI-1513](https://linear.app/amo100/issue/IPI-1513) | sole business DDL owner after reviewed A/B/C handoff: schemas, versioned migrations, domain SQL/security tests, approved reference seeds, generated types | PASS manifest, actor contract and governance accepted before DDL; local tests; STOP missing grants, RLS or constraints |
 | E | [IPI-1505](https://linear.app/amo100/issue/IPI-1505), [PR 16](https://github.com/amoai-tech/ipix-open/pull/16) | reuse approved local QA harness, adapt fixtures and prove true sessions | PASS actual API allow/deny, not only SQL role simulation |
-| F | [IPI-1493](https://linear.app/amo100/issue/IPI-1493), [IPI-1494](https://linear.app/amo100/issue/IPI-1494), [IPI-1495](https://linear.app/amo100/issue/IPI-1495) | agent-mastra/src/mastra/ and native UI; authorized reads, stage/decide/save and exact readback | PASS same native journey and replay; STOP missing product/asset dependency |
+| F | [IPI-1493](https://linear.app/amo100/issue/IPI-1493), [IPI-1494](https://linear.app/amo100/issue/IPI-1494), [IPI-1495](https://linear.app/amo100/issue/IPI-1495) | dedicated iPix Planner service (see PR 30) and native UI; authorized reads; trusted server-only stage; decide/save with verified human user-scoped Supabase JWT, exact revision/readback | PASS same native journey and replay; STOP missing product/asset dependency, absent human JWT or service-role decide/save |
 | G | [IPI-1490](https://linear.app/amo100/issue/IPI-1490), [IPI-1496](https://linear.app/amo100/issue/IPI-1496), [IPI-1497](https://linear.app/amo100/issue/IPI-1497) | independent native DB certification, recovery and hosted pilot approval | PASS exact deployed SHA, restore and signed-in tests; STOP unapproved production writes |
 
-IPI-1512 formally blocks IPI-1513 in live Linear; both Todo. IPI-1506 Todo. Independent identity and governance preparation can continue. IPI-1490 certifies separate OpenBot DB, not a prerequisite to counting legacy business tables. No schema package without its RLS/grants and tests. Do not delay security to a later milestone.
+IPI-1512 formally blocks IPI-1513 in live Linear; both Todo. IPI-1506 Todo. Independent read-only inventory, identity proof and tooling preparation can continue after owners agree the boundary. IPI-1506 may not write business schema or domain tests, and IPI-1513 must wait for the accepted manifest, identity contract and single-writer handoff. An empty ledger means no fabricated applied migration rows; directories/CI scaffolding only. IPI-1490 certifies separate OpenBot DB, not a prerequisite to counting legacy business tables. No schema package without its RLS/grants and tests. Do not delay security to a later milestone.
 
 Inventory uses pg_class/pg_namespace, pg_attribute, pg_constraint, pg_index, pg_policies, pg_proc/ACL, pg_trigger, pg_depend with correct classid/refclassid joins and all object types, extension and type catalogs. SQL function-body/dynamic SQL dependencies need explicit source analysis, not pg_depend alone. Inspect actual effective roles and inherited grants (has_table_privilege/has_function_privilege), views, defaults, seed consumers and Edge entrypoints. Compare pinned migrations against live metadata; record drift, not a forced reconciliation. Use a schema-only dump only from approved isolated copy, not customer rows. Per-object manifest records source SHA/path/symbol, dependencies, consumers, decision, target object, security, seed source and test. Stop on unresolved closure.
+
+### Decisions required before business DDL
+
+These are proposals, not approved contracts. Record the decision in the named task and manifest before the indicated gate.
+
+| Open decision | Owner / gate | Safe default until resolved |
+| --- | --- | --- |
+| Single migration writer, target and deployment ownership | IPI-1506; before IPI-1513 starts | Tooling only; no business migrations |
+| Single or multiple organizations per user; actual actor and active-brand authorization | IPI-1504/1492 + product owner; before IPI-1513 policies | No arbitrary org selection or customer access |
+| Reference catalog global vs tenant ownership; approved seed rights | IPI-1512/1494; before manifest acceptance | No unverified seed or broad client read |
+| Draft table, channel specs, media and product dependencies | IPI-1512/1494; before each package DDL | Narrow preconfigured synthetic workflow; add required objects explicitly |
+| API exposure, RPC owner/ACL, approval revision uniqueness and expiry/replay | IPI-1513/1495; after identity contract, before schema review | Deny direct writes; human JWT for decide/save; no new grant without test |
+| Dedicated Planner storage, credential and service isolation | IPI-1493/1505; before discovery/stream | Isolated nonproduction stores or verified disabled operations; no generic harness registration |
+| Hosted QA/production targets, RPO/RTO and launch | IPI-1497/1506 + owner; before hosted activation | Local synthetic QA only; no hosted writes |
 
 ## 9. Migration workflow and tests (planned, not executed)
 
@@ -164,32 +178,32 @@ REFERENCE: [declarative schema docs](https://supabase.com/docs/guides/local-deve
 - [ ] Verify isolated local Docker target, approved fixture and exact CLI flags; fail if either hosted ref, remote DB URL, wrong issuer or shared media/memory is selected. Never reset a hosted project.
 - [ ] Write failing structural/security tests and review manifest before schema SQL. Set declarative source paths in supabase/config.toml only after verifying support. Generate reviewed migration via native declarative sync --no-apply --strict-coverage with verified file/name flag; explicitly version unsupported objects and seed/DML. Never suppress coverage failures without documented ownership.
 - [ ] Apply and replay migrations twice only in disposable local DB; use existing pgTAP runner for TAP suites and reviewed shell/SQL runners for legacy non-TAP/concurrency tests. Run local lint/advisors/types and verify effective privileges, replay and schema drift. Use exact help-verified local flags. No assumption that a clean diff proves live drift or that RLS enabled means policies work.
-- [ ] Extend existing CI selector and verify gate under IPI-1506, no competing workflow. Test selector for schema/lock/tests changes, clean install, local reset/replay, denied paths, type diff, advisor output, no skipped critical checks.
+- [ ] IPI-1506 prepares the existing CI selector and verify gate with tooling-only smoke coverage; IPI-1513 adds domain replay, denied paths, generated type diff and advisor coverage after the handoff. No competing migration workflow or skipped critical checks.
 - [ ] Hosted QA migration only after separate explicit approval, exact target and dry-run, recovery proof and reviewed migration owner. New hosted project is not automatically production. Define separate approved production environment before customer cutover. No direct hosted SQL editor DDL or migration repair. Legacy remains read-only for this work.
 - [ ] Backup and restore into isolated instance, prove rows, schema, grants, Auth handling and media references with safe test data; RPO/RTO are proposed until approved and measured. Forward-only repair; no blind down migrations or image-only DB rollback. No credentials in logs/PR.
 
 Review focus / required test matrix:
 - Two real QA users in distinct organizations: own records allowed; cross-org table/view/RPC/REST/GraphQL (if exposed)/storage and signed media denied. Test wrong issuer, anonymous, expired, revoked membership and spoofed role.
-- Direct writes to all approval-controlled tables denied; service-only stage denied to authenticated; service-role decision/save denied; actual eligible human can decide/save. Validate owner/editor/viewer and privilege inheritance, not just policy text.
+- Direct writes to all approval-controlled tables denied; service-only stage denied to authenticated; service-role decision/save denied; actual eligible human can decide/save using the user-scoped JWT. Assert no fallback to a service credential after an RPC denial; verify the real request-scoped client and authenticated role. Validate owner/editor/viewer and privilege inheritance, not just policy text.
 - Cross-org FK and cross-shoot links denied, tenant reassignment denied, no parent/dependency cycles where required. Global seed references are immutable for clients.
 - Stage v1 and v2; stale hash/revision, reject/cancel/expiry, forged staged actor and unauthorized approve/save denied. Concurrent valid saves and retry return same canonical ID; malformed deliverable link rolls back entire save, no partial children. Verify exact budget/currency and shot counts/readback.
 - Signed-in native OpenBot/Mastra workflow with real streaming, approval, refresh/restart, retry and Stop; test provider failure, user switching and no side effects after rejection. Distinguish local SQL proof, real auth proof and hosted proof.
 
-## 10. Review of the two existing notes and remaining blockers
+## 10. Implementation corrections and remaining blockers
 
-| Prior statement | Correction / decision |
+| Rejected assumption | Correction / decision |
 | --- | --- |
 | 153 app tables / 350 migrations | 115 app-domain + 38 Mastra = 153; migrations are pinned repository files, not new target ledger |
 | Complete PR 24 | Already merged at inspected main; deployed version, runtime and restore still need independent proof |
-| 01 suggests immediate inventory | Yes, subject to existing queue/ownership gate; no automatic claim or duplicate task |
-| 02 delays RLS until after schema packages | Ship policies/grants with each package; activation waits for real identity |
-| 02 grants authenticated all three RPCs / service_role ALL | Contradicts live ACL; stage trusted only, decide/save authenticated only; narrow owner privileges |
-| 02 unique(shoot_id,revision) and saved_at predicate | Actual approval is keyed by workflow run/revision; unique approval_id on shoots; no saved_at column |
-| 02 retry should return 409 | Same valid retry is a successful replay with same shoot ID; conflicting request rejected |
-| 02 always expose public/shoot/planner | Decide minimum needed schemas and explicit grants with actual consumers |
-| 02 suggests broad new tooling and relocating all legacy SQL | Reuse existing inventory/QA/CI and official CLI; only new tooling proven necessary, never import all old SQL |
-| 02 treats one org per user as universal | Actual legacy unique user_id; explicit product decision required before multi-org support |
+| Inventory can start without ownership | Read-only inventory subject to existing queue/ownership gate; no automatic claim or duplicate task |
+| Delay RLS until after schema packages | Ship policies/grants with each package; activation waits for real identity |
+| Grant authenticated all three RPCs / service_role ALL | Contradicts live ACL; stage trusted only, decide/save authenticated only; narrow owner privileges |
+| unique(shoot_id,revision) and saved_at predicate | Actual approval is keyed by workflow run/revision; unique approval_id on shoots; no saved_at column |
+| Retry should return 409 | Same valid retry is a successful replay with same shoot ID; conflicting request rejected |
+| Always expose public/shoot/planner | Decide minimum needed schemas and explicit grants with actual consumers |
+| Broad new tooling and relocation of all legacy SQL | Reuse existing inventory/QA/CI and official CLI; only new tooling proven necessary, never import all old SQL |
+| One org per user is universal | Actual legacy unique user_id; explicit product decision required before multi-org support |
 
-**Completed in this review:** fresh live schema counts, RLS flags, new migration/Edge list, targeted FK graph, actual approval RPC signatures/ACL/body access patterns, key/index and budget columns, local planning review and live task dependencies. No DB writes. **Not verified:** complete transitive object dependencies, row/data migration, individual RLS policies, exact target owner/grants, identity handoff, source-vs-live full drift, native runtime/restore, provider and browser integration. The proposed 10/27 scope is not approved final DDL. No implementation test or production certification claimed.
+**Completed in this review:** fresh live schema counts, RLS flags, new migration/Edge list, targeted FK graph, actual approval RPC signatures/ACL/body access patterns, key/index and budget columns, planning reconciliation and live task dependencies. No DB writes. **Not verified:** complete transitive object dependencies, row/data migration, individual RLS policies, exact target owner/grants, identity handoff, source-vs-live full drift, native runtime/restore, provider and browser integration. The proposed 10/27 scope is not approved final DDL. No implementation test or production certification claimed.
 
-**Next:** review this document, then finish IPI-1512 dependency manifest and IPI-1506 governance while identity proof progresses. Only then implement dependency-closed Core under IPI-1513. Keep existing local notes unchanged; do not merge or deploy automatically.
+**Next:** review this document, then finish IPI-1512 dependency manifest and IPI-1506 governance while identity proof progresses. Only then implement dependency-closed Core under IPI-1513. Once approved, this plan replaces conflicting earlier working drafts as the implementation guide; the repository rules and live acceptance gates still take precedence. Do not merge or deploy automatically.
