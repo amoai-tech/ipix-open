@@ -56,11 +56,11 @@ trap cleanup EXIT
 [[ "$(cli --version 2>/dev/null)" == 3.2.0 ]] || { echo "Supabase CLI 3.2.0 required." >&2; exit 1; }
 [[ -S /var/run/docker.sock ]] || { echo "Local Docker socket required." >&2; exit 1; }
 existing="$(docker_local ps -a --filter "label=com.supabase.cli.project=$project" --format '{{.Names}}')"
-[[ -z "$existing" ]]
+[[ -z "$existing" ]] || { echo "Refusing to start: existing container found for project $project." >&2; exit 1; }
 existing="$(docker_local network ls --filter "name=^$network$" --format '{{.Name}}')"
-[[ -z "$existing" ]]
+[[ -z "$existing" ]] || { echo "Refusing to start: existing network found: $network." >&2; exit 1; }
 existing="$(docker_local volume ls --filter "label=com.supabase.cli.project=$project" --format '{{.Name}}')"
-[[ -z "$existing" ]]
+[[ -z "$existing" ]] || { echo "Refusing to start: existing volume found for project $project." >&2; exit 1; }
 listeners="$(ss -ltnH)" || { echo "Cannot inspect local ports." >&2; exit 1; }
 if awk '{print $4}' <<<"$listeners" | grep -E ':(56320|56321|56322|56323|56324|56327|56329)$' >/dev/null; then
   echo "Local smoke ports occupied." >&2; exit 1
