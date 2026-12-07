@@ -41,8 +41,10 @@ def request(path, token=None, method="GET", data=None, expected=(200,)):
 
 password_file = root / "fixture-password"
 assert not password_file.is_symlink()
-fresh = not password_file.exists()
-if fresh:
+account_exists = json.loads((root / "account-exists.json").read_text())
+assert len(account_exists) == 2 and all(type(value) is bool for value in account_exists)
+if not password_file.exists():
+    assert not any(account_exists), "Existing QA accounts lack the original fixture password; restore it or use a fresh isolated fixture."
     password_file.write_text(secrets.token_urlsafe(24))
     password_file.chmod(0o600)
 password = password_file.read_text().strip()
@@ -52,9 +54,12 @@ fixtures = [
 ]
 for index, (email, org, brand) in enumerate(fixtures):
     body = {"email": email, "password": password}
-    if fresh:
+    code, session = request("/auth/v1/token?grant_type=password", method="POST", data=body, expected=(200, 400))
+    if code == 400:
+        assert session.get("error_code") == "invalid_credentials", "Unexpected Auth error"
+        assert not account_exists[index], "Existing QA account has invalid credentials; refusing signup or reset."
         request("/auth/v1/signup", method="POST", data=body, expected=(200, 201))
-    _, session = request("/auth/v1/token?grant_type=password", method="POST", data=body)
+        _, session = request("/auth/v1/token?grant_type=password", method="POST", data=body)
     token, uid = session["access_token"], session["user"]["id"]
     assert session["user"]["email"] == email
     _, profile = request("/rest/v1/profiles?select=id", token)
