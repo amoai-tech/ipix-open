@@ -95,17 +95,22 @@ test.each(["approve", "deny"] as const)(
       );
       await waitFor(() => expect(result.current.details).not.toBeNull());
       await act(async () => {
-        await result.current[action]();
+        await (action === "approve"
+          ? result.current.approve()
+          : result.current.deny());
       });
       expect(result.current.decision).toBeNull();
       expect(result.current.error).toContain("Unable to submit authorization");
       await act(async () => {
-        await result.current[action]();
+        await (action === "approve"
+          ? result.current.approve()
+          : result.current.deny());
       });
       expect(selected).toHaveBeenCalledTimes(2);
-      expect(selected).toHaveBeenCalledWith("qa", {
-        skipBrowserRedirect: true,
-      });
+      expect(selected.mock.calls).toEqual([
+        ["qa", { skipBrowserRedirect: true }],
+        ["qa", { skipBrowserRedirect: true }],
+      ]);
       expect(unselected).not.toHaveBeenCalled();
       expect(result.current.error).toBe("Retry confirmed");
       expect(result.current.decision).toBeNull();
@@ -187,8 +192,9 @@ test.each(["success", "error", "throw"] as const)(
       expect(navigate).not.toHaveBeenCalled();
       expect(result.current.error).toBeNull();
       expect(result.current.decision).toBe("approve");
-      await act(async () => {
-        await result.current.approve();
+      let extra!: Promise<void>;
+      act(() => {
+        extra = result.current.approve();
       });
       expect(approve).toHaveBeenCalledTimes(2);
       await act(async () => {
@@ -197,6 +203,7 @@ test.each(["success", "error", "throw"] as const)(
           error: null,
         });
         await b;
+        await extra;
       });
       expect(navigate).toHaveBeenCalledTimes(1);
       expect(navigate).toHaveBeenCalledWith("https://example.invalid/current");
@@ -207,3 +214,53 @@ test.each(["success", "error", "throw"] as const)(
     }
   },
 );
+
+test("changing sign-in path does not unlock an in-flight decision", async () => {
+  const api = fixture();
+  let finish!: (reply: { data: null; error: { message: string } }) => void;
+  const pending = new Promise<{ data: null; error: { message: string } }>(
+    (resolve) => {
+      finish = resolve;
+    },
+  );
+  const approve = mock(() => pending);
+  const deny = mock(api.auth.oauth.denyAuthorization);
+  const spy = spyOn(clientModule, "createClient").mockReturnValue({
+    auth: {
+      ...api.auth,
+      oauth: {
+        ...api.auth.oauth,
+        approveAuthorization: approve,
+        denyAuthorization: deny,
+      },
+    },
+  } as unknown as Client);
+  try {
+    const { result, rerender } = renderHook(
+      ({ path }) =>
+        useOAuthConsent({ authorizationId: "qa", signInPath: path }),
+      { initialProps: { path: "/oauth/login" } },
+    );
+    await waitFor(() => expect(result.current.details).not.toBeNull());
+    let approval!: Promise<void>;
+    act(() => {
+      approval = result.current.approve();
+    });
+    rerender({ path: "/oauth/login?changed=1" });
+    await waitFor(() => expect(result.current.details).not.toBeNull());
+    expect(result.current.decision).toBe("approve");
+    await act(async () => {
+      await result.current.deny();
+    });
+    expect(deny).not.toHaveBeenCalled();
+    expect(approve).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finish({ data: null, error: { message: "Retry" } });
+      await approval;
+    });
+    expect(result.current.decision).toBeNull();
+  } finally {
+    cleanup();
+    spy.mockRestore();
+  }
+});

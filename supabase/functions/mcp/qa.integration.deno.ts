@@ -95,7 +95,7 @@ Deno.test({
     const actors: { token: string; brand: string; id: string }[] = [];
     for (
       const email of [
-        "ipi1084-editor-a@ipix.test",
+        "ipi1084-owner-a@ipix.test",
         "ipi1084-orgb@ipix.test",
       ]
     ) {

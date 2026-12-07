@@ -53,7 +53,7 @@ exact resource validation in the MCP handler; do not bypass it to unblock QA.
 
 Run the existing local-only `scripts/ipix-qa-oauth-browser.mjs` from this
 worktree after starting the QA consent UI at http://127.0.0.1:4175 and supplying
-the approved fixture environment (SUPABASE_URL=http://127.0.0.1:56121,
+the approved fixture environment (SUPABASE_URL=http://127.0.0.1:56421,
 SUPABASE_PUBLISHABLE_KEY, IPIX_QA_FIXTURE_PASSWORD). Do not commit or print
 credentials. The script now requires separate browser contexts for both users,
 initial issuance and refresh, rejection of a changed resource, and signature-
@@ -164,7 +164,11 @@ configuration guard, not a replacement for server-side authorization or RLS.
    denied. Keep the current production Site URL unchanged.
 4. In the QA Supabase dashboard: Authentication > URL Configuration > Site URL
    = the approved QA origin; Authentication > OAuth Server > Enable, Authorization
-   Path = `/oauth/consent`, dynamic OAuth apps enabled for reviewed registration.
+   Path = `/oauth/consent`; keep dynamic registration disabled on hosted QA.
+   **Do not enable the OAuth server on any hosted project until the reviewed
+   client-aware RLS/RPC boundary and direct Data API denial tests pass.**
+   Register the reviewed client manually; only the isolated loopback QA may
+   use dynamic registration.
 5. Run the real authorization journey: login, consent approval and denial,
    callback, signed token exchange/refresh, tenant and direct-API restrictions.
    Do not mark hosted authentication done until these tests pass.
@@ -173,5 +177,5 @@ ADAPT https://supabase.com/library/docs/react/oauth-consent (React route and
 Supabase login/session reuse) and https://supabase.com/docs/guides/auth/oauth-server/getting-started
 (Site URL and authorization path). Do not install the Next.js block or overwrite
 existing client/auth code. Existing localhost QA remains on 127.0.0.1:4175 and
-127.0.0.1:56121. The new unit tests prove configuration acceptance and rejection;
+127.0.0.1:56421. The new unit tests prove configuration acceptance and rejection;
 no real hosted QA deployment or signed resource-bound issuance has been proved.

@@ -8,6 +8,8 @@ import { chromium } from "playwright-core";
 const origin = "http://127.0.0.1:56421";
 const ui = "http://127.0.0.1:4175";
 const callback = `${ui}/oauth/test-callback`;
+const isCallback = (url) =>
+  url.origin === ui && url.pathname === "/oauth/test-callback";
 const resource = "http://127.0.0.1:8787/mcp";
 const key = process.env.SUPABASE_PUBLISHABLE_KEY;
 const password = process.env.IPIX_QA_FIXTURE_PASSWORD;
@@ -80,7 +82,7 @@ async function authorizeActor(browser, email, label) {
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
-    await page.route(`${callback}**`, (route) =>
+    await page.route(isCallback, (route) =>
       route.fulfill({
         status: 200,
         contentType: "text/plain",
@@ -90,7 +92,14 @@ async function authorizeActor(browser, email, label) {
     await page.goto(authorize.toString(), { waitUntil: "domcontentloaded" });
     await page.waitForURL(`${ui}/oauth/login**`, { timeout: 30000 });
     await page.getByLabel("Email", { exact: true }).fill(email);
-    await page.getByLabel("Password", { exact: true }).fill(password);
+    try {
+      const field = page.getByLabel("Password", { exact: true });
+      await field.waitFor({ state: "visible" });
+      await field.focus();
+      await page.keyboard.insertText(password);
+    } catch {
+      throw new Error("Local QA password entry failed.");
+    }
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page
       .getByRole("button", { name: "Allow access", exact: true })
@@ -104,7 +113,7 @@ async function authorizeActor(browser, email, label) {
     await page
       .getByRole("button", { name: "Allow access", exact: true })
       .click();
-    await page.waitForURL(`${callback}**`, { timeout: 15000 });
+    await page.waitForURL(isCallback, { timeout: 15000 });
     const params = new URL(page.url()).searchParams;
     assert.ok(params.get("state") === state, "OAuth state mismatch");
     assert.ok(params.get("code"), "Missing OAuth code");
@@ -171,7 +180,7 @@ const browser = await chromium.launch({
   executablePath: "/usr/bin/google-chrome",
 });
 try {
-  const a = await authorizeActor(browser, "ipi1084-editor-a@ipix.test", "A");
+  const a = await authorizeActor(browser, "ipi1084-owner-a@ipix.test", "A");
   const b = await authorizeActor(browser, "ipi1084-orgb@ipix.test", "B");
   const test = spawnSync("deno", ["task", "test:qa"], {
     cwd: "supabase/functions/mcp",

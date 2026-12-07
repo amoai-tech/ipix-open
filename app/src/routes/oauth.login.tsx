@@ -49,7 +49,9 @@ function LoginPage() {
     <main className="flex min-h-svh items-center justify-center p-6">
       <form
         className="w-full max-w-sm space-y-4 rounded-xl border p-6"
-        onSubmit={submit}
+        onSubmit={(event) => {
+          void submit(event);
+        }}
       >
         <h1 className="text-xl font-medium">Sign in to iPix QA</h1>
         <p className="text-sm text-muted-foreground">
@@ -63,7 +65,9 @@ function LoginPage() {
             type="email"
             autoComplete="username"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+            }}
             required
           />
         </label>
@@ -74,7 +78,9 @@ function LoginPage() {
             type="password"
             autoComplete="current-password"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value);
+            }}
             required
           />
         </label>

@@ -40,14 +40,13 @@ const useOAuthConsent = ({
   const decisionOwner = useRef<{
     id: typeof authorizationId;
     busy: boolean;
-    signInPath: string;
   } | null>(null);
   useLayoutEffect(() => {
-    decisionOwner.current = { id: authorizationId, signInPath, busy: false };
+    decisionOwner.current = { id: authorizationId, busy: false };
     return () => {
       decisionOwner.current = null;
     };
-  }, [authorizationId, signInPath]);
+  }, [authorizationId]);
 
   useEffect(() => {
     let active = true;
@@ -56,7 +55,7 @@ const useOAuthConsent = ({
       setIsLoading(true);
       setError(null);
       setDetails(null);
-      setDecision(null);
+      if (!decisionOwner.current?.busy) setDecision(null);
 
       if (!authorizationId) {
         setError(
@@ -135,7 +134,6 @@ const useOAuthConsent = ({
         !authorizationId ||
         !owner ||
         owner.id !== authorizationId ||
-        owner.signInPath !== signInPath ||
         owner.busy ||
         details?.authorization_id !== authorizationId
       )
@@ -181,7 +179,7 @@ const useOAuthConsent = ({
         }
       }
     },
-    [authorizationId, details, signInPath],
+    [authorizationId, details],
   );
 
   return {
