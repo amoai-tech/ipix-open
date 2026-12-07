@@ -6,21 +6,33 @@ umask 077
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 [[ ! -e "$root/supabase/.temp/project-ref" ]] || { echo "Refusing linked repository." >&2; exit 1; }
 [[ -z "$(find "$root/supabase/migrations" "$root/supabase/schemas" -type l -print)" ]] || { echo "Refusing symlinked schema inputs." >&2; exit 1; }
-# First package is deliberately dependency-closed. Extend with the next
-# package's exact migration and tests, never silently skip new SQL.
-migration=20261207093706_core_identity.sql
-shoot_migration=20261207111057_core_shoot.sql
+# Review each new migration by adding its generated filename to this inventory.
+# The first two migrations are deployed, immutable historical artifacts.
+migrations=(
+  20261207093706_core_identity.sql
+  20261207111057_core_shoot.sql
+  20261207134553_core_schema_quality.sql
+)
 [[ -z "$(find "$root/supabase/tests" -type l -print)" ]]
 [[ -f "$root/supabase/database.types.ts" && ! -L "$root/supabase/database.types.ts" ]]
-[[ "$(find "$root/supabase/schemas" -name '*.sql' -printf '%f\n' | sort)" == $'01_identity.sql\n02_identity_functions.sql\n03_identity_security.sql\n04_shoot.sql\n05_shoot_functions.sql\n06_shoot_security.sql' ]]
-[[ "$(find "$root/supabase/migrations" -name '*.sql' -printf '%f\n' | sort)" == "$migration"$'\n'"$shoot_migration" ]]
-cat "$root"/supabase/schemas/0[123]_identity*.sql | cmp - "$root/supabase/migrations/$migration"
-cat "$root"/supabase/schemas/0[456]_shoot*.sql | cmp - "$root/supabase/migrations/$shoot_migration"
+[[ -n "$(find "$root/supabase/schemas" -type f -name '*.sql' -print -quit)" ]]
+expected_files="$(printf '%s\n' "${migrations[@]}")"
+[[ "$(find "$root/supabase/migrations" -type f -name '*.sql' -printf '%P\n' | sort)" == "$expected_files" ]]
+(
+  cd "$root/supabase/migrations"
+  sha256sum -c <<'CHECKSUMS'
+7231efe7fe0ea4e74653b5379eca44a48d1cffcdee03ccaf6bf80329b1d5c2e2  20261207093706_core_identity.sql
+83b0f51ec5e24f6ebb83b4be7a62f4d6c923d621d25634b3eef25f60d923a918  20261207111057_core_shoot.sql
+CHECKSUMS
+)
 # Force local Docker socket and discard environment/config secrets.
 # A private scratch HOME prevents inheriting hosted profiles.
 scratch="$(mktemp -d)"
 mkdir -p "$scratch/home" "$scratch/supabase/migrations" "$scratch/supabase/schemas"
-cp "$root/supabase/migrations/$migration" "$root/supabase/migrations/$shoot_migration" "$scratch/supabase/migrations/"
+for migration in "${migrations[@]}"; do
+  cp "$root/supabase/migrations/$migration" "$scratch/supabase/migrations/"
+done
+cp -R "$root/supabase/schemas/." "$scratch/supabase/schemas/"
 project="ipixcore$(basename "$scratch" | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]' | tail -c 12)"
 network="$project-loopback"
 docker_local() { env -i PATH="$PATH" HOME="$scratch/home" DOCKER_HOST=unix:///var/run/docker.sock docker "$@"; }
@@ -89,9 +101,40 @@ assert c["auth"]["site_url"] == "http://127.0.0.1:3010"
 assert c["auth"]["additional_redirect_urls"] == ["http://127.0.0.1:3010", "http://localhost:3010"]
 Path(dst).write_text(s.replace('project_id = "ipixcore"', f'project_id = "{project}"', 1))
 PY
-network_id="$(docker_local network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network")"
+# On workstations with exhausted Docker default pools, an explicit private
+# subnet may be selected without pruning or modifying any unrelated network.
+network_args=()
+if [[ -n "${IPIX_SMOKE_SUBNET:-}" ]]; then
+  env -i PATH="$PATH" HOME="$scratch/home" DOCKER_HOST=unix:///var/run/docker.sock python3 -I - "$IPIX_SMOKE_SUBNET" <<'PYNET'
+import ipaddress
+import json
+import subprocess
+import sys
+
+candidate = ipaddress.IPv4Network(sys.argv[1])
+assert candidate.subnet_of(ipaddress.IPv4Network("10.0.0.0/8"))
+assert 24 <= candidate.prefixlen <= 28
+ids = subprocess.check_output(["docker", "network", "ls", "-q"], text=True).split()
+networks = json.loads(subprocess.check_output(["docker", "network", "inspect", *ids]))
+occupied = [ipaddress.ip_network(config["Subnet"], strict=False)
+            for network in networks for config in network["IPAM"].get("Config") or []
+            if config.get("Subnet")]
+routes = json.loads(subprocess.check_output(["ip", "-j", "-4", "route", "show", "table", "all"]))
+occupied.extend(ipaddress.ip_network(route["dst"], strict=False)
+                for route in routes if route.get("dst") not in (None, "default"))
+assert not any(candidate.overlaps(net) for net in occupied if net.version == 4), "Overlapping local subnet"
+PYNET
+  network_args=(--subnet "$IPIX_SMOKE_SUBNET")
+fi
+network_id="$(docker_local network create "${network_args[@]}" -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network")"
 [[ "$(docker_local network inspect "$network" --format '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}')" == 127.0.0.1 ]]
 cleanup_allowed=true
+# Compare declarative state against migration history, not the running database.
+# CLI 3.2.0 has no --exit-code; fail if generation adds even one new migration.
+cli --network-id "$network" db schema declarative sync --no-apply --strict-coverage --no-cache -f unexpected_schema_drift >"$scratch/declarative.log" 2>&1
+[[ "$(find "$scratch/supabase/migrations" -type f -name '*.sql' -printf '%P\n' | sort)" == "$expected_files" ]] || { echo "Declarative schema drift detected." >&2; exit 1; }
+grep -Fq 'No schema changes found' "$scratch/declarative.log"
+echo "PASS: strict pg-delta declarative migration parity."
 cli start --network-id "$network" -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >"$scratch/start.log" 2>&1
 # Actual container bindings matter; a network setting alone is not proof.
 for svc in db kong auth rest; do
@@ -114,9 +157,12 @@ local_psql() {
 tables="$(local_psql "select string_agg(c.relname,',' order by c.relname) from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','planner','talent');")"
 [[ "$tables" == 'brands,org_members,organizations,profiles,shoot_deliverables,shoot_plan_approvals,shoots,shot_deliverable_links,shot_list,shot_type_references' ]]
 ledger="$(local_psql "select string_agg(version,',' order by version) from supabase_migrations.schema_migrations;")"
-[[ "$ledger" == "${migration%%_*},${shoot_migration%%_*}" ]]
+versions=()
+for migration in "${migrations[@]}"; do versions+=("${migration%%_*}"); done
+expected_ledger="$(IFS=,; echo "${versions[*]}")"
+[[ "$ledger" == "$expected_ledger" ]]
 # Execute the negative ledger check inside a transaction; no synthetic row persists.
-ledger_sql="do \$\$ begin if (select array_agg(version order by version) from supabase_migrations.schema_migrations) is distinct from array['${migration%%_*}','${shoot_migration%%_*}']::text[] then raise exception 'Unexpected migration ledger.'; end if; end \$\$;"
+ledger_sql="do \$\$ begin if (select array_agg(version order by version) from supabase_migrations.schema_migrations) is distinct from string_to_array('$expected_ledger', ',') then raise exception 'Unexpected migration ledger.'; end if; end \$\$;"
 local_psql "$ledger_sql"
 if local_psql "begin; insert into supabase_migrations.schema_migrations(version) values ('20990101000000'); $ledger_sql rollback;" >"$scratch/ledger-negative.log" 2>&1; then
   echo "Unexpected migration ledger accepted." >&2; exit 1
@@ -142,4 +188,4 @@ cli db lint --schema public,ipix_private,shoot --level warning --fail-on warning
 cli db advisors --type security --level warn --fail-on error
 cli gen types --schema public 2>"$scratch/types.log" | python3 -I "$root/supabase/tests/normalize_types.py" >"$scratch/database.types.ts"
 cmp "$scratch/database.types.ts" "$root/supabase/database.types.ts"
-echo "PASS: four local services, loopback only, ten business tables, exact migration ledger, lint and generated types."
+echo "PASS: four local services, loopback only, ten business tables, exact migration ledger, strict declarative parity, lint and generated types."

@@ -201,6 +201,11 @@ patch("brands",te,{"name":"Demoted editor"},"?id=eq."+ba)
 assert eq("brands",ta,ba)[0]["name"] == "Editor update"
 patch("org_members",ta,{"role":"editor"},"?user_id=eq."+editor)
 delete("brands",ta,"?id=eq."+ba,(403,))
+# A different organization owner and a peer editor cannot remove this viewer.
+delete("org_members",tb,"?user_id=eq."+viewer)
+assert rest("org_members",ta,query="?user_id=eq."+viewer)[0]["role"] == "viewer"
+delete("org_members",te,"?user_id=eq."+viewer)
+assert rest("org_members",ta,query="?user_id=eq."+viewer)[0]["role"] == "viewer"
 # An owner cannot be removed, even by the owner; nonowners can leave.
 delete("org_members",tv,"?user_id=eq."+a)
 assert rest("org_members",ta,query="?user_id=eq."+a)[0]["role"] == "owner"
