@@ -103,11 +103,23 @@ test("artifact release verifier rejects changed signed pins", () => {
       releaseSourceCommit: flipLastHex(pin.releaseSourceCommit),
       migrationTo: "0226_different_migration",
     };
+    const dockerfile = join(cwd, "Dockerfile.railway");
+    const original = readFileSync(dockerfile, "utf8");
     for (const [key, value] of Object.entries(mismatches)) {
       writeFileSync(pinPath, JSON.stringify({ ...pin, [key]: value }));
+      // Keep the build inputs consistent with the altered pin so only the
+      // authenticated manifest, not an unrelated Dockerfile mismatch, rejects it.
+      writeFileSync(
+        dockerfile,
+        key === "sourceSha256" || key === "image"
+          ? original.replace(pin[key], value)
+          : original,
+      );
       expect(run().exitCode).not.toBe(0);
     }
+    writeFileSync(dockerfile, original);
     writeFileSync(pinPath, JSON.stringify(pin));
+    expect(run().exitCode).toBe(0);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
