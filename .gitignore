@@ -19,6 +19,8 @@ egress.env
 # leaves three links git will happily commit. That happened.
 node_modules
 **/dist/
+# The artifacts kit, built by `bun run artifacts:kit` (app/scripts/build-artifacts-kit.ts).
+app/dist-artifacts-kit/
 app/src/lib/generated/application-config.ts
 .logs/
 .demo-logs/
@@ -60,8 +62,3 @@ extension/**/*.pem
 
 # The folder scripts/start.sh mounts into the server's container for a model sign-in file.
 .openbot/
-
-# IPI-1505: local-only migration snapshot pending canonical IPI-1506 handoff.
-/supabase/migrations/
-/supabase/.temp/
-/supabase/.branches/

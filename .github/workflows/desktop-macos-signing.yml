@@ -41,11 +41,12 @@ permissions:
 
 concurrency:
   group: desktop-macos-signing-${{ github.ref }}
-  # Never cancel signing in progress.
-  cancel-in-progress: false
+  # A pull request's newer push replaces its dry run, freeing a macOS runner. Signing runs (tags,
+  # main, dispatch) never cancel.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Everything about the updater that can be checked without a certificate, checked before signing.
+  # Everything about the updater that can be checked without a certificate, checked on every push.
   # The wiring is four files that have to agree — the plugin in Cargo.toml, the plugin registered in
   # main.rs, the permissions in the capability, and the endpoint and public key in the signing
   # overlay — and three of the four fail silently at runtime rather than at build time if they drift
@@ -88,7 +89,8 @@ jobs:
       # built on this Apple silicon runner included, is its own architecture all the way down. And
       # stapling and validating the ticket, Tauri's own staple of the .app included, try a dropped
       # connection to Apple again, which failed v0.3.3's signing run three times, and fail at once
-      # on a file with no ticket.
+      # on a file with no ticket. And the 1Password helper is built, signed and checked as notarization
+      # requires; those tests need a Mac, so they run here or nowhere.
       - name: Signed release regressions
         env:
           OPENBOT_REQUIRE_MINISIGN: "1"
@@ -100,6 +102,7 @@ jobs:
           ../scripts/downloads-sync.test.ts ../scripts/release-older-installers.test.ts
           scripts/release-cli-bundle.test.ts
           scripts/verify-mac-arch.test.ts scripts/staple-with-retry.test.ts
+          scripts/release-onepassword-helper.test.ts scripts/onepassword-helper.test.ts
         working-directory: desktop
       - name: Importing the Developer ID intermediate twice succeeds
         # The first real signing run stopped here: the .p12 already carried the intermediate, and a
@@ -281,6 +284,12 @@ jobs:
         with:
           toolchain: stable
           targets: ${{ matrix.platform.rust-target }}
+      # Go builds the 1Password helper (desktop/scripts/onepassword-helper.ts), the Intel one
+      # cross-built with Xcode's clang. The exact release, and no cache, by the rule above.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.26.11
+          cache: false
       - run: bun install --frozen-lockfile
         working-directory: desktop
       - run: bun run typecheck
@@ -314,9 +323,6 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_ID: ${{ vars.OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_ID }}
-          OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET: ${{ secrets.OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET }}
-          OPENBOT_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT: ${{ vars.OPENBOT_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT }}
         # Tauri staples the .app with xcrun, ignores a failure, and builds the disk image and the
         # updater archive from it straight after. The xcrun first on PATH here staples through
         # staple-with-retry.sh, so a dropped connection is tried again before either is built, and
@@ -378,9 +384,15 @@ jobs:
 
           # The CLI is in the app, and every Mach-O in it is ours, hardened and timestamped.
           desktop/scripts/verify-cli-bundle.sh "$app" developer-id
+
+          # The 1Password helper is in the app, ours, hardened and timestamped, with only the
+          # entitlement that lets it load 1Password's library.
+          desktop/scripts/verify-onepassword-helper.sh "$app" developer-id
       # Every Mach-O in the app, the bundled Node and the CLI's native modules included, is built for
       # this job's architecture, and the image holds that same app. The Intel build is made on an
-      # Apple silicon runner, so this is what proves it is an Intel app.
+      # Apple silicon runner, so this is what proves it is an Intel app. ROSETTA_CHECK=1 also starts the
+      # signed 1Password helper once and asks it `hello`: natively on the Apple silicon build, under
+      # Rosetta on the Intel one.
       - name: Verify the app is built for its architecture
         env:
           LIPO_ARCH: ${{ matrix.platform.lipo-arch }}

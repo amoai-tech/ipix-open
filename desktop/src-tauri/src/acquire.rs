@@ -151,7 +151,12 @@ fn connection_keeping_openbot(
 /// deployment folder's name. Any project's `postgres-data` counts: a false yes keeps the
 /// connection a release up to 0.2.0 would have used, and a false no is the one that loses data.
 fn holds_openbot(connection: &str) -> bool {
-    podman(&[
+    holds_openbot_with(connection, &podman)
+}
+
+/// `holds_openbot`, with podman run by `run`.
+fn holds_openbot_with(connection: &str, run: &dyn Fn(&[&str]) -> Result<String, String>) -> bool {
+    run(&[
         "--connection",
         connection,
         "volume",
@@ -213,8 +218,17 @@ fn pipe_address(pipe: &str) -> String {
 /// A connection that is not a machine's (a remote host somebody added) answers with an error, and
 /// the caller then leaves the engine to find its own way.
 pub fn machine_behind(connection: &str) -> Result<MachineFacts, String> {
+    machine_behind_with(connection, &podman)
+}
+
+/// `machine_behind`, with podman run by `run`: for a caller that must not wait on a stalled
+/// machine (`engine::detect_by`).
+pub fn machine_behind_with(
+    connection: &str,
+    run: &dyn Fn(&[&str]) -> Result<String, String>,
+) -> Result<MachineFacts, String> {
     let machine = machine_of(connection);
-    machine_facts(&podman(&["machine", "inspect", machine])?, machine)
+    machine_facts(&run(&["machine", "inspect", machine])?, machine)
 }
 
 /// The connection for a machine found by name, in the mode it runs in, or where its OpenBot
@@ -223,12 +237,22 @@ pub fn machine_behind(connection: &str) -> Result<MachineFacts, String> {
 /// A machine that cannot be inspected keeps its bare name, which is how it was addressed before
 /// machines were rootful.
 pub fn connection_of_machine(machine: &str) -> String {
-    let rootful = podman(&["machine", "inspect", machine])
+    connection_of_machine_with(machine, &podman)
+}
+
+/// `connection_of_machine`, with podman run by `run`.
+pub fn connection_of_machine_with(
+    machine: &str,
+    run: &dyn Fn(&[&str]) -> Result<String, String>,
+) -> String {
+    let rootful = run(&["machine", "inspect", machine])
         .and_then(|listing| machine_facts(&listing, machine))
         .ok()
         .and_then(|facts| facts.rootful)
         .unwrap_or(false);
-    connection_keeping_openbot(machine, rootful, holds_openbot)
+    connection_keeping_openbot(machine, rootful, |connection| {
+        holds_openbot_with(connection, run)
+    })
 }
 
 /// A `podman` command, run so that the person's default connection stays as they had it (see
@@ -1313,6 +1337,13 @@ fn explain_machine_error(error: &str) -> String {
     if error.contains("WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED") {
         return "Windows needs a restart to finish turning on a feature OpenBot needs. Restart \
                 Windows, then open OpenBot again."
+            .into();
+    }
+    // WSL keeps this code across display languages (the report in #1513 was Portuguese).
+    // It does not identify the disabled service, so do not guess one or change service settings.
+    if error.to_ascii_lowercase().contains("wsl/0x80070422") {
+        return "Windows couldn't start a service OpenBot needs. Ask your Windows admin to check \
+                that the services for Windows Subsystem for Linux are turned on, then try again."
             .into();
     }
     if error.contains("without Podman user-mode networking") {
@@ -4549,6 +4580,35 @@ table ip nat { # handle 5
             explained.contains("restart"),
             "did not mention the restart: {explained}"
         );
+    }
+
+    #[test]
+    fn a_disabled_wsl_service_is_explained_without_matching_localized_words() {
+        let detail = "podman machine init exited with status 125; stdout: \
+            O serviço não pode ser iniciado porque está desativado ou não tem dispositivos \
+            ativados associados. Código de erro: Wsl/0x80070422; \
+            stderr: Error: the WSL import of guest OS failed";
+        let stopped = StepOutcome::stopped(Step::CreateMachine, detail);
+        assert!(!stopped.ok);
+        assert_eq!(
+            stopped.said,
+            "Windows couldn't start a service OpenBot needs. Ask your Windows admin to check \
+             that the services for Windows Subsystem for Linux are turned on, then try again."
+        );
+        assert_eq!(stopped.detail.as_deref(), Some(detail));
+        assert_eq!(stopped.problem().said, stopped.said);
+        assert_eq!(stopped.problem().detail, stopped.detail);
+        assert_eq!(explain_machine_error("WSL/0X80070422"), stopped.said);
+    }
+
+    #[test]
+    fn other_disabled_services_do_not_get_wsl_instructions() {
+        for error in ["Error 0x80070422", "Wsl/0x800701bc", "WSL import failed"] {
+            assert_eq!(
+                explain_machine_error(error),
+                "OpenBot couldn't prepare this computer to run it. Try again."
+            );
+        }
     }
 
     /// A step that stopped keeps the engine's words, and does not make them the headline. This is

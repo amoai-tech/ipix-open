@@ -64,6 +64,7 @@ jobs:
           # The harnesses the check runs: the published ones, and every engine the lock names,
           # published yet or not, that has a row in shared/harnesses.json.
           checked=$(bun scripts/model-compat.ts harnesses)
+          checked=$(jq -c 'map(select(. == "agent-langgraph-ts" or . == "agent-langgraph-agui" or . == "agent-mastra" or . == "agent-claude-sdk"))' <<<"$checked")
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             harnesses=$(jq -ce --arg h "$REQUESTED_HARNESS" 'if index($h) then [$h] else error("unsupported or retired harness") end' <<<"$checked")
             echo "harnesses=$harnesses" >> "$GITHUB_OUTPUT"

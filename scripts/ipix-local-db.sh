@@ -1,63 +1,109 @@
 #!/usr/bin/env bash
-# Local development only. Never links to or reads customer data from hosted Supabase.
+# Persistent synthetic QA only. Reuse canonical tracked migrations; no remote links.
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
-root="$(pwd -P)"
-source_sha=13bf2af385ebbe68a78c652daf5cffa3db95df24
-legacy="${IPIX_LEGACY_SOURCE:-/home/sk/ipixai}"
-network=ipixopen1505-loopback
-[[ "$(supabase --version 2>/dev/null)" == 3.2.0 ]] || { echo "Use Supabase CLI 3.2.0"; exit 1; }
-[[ ! -e supabase/.temp/project-ref ]] || { echo "Refusing linked project"; exit 1; }
-# Supabase CLI writes a local "main" marker even for an unlinked project.
-if [[ -e supabase/.branches/_current_branch ]]; then
-  [[ "$(cat supabase/.branches/_current_branch)" == main ]] || { echo "Refusing ambiguous local branch"; exit 1; }
-fi
-grep -qx 'project_id = "ipixopen1505"' supabase/config.toml || exit 1
-if [[ ! -d supabase/migrations ]]; then
-  git -C "$legacy" archive "$source_sha" supabase/migrations | tar -x
-fi
-# Compare even a newly exported snapshot; both commands must succeed.
-[[ "$(find supabase/migrations -maxdepth 1 -name '*.sql' | wc -l)" -eq 350 ]] || { echo "Unexpected migration count; inspect existing snapshot"; exit 1; }
-expected="$(git -C "$legacy" ls-tree -r "$source_sha" supabase/migrations | awk '{print $3, $4}')"
-actual="$(find supabase/migrations -maxdepth 1 -name '*.sql' | LC_ALL=C sort | while read -r file; do hash="$(git hash-object "$file")" || exit 1; printf '%s %s\n' "$hash" "$file"; done)"
-[[ "$expected" == "$actual" ]] || { echo "Migration snapshot differs from pinned source"; exit 1; }
-# Inspect actual containers, not just the network's default binding.
-# Refuse unexpected project services and foreign workdirs without stopping anything.
+umask 077
+[[ $# == 0 ]] || exit 1
+source_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+root="$source_root/.logs/ipixqa1505core"
+project=ipixqa1505core
+network="$project-loopback"
+[[ ! -L "$source_root/.logs" && ! -L "$root" ]]
+[[ ! -L "$root/home" && ! -L "$root/supabase" && ! -L "$root/supabase/migrations" ]]
+mkdir -p "$root/home" "$root/supabase/migrations"
+chmod 700 "$root" "$root/home"
+[[ ! -e "$root/supabase/.temp/project-ref" ]]
+[[ -S /var/run/docker.sock ]]
+docker_local() { env -i PATH="$PATH" HOME="$root/home" DOCKER_HOST=unix:///var/run/docker.sock docker "$@"; }
+cli() { env -i PATH="$PATH" HOME="$root/home" DOCKER_HOST=unix:///var/run/docker.sock supabase --workdir "$root" "$@"; }
+[[ "$(cli --version 2>/dev/null)" == 3.2.0 ]]
+# Materialize only Git-tracked canonical SQL. Existing QA baseline changes are
+# not applied implicitly; use an explicitly new fixture if migration set changes.
+python3 -I - "$source_root" "$root" <<'PY'
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+source, target = map(Path, sys.argv[1:])
+tracked = subprocess.check_output(
+    ["git", "-C", str(source), "ls-files", "-z", "supabase/migrations", "supabase/config.toml"]
+).decode().split("\0")
+sql = sorted(Path(f) for f in tracked if f.endswith(".sql"))
+assert sql and all(p.parent == Path("supabase/migrations") for p in sql)
+config = source / "supabase/config.toml"
+assert not config.is_symlink()
+original = config.read_text()
+parsed = tomllib.loads(original)
+assert parsed["project_id"] == "ipixcore" and parsed["api"]["port"] == 56321
+assert parsed["api"]["schemas"] == ["public", "graphql_public"]
+assert parsed["api"]["auto_expose_new_tables"] is False
+assert parsed["db"]["major_version"] == 17 and parsed["db"]["port"] == 56322
+assert not parsed.get("remotes") and not parsed["db"]["seed"]["enabled"]
+# Separate loopback ports and a local OAuth compatibility endpoint only.
+qa = original.replace('project_id = "ipixcore"', 'project_id = "ipixqa1505core"', 1)
+for old in (56320, 56321, 56322, 56323, 56324, 56327, 56329):
+    qa = qa.replace(str(old), str(old + 100))
+qa = qa.replace('site_url = "http://127.0.0.1:3010"', 'site_url = "http://127.0.0.1:4175"')
+qa = qa.replace('additional_redirect_urls = ["http://127.0.0.1:3010", "http://localhost:3010"]',
+                'additional_redirect_urls = ["http://127.0.0.1:4175/oauth/test-callback", "http://127.0.0.1:3010"]')
+qa = qa.replace("[auth.oauth_server]\n# Enable OAuth server functionality\nenabled = false",
+                "[auth.oauth_server]\n# Enable OAuth server functionality\nenabled = true")
+qa = qa.replace("allow_dynamic_registration = false", "allow_dynamic_registration = true")
+q = tomllib.loads(qa)
+assert q["auth"]["oauth_server"]["enabled"] and q["auth"]["oauth_server"]["allow_dynamic_registration"]
+assert q["api"]["port"] == 56421 and q["db"]["port"] == 56422
+expected = {target / "supabase/config.toml": qa.encode()}
+for relative in sql:
+    path = source / relative
+    assert not path.is_symlink()
+    expected[target / relative] = path.read_bytes()
+existing = set((target / "supabase/migrations").glob("*.sql"))
+assert existing <= set(expected), "QA contains unexpected migrations"
+for path, contents in expected.items():
+    assert not path.is_symlink()
+    if path.exists():
+        assert path.read_bytes() == contents, "QA baseline changed; review a new isolated fixture"
+    else:
+        path.write_bytes(contents)
+PY
 verify_stack() {
   local required="$1" names name service actual_ports expected_ports
-  names="$(docker ps -a --filter label=com.supabase.cli.project=ipixopen1505 --format '{{.Names}}')"
+  names="$(docker_local ps -a --filter "label=com.supabase.cli.project=$project" --format '{{.Names}}')"
   for name in $names; do
     case "$name" in
-      supabase_db_ipixopen1505|supabase_kong_ipixopen1505|supabase_auth_ipixopen1505|supabase_rest_ipixopen1505) ;;
-      *) echo "Unexpected local service: $name"; return 1 ;;
+      "supabase_db_$project"|"supabase_kong_$project"|"supabase_auth_$project"|"supabase_rest_$project") ;;
+      *) echo "Unexpected local service"; return 1 ;;
     esac
   done
   for service in db kong auth rest; do
-    name="supabase_${service}_ipixopen1505"
-    if ! docker container inspect "$name" >/dev/null 2>&1; then
-      [[ "$required" == no ]] || { echo "Missing required service: $name"; return 1; }
+    name="supabase_${service}_$project"
+    if ! docker_local container inspect "$name" >/dev/null 2>&1; then
+      [[ "$required" == no ]] || return 1
       continue
     fi
-    [[ "$(docker container inspect "$name" --format '{{index .Config.Labels "com.supabase.cli.project"}}')" == ipixopen1505 ]] || { echo "Wrong project: $name"; return 1; }
-    [[ "$(docker container inspect "$name" --format '{{index .Config.Labels "com.supabase.cli.workdir"}}')" == "$root" ]] || { echo "Wrong worktree: $name"; return 1; }
-    [[ "$(docker container inspect "$name" --format '{{range $key, $value := .NetworkSettings.Networks}}{{$key}}{{end}}')" == "$network" ]] || { echo "Unsafe container network: $name"; return 1; }
-    [[ "$(docker container inspect "$name" --format '{{.State.Running}}')" == true ]] || { echo "Service not running: $name"; return 1; }
-    actual_ports="$(docker container inspect "$name" --format '{{range $port, $bindings := .NetworkSettings.Ports}}{{range $bindings}}{{printf "%s %s %s\n" $port .HostIp .HostPort}}{{end}}{{end}}')"
+    [[ "$(docker_local inspect "$name" --format '{{index .Config.Labels "com.supabase.cli.project"}}')" == "$project" ]]
+    [[ "$(docker_local inspect "$name" --format '{{index .Config.Labels "com.supabase.cli.workdir"}}')" == "$root" ]]
+    [[ "$(docker_local inspect "$name" --format "{{range \$key, \$value := .NetworkSettings.Networks}}{{\$key}}{{end}}")" == "$network" ]]
+    [[ "$(docker_local inspect "$name" --format '{{.State.Running}}')" == true ]]
+    actual_ports="$(docker_local inspect "$name" --format "{{range \$port, \$bindings := .NetworkSettings.Ports}}{{range \$bindings}}{{printf \"%s %s %s\\n\" \$port .HostIp .HostPort}}{{end}}{{end}}")"
     case "$service" in
-      db) expected_ports="5432/tcp 127.0.0.1 56222" ;;
-      kong) expected_ports="8000/tcp 127.0.0.1 56221" ;;
+      db) expected_ports="5432/tcp 127.0.0.1 56422" ;;
+      kong) expected_ports="8000/tcp 127.0.0.1 56421" ;;
       *) expected_ports="" ;;
     esac
-    [[ "$actual_ports" == "$expected_ports" ]] || { echo "Unsafe or unexpected published ports: $name"; return 1; }
+    [[ "$actual_ports" == "$expected_ports" ]]
   done
 }
 verify_stack no
-if ! docker network inspect "$network" >/dev/null 2>&1; then
-  docker network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null
+if ! docker_local network inspect "$network" >/dev/null 2>&1; then
+  docker_local network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null
 fi
-[[ "$(docker network inspect "$network" --format '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}')" == 127.0.0.1 ]] || { echo "Unsafe network binding"; exit 1; }
-# Keep only DB, Auth, REST and gateway initially. Add services when a feature needs them.
-mkdir -p .logs
-(umask 077; supabase --workdir "$root" start --network-id "$network" -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor > .logs/ipixopen1505-start.log 2>&1) || { echo "Local startup failed; inspect .logs/ipixopen1505-start.log locally"; exit 1; }
+[[ "$(docker_local network inspect "$network" --format '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}')" == 127.0.0.1 ]]
+cli start --network-id "$network" -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >"$root/start.log" 2>&1
 verify_stack yes
-echo "Local database started (API 127.0.0.1:56221, DB 127.0.0.1:56222)."
+# The running persistent database must match the materialized canonical ledger.
+expected_ledger="$(find "$root/supabase/migrations" -maxdepth 1 -name '*.sql' -printf '%f\n' | sort | cut -d_ -f1 | paste -sd,)"
+actual_ledger="$(docker_local exec "supabase_db_$project" psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c "select string_agg(version,',' order by version) from supabase_migrations.schema_migrations;" | tr -d ' ')"
+[[ "$actual_ledger" == "$expected_ledger" ]] || { echo "QA migration ledger mismatch"; exit 1; }
+cli status -o json >"$root/status.json" 2>"$root/status.log"
+python3 -I "$source_root/supabase/tests/qa_customers.py" "$root"
+echo "PASS: persistent canonical local QA, API 127.0.0.1:56421; no hosted writes."
