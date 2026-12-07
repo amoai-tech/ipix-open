@@ -533,8 +533,10 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.3
-      - run: bun install --frozen-lockfile
-      - run: bun run generate:app-config
+      - id: install
+        run: bun install --frozen-lockfile
+      - id: config
+        run: bun run generate:app-config
       # Preserve the original 200 ms and pixel thresholds. Run these files
       # before the parallel batch so its competing renderers cannot
       # starve the timing and layout fixtures. No retries or skipped cases.
@@ -546,7 +548,7 @@ jobs:
             --env OPENBOT_APP_BROWSER=1 --env OPENBOT_APP_ENGINES=chromium,webkit \
             "$PLAYWRIGHT_IMAGE" \
             bun test --timeout="$TEST_TIMEOUT_MS" app/tests/first-message-thinking.test.tsx app/tests/conversation-reply-toolbar-layout.test.tsx
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.config.outcome == 'success' }}
         run: |
           docker run --rm --ipc=host \
             --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" --workdir "$GITHUB_WORKSPACE" \
@@ -556,7 +558,7 @@ jobs:
             bun test --parallel="$TEST_WORKERS" --timeout="$TEST_TIMEOUT_MS" app/tests/chunk-recovery.test.tsx app/tests/composer-dictation-language.test.tsx app/tests/sidebar-zoom-drag.test.tsx app/tests/service-terms.test.tsx app/tests/move-to-cloud-settings.test.tsx app/tests/moved-elsewhere.test.tsx app/tests/home-no-answer.test.tsx app/tests/section-strip-routines.test.tsx app/tests/organization-members-remove.test.tsx app/tests/settings-tool-cards-admin-layout.test.tsx app/tests/settings-tool-cards-personal.test.tsx app/tests/add-custom-mcp-card-layout.test.tsx app/tests/settings-tool-cards-core.test.tsx app/tests/one-press-connect-layout.test.tsx app/tests/sign-in-reconnect-layout.test.tsx app/tests/admin-notion-one-press-layout.test.tsx app/tests/team-connections-directory-layout.test.tsx app/tests/conversation-switch.test.tsx app/tests/conversation-kept-browser.test.tsx app/tests/member-rows-long-names.test.tsx app/tests/people-lists.test.tsx app/tests/organization-moving.test.tsx app/tests/organization-removed.test.tsx app/tests/organization-held-reload.test.tsx app/tests/organization-unavailable-pages.test.tsx app/tests/organization-held-actions.test.tsx app/tests/organization-unavailable-admin-pages.test.tsx app/tests/organization-held-recovery.test.tsx app/tests/bot-screen-sharp.test.tsx app/tests/bots-panel-start-conversation.test.tsx app/tests/table-export-browser.test.tsx app/tests/organization-unavailable-chat.test.tsx app/tests/too-many-follow-ups.test.tsx app/tests/moved-apps-reconnect.test.tsx app/tests/composer-keeps-draft-browser.test.tsx app/tests/roster-working.test.tsx app/tests/delete-account-layout.test.tsx app/tests/composer-touch-return.test.tsx app/tests/bot-long-instructions-layout.test.tsx app/tests/web-push-browser.test.tsx app/tests/computer-panel-phone-layout.test.tsx app/tests/computer-starting-browser.test.tsx app/tests/browse-apps-pages.test.tsx app/tests/hand-back-row-layout.test.tsx app/tests/group-conversation-gutter.test.tsx app/tests/new-conversation-picked-model.test.tsx app/tests/renderer-crash.test.ts app/tests/home-holds-still.test.tsx app/tests/app-frame-skeleton-still.test.tsx app/tests/step-rows-layout.test.tsx app/tests/sign-in-returns-there.test.tsx app/tests/sign-in-with-apple-layout.test.tsx app/tests/stopped-command-layout.test.tsx app/tests/conversation-reopen-end.test.tsx app/tests/artifact-sign-in-refusal-browser.test.tsx
       # Connect your AI's sign-in code, copied with one press and read back from WebKit's clipboard.
       # Only that test: the rest of the file runs in Chromium in the job above.
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.config.outcome == 'success' }}
         run: |
           docker run --rm --ipc=host \
             --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" --workdir "$GITHUB_WORKSPACE" \
@@ -1105,6 +1107,26 @@ jobs:
           RELEASE_PIN: ${{ needs.ipix-release-pin.result }}
           RELEASE_PIN_REQUIRED: ${{ github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'upgrade/upstream-')) }}
           CHANGES: ${{ needs.changes.result }}
+          STATIC_PLAN: ${{ needs.changes.outputs.static }}
+          STATIC_RESULT: ${{ needs.static.result }}
+          API_PLAN: ${{ needs.changes.outputs.api }}
+          API_RESULT: ${{ needs.api.result }}
+          MOBILE_PLAN: ${{ needs.changes.outputs.mobile }}
+          MOBILE_RESULT: ${{ needs.mobile.result }}
+          SUITE_PLAN: ${{ needs.changes.outputs.suite }}
+          SUITE_RESULT: ${{ needs.test.result }}
+          SUITE_TOTAL_PLAN: ${{ needs.changes.outputs.suite }}
+          SUITE_TOTAL_RESULT: ${{ needs.test-total.result }}
+          STARTUP_PLAN: ${{ needs.changes.outputs.startup }}
+          STARTUP_RESULT: ${{ needs.startup.result }}
+          LANGGRAPH_PLAN: ${{ needs.changes.outputs.langgraph_ts }}
+          LANGGRAPH_RESULT: ${{ needs.langgraph-ts.result }}
+          PYTHON_PLAN: ${{ needs.changes.outputs.python_harness }}
+          PYTHON_RESULT: ${{ needs.python-harness.result }}
+          PYTHON_COMPOSE_PLAN: ${{ needs.changes.outputs.python_harness }}
+          PYTHON_COMPOSE_RESULT: ${{ needs.python-harness-compose.result }}
+          BUILD_PLAN: ${{ needs.changes.outputs.build }}
+          BUILD_RESULT: ${{ needs.build.result }}
           CHROMIUM_PLAN: ${{ needs.changes.outputs.app_browser }}
           CHROMIUM_RESULT: ${{ needs.app-browser.result }}
           WEBKIT_PLAN: ${{ needs.changes.outputs.app_webkit }}
@@ -1117,6 +1139,9 @@ jobs:
           MASTRA_RESULT: ${{ needs.ipix-mastra-docker.result }}
           SUPABASE_SELECTED: ${{ needs.changes.outputs.ipix_supabase_local }}
           SUPABASE_RESULT: ${{ needs.ipix-supabase-local.result }}
+          COMPONENT_PLAN: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || (github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'upgrade/upstream-')) }}
+          COMPONENT_LIST_RESULT: ${{ needs.component-list.result }}
+          COMPONENT_DOCKER_RESULT: ${{ needs.component-dockerfiles.result }}
           QUEUE_RUN: ${{ needs.changes.outputs.queue_run }}
         run: |
           set -euo pipefail
@@ -1133,21 +1158,31 @@ jobs:
             echo "::error::Deciding what runs reported $CHANGES, so the skipped checks are not passes."
             exit 1
           fi
-          # An intentionally unselected browser/targeted job may skip; a selected job may not.
-          for pair in "$CHROMIUM_PLAN:$CHROMIUM_RESULT" "$WEBKIT_PLAN:$WEBKIT_RESULT" "$DESKTOP_PLAN:$DESKTOP_RESULT" "$PARTIAL_PLAN:$PARTIAL_RESULT"; do
-            case "$pair" in
+          # A selected job must succeed; only intentionally unselected jobs may skip.
+          for entry in \
+            "STATIC:$STATIC_PLAN:$STATIC_RESULT" \
+            "API:$API_PLAN:$API_RESULT" \
+            "MOBILE:$MOBILE_PLAN:$MOBILE_RESULT" \
+            "SUITE:$SUITE_PLAN:$SUITE_RESULT" \
+            "SUITE_TOTAL:$SUITE_TOTAL_PLAN:$SUITE_TOTAL_RESULT" \
+            "STARTUP:$STARTUP_PLAN:$STARTUP_RESULT" \
+            "LANGGRAPH:$LANGGRAPH_PLAN:$LANGGRAPH_RESULT" \
+            "PYTHON:$PYTHON_PLAN:$PYTHON_RESULT" \
+            "PYTHON_COMPOSE:$PYTHON_COMPOSE_PLAN:$PYTHON_COMPOSE_RESULT" \
+            "BUILD:$BUILD_PLAN:$BUILD_RESULT" \
+            "CHROMIUM:$CHROMIUM_PLAN:$CHROMIUM_RESULT" \
+            "WEBKIT:$WEBKIT_PLAN:$WEBKIT_RESULT" \
+            "DESKTOP:$DESKTOP_PLAN:$DESKTOP_RESULT" \
+            "PARTIAL:$PARTIAL_PLAN:$PARTIAL_RESULT" \
+            "MASTRA:$MASTRA_SELECTED:$MASTRA_RESULT" \
+            "SUPABASE:$SUPABASE_SELECTED:$SUPABASE_RESULT" \
+            "COMPONENT_LIST:$COMPONENT_PLAN:$COMPONENT_LIST_RESULT" \
+            "COMPONENT_DOCKER:$COMPONENT_PLAN:$COMPONENT_DOCKER_RESULT"; do
+            case "${entry#*:}" in
               true:success|false:success|false:skipped) ;;
-              *) echo "::error::Invalid or unsatisfied browser check plan: $pair"; exit 1 ;;
+              *) echo "::error::Invalid or unsatisfied check plan: $entry"; exit 1 ;;
             esac
           done
-          if [ "$MASTRA_SELECTED" = true ] && [ "$MASTRA_RESULT" != success ]; then
-            echo "::error::Selected Mastra runtime check must pass."
-            exit 1
-          fi
-          if [ "$SUPABASE_SELECTED" = true ] && [ "$SUPABASE_RESULT" != success ]; then
-            echo "::error::Selected Supabase local replay must pass."
-            exit 1
-          fi
           for result in $RESULTS; do
             case "$result" in
               success|skipped) ;;

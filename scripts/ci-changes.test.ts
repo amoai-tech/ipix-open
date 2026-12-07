@@ -155,6 +155,10 @@ describe("a pull request push", () => {
         deps({ passed: { c2: ALL_CI }, changes: { c2: [path] } }),
       );
       expect(decision.run.ipix_supabase_local).toBe(true);
+      if (path.startsWith("supabase/")) {
+        expect(decision.run.app_webkit).toBe(false);
+        expect(decision.run.desktop_browser).toBe(false);
+      }
     }
     const unrelated = decide(
       "ci",
@@ -564,6 +568,17 @@ describe("a pull request push", () => {
       expect(() => decide("ci", { ...PR, labels }, proof)).toThrow(
         "Cannot safely select changed browser tests",
       );
+    }
+  });
+
+  test("fallback preserves the original Git failure", () => {
+    for (const operation of ["mergeBase", "diff"] as const) {
+      const proof = deps({ passed: {}, changes: {} });
+      const cause = new Error(`git ${operation} failed`);
+      proof[operation] = () => {
+        throw cause;
+      };
+      expect(() => decide("ci", PR, proof)).toThrow(cause.message);
     }
   });
 
@@ -1053,7 +1068,7 @@ describe("the rules name the jobs the workflows run", () => {
     );
   });
 
-  test("ci.yml: independent browser outputs are wired to the required verify job", () => {
+  test("ci.yml: all selected outputs are wired to the required verify job", () => {
     const parsed = Bun.YAML.parse(
       readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"),
     ) as {
@@ -1063,7 +1078,7 @@ describe("the rules name the jobs the workflows run", () => {
           if?: string;
           needs?: string[];
           outputs?: Record<string, string>;
-          steps?: { run?: string }[];
+          steps?: { run?: string; env?: Record<string, string> }[];
         }
       >;
     };
@@ -1083,7 +1098,65 @@ describe("the rules name the jobs the workflows run", () => {
       expect(parsed.jobs.verify?.needs).toContain(job);
     }
     expect(parsed.jobs.verify?.if).toBe("always()");
-    const verify = parsed.jobs.verify?.steps?.find((step) => step.run)?.run;
+    const verifyStep = parsed.jobs.verify?.steps?.find((step) => step.run);
+    const verify = verifyStep?.run;
+    const plans = [
+      ["STATIC_PLAN", "STATIC_RESULT", "static", "static"],
+      ["API_PLAN", "API_RESULT", "api", "api"],
+      ["MOBILE_PLAN", "MOBILE_RESULT", "mobile", "mobile"],
+      ["SUITE_PLAN", "SUITE_RESULT", "suite", "test"],
+      ["SUITE_TOTAL_PLAN", "SUITE_TOTAL_RESULT", "suite", "test-total"],
+      ["STARTUP_PLAN", "STARTUP_RESULT", "startup", "startup"],
+      ["LANGGRAPH_PLAN", "LANGGRAPH_RESULT", "langgraph_ts", "langgraph-ts"],
+      ["PYTHON_PLAN", "PYTHON_RESULT", "python_harness", "python-harness"],
+      [
+        "PYTHON_COMPOSE_PLAN",
+        "PYTHON_COMPOSE_RESULT",
+        "python_harness",
+        "python-harness-compose",
+      ],
+      ["BUILD_PLAN", "BUILD_RESULT", "build", "build"],
+      ["CHROMIUM_PLAN", "CHROMIUM_RESULT", "app_browser", "app-browser"],
+      ["WEBKIT_PLAN", "WEBKIT_RESULT", "app_webkit", "app-browser-webkit"],
+      [
+        "DESKTOP_PLAN",
+        "DESKTOP_RESULT",
+        "desktop_browser",
+        "app-browser-desktop",
+      ],
+      ["PARTIAL_PLAN", "PARTIAL_RESULT", "partial", "changed-tests"],
+      [
+        "MASTRA_SELECTED",
+        "MASTRA_RESULT",
+        "ipix_mastra_docker",
+        "ipix-mastra-docker",
+      ],
+      [
+        "SUPABASE_SELECTED",
+        "SUPABASE_RESULT",
+        "ipix_supabase_local",
+        "ipix-supabase-local",
+      ],
+    ];
+    expect(new Set(plans.map(([, , output]) => output))).toEqual(
+      new Set(
+        [...CI_RULES, SUITE_RULE].map((rule) => rule.output).concat("partial"),
+      ),
+    );
+    for (const [plan, result, output, job] of plans) {
+      expect(verifyStep?.env?.[plan]).toBe(
+        expression(`needs.changes.outputs.${output}`),
+      );
+      expect(verifyStep?.env?.[result]).toBe(expression(`needs.${job}.result`));
+      expect(parsed.jobs.verify?.needs).toContain(job);
+      expect(parsed.jobs.changes?.outputs?.[output]).toBe(
+        expression(`steps.decide.outputs.${output}`),
+      );
+    }
+    expect(new Set(parsed.jobs.verify?.needs)).toEqual(
+      new Set(Object.keys(parsed.jobs).filter((job) => job !== "verify")),
+    );
+
     if (!verify) throw new Error("Missing verify script");
     const run = (overrides: Record<string, string>) =>
       Bun.spawnSync(["bash", "-c", verify], {
@@ -1098,6 +1171,29 @@ describe("the rules name the jobs the workflows run", () => {
           MASTRA_RESULT: "skipped",
           SUPABASE_SELECTED: "false",
           SUPABASE_RESULT: "skipped",
+          STATIC_PLAN: "false",
+          STATIC_RESULT: "skipped",
+          API_PLAN: "false",
+          API_RESULT: "skipped",
+          MOBILE_PLAN: "false",
+          MOBILE_RESULT: "skipped",
+          SUITE_PLAN: "false",
+          SUITE_RESULT: "skipped",
+          SUITE_TOTAL_PLAN: "false",
+          SUITE_TOTAL_RESULT: "skipped",
+          STARTUP_PLAN: "false",
+          STARTUP_RESULT: "skipped",
+          LANGGRAPH_PLAN: "false",
+          LANGGRAPH_RESULT: "skipped",
+          PYTHON_PLAN: "false",
+          PYTHON_RESULT: "skipped",
+          PYTHON_COMPOSE_PLAN: "false",
+          PYTHON_COMPOSE_RESULT: "skipped",
+          BUILD_PLAN: "false",
+          BUILD_RESULT: "skipped",
+          COMPONENT_PLAN: "false",
+          COMPONENT_LIST_RESULT: "skipped",
+          COMPONENT_DOCKER_RESULT: "skipped",
           CHROMIUM_PLAN: "true",
           CHROMIUM_RESULT: "success",
           WEBKIT_PLAN: "false",
@@ -1119,6 +1215,47 @@ describe("the rules name the jobs the workflows run", () => {
     expect(run({ PARTIAL_PLAN: "true" })).not.toBe(0);
     expect(run({ PARTIAL_PLAN: "" })).not.toBe(0);
     expect(run({ PARTIAL_PLAN: "true", PARTIAL_RESULT: "success" })).toBe(0);
+    for (const [plan, result] of [
+      ["STATIC_PLAN", "STATIC_RESULT"],
+      ["API_PLAN", "API_RESULT"],
+      ["MOBILE_PLAN", "MOBILE_RESULT"],
+      ["SUITE_PLAN", "SUITE_RESULT"],
+      ["SUITE_TOTAL_PLAN", "SUITE_TOTAL_RESULT"],
+      ["STARTUP_PLAN", "STARTUP_RESULT"],
+      ["LANGGRAPH_PLAN", "LANGGRAPH_RESULT"],
+      ["PYTHON_PLAN", "PYTHON_RESULT"],
+      ["PYTHON_COMPOSE_PLAN", "PYTHON_COMPOSE_RESULT"],
+      ["BUILD_PLAN", "BUILD_RESULT"],
+      ["MASTRA_SELECTED", "MASTRA_RESULT"],
+      ["SUPABASE_SELECTED", "SUPABASE_RESULT"],
+      ["COMPONENT_PLAN", "COMPONENT_LIST_RESULT"],
+      ["COMPONENT_PLAN", "COMPONENT_DOCKER_RESULT"],
+    ]) {
+      expect(run({ [plan]: "true", [result]: "skipped" })).not.toBe(0);
+      expect(run({ [plan]: "", [result]: "success" })).not.toBe(0);
+      expect(run({ [plan]: "true", [result]: "failure" })).not.toBe(0);
+      expect(run({ [plan]: "true", [result]: "cancelled" })).not.toBe(0);
+    }
+    expect(
+      run({
+        COMPONENT_PLAN: "true",
+        COMPONENT_LIST_RESULT: "success",
+        COMPONENT_DOCKER_RESULT: "success",
+      }),
+    ).toBe(0);
+    expect(
+      run(
+        Object.fromEntries(
+          plans.flatMap(([plan, result]) => [
+            [plan, "true"],
+            [result, "success"],
+          ]),
+        ),
+      ),
+    ).toBe(0);
+    expect(
+      run({ RELEASE_PIN_REQUIRED: "true", RELEASE_PIN: "skipped" }),
+    ).not.toBe(0);
     expect(run({ CHANGES: "failure" })).not.toBe(0);
     expect(run({ RESULTS: "success failure" })).not.toBe(0);
     expect(run({ RESULTS: "success cancelled" })).not.toBe(0);
@@ -1229,6 +1366,7 @@ describe("the rules name the jobs the workflows run", () => {
         string,
         {
           steps?: {
+            id?: string;
             run?: string;
             if?: string;
             "continue-on-error"?: boolean;
@@ -1236,12 +1374,21 @@ describe("the rules name the jobs the workflows run", () => {
         }
       >;
     };
-    const steps = (parsed.jobs["app-browser-webkit"]?.steps ?? []).filter(
-      (step) => step.run?.includes("bun test"),
+    const allSteps = parsed.jobs["app-browser-webkit"]?.steps ?? [];
+    expect(allSteps.find((step) => step.id === "install")?.run).toBe(
+      "bun install --frozen-lockfile",
     );
+    expect(allSteps.find((step) => step.id === "config")?.run).toBe(
+      "bun run generate:app-config",
+    );
+    const steps = allSteps.filter((step) => step.run?.includes("bun test"));
     expect(steps).toHaveLength(3);
     for (const step of steps.slice(1)) {
-      expect(step.if).toBe(expression("!cancelled()"));
+      expect(step.if).toBe(
+        expression(
+          "!cancelled() && steps.install.outcome == 'success' && steps.config.outcome == 'success'",
+        ),
+      );
       expect(step["continue-on-error"]).toBeUndefined();
     }
   });

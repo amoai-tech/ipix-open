@@ -103,7 +103,7 @@ hosted duration after integration; 3–5 minutes is a target, not a guarantee.
 
 The previous PR run failed reply-toolbar spacing (78px vs 2px) and two
 Thinking timings (233ms and 236ms vs 200ms). Keep those assertions unchanged.
-Run the two affected files serially before the existing eight-worker batch,
+Run the two affected files serially before the two-worker batch on the iPix standard ubuntu-latest runner (TEST_WORKERS=2),
 using the same pinned Playwright image. This is a resource-isolation change,
 not proof that renderer crashes or genuine latency regressions are impossible.
 Reference: https://playwright.dev/docs/ci — prioritize reproducible worker

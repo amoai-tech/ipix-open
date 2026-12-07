@@ -215,6 +215,7 @@ export const CI_RULES: Rule[] = [
     reads: (path) =>
       isCode(path) &&
       !matcher(
+        "supabase/**",
         "agent-mastra/**",
         "agent-langgraph-ts/**",
         "desktop/**",
@@ -233,6 +234,7 @@ export const CI_RULES: Rule[] = [
         "app/**",
         "extension/**",
         "mobile/**",
+        "supabase/**",
         "agent-mastra/**",
         "agent-langgraph-ts/**",
         ...PYTHON_HARNESSES.map((harness) => `${harness}/**`),
@@ -521,9 +523,11 @@ export function decide(
 }
 
 class UnsafeBrowserSelection extends Error {
-  constructor() {
+  constructor(cause?: unknown) {
     super(
-      "Cannot safely select changed browser tests; inspect PR paths and history.",
+      "Cannot safely select changed browser tests; inspect PR paths and history." +
+        (cause === undefined ? "" : ` Git error: ${String(cause)}`),
+      { cause },
     );
   }
 }
@@ -595,8 +599,8 @@ function decideSuite(
     if (!prChanges) {
       try {
         prChanges = deps.diff(deps.mergeBase(pr.base, pr.head), pr.head);
-      } catch {
-        throw new UnsafeBrowserSelection();
+      } catch (error) {
+        throw new UnsafeBrowserSelection(error);
       }
     }
     return prChanges;
