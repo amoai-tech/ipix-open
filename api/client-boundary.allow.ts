@@ -210,6 +210,12 @@ export const ALLOWED: Allowed[] = [
     why: "Better Auth's own address for the organization a session works in, which switching sets",
   },
   {
+    file: "app/src/artifacts-host/host-page.tsx",
+    what: "/api/auth/artifacts-host/start?{}",
+    rule: "sign-in-protocol",
+    why: "signing in on the artifacts host: a page that leaves for the app's own sign-in and comes back to the artifact with a session of the artifacts host's own",
+  },
+  {
     file: "mobile/src/api/request.ts",
     what: "/api/auth/hosted/sign-in",
     rule: "sign-in-protocol",
@@ -248,7 +254,8 @@ export const ALLOWED: Allowed[] = [
   },
   {
     file: "app/src/lib/copilot/thread-messages.ts",
-    what: "/api/copilotkit/threads/{}/messages?agentId={}",
+    // The last slot is `&after=<id>` when the screen already has the history up to that message.
+    what: "/api/copilotkit/threads/{}/messages?agentId={}{}",
     rule: "runtime",
     why: "a conversation's stored runs, read back from the runtime to replay them",
   },
@@ -274,6 +281,7 @@ export const ALLOWED: Allowed[] = [
     "app/src/lib/channels/use-channel-events.ts",
     "app/src/components/computer/live-screen.tsx",
     "app/src/components/computer/live-terminal.tsx",
+    "app/src/lib/artifacts/events.ts",
   ].map(
     (file): Allowed => ({
       file,
@@ -460,10 +468,41 @@ export const ALLOWED: Allowed[] = [
     why: "GitHub's API, for a CI job's log, never OpenBot's server",
   },
   {
+    file: "scripts/ci-stop.ts",
+    what: "fetch()",
+    rule: "third-party",
+    why: "GitHub's API, to read a pull request's runs and cancel them, never OpenBot's server",
+  },
+  {
     file: "scripts/model-compat.ts",
     what: /^(fetch\(\)|\/health|\/api\/agents\/openbot\/generate)$/,
     rule: "third-party",
     why: "model providers' listings and the harness images the model check starts on this machine, never OpenBot's server",
+  },
+  // Read-only deployment verification, with no authenticated session.
+  {
+    file: "scripts/verify-ipix-live.sh",
+    what: /^(\/health|\/release)$/,
+    rule: "before-sign-in",
+    why: "verify health and upstream release identity of the deployed server",
+  },
+  {
+    file: "scripts/verify-ipix-live.sh",
+    what: "/api/auth/get-session",
+    rule: "sign-in-protocol",
+    why: "verify the sign-in protocol returns no anonymous session",
+  },
+  {
+    file: "scripts/verify-ipix-live.sh",
+    what: "/api/v2/organizations/00000000-0000-0000-0000-000000000000/bots",
+    rule: "hand-built-v2",
+    why: "read-only shell smoke without a generated client verifies anonymous access to the documented listBots operation is refused",
+  },
+  {
+    file: "scripts/ipix-mastra-docker-smoke.sh",
+    what: /^(\/health|\/api\/agents)$/,
+    rule: "third-party",
+    why: "the disposable no-network Mastra container's native HTTP endpoints, never OpenBot's server",
   },
   // Scripts that run and stop a server on this machine.
   {

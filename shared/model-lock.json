@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-11-18",
+  "checkedAt": "2026-12-06",
   "engines": {
     "agent-adk": {
       "clients": {
@@ -833,7 +833,7 @@
       "clients": {
         "@ai-sdk/anthropic": "4.0.97",
         "@ai-sdk/openai": "4.0.109",
-        "@mastra/core": "1.82.0"
+        "@mastra/core": "1.87.0"
       },
       "providers": {
         "anthropic": {
@@ -909,14 +909,17 @@
             "gpt-5.6-sol",
             "gpt-5.6-terra",
             "gpt-6-astra",
+            "gpt-6-astra-healthcare",
             "gpt-6-luna",
             "gpt-6-sol",
             "gpt-6.1-sol",
+            "gpt-6.1-sol-healthcare",
             "gpt-6.1-terra",
             "gpt-6.2-astra",
+            "gpt-6.2-astra-healthcare",
             "gpt-6.2-sol",
-            "o3",
-            "o3-pro"
+            "gpt-6.2-sol-healthcare",
+            "o3"
           ],
           "refused": {}
         }

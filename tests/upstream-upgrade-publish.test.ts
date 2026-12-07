@@ -57,7 +57,12 @@ function hook(path: string, marker: string) {
 }
 
 /** A fork whose main carries a customer change, and an upstream release tag in the same history. */
-function fork(options: { upstreamChangesWorkflow?: boolean } = {}) {
+function fork(
+  options: {
+    upstreamChangesWorkflow?: boolean;
+    upstreamChangesIpx?: boolean;
+  } = {},
+) {
   const root = join(scratch("openbot-fork-"), "fork");
   mkdirSync(root);
   git(root, "init", "-b", "main");
@@ -70,6 +75,13 @@ function fork(options: { upstreamChangesWorkflow?: boolean } = {}) {
   writeFileSync(join(root, "core.txt"), "upstream\n");
   if (options.upstreamChangesWorkflow)
     writeFileSync(join(root, ".github/workflows/ci.yml"), "name: CI v2\n");
+  if (options.upstreamChangesIpx) {
+    mkdirSync(join(root, "config/ipix"), { recursive: true });
+    writeFileSync(
+      join(root, "config/ipix/brand.yaml"),
+      "unexpected upstream config",
+    );
+  }
   commitAll(root, "upstream release");
   git(root, "tag", "v0.3.0");
   const upstream = git(root, "rev-parse", "HEAD");
@@ -307,6 +319,54 @@ describe("handing an integrated candidate to the publishing job", () => {
     ).toThrow();
   });
 
+  test("refuses upstream changes to the iPix package even in a clean merge", async () => {
+    const repo = fork({ upstreamChangesIpx: true });
+    const { bundle } = await integrate(repo);
+    const clone = freshClone(repo);
+    expect(() =>
+      upstreamIntegration.publishCandidateBundle({
+        ...verification(repo, clone, bundle),
+        remote: repo.remote,
+      }),
+    ).toThrow("Candidate changes config/ipix");
+  });
+
+  test("refuses main advancing after the publisher cloned it", async () => {
+    const repo = fork();
+    const { bundle } = await integrate(repo);
+    const clone = freshClone(repo);
+    writeFileSync(join(repo.root, "new-main.txt"), "new work");
+    commitAll(repo.root, "main advanced");
+    git(repo.root, "push", repo.remote, "main");
+    expect(() =>
+      upstreamIntegration.publishCandidateBundle({
+        ...verification(repo, clone, bundle),
+        remote: repo.remote,
+      }),
+    ).toThrow("main advanced before publishing");
+    expect(() =>
+      git(repo.remote, "rev-parse", "--verify", `refs/heads/${branch}`),
+    ).toThrow();
+  });
+
+  test("refuses a candidate tested against an older main", async () => {
+    const repo = fork();
+    const { bundle } = await integrate(repo);
+    writeFileSync(join(repo.root, "new-main.txt"), "new work");
+    commitAll(repo.root, "main advanced");
+    git(repo.root, "push", repo.remote, "main");
+    const clone = freshClone(repo);
+    expect(() =>
+      upstreamIntegration.publishCandidateBundle({
+        ...verification(repo, clone, bundle),
+        remote: repo.remote,
+      }),
+    ).toThrow("Candidate is stale");
+    expect(() =>
+      git(repo.remote, "rev-parse", "--verify", `refs/heads/${branch}`),
+    ).toThrow();
+  });
+
   test("refuses a bundle that merges a different upstream commit than the one dispatched", async () => {
     const repo = fork();
     const { bundle } = await integrate(repo);
@@ -414,6 +474,7 @@ describe("the upstream upgrade workflow", () => {
   type Job = {
     permissions?: Record<string, string>;
     needs?: string;
+    environment?: string;
     if?: string;
     steps: Step[];
   };
@@ -427,7 +488,10 @@ describe("the upstream upgrade workflow", () => {
   const runsCandidate = (job: Job) =>
     job.steps.some((step) => step.run?.includes("--output"));
   const writes = (job: Job) =>
-    Object.values(job.permissions ?? {}).includes("write");
+    Object.values(job.permissions ?? {}).includes("write") ||
+    job.steps.some((step) =>
+      step.uses?.startsWith("actions/create-github-app-token@"),
+    );
 
   test("upstream code runs only in a job that cannot write, and the writing job runs none", () => {
     expect(workflow.permissions).toEqual({ contents: "read" });
@@ -439,7 +503,21 @@ describe("the upstream upgrade workflow", () => {
     const [publishName, publishJob] = publish[0]!;
     expect(integrateJob.permissions).toEqual({ contents: "read" });
     expect(JSON.stringify(integrateJob)).not.toContain("secrets.");
-    expect(JSON.stringify(integrateJob)).not.toContain("GH_TOKEN");
+    const readTokenSteps = integrateJob.steps.filter(
+      (step) => step.env?.GH_TOKEN,
+    );
+    expect(readTokenSteps).toHaveLength(0);
+    const preflight = integrateJob.steps.find((step) =>
+      step.run?.includes("releases/tags/"),
+    );
+    expect(preflight?.run).toContain("curl -q --fail");
+    expect(preflight?.run).not.toContain("--output");
+    expect(
+      JSON.stringify(
+        integrateJob.steps.find((step) => step.run?.includes("--output")),
+      ),
+    ).not.toContain("GH_TOKEN");
+    expect(publishJob.permissions).toEqual({ contents: "read" });
     expect(publishJob.needs).toBe(integrate[0]![0]);
     expect(publishName).not.toBe(integrate[0]![0]);
     // Nothing from the candidate executes in the publishing job: no install, test or check run,
@@ -460,7 +538,7 @@ describe("the upstream upgrade workflow", () => {
     expect(push?.env?.GIT_CONFIG_VALUE_2).toBe("/dev/null");
   });
 
-  test("an App token is used when configured, and GITHUB_TOKEN only when it is not", () => {
+  test("publishing requires a scoped App token and never falls back", () => {
     const publish = jobs.find(([, job]) => writes(job))![1];
     const app = publish.steps.find((step) =>
       step.uses?.startsWith("actions/create-github-app-token@"),
@@ -469,22 +547,36 @@ describe("the upstream upgrade workflow", () => {
     expect(app?.if).toBe("vars.OPENBOT_UPGRADE_APP_CLIENT_ID != ''");
     expect(app?.with).toMatchObject({
       "client-id": expression("vars.OPENBOT_UPGRADE_APP_CLIENT_ID"),
-      "private-key": expression("secrets.OPENBOT_UPGRADE_APP_PRIVATE_KEY"),
+      "private-key": expression("secrets.OPENBOT_UPGRADE_ENV_PRIVATE_KEY"),
       "permission-contents": "write",
       "permission-pull-requests": "write",
       "permission-workflows": "write",
     });
-    for (const step of publish.steps.filter((step) => step.env?.GH_TOKEN))
-      expect(step.env?.GH_TOKEN).toBe(
-        expression("steps.app-token.outputs.token || secrets.GITHUB_TOKEN"),
-      );
-    const propose = publish.steps.find((step) =>
+    expect(publish.environment).toBe("ipix-upstream-publish");
+    expect(publish.if).toContain(
+      "vars.OPENBOT_UPGRADE_PUBLISH_ISOLATED == 'true'",
+    );
+    const push = publish.steps.find((step) =>
+      step.run?.includes("--publish-bundle"),
+    );
+    const proposal = publish.steps.find((step) =>
       step.run?.includes("gh pr create"),
-    )!.run!;
-    // Said plainly in the PR body and the job summary when falling back.
-    expect(propose).toContain('if [ "$TOKEN_KIND" != app ]; then');
-    expect(propose.match(/CI must be started by hand/g)).toHaveLength(2);
-    expect(propose).toContain("cannot push changes to");
+    );
+    for (const step of [push, proposal])
+      expect(step?.env?.GH_TOKEN).toBe(
+        expression("steps.app-token.outputs.token"),
+      );
+    const propose = proposal?.run ?? "";
+    expect(propose).toContain('if [[ "$remote_main" != "$verified_base" ]]');
+    expect(propose.indexOf('if [[ "$remote_main"')).toBeLessThan(
+      propose.indexOf("gh pr create"),
+    );
     expect(propose).toContain("GITHUB_STEP_SUMMARY");
+    expect(JSON.stringify(publish)).not.toContain("secrets.GITHUB_TOKEN");
+    expect(
+      publish.steps.some((step) =>
+        step.run?.includes("Scoped App token required"),
+      ),
+    ).toBe(true);
   });
 });

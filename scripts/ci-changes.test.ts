@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  CACHE_WRITERS,
   type Change,
   CI_RULES,
   DESKTOP_RULES,
   type Deps,
   decide,
+  decideMainPush,
   isBunTest,
   isCode,
   isDocs,
@@ -16,6 +18,7 @@ import {
   SHARDS,
   SUITE_RULE,
 } from "./ci-changes";
+import type { CiRun } from "./release-ci-gate";
 
 const ROOT = join(import.meta.dir, "..");
 
@@ -65,6 +68,30 @@ const running = (decision: ReturnType<typeof decide>) =>
     .map(([output]) => output)
     .sort();
 
+test("same-repository upstream upgrade PRs always get full CI and Desktop", () => {
+  const pr = {
+    ...PR,
+    headRef: "upgrade/upstream-123",
+    headRepository: "copilotkit/openbot",
+  };
+  const proof = deps({
+    passed: {
+      c2: [...ALL_CI, ...DESKTOP_RULES.flatMap((rule) => rule.checks)],
+    },
+    changes: { c2: ["README.md"] },
+  });
+  expect(running(decide("ci", pr, proof))).toEqual(
+    [...CI_RULES, SUITE_RULE].map((rule) => rule.output).sort(),
+  );
+  expect(running(decide("desktop", pr, proof))).toEqual(["app", "core"]);
+  expect(
+    running(
+      decide("desktop", { ...pr, headRepository: "another/openbot" }, proof),
+    ),
+  ).toEqual([]);
+  expect(running(decide("desktop", PR, proof))).toEqual([]);
+});
+
 describe("what a changed file is", () => {
   test("documents, tests and code, on paths from this tree", () => {
     for (const path of [
@@ -111,6 +138,64 @@ describe("what a changed file is", () => {
 });
 
 describe("a pull request push", () => {
+  test("business schema and tooling changes require isolated Supabase replay", () => {
+    for (const path of [
+      "supabase/config.toml",
+      "supabase/schemas/identity.sql",
+      "supabase/migrations/20261207000000_identity.sql",
+      "supabase/tests/security.sql",
+      "scripts/ipix-supabase-local-smoke.sh",
+      ".github/workflows/ci.yml",
+    ]) {
+      const decision = decide(
+        "ci",
+        PR,
+        deps({ passed: { c2: ALL_CI }, changes: { c2: [path] } }),
+      );
+      expect(decision.run.ipix_supabase_local).toBe(true);
+    }
+    const unrelated = decide(
+      "ci",
+      PR,
+      deps({ passed: { c2: ALL_CI }, changes: { c2: ["README.md"] } }),
+    );
+    expect(unrelated.run.ipix_supabase_local).toBe(false);
+  });
+
+  test("Mastra dependency and provider changes require the real runtime test", () => {
+    for (const path of [
+      "agent-mastra/package.json",
+      "agent-mastra/bun.lock",
+      "agent-mastra/Dockerfile",
+      "agent-mastra/src/mastra/provider-env.ts",
+      "shared/model-providers.json",
+      "shared/model-providers.ts",
+      "shared/listen-port.ts",
+      "renovate.json",
+      "scripts/ipix-mastra-docker-smoke.sh",
+      "scripts/check-ipix-mastra-pins.sh",
+    ]) {
+      const decision = decide(
+        "ci",
+        PR,
+        deps({ passed: { c2: ALL_CI }, changes: { c2: [path] } }),
+      );
+      expect(decision.run.ipix_mastra_docker).toBe(true);
+    }
+  });
+
+  test("unrelated workflow edits do not select Mastra Docker", () => {
+    const decision = decide(
+      "ci",
+      PR,
+      deps({
+        passed: { c2: ALL_CI },
+        changes: { c2: [".github/workflows/desktop.yml"] },
+      }),
+    );
+    expect(decision.run.ipix_mastra_docker).toBe(false);
+  });
+
   test("one test file changed since a green push runs that test and the lint, nothing else", () => {
     const decision = decide(
       "ci",
@@ -630,6 +715,138 @@ describe("everything runs", () => {
   });
 });
 
+describe("main's run of a push", () => {
+  const SHA = "cad6dc08eb158054ed3fc37c0aa7b9d0cb3dc4eb";
+  const REPOSITORY = "CopilotKit/OpenBot";
+  /** CI's runs at a commit, as the Actions API lists them; the merge queue's by default. */
+  const ciRun = (overrides: Partial<CiRun> = {}): CiRun => ({
+    id: 46561913641,
+    html_url: "https://github.com/CopilotKit/OpenBot/actions/runs/46561913641",
+    path: ".github/workflows/ci.yml",
+    event: "merge_group",
+    head_branch:
+      "gh-readonly-queue/main/pr-2581-bff854d1ab9cc25580bd3efa3308a7f954069c5c",
+    head_sha: SHA,
+    status: "completed",
+    conclusion: "success",
+    head_repository: { full_name: REPOSITORY },
+    ...overrides,
+  });
+  const everyJob = [...CI_RULES.map((rule) => rule.output), "suite"].sort();
+
+  test("a commit the merge queue passed runs none of the checks again, and names the queue's run", () => {
+    const decision = decideMainPush([ciRun()], SHA, REPOSITORY, [
+      "app/src/lib/marks.ts",
+    ]);
+    expect(running(decision)).toEqual([]);
+    expect(decision.queueRun?.html_url).toBe(
+      "https://github.com/CopilotKit/OpenBot/actions/runs/46561913641",
+    );
+    expect(decision.reasons[0]).toContain(
+      "Tested in the merge queue: https://github.com/CopilotKit/OpenBot/actions/runs/46561913641",
+    );
+  });
+
+  test("a commit whose queue run failed, was cancelled or is still going runs everything", () => {
+    for (const run of [
+      ciRun({ conclusion: "failure" }),
+      ciRun({ conclusion: "cancelled" }),
+      ciRun({ status: "in_progress", conclusion: null }),
+    ]) {
+      const decision = decideMainPush([run], SHA, REPOSITORY, []);
+      expect(running(decision)).toEqual(everyJob);
+      expect(decision.queueRun).toBeUndefined();
+    }
+  });
+
+  test("a commit the queue never tested (an admin's merge, a direct push) runs everything", () => {
+    for (const runs of [
+      [],
+      // main's own run, a queue run of another commit or of another branch's queue: none stands in.
+      [ciRun({ event: "push", head_branch: "main" })],
+      [ciRun({ head_sha: "b".repeat(40) })],
+      [ciRun({ head_branch: "gh-readonly-queue/release/1.2/pr-7-abc" })],
+      [ciRun({ head_repository: { full_name: "someone/OpenBot" } })],
+      [ciRun({ path: ".github/workflows/desktop.yml" })],
+    ]) {
+      const decision = decideMainPush(runs, SHA, REPOSITORY, []);
+      expect(running(decision)).toEqual(everyJob);
+      expect(decision.queueRun).toBeUndefined();
+    }
+  });
+
+  test("a queue-tested push still runs the jobs whose cache key it changed", () => {
+    expect(
+      running(
+        decideMainPush([ciRun()], SHA, REPOSITORY, [
+          "mobile/package-lock.json",
+        ]),
+      ),
+    ).toEqual(["mobile"]);
+    expect(
+      running(
+        decideMainPush([ciRun()], SHA, REPOSITORY, [
+          "agent-crewai/requirements.txt",
+        ]),
+      ),
+    ).toEqual(["python_harness"]);
+    // Files it could not read run every job that writes a cache, never a check it can skip less.
+    expect(
+      running(decideMainPush([ciRun()], SHA, REPOSITORY, undefined)),
+    ).toEqual(["mobile", "python_harness", "startup"]);
+  });
+
+  test("ci.yml: every job that writes an Actions cache is one main keeps when it skips", () => {
+    // A cache written by a merge group is read only by its own ref, gone once it merges, so main
+    // writes them. `changes` writes Bun's on Linux itself, and `component dockerfile` the images'.
+    const parsed = Bun.YAML.parse(
+      readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"),
+    ) as {
+      jobs: Record<
+        string,
+        {
+          if?: string;
+          "runs-on"?: string;
+          strategy?: { matrix?: { os?: string[] | string } };
+          steps?: { uses?: string; with?: Record<string, unknown> }[];
+        }
+      >;
+    };
+    const keptBy = new Map(
+      CACHE_WRITERS.map((writer) => [writer.output, writer]),
+    );
+    for (const [id, job] of Object.entries(parsed.jobs)) {
+      if (id === "changes" || !job.if?.includes("needs.changes.outputs."))
+        continue;
+      const output = /needs\.changes\.outputs\.(\w+)/.exec(job.if)?.[1] ?? "";
+      const osMatrix = job.strategy?.matrix?.os;
+      // The fork's startup matrix is a known workflow input expression, not an array.
+      // Its opt-in macOS branch still writes the cache, so it must be covered.
+      if (typeof osMatrix === "string") {
+        expect(id).toBe("startup");
+        expect(osMatrix).toBe(
+          `\${{ fromJSON(inputs.cross_platform_startup == true && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}`,
+        );
+      }
+      const hasMacOS =
+        typeof osMatrix === "string"
+          ? true
+          : (osMatrix ?? []).some((os) => os.startsWith("macos"));
+      for (const step of job.steps ?? []) {
+        const caches =
+          (step.uses?.startsWith("actions/setup-") &&
+            typeof step.with?.cache === "string") ||
+          (step.uses?.startsWith("oven-sh/setup-bun") &&
+            step.with?.["no-cache"] !== true &&
+            hasMacOS);
+        if (caches) {
+          expect({ id, kept: keptBy.has(output) }).toEqual({ id, kept: true });
+        }
+      }
+    }
+  });
+});
+
 describe("a release PR", () => {
   // Release v1.1.2 (#1905): what Create release PR wrote.
   const RELEASE: PullRequest = {
@@ -837,6 +1054,13 @@ describe("the rules name the jobs the workflows run", () => {
           ...process.env,
           RESULTS: "success skipped",
           CHANGES: "success",
+          RELEASE_PIN_REQUIRED: "false",
+          RELEASE_PIN: "skipped",
+          QUEUE_RUN: "",
+          MASTRA_SELECTED: "false",
+          MASTRA_RESULT: "skipped",
+          SUPABASE_SELECTED: "false",
+          SUPABASE_RESULT: "skipped",
           CHROMIUM_PLAN: "true",
           CHROMIUM_RESULT: "success",
           WEBKIT_PLAN: "false",
@@ -887,6 +1111,37 @@ describe("the rules name the jobs the workflows run", () => {
     }
   });
 
+  test("ci.yml: runs for main's merge queue, where `verify` is the check it waits on", () => {
+    // main merges through a merge queue, which waits for `verify` on each merge group. Without the
+    // merge_group trigger no run reports it there, and every queued pull request waits until the
+    // queue's timeout removes it.
+    const parsed = Bun.YAML.parse(
+      readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"),
+    ) as {
+      on: Record<string, unknown>;
+      jobs: Record<string, { name?: string; if?: string }>;
+    };
+    expect(Object.keys(parsed.on)).toContain("merge_group");
+    expect(parsed.jobs.verify?.name).toBe("verify");
+    expect(parsed.jobs.verify?.if).toBe("always()");
+  });
+
+  test("ci.yml: every download from github.com is retried on any error", () => {
+    // github.com's release downloads answered some runs HTTP 618 on 30 November. curl's plain
+    // --retry counts only a few status codes as transient, so it failed the job at once, and in
+    // the merge queue a failed run removes every pull request in its group.
+    const parsed = Bun.YAML.parse(
+      readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"),
+    ) as { jobs: Record<string, { steps?: { run?: string }[] }> };
+    const downloads = Object.values(parsed.jobs)
+      .flatMap((job) => job.steps ?? [])
+      .flatMap((step) => (step.run ?? "").split("\n"))
+      .filter((line) => /\bcurl\b.*https:\/\/github\.com\//.test(line));
+    expect(downloads.length).toBeGreaterThan(0);
+    for (const line of downloads)
+      expect(line).toMatch(/--retry \d+ --retry-all-errors/);
+  });
+
   test("ci.yml: browser lists run in parallel except the isolated latency/layout regressions", () => {
     // The WebKit job began with one file and no --parallel. Files were added to its list, and as
     // steps of their own, until it ran 30 files in two engines one after another: 35 minutes, the
@@ -927,6 +1182,40 @@ describe("the rules name the jobs the workflows run", () => {
         });
       }
     }
+  });
+
+  test("ci.yml: the WebKit list fits the iPix standard runner", () => {
+    // Apply upstream's 4-core configuration to all iPix runs, not only external PRs.
+    const parsed = Bun.YAML.parse(
+      readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"),
+    ) as {
+      jobs: Record<
+        string,
+        {
+          "runs-on"?: string;
+          "timeout-minutes"?: string | number;
+          env?: Record<string, string>;
+          steps?: { run?: string }[];
+        }
+      >;
+    };
+    const job = parsed.jobs["app-browser-webkit"];
+    expect(job?.["runs-on"]).toBe("ubuntu-latest");
+    expect(job?.env?.TEST_WORKERS).toBe("2");
+    expect(job?.env?.TEST_TIMEOUT_MS).toBe("15000");
+    expect(job?.["timeout-minutes"]).toBe(60);
+    const list = (job?.steps ?? [])
+      .map((step) => step.run ?? "")
+      .find((run) => /\bbun test --parallel\b/.test(run));
+    expect(list).toContain(
+      'bun test --parallel="$TEST_WORKERS" --timeout="$TEST_TIMEOUT_MS" ',
+    );
+    const clipboard = (job?.steps ?? [])
+      .map((step) => step.run ?? "")
+      .find((run) => run.includes("copies with one press"));
+    expect(clipboard).toContain(
+      'bun test --timeout="$TEST_TIMEOUT_MS" app/tests/connect-your-ai.test.tsx',
+    );
   });
 
   test("desktop.yml: core, each platform the shared build makes, and the live tests beside them", () => {

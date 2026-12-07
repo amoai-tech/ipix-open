@@ -12,6 +12,7 @@
  * translation belongs on OpenBot's side, in one place, where every remote Bot is governed the same
  * way — not in each harness.
  */
+import "./provider-env";
 import { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
 import { registerApiRoute } from "@mastra/core/server";
@@ -21,6 +22,9 @@ import {
   botSettings,
   providerSpec,
 } from "../../../shared/model-providers";
+import { signingFetch } from "./gemini-signatures";
+import { progressReminder } from "./progress-reminder";
+import { withDefaultToolCallIndexes } from "./tool-call-index";
 
 /** The providers this Bot can drive: the ones whose SDK modules it loads below. */
 const SUPPORTED_PROVIDERS = new Set(["openai", "anthropic"]);
@@ -79,6 +83,12 @@ async function buildModel(runKey?: string) {
       (compatible
         ? apiKeyOrPlaceholder(process.env[spec.keyVariable])
         : undefined),
+    // A compatible address may stream tool calls without the index the SDK requires
+    // (tool-call-index.ts), and may serve Gemini, which refuses a handed-back call without its
+    // thought signature (gemini-signatures.ts). OpenAI's own Responses path needs neither.
+    ...(compatible
+      ? { fetch: withDefaultToolCallIndexes(signingFetch()) }
+      : {}),
   });
   // Compatible endpoints commonly expose Chat Completions; OpenAI keeps its Responses default.
   return compatible ? openai.chat(model) : openai(model);
@@ -233,6 +243,12 @@ const openbot = new Agent({
     const key = runKeyFrom(requestContext);
     return key ? buildModel(key) : deploymentModel;
   },
+  // A line now and then on a long job (progress-reminder.ts). An error processor, so the hook that
+  // adds the reminder to a model call also sees that call refused; Mastra keeps its own stability
+  // error processors alongside it.
+  errorProcessors: [progressReminder],
+  // Mastra's own cap once error processors are configured, said here so it is not a warning.
+  maxProcessorRetries: 3,
 });
 
 /** The one header OpenBot's server sends, compared without leaking length through timing. */
