@@ -1,0 +1,22 @@
+scripts/ipix-qa-oauth-browser.mjs
+  h_d6ab5cbf015cfa 83-84,93-105,116,129,138,158,174,181,183-188,190-215,242-245
+supabase/functions/mcp/handler.ts
+  h_d6ab5cbf015cfa 72,81,91-92,103-107,129-130
+supabase/functions/mcp/qa.integration.deno.ts
+  h_d6ab5cbf015cfa 133-158
+supabase/functions/mcp/tools/result.ts
+  h_d6ab5cbf015cfa 9,11-12
+supabase/tests/README.md
+  h_d6ab5cbf015cfa 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "038babcfcf3959f3ce693e530262bf977712e29b",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
