@@ -27,6 +27,7 @@ create table public.profiles (
   constraint profiles_onboarding_status_check check ((onboarding_status = any (array['pending'::text, 'brand_draft'::text, 'complete'::text]))),
   constraint profiles_pkey primary key (id)
 );
+comment on column public.profiles.role is 'Legacy professional classification; never an authorization role. Use org_members.role for tenant access.';
 alter table public.profiles enable row level security;
 revoke all on table public.profiles from public, anon, authenticated, service_role;
 
@@ -47,6 +48,7 @@ create table public.organizations (
   constraint organizations_pkey primary key (id),
   constraint organizations_plan_check check ((plan = any (array['free'::text, 'pro'::text, 'agency'::text]))),
   constraint organizations_slug_check check ((slug ~ '^[a-z0-9-]+$'::text)),
+  constraint organizations_slug_reserved_check check (slug not in ('api','admin','www','app','dashboard','login','auth','health','metrics','assets','static','media','cdn','mail','ftp','ssh','git','status','blog','docs','help','support','legal','privacy','terms','security','abuse','report')),
   constraint organizations_slug_key unique (slug),
   constraint organizations_type_check check ((type = any (array['studio'::text, 'agency'::text, 'brand'::text])))
 );
@@ -65,6 +67,7 @@ create table public.org_members (
   constraint org_members_user_id_fkey foreign key (user_id) references auth.users(id) on delete cascade,
   constraint org_members_user_id_key unique (user_id)
 );
+comment on constraint org_members_user_id_key on public.org_members is 'Approved single-organization MVP, not permanent product policy. Multi-org requires trusted active-org selection and resolver migration before relaxing this constraint.';
 alter table public.org_members enable row level security;
 revoke all on table public.org_members from public, anon, authenticated, service_role;
 
@@ -100,17 +103,30 @@ create index brands_org_id_idx on public.brands using btree (org_id);
 create index brands_instagram_handle_idx on public.brands using btree (instagram_handle) where (instagram_handle is not null);
 create index brands_intake_status_idx on public.brands using btree (intake_status);
 create index brands_approved_by_idx on public.brands (approved_by) where approved_by is not null;
--- Privileged triggers have no client EXECUTE; only the caller-bound membership
--- helper is usable by authenticated policies. Never accepts a caller user ID.
+-- Caller-bound helpers in an unexposed schema. No client-supplied actor ID.
+create function ipix_private.is_permanent_user()
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select (select auth.jwt()->'is_anonymous') = 'false'::jsonb
+    and exists (select 1 from auth.users u
+      where u.id = (select auth.uid()) and u.is_anonymous is false
+        and u.email is not null and u.email <> '')
+$$;
+revoke all on function ipix_private.is_permanent_user() from public, anon, authenticated, service_role;
+grant execute on function ipix_private.is_permanent_user() to authenticated;
+
+-- Privileged triggers have no client EXECUTE.
 create function ipix_private.membership_role(target_org uuid)
 returns text
 language sql stable security definer
 set search_path = ''
 as $$
   select m.role from public.org_members m
-  join public.profiles p on p.id = m.user_id
   where m.org_id = target_org and m.user_id = (select auth.uid())
-    and coalesce((select auth.jwt()->>'is_anonymous'), 'false') <> 'true'
+    and exists (select 1 from public.profiles p where p.id = m.user_id)
+    and (select ipix_private.is_permanent_user()) is true
 $$;
 revoke all on function ipix_private.membership_role(uuid) from public, anon, authenticated, service_role;
 grant execute on function ipix_private.membership_role(uuid) to authenticated;
@@ -122,10 +138,17 @@ set search_path = ''
 as $$
 begin
   -- Email-based profiles; never derive authority from editable user metadata.
-  if new.email is null or new.email = '' then return new; end if;
+  if new.email is null or new.email = '' then
+    -- An established business identity requires an email. Do not delete user
+    -- data or leave a stale profile when Auth attempts to remove the email.
+    if exists (select 1 from public.profiles p where p.id = new.id) then
+      raise exception 'Business identity requires an email' using errcode = '23514';
+    end if;
+    return new;
+  end if;
   insert into public.profiles(id, email)
   values (new.id, new.email)
-  on conflict (id) do update set email = excluded.email, updated_at = now()
+  on conflict (id) do update set email = excluded.email
     where profiles.email is distinct from excluded.email;
   return new;
 end;
@@ -189,14 +212,30 @@ grant select on public.profiles, public.organizations, public.org_members, publi
 grant update (full_name, avatar_url, phone, company_name) on public.profiles to authenticated;
 grant insert (id, name, slug, type, description, website_url, logo_url, owner_id) on public.organizations to authenticated;
 grant update (name, description, website_url, logo_url) on public.organizations to authenticated;
-grant insert (org_id, user_id, role), update (role), delete on public.org_members to authenticated;
+-- Enrollment must follow a consent-based native invitation integration.
+-- Until that is verified, no browser role can create membership rows.
+grant update (role), delete on public.org_members to authenticated;
 grant insert (id, name, org_id, user_id, brand_url), update (name, brand_url) on public.brands to authenticated;
 
+-- Restrictive policies prevent future permissive policies bypassing the guard.
+create policy "Permanent profiles" on public.profiles as restrictive for all to authenticated
+using ((select ipix_private.is_permanent_user()) is true)
+with check ((select ipix_private.is_permanent_user()) is true);
+create policy "Permanent organizations" on public.organizations as restrictive for all to authenticated
+using ((select ipix_private.is_permanent_user()) is true)
+with check ((select ipix_private.is_permanent_user()) is true);
+create policy "Permanent members" on public.org_members as restrictive for all to authenticated
+using ((select ipix_private.is_permanent_user()) is true)
+with check ((select ipix_private.is_permanent_user()) is true);
+create policy "Permanent brands" on public.brands as restrictive for all to authenticated
+using ((select ipix_private.is_permanent_user()) is true)
+with check ((select ipix_private.is_permanent_user()) is true);
+
 create policy "Read own profile" on public.profiles for select to authenticated
-using (id = (select auth.uid()) and coalesce((select auth.jwt()->>'is_anonymous'), 'false') <> 'true');
+using (id = (select auth.uid()));
 create policy "Edit own profile" on public.profiles for update to authenticated
-using (id = (select auth.uid()) and coalesce((select auth.jwt()->>'is_anonymous'), 'false') <> 'true')
-with check (id = (select auth.uid()) and coalesce((select auth.jwt()->>'is_anonymous'), 'false') <> 'true');
+using (id = (select auth.uid()))
+with check (id = (select auth.uid()));
 
 create policy "Read member organization" on public.organizations for select to authenticated
 using (ipix_private.membership_role(id) is not null);
@@ -208,13 +247,14 @@ with check (ipix_private.membership_role(id) = 'owner');
 
 create policy "Read own organization memberships" on public.org_members for select to authenticated
 using (ipix_private.membership_role(org_id) is not null);
-create policy "Owner adds nonowner member" on public.org_members for insert to authenticated
-with check (ipix_private.membership_role(org_id) = 'owner' and role in ('editor','viewer'));
 create policy "Owner edits nonowner member" on public.org_members for update to authenticated
 using (ipix_private.membership_role(org_id) = 'owner' and role in ('editor','viewer'))
 with check (ipix_private.membership_role(org_id) = 'owner' and role in ('editor','viewer'));
 create policy "Owner removes nonowner member" on public.org_members for delete to authenticated
 using (ipix_private.membership_role(org_id) = 'owner' and role in ('editor','viewer'));
+
+create policy "Member leaves own organization" on public.org_members for delete to authenticated
+using (user_id = (select auth.uid()) and role in ('editor','viewer'));
 
 create policy "Read own organization brands" on public.brands for select to authenticated
 using (ipix_private.membership_role(org_id) is not null);

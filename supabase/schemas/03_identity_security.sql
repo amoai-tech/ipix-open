@@ -4,14 +4,30 @@ grant select on public.profiles, public.organizations, public.org_members, publi
 grant update (full_name, avatar_url, phone, company_name) on public.profiles to authenticated;
 grant insert (id, name, slug, type, description, website_url, logo_url, owner_id) on public.organizations to authenticated;
 grant update (name, description, website_url, logo_url) on public.organizations to authenticated;
-grant insert (org_id, user_id, role), update (role), delete on public.org_members to authenticated;
+-- Enrollment must follow a consent-based native invitation integration.
+-- Until that is verified, no browser role can create membership rows.
+grant update (role), delete on public.org_members to authenticated;
 grant insert (id, name, org_id, user_id, brand_url), update (name, brand_url) on public.brands to authenticated;
 
+-- Restrictive policies prevent future permissive policies bypassing the guard.
+create policy "Permanent profiles" on public.profiles as restrictive for all to authenticated
+using ((select ipix_private.is_permanent_user()) is true)
+with check ((select ipix_private.is_permanent_user()) is true);
+create policy "Permanent organizations" on public.organizations as restrictive for all to authenticated
+using ((select ipix_private.is_permanent_user()) is true)
+with check ((select ipix_private.is_permanent_user()) is true);
+create policy "Permanent members" on public.org_members as restrictive for all to authenticated
+using ((select ipix_private.is_permanent_user()) is true)
+with check ((select ipix_private.is_permanent_user()) is true);
+create policy "Permanent brands" on public.brands as restrictive for all to authenticated
+using ((select ipix_private.is_permanent_user()) is true)
+with check ((select ipix_private.is_permanent_user()) is true);
+
 create policy "Read own profile" on public.profiles for select to authenticated
-using (id = (select auth.uid()) and coalesce((select auth.jwt()->>'is_anonymous'), 'false') <> 'true');
+using (id = (select auth.uid()));
 create policy "Edit own profile" on public.profiles for update to authenticated
-using (id = (select auth.uid()) and coalesce((select auth.jwt()->>'is_anonymous'), 'false') <> 'true')
-with check (id = (select auth.uid()) and coalesce((select auth.jwt()->>'is_anonymous'), 'false') <> 'true');
+using (id = (select auth.uid()))
+with check (id = (select auth.uid()));
 
 create policy "Read member organization" on public.organizations for select to authenticated
 using (ipix_private.membership_role(id) is not null);
@@ -23,13 +39,14 @@ with check (ipix_private.membership_role(id) = 'owner');
 
 create policy "Read own organization memberships" on public.org_members for select to authenticated
 using (ipix_private.membership_role(org_id) is not null);
-create policy "Owner adds nonowner member" on public.org_members for insert to authenticated
-with check (ipix_private.membership_role(org_id) = 'owner' and role in ('editor','viewer'));
 create policy "Owner edits nonowner member" on public.org_members for update to authenticated
 using (ipix_private.membership_role(org_id) = 'owner' and role in ('editor','viewer'))
 with check (ipix_private.membership_role(org_id) = 'owner' and role in ('editor','viewer'));
 create policy "Owner removes nonowner member" on public.org_members for delete to authenticated
 using (ipix_private.membership_role(org_id) = 'owner' and role in ('editor','viewer'));
+
+create policy "Member leaves own organization" on public.org_members for delete to authenticated
+using (user_id = (select auth.uid()) and role in ('editor','viewer'));
 
 create policy "Read own organization brands" on public.brands for select to authenticated
 using (ipix_private.membership_role(org_id) is not null);

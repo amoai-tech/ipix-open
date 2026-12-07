@@ -27,6 +27,7 @@ create table public.profiles (
   constraint profiles_onboarding_status_check check ((onboarding_status = any (array['pending'::text, 'brand_draft'::text, 'complete'::text]))),
   constraint profiles_pkey primary key (id)
 );
+comment on column public.profiles.role is 'Legacy professional classification; never an authorization role. Use org_members.role for tenant access.';
 alter table public.profiles enable row level security;
 revoke all on table public.profiles from public, anon, authenticated, service_role;
 
@@ -47,6 +48,7 @@ create table public.organizations (
   constraint organizations_pkey primary key (id),
   constraint organizations_plan_check check ((plan = any (array['free'::text, 'pro'::text, 'agency'::text]))),
   constraint organizations_slug_check check ((slug ~ '^[a-z0-9-]+$'::text)),
+  constraint organizations_slug_reserved_check check (slug not in ('api','admin','www','app','dashboard','login','auth','health','metrics','assets','static','media','cdn','mail','ftp','ssh','git','status','blog','docs','help','support','legal','privacy','terms','security','abuse','report')),
   constraint organizations_slug_key unique (slug),
   constraint organizations_type_check check ((type = any (array['studio'::text, 'agency'::text, 'brand'::text])))
 );
@@ -65,6 +67,7 @@ create table public.org_members (
   constraint org_members_user_id_fkey foreign key (user_id) references auth.users(id) on delete cascade,
   constraint org_members_user_id_key unique (user_id)
 );
+comment on constraint org_members_user_id_key on public.org_members is 'Approved single-organization MVP, not permanent product policy. Multi-org requires trusted active-org selection and resolver migration before relaxing this constraint.';
 alter table public.org_members enable row level security;
 revoke all on table public.org_members from public, anon, authenticated, service_role;
 

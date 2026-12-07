@@ -75,18 +75,12 @@ isOneToOne: false
                   ]
                 }
           }
-          Views: {
-            [_ in never]: never
-          }
-          Functions: {
-            [_ in never]: never
-          }
+          Views: Record<never, never>
+          Functions: Record<never, never>
           Enums: {
             "brand_intake_status": "brand_created"|"crawl_running"|"crawl_complete"|"analysis_running"|"scores_complete"|"ready"|"failed"|"draft_ready","user_role": "designer"|"studio_admin"|"organizer"|"photographer"|"model"|"attendee"|"admin"
           }
-          CompositeTypes: {
-            [_ in never]: never
-          }
+          CompositeTypes: Record<never, never>
         }
 }
 
@@ -182,8 +176,7 @@ export type Enums<
 
 export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
-    | keyof DefaultSchema["CompositeTypes"]
-    | { schema: keyof DatabaseWithoutInternals },
+    { schema: keyof DatabaseWithoutInternals },
   CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }

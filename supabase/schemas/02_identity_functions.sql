@@ -1,14 +1,27 @@
--- Privileged triggers have no client EXECUTE; only the caller-bound membership
--- helper is usable by authenticated policies. Never accepts a caller user ID.
+-- Caller-bound helpers in an unexposed schema. No client-supplied actor ID.
+create function ipix_private.is_permanent_user()
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select (select auth.jwt()->'is_anonymous') = 'false'::jsonb
+    and exists (select 1 from auth.users u
+      where u.id = (select auth.uid()) and u.is_anonymous is false
+        and u.email is not null and u.email <> '')
+$$;
+revoke all on function ipix_private.is_permanent_user() from public, anon, authenticated, service_role;
+grant execute on function ipix_private.is_permanent_user() to authenticated;
+
+-- Privileged triggers have no client EXECUTE.
 create function ipix_private.membership_role(target_org uuid)
 returns text
 language sql stable security definer
 set search_path = ''
 as $$
   select m.role from public.org_members m
-  join public.profiles p on p.id = m.user_id
   where m.org_id = target_org and m.user_id = (select auth.uid())
-    and coalesce((select auth.jwt()->>'is_anonymous'), 'false') <> 'true'
+    and exists (select 1 from public.profiles p where p.id = m.user_id)
+    and (select ipix_private.is_permanent_user()) is true
 $$;
 revoke all on function ipix_private.membership_role(uuid) from public, anon, authenticated, service_role;
 grant execute on function ipix_private.membership_role(uuid) to authenticated;
@@ -20,10 +33,17 @@ set search_path = ''
 as $$
 begin
   -- Email-based profiles; never derive authority from editable user metadata.
-  if new.email is null or new.email = '' then return new; end if;
+  if new.email is null or new.email = '' then
+    -- An established business identity requires an email. Do not delete user
+    -- data or leave a stale profile when Auth attempts to remove the email.
+    if exists (select 1 from public.profiles p where p.id = new.id) then
+      raise exception 'Business identity requires an email' using errcode = '23514';
+    end if;
+    return new;
+  end if;
   insert into public.profiles(id, email)
   values (new.id, new.email)
-  on conflict (id) do update set email = excluded.email, updated_at = now()
+  on conflict (id) do update set email = excluded.email
     where profiles.email is distinct from excluded.email;
   return new;
 end;

@@ -124,10 +124,10 @@ local_psql "$ledger_sql"
 docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity.sql"
 # Status contains local-only credentials; never print it and keep it in private scratch.
 cli status -o json >"$scratch/status.json" 2>"$scratch/status.log"
-python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json"
+python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" "supabase_db_$project" "$scratch/home"
 docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity.sql"
 cli db lint --schema public,ipix_private --level warning --fail-on warning
 cli db advisors --type security --level warn --fail-on error
-cli gen types --schema public 2>"$scratch/types.log" | sed 's/[[:blank:]]*$//' >"$scratch/database.types.ts"
+cli gen types --schema public 2>"$scratch/types.log" | python3 -I "$root/supabase/tests/normalize_types.py" >"$scratch/database.types.ts"
 cmp "$scratch/database.types.ts" "$root/supabase/database.types.ts"
 echo "PASS: four local services, loopback only, four business tables, exact migration ledger, lint and generated types."

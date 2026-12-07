@@ -32,11 +32,13 @@ begin
     or has_column_privilege('authenticated','public.brands','approved_by','INSERT') then
     raise exception 'Protected column privilege';
   end if;
-  if has_table_privilege('authenticated','public.brands','DELETE')
+  if has_any_column_privilege('authenticated','public.org_members','INSERT')
+    or has_table_privilege('authenticated','public.brands','DELETE')
     or has_table_privilege('authenticated','public.organizations','DELETE') then
     raise exception 'Unauthorized destructive privilege';
   end if;
-  if has_function_privilege('anon','ipix_private.membership_role(uuid)','EXECUTE')
+  if has_function_privilege('anon','ipix_private.is_permanent_user()','EXECUTE')
+    or has_function_privilege('anon','ipix_private.membership_role(uuid)','EXECUTE')
     or has_function_privilege('authenticated','ipix_private.bootstrap_owner()','EXECUTE')
     or has_function_privilege('authenticated','ipix_private.bootstrap_profile()','EXECUTE') then
     raise exception 'Privileged function executable';
