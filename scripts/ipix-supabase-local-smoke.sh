@@ -124,7 +124,10 @@ local_psql "$ledger_sql"
 docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity.sql"
 # Status contains local-only credentials; never print it and keep it in private scratch.
 cli status -o json >"$scratch/status.json" 2>"$scratch/status.log"
-python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" "supabase_db_$project" "$scratch/home"
+python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" setup "$scratch/identity-session.json"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity_membership_fixture.sql"
+python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" verify "$scratch/identity-session.json"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity_claim_email.sql"
 docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity.sql"
 cli db lint --schema public,ipix_private --level warning --fail-on warning
 cli db advisors --type security --level warn --fail-on error
