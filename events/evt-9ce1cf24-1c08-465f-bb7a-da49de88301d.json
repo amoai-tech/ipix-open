@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "event_id": "evt-9ce1cf24-1c08-465f-bb7a-da49de88301d",
+  "task_id": "ipi-1506",
+  "event_type": "heartbeat",
+  "actor_id": "ipix-1506-codacy-dec07",
+  "instance_id": "tasks-md-cli",
+  "created_at": "2026-12-07T06:36:50.093Z",
+  "parent_event_ids": [],
+  "payload": {
+    "lease_expires_at": 1796711810092
+  }
+}
