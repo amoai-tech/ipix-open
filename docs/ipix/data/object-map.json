@@ -989,6 +989,7 @@
       "kind": "table",
       "startingSources": [
         "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+        "supabase/migrations/20260918000001_ipi1084_plan_approval_service_read.sql",
         "supabase/migrations/20260918000002_ipi1084_decide_revoke_service_role.sql"
       ],
       "sourceCandidates": ["supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql", "supabase/migrations/20260918000001_ipi1084_plan_approval_service_read.sql", "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"]
