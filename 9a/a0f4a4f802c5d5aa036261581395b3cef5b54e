@@ -1,0 +1,20 @@
+scripts/ipix-supabase-local-smoke.sh
+  h_d6ab5cbf015cfa 127-130
+supabase/tests/identity_claim_email.sql
+  h_d6ab5cbf015cfa 1-84
+supabase/tests/identity_http.py
+  h_d6ab5cbf015cfa 40,63-109
+supabase/tests/identity_membership_fixture.sql
+  h_d6ab5cbf015cfa 1-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9aa0f4a4f802c5d5aa036261581395b3cef5b54e",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
