@@ -187,13 +187,20 @@ seed_snapshot_sql="select md5(jsonb_agg(to_jsonb(r) order by r.reference_key col
 seed_before="$(local_psql "$seed_snapshot_sql")"
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction <"$seed_file"
 [[ "$(local_psql "$seed_snapshot_sql")" == "$seed_before" ]]
-# Test conflict plus missing key atomically, in local scratch only.
-if { printf "%s\n" "update shoot.shot_type_references set description='test-only conflict' where reference_key='clothing_model_full_body_front';" "delete from shoot.shot_type_references where reference_key='clothing_model_full_body_back';"; cat "$seed_file"; } | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction >"$scratch/seed-conflict.log" 2>&1; then
+# Each invalid catalog must independently fail and restore the entire snapshot.
+if { printf "%s\n" "update shoot.shot_type_references set description='test-only conflict' where reference_key='clothing_model_full_body_front';"; cat "$seed_file"; } | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction >"$scratch/seed-conflict.log" 2>&1; then
   echo "Unexpected conflicting reference catalog accepted." >&2; exit 1
 fi
-grep -Fq 'Photography reference seed differs from reviewed catalog' "$scratch/seed-conflict.log"
+grep -Fq 'ERROR:  Photography reference seed differs from reviewed catalog' "$scratch/seed-conflict.log"
 [[ "$(local_psql "$seed_snapshot_sql")" == "$seed_before" ]]
-echo "PASS: 49 reference rows, repeat stable, conflict rejected and rolled back."
+echo "PASS: conflicting reference content independently rejected and rolled back."
+if { printf "%s\n" "insert into shoot.shot_type_references (reference_key,category,subcategory,angle,description,channel_fit,model_type,background,tags) select 'qa_unexpected_reference_key',category,subcategory,angle,description,channel_fit,model_type,background,tags from shoot.shot_type_references where reference_key='clothing_model_full_body_front';"; cat "$seed_file"; } | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction >"$scratch/seed-extra-key.log" 2>&1; then
+  echo "Unexpected extra reference key accepted." >&2; exit 1
+fi
+grep -Fq 'ERROR:  Photography reference seed differs from reviewed catalog' "$scratch/seed-extra-key.log"
+[[ "$(local_psql "$seed_snapshot_sql")" == "$seed_before" ]]
+echo "PASS: unexpected extra reference key independently rejected and rolled back."
+echo "PASS: 49 reference rows, repeat stable, both independent negative cases rolled back."
 docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity.sql"
 # Status contains local-only credentials; never print it and keep it in private scratch.
 cli status -o json >"$scratch/status.json" 2>"$scratch/status.log"
