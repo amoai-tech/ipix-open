@@ -80,8 +80,9 @@ async function authorizeActor(browser, email, label) {
     authorize.searchParams.set(k, v);
 
   const context = await browser.newContext();
+  const page = await context.newPage();
+  let phase = "authorization request";
   try {
-    const page = await context.newPage();
     await page.route(isCallback, (route) =>
       route.fulfill({
         status: 200,
@@ -89,8 +90,19 @@ async function authorizeActor(browser, email, label) {
         body: "Local QA OAuth callback",
       }),
     );
-    await page.goto(authorize.toString(), { waitUntil: "domcontentloaded" });
-    await page.waitForURL(`${ui}/oauth/login**`, { timeout: 30000 });
+    const response = await page.goto(authorize.toString(), {
+      waitUntil: "domcontentloaded",
+    });
+    assert.ok(
+      response?.ok(),
+      `Authorization navigation HTTP ${response?.status() ?? 0}`,
+    );
+    phase = "login route";
+    await page.waitForURL(
+      (url) => url.origin === ui && url.pathname === "/oauth/login",
+      { timeout: 30000 },
+    );
+    phase = "login form";
     await page.getByLabel("Email", { exact: true }).fill(email);
     try {
       const field = page.getByLabel("Password", { exact: true });
@@ -101,6 +113,7 @@ async function authorizeActor(browser, email, label) {
       throw new Error("Local QA password entry failed.");
     }
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    phase = "consent form";
     await page
       .getByRole("button", { name: "Allow access", exact: true })
       .waitFor({ timeout: 20000 });
@@ -113,6 +126,7 @@ async function authorizeActor(browser, email, label) {
     await page
       .getByRole("button", { name: "Allow access", exact: true })
       .click();
+    phase = "exact callback";
     await page.waitForURL(isCallback, { timeout: 15000 });
     const params = new URL(page.url()).searchParams;
     assert.ok(params.get("state") === state, "OAuth state mismatch");
@@ -121,6 +135,7 @@ async function authorizeActor(browser, email, label) {
       `Actor ${label}: real QA login, consent and PKCE callback PASS`,
     );
 
+    phase = "token exchange";
     const exchange = await tokenRequest({
       grant_type: "authorization_code",
       redirect_uri: callback,
@@ -140,6 +155,7 @@ async function authorizeActor(browser, email, label) {
 
     // Per the documented public-client refresh flow, omit resource to test
     // whether the original authorization survives refresh.
+    phase = "token refresh";
     const refresh = await tokenRequest({
       grant_type: "refresh_token",
       refresh_token: initial.refresh_token,
@@ -155,21 +171,48 @@ async function authorizeActor(browser, email, label) {
     );
 
     // A resource not granted by consent must not be newly authorized on refresh.
+    phase = "wrong-resource refresh";
     const changedResource = await tokenRequest({
       grant_type: "refresh_token",
       refresh_token: renewed.refresh_token ?? initial.refresh_token,
       resource: `${resource}/other`,
     });
     const rejection = await changedResource.json();
-    assert.ok(
+    const denied =
       changedResource.status === 400 &&
-        rejection.error === "invalid_target" &&
-        !rejection.access_token,
-      "Issuer must reject a changed refresh resource with invalid_target",
+      rejection.error === "invalid_target" &&
+      !rejection.access_token;
+    // Collect both independent actor results before failing the certification.
+    // Neither a generic token nor a successful wrong-resource refresh is accepted.
+    console.log(
+      `Actor ${label}: wrong-resource refresh HTTP ${changedResource.status}; issued access token: ${Boolean(rejection.access_token)}; denied: ${denied}`,
     );
-    console.log(`Actor ${label}: wrong-resource refresh denied PASS`);
-
-    return { initial: initial.access_token, refreshed: renewed.access_token };
+    return {
+      initial: initial.access_token,
+      refreshed: renewed.access_token,
+      denied,
+    };
+  } catch (error) {
+    // Report the exact phase and a fixed route classification, not raw browser
+    // URLs, callback parameters, token responses or Playwright call logs.
+    const current = new URL(page.url());
+    const route =
+      current.origin === ui &&
+      ["/oauth/login", "/oauth/consent", "/oauth/test-callback"].includes(
+        current.pathname,
+      )
+        ? current.pathname
+        : "unexpected route";
+    const message = error instanceof Error ? error.message : "";
+    const safeReason =
+      /^(?:Authorization navigation|Token exchange failed|Token refresh failed) HTTP [0-9]{3}$/.test(
+        message,
+      )
+        ? message
+        : error instanceof Error && error.name === "TimeoutError"
+          ? "timeout"
+          : "failed";
+    throw new Error(`Actor ${label}: ${phase} — ${route} — ${safeReason}`);
   } finally {
     await context.close();
   }
@@ -196,6 +239,10 @@ try {
     },
     stdio: "inherit",
   });
+  assert.ok(
+    a.denied && b.denied,
+    "Issuer failed wrong-resource refresh denial; OAuth certification failed",
+  );
   assert.ok(
     test.status === 0,
     "MCP OAuth issuance/refresh and two-user test failed",

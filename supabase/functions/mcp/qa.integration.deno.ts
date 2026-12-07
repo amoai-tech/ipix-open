@@ -130,6 +130,32 @@ Deno.test({
       actors[0].brand !== actors[1].brand && actors[0].id !== actors[1].id,
       "Distinct QA users and brands required",
     );
+    // Both QA users already exist. Check actual membership disclosure in both directions,
+    // not only a predicate on the current user's row.
+    for (const [actor, other] of [
+      [actors[0], actors[1]],
+      [actors[1], actors[0]],
+    ]) {
+      const scoped = createClient(url, key, {
+        global: { headers: { Authorization: `Bearer ${actor.token}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const own = await scoped.from("org_members").select("user_id");
+      assert(
+        !own.error &&
+          own.data?.length === 1 &&
+          own.data[0].user_id === actor.id,
+        "Unexpected visible memberships",
+      );
+      const foreign = await scoped
+        .from("org_members")
+        .select("user_id")
+        .eq("user_id", other.id);
+      assert(
+        !foreign.error && foreign.data?.length === 0,
+        "Foreign membership exposed",
+      );
+    }
     if (hasOAuth) {
       for (const [index, pair] of oauthPairs.entries()) {
         for (const [phase, oauthToken] of Object.entries(pair)) {

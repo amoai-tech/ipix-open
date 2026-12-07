@@ -69,7 +69,7 @@ function createServer(context: ToolContext): McpServer {
   return server;
 }
 
-async function handleMcp(
+function handleMcp(
   request: Request,
   ctx: SupabaseContext & {
     oauthProtectedResource: OAuthProtectedResourceContribution;
@@ -78,7 +78,7 @@ async function handleMcp(
 ): Promise<Response> {
   const { userClaims, jwtClaims } = ctx;
   if (!userClaims || !jwtClaims) {
-    return new Response("Unauthorized", { status: 401 });
+    return Promise.resolve(new Response("Unauthorized", { status: 401 }));
   }
   // No first-party tokens or unapproved OAuth clients. Fail closed until the
   // issuer can mint a signed resource audience and deployment config is reviewed.
@@ -88,9 +88,8 @@ async function handleMcp(
     .filter(Boolean);
   const status = mcpTokenStatus(jwtClaims, resource, allowedClients);
   if (status !== 200) {
-    return mcpTokenRejection(
-      status,
-      ctx.oauthProtectedResource.resourceMetadataUrl,
+    return Promise.resolve(
+      mcpTokenRejection(status, ctx.oauthProtectedResource.resourceMetadataUrl),
     );
   }
   // The server and its tools are bound to this caller for exactly one request.
@@ -101,7 +100,11 @@ async function handleMcp(
         userClaims,
         jwtClaims,
       }),
-    { onerror: (error) => console.error("MCP request failed", error) },
+    {
+      onerror: () => {
+        console.error("MCP request failed");
+      },
+    },
   );
 
   return handler.fetch(request);
@@ -123,8 +126,8 @@ export function createRequestHandler(
     projectUrl ? `${projectUrl.replace(/\/+$/, "")}/auth/v1` : "",
   );
   if (!isValidMcpResource(issuer) || new URL(issuer).pathname !== "/auth/v1") {
-    return async (_request: Request) =>
-      new Response("Service unavailable", { status: 503 });
+    return (_request?: Request) =>
+      Promise.resolve(new Response("Service unavailable", { status: 503 }));
   }
   return pipeline(
     [
