@@ -52,6 +52,7 @@ fixtures = [
     ("ipi1084-owner-a@ipix.test", "10840000-0000-4000-8000-00000000000a", "10840000-0000-4000-8000-0000000000aa"),
     ("ipi1084-orgb@ipix.test", "10840000-0000-4000-8000-00000000000b", "10840000-0000-4000-8000-0000000000bb"),
 ]
+sessions = []
 for index, (email, org, brand) in enumerate(fixtures):
     body = {"email": email, "password": password}
     code, session = request("/auth/v1/token?grant_type=password", method="POST", data=body, expected=(200, 400))
@@ -64,22 +65,37 @@ for index, (email, org, brand) in enumerate(fixtures):
     assert session["user"]["email"] == email
     _, profile = request("/rest/v1/profiles?select=id", token)
     assert profile == [{"id": uid}]
-    _, organizations = request("/rest/v1/organizations?select=id,owner_id", token)
+    _, organizations = request("/rest/v1/organizations?select=id,owner_id&id=eq." + org, token)
     if not organizations:
         request("/rest/v1/organizations", token, "POST",
                 {"id": org, "name": f"QA agency {index}", "slug": f"qa-agency-{index}",
                  "type": "agency", "owner_id": uid}, (201,))
+    # Provision the specific own brand before testing any cross-tenant visibility.
+    _, own_brand = request("/rest/v1/brands?select=id&id=eq." + brand, token)
+    if not own_brand:
+        request("/rest/v1/brands", token, "POST",
+                {"id": brand, "name": f"QA brand {index}", "org_id": org, "user_id": uid}, (201,))
+    sessions.append((token, uid, org, brand))
+
+# Both tenants now exist. Test both directions against the same complete dataset.
+assert len({session[1] for session in sessions}) == 2
+for index, (token, uid, org, brand) in enumerate(sessions):
+    _, foreign_uid, foreign_org, foreign_brand = sessions[1-index]
+    _, profile = request("/rest/v1/profiles?select=id", token)
+    assert profile == [{"id": uid}]
     _, organizations = request("/rest/v1/organizations?select=id,owner_id", token)
     assert organizations == [{"id": org, "owner_id": uid}]
     _, membership = request("/rest/v1/org_members?select=org_id,user_id,role", token)
     assert membership == [{"org_id": org, "user_id": uid, "role": "owner"}]
     _, brands = request("/rest/v1/brands?select=id", token)
-    if not brands:
-        request("/rest/v1/brands", token, "POST",
-                {"id": brand, "name": f"QA brand {index}", "org_id": org, "user_id": uid}, (201,))
-    _, brands = request("/rest/v1/brands?select=id", token)
     assert brands == [{"id": brand}]
-    _, foreign = request("/rest/v1/brands?select=id&id=eq." + fixtures[1-index][2], token)
-    assert foreign == []
+    for path in (
+        "/rest/v1/profiles?select=id&id=eq." + foreign_uid,
+        "/rest/v1/organizations?select=id&id=eq." + foreign_org,
+        "/rest/v1/org_members?select=user_id&user_id=eq." + foreign_uid,
+        "/rest/v1/brands?select=id&id=eq." + foreign_brand,
+    ):
+        _, foreign = request(path, token)
+        assert foreign == [], "Foreign fixture exposed"
     request("/rest/v1/brands?select=id", expected=(401, 403))
 print("PASS: two genuine reusable QA sign-ins, own profiles/organizations/brands and cross-tenant/anon denials.")

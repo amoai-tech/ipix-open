@@ -16,10 +16,13 @@ chmod 700 "$root" "$root/home"
 [[ -S /var/run/docker.sock ]] || fail "Requires the local Docker socket at /var/run/docker.sock; other Docker endpoints are not supported."
 docker_local() { env -i PATH="$PATH" HOME="$root/home" DOCKER_HOST=unix:///var/run/docker.sock docker "$@"; }
 cli() { env -i PATH="$PATH" HOME="$root/home" DOCKER_HOST=unix:///var/run/docker.sock supabase --workdir "$root" "$@"; }
+python3 -I -c 'import sys,tomllib; assert sys.version_info >= (3,11)' || fail "Requires Python 3.11 or later."
 [[ "$(cli --version 2>/dev/null)" == 3.2.0 ]] || fail "Requires Supabase CLI 3.2.0."
 # Materialize only Git-tracked canonical SQL. Existing QA baseline changes are
 # not applied implicitly; use an explicitly new fixture if migration set changes.
 python3 -I - "$source_root" "$root" <<'PY'
+import hashlib
+import json
 import subprocess
 import sys
 import tomllib
@@ -59,17 +62,31 @@ for relative in sql:
     path = source / relative
     assert not path.is_symlink()
     expected[target / relative] = path.read_bytes()
+# Validate the entire inventory before changing any files. Adopt an existing
+# pre-marker baseline only when every file is already identical.
+marker = target / "baseline.json"
+assert not marker.is_symlink(), "Refusing symlinked baseline marker"
+inventory = {str(path.relative_to(target)): hashlib.sha256(contents).hexdigest()
+             for path, contents in expected.items()}
 existing = set((target / "supabase/migrations").glob("*.sql"))
-assert existing <= set(expected), "QA contains unexpected migrations"
-for path, contents in expected.items():
-    assert not path.is_symlink()
-    if path.exists():
-        assert path.read_bytes() == contents, "QA baseline changed; review a new isolated fixture"
-    else:
+if (target / "supabase/config.toml").exists():
+    existing.add(target / "supabase/config.toml")
+for path in expected:
+    assert not path.is_symlink(), "Refusing symlinked baseline file"
+if marker.exists() or existing:
+    assert existing == set(expected), "QA baseline changed; use a fresh isolated fixture"
+    assert all(path.read_bytes() == contents for path, contents in expected.items()), "QA baseline content changed"
+    if marker.exists():
+        assert json.loads(marker.read_text()) == inventory, "QA baseline inventory changed"
+else:
+    for path, contents in expected.items():
         path.write_bytes(contents)
+if not marker.exists():
+    marker.write_text(json.dumps(inventory, sort_keys=True) + "\n")
+
 PY
 verify_stack() {
-  local required="$1" names name service actual_ports expected_ports
+  local required="$1" names name service actual_ports expected_ports running configured_ports
   names="$(docker_local ps -a --filter "label=com.supabase.cli.project=$project" --format '{{.Names}}')"
   for name in $names; do
     case "$name" in
@@ -86,14 +103,29 @@ verify_stack() {
     [[ "$(docker_local inspect "$name" --format '{{index .Config.Labels "com.supabase.cli.project"}}')" == "$project" ]] || { echo "Wrong project: $name" >&2; return 1; }
     [[ "$(docker_local inspect "$name" --format '{{index .Config.Labels "com.supabase.cli.workdir"}}')" == "$root" ]] || { echo "Wrong workdir: $name" >&2; return 1; }
     [[ "$(docker_local inspect "$name" --format "{{range \$key, \$value := .NetworkSettings.Networks}}{{\$key}}{{end}}")" == "$network" ]] || { echo "Wrong network: $name" >&2; return 1; }
-    [[ "$(docker_local inspect "$name" --format '{{.State.Running}}')" == true ]] || { echo "Service not running: $name" >&2; return 1; }
+    running="$(docker_local inspect "$name" --format '{{.State.Running}}')"
+    if [[ "$running" != true ]]; then
+      [[ "$required" == no ]] || { echo "Service not running: $name" >&2; return 1; }
+      case "$(docker_local inspect "$name" --format '{{.State.Status}}')" in
+        exited|created) ;;
+        *) echo "Unsafe service state: $name" >&2; return 1 ;;
+      esac
+    fi
     actual_ports="$(docker_local inspect "$name" --format "{{range \$port, \$bindings := .NetworkSettings.Ports}}{{range \$bindings}}{{printf \"%s %s %s\\n\" \$port .HostIp .HostPort}}{{end}}{{end}}")"
     case "$service" in
       db) expected_ports="5432/tcp 127.0.0.1 56422" ;;
       kong) expected_ports="8000/tcp 127.0.0.1 56421" ;;
       *) expected_ports="" ;;
     esac
-    [[ "$actual_ports" == "$expected_ports" ]] || { echo "Unsafe ports: $name" >&2; return 1; }
+    configured_ports="$(docker_local inspect "$name" --format "{{range \$port, \$bindings := .HostConfig.PortBindings}}{{range \$bindings}}{{printf \"%s %s %s\\n\" \$port .HostIp .HostPort}}{{end}}{{end}}")"
+    # CLI leaves HostIp blank; the separately verified bridge defaults it to loopback.
+    # Do not accept an explicit wildcard bind.
+    local inherited_ports
+    inherited_ports="${expected_ports/127.0.0.1/}"
+    [[ "$configured_ports" == "$expected_ports" || "$configured_ports" == "$inherited_ports" ]] || { echo "Unsafe configured ports: $name" >&2; return 1; }
+    if [[ "$running" == true ]]; then
+      [[ "$actual_ports" == "$expected_ports" ]] || { echo "Unsafe ports: $name" >&2; return 1; }
+    fi
   done
 }
 verify_stack no || fail "Existing QA stack failed ownership or loopback verification."
@@ -101,6 +133,15 @@ if ! docker_local network inspect "$network" >/dev/null 2>&1; then
   docker_local network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null
 fi
 [[ "$(docker_local network inspect "$network" --format '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}')" == 127.0.0.1 ]] || fail "Unsafe Docker network binding."
+# Ownership and configured loopback ports were checked for every container.
+# Docker preserves the existing volumes and configuration on start.
+for service in db kong auth rest; do
+  name="supabase_${service}_$project"
+  if docker_local container inspect "$name" >/dev/null 2>&1 &&
+     [[ "$(docker_local inspect "$name" --format '{{.State.Running}}')" == false ]]; then
+    docker_local start "$name" >/dev/null || fail "Could not restart owned QA service: $name"
+  fi
+done
 cli start --network-id "$network" -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >"$root/start.log" 2>&1 || fail "Startup failed; inspect private start.log in the QA directory."
 verify_stack yes || fail "Started QA stack failed ownership or loopback verification."
 # The running persistent database must match the materialized canonical ledger.
