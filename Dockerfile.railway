@@ -1,28 +1,17 @@
-# Build the checkout's frontend, not the unpublished OpenBot server.
-# Bun 1.4.3-slim: matches packageManager and the upstream management-agent Dockerfile.
+# syntax=docker/dockerfile:1
+# Build the exact authenticated release frontend, not the older integrated checkout.
+# CI verifies the publisher signature and binds this archive hash to the immutable image.
 FROM oven/bun@sha256:14a223fa35747ec728bce300ef85888bc5f7958164d15bbba6a54b22b52a3288 AS frontend
 WORKDIR /src
-COPY package.json bun.lock ./
-COPY app/package.json app/package.json
-COPY shared/package.json shared/package.json
-COPY extension/package.json extension/package.json
-COPY management-agent/package.json management-agent/package.json
-COPY tokens/package.json tokens/package.json
+ADD --checksum=sha256:a414db496221a6dc48fd6b918a1cdfb007dee6c15be6a145df4518fb1bbedab7 https://github.com/CopilotKit/OpenBot/releases/download/v1.2.12/openbot-source.tar.gz /tmp/openbot-source.tar.gz
+RUN tar -xzf /tmp/openbot-source.tar.gz --strip-components=1 -C /src && rm /tmp/openbot-source.tar.gz
 RUN bun install --frozen-lockfile
-COPY tsconfig.base.json release-policy.json ./
-COPY app/index.html app/artifact-print.html app/vite.config.ts app/tsconfig.json app/
-COPY app/src/ app/src/
-COPY app/public/ app/public/
-COPY tokens/ tokens/
-COPY shared/ shared/
-COPY scripts/generate-app-config.ts scripts/
 COPY config/ipix/ config/ipix/
-# Railway's runtime package path must not leak into the build-time generator.
 ENV TENANT_PACKAGE_DIR=/src/config/ipix
 RUN bun run --filter app build
 
-# OpenBot v1.2.7, verified against the attested official release manifest.
-FROM ghcr.io/copilotkit/openbot@sha256:4ce33fbb81b434b6de3d120a77e31c11dbede08a62029048e423c3dce74a9cdb
+# OpenBot v1.2.12, verified against the attested official release manifest.
+FROM ghcr.io/copilotkit/openbot@sha256:9946e965351b880feaf463dcfb60aba363e9be451062335a8d76c2333545a4d9
 RUN rm -rf /app/app/dist
 COPY --from=frontend /src/app/dist/ /app/app/dist/
 COPY --from=frontend /src/config/ipix/ /app/config/ipix/

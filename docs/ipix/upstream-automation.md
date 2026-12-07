@@ -30,3 +30,49 @@ This change hardens the existing OpenBot integration; it does not upgrade the so
 - REFERENCE https://docs.railway.com/volumes/backups and https://docs.railway.com/deployments/github-autodeploys — external operator gates; no production deployment from this PR.
 
 Tracking: https://linear.app/amo100/issue/IPI-1490
+
+
+## Runtime-only Railway upgrade (IPI-1530)
+
+Owner-approved 2026-12-07: the deployed web runtime may advance independently of
+the integrated source checkout. `config/openbot-runtime.json` pins the release
+source, original image build commit, exact signed OCI digest, source archive
+SHA-256, vendor managed Mastra image and migration/recovery policy. The
+`.signed` files in `config/openbot-release/` retain the publisher's exact bytes;
+do not reformat them. Verify with the existing release-pin script, official
+portable bundles and vendor Cosign key. The managed Mastra component uses
+GitHub keyless provenance from images.yml, not the backend key. Dockerfile.railway downloads only the
+authenticated archive hash and compiles its native frontend with config/ipix;
+no old server rebuild, floating image tag or build-identity override.
+
+The integrated source version, backend-images.env, release-policy.json and
+.openbot-upstream.json remain the actual v1.2.7 checkout. Four reviewed local
+source differences are explicitly pinned: the generator's local default is
+replaced by the same explicit TENANT_PACKAGE_DIR, harness localInstall flags
+apply to local orchestration only, and the local model lock corresponds to the
+independently pinned local Mastra source. Do not copy that lock into the vendor
+frontend/backend or claim the vendor managed harness uses the newer local
+Mastra version. Both v1.2.7 and v1.2.12 vendor source locks use core 1.82.0;
+local agent-mastra retains its 1.87.0 pin. The authenticated vendor component
+contains CLI 1.38.0 and Bun 1.4.5 (the native Dockerfile uses Bun 1.4-alpine);
+these are independently checked without relaxing the local Bun 1.4.3 check. Confirm actual native managed
+harness compatibility at staging. Any new local runtime-affecting source
+difference must be explicitly integrated into the build or reviewed; the
+release verifier refuses unknown differences rather than silently dropping
+them. A later source integration must reconcile the runtime pin explicitly.
+
+CI evaluates release-input changes on all PRs and merge groups, including
+ordinary branch names. It authenticates both release files, verifies the backend key signature and managed component attestation and builds/inspects the actual Railway image, then runs the existing managed Mastra smoke against the
+pinned vendor component. Unrelated
+PRs skip these expensive steps only after a validated base comparison. No new
+workflow or automation flag is enabled.
+
+The native /release endpoint is loopback-only. The existing workflow checks
+public health and anonymous denial ONLY. For release certification, an
+authorized operator selects the exact Railway deployment, obtains its internal
+/release JSON through Railway SSH (curl http://127.0.0.1:3001/release), and
+runs `bash scripts/verify-ipix-live.sh --internal-release-file /absolute/path/to/release.json`
+from the exact reviewed revision. Independently bind that evidence to the
+actual deployed fork SHA, immutable image, and authenticated journeys. Never
+override OPENBOT_BUILD_* to hide mismatches or publish /release publicly.
+Retain all staging, human review, entitlement, backup and restore gates.

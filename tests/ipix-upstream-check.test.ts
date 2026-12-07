@@ -232,7 +232,7 @@ test("detector entrypoint rejects a mismatched repository before calling the API
   );
 });
 
-test("provenance gate is required for same-repository upgrade PRs and merge groups", () => {
+test("provenance gate covers every PR and merge group and actual build inputs", () => {
   const workflow = Bun.YAML.parse(
     readFileSync(
       new URL("../.github/workflows/ci.yml", import.meta.url),
@@ -241,30 +241,42 @@ test("provenance gate is required for same-repository upgrade PRs and merge grou
   ) as {
     jobs: Record<
       string,
-      { if?: string; steps: { env?: Record<string, string>; run?: string }[] }
+      {
+        if?: string;
+        steps: { id?: string; env?: Record<string, string>; run?: string }[];
+      }
     >;
   };
-  const condition = workflow.jobs["ipix-release-pin"]?.if;
-  expect(condition).toContain("github.event_name == 'pull_request'");
-  expect(condition).toContain("github.event_name == 'merge_group'");
-  expect(condition).toContain("head.repo.full_name == github.repository");
-  expect(condition).toContain(
+  const job = workflow.jobs["ipix-release-pin"]!;
+  expect(job.if).toBe(
+    "github.event_name == 'merge_group' || github.event_name == 'pull_request'",
+  );
+  const select = job.steps.find((step) => step.id === "select");
+  expect(select?.run).toContain('git merge-base --is-ancestor "$BASE" HEAD');
+  expect(select?.run).toContain(
+    "config/openbot-runtime.json config/openbot-release config/ipix",
+  );
+  expect(select?.run).toContain('[[ "$status" == 1 ]]');
+  expect(select?.env?.FORCE_UPGRADE).toContain(
     "startsWith(github.head_ref, 'upgrade/upstream-')",
   );
-  const pin = workflow.jobs["ipix-release-pin"]?.steps.find((step) =>
-    step.run?.includes("verify-ipix-release-pin.sh"),
-  );
-  expect(pin?.run).toContain('git merge-base --is-ancestor "$MERGE_BASE" HEAD');
-  expect(pin?.run).toContain(
-    'git diff --quiet "$MERGE_BASE" HEAD -- .openbot-upstream.json',
-  );
-  expect(pin?.run).toContain('[[ "$status" == 1 ]]');
-  expect(pin?.env?.GH_TOKEN).toBeUndefined();
+  expect(
+    job.steps.some((step) =>
+      step.run?.includes("bash scripts/verify-ipix-release-pin.sh"),
+    ),
+  ).toBe(true);
+  expect(
+    job.steps.some(
+      (step) =>
+        step.run?.includes("cosign verify") &&
+        step.run?.includes("bash scripts/check-ipix-railway-image.sh"),
+    ),
+  ).toBe(true);
   const verify = workflow.jobs.verify?.steps.find(
     (step) => step.env?.RELEASE_PIN_REQUIRED,
   );
   expect(verify?.env?.RELEASE_PIN_REQUIRED).toBe(
-    ["$", "{{ ", condition, " }}"].join(""),
+    ["$", "{{ ", job.if, " }}"].join(""),
   );
   expect(verify?.run).toContain(
     '[ "$RELEASE_PIN_REQUIRED" = true ] && [ "$RELEASE_PIN" != success ]',
@@ -287,17 +299,17 @@ test("public release pagination fails closed instead of truncating or trusting a
   ).toThrow();
 });
 
-test("merge group verifies changed upstream pins and rejects bad or missing base", () => {
+test("release selector fails closed for changed build inputs on ordinary PRs and merge groups", () => {
   const workflow = Bun.YAML.parse(
     readFileSync(
       new URL("../.github/workflows/ci.yml", import.meta.url),
       "utf8",
     ),
-  ) as { jobs: Record<string, { steps: { run?: string }[] }> };
-  const run = workflow.jobs["ipix-release-pin"]!.steps.find((step) =>
-    step.run?.includes("verify-ipix-release-pin.sh"),
+  ) as { jobs: Record<string, { steps: { id?: string; run?: string }[] }> };
+  const run = workflow.jobs["ipix-release-pin"]!.steps.find(
+    (step) => step.id === "select",
   )!.run!;
-  const cwd = mkdtempSync(join(tmpdir(), "ipix-queue-test-"));
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-select-"));
   const git = (...args: string[]) => {
     const result = Bun.spawnSync(["git", ...args], {
       cwd,
@@ -312,36 +324,55 @@ test("merge group verifies changed upstream pins and rejects bad or missing base
     git("config", "user.name", "CI test");
     git("config", "user.email", "ci@example.invalid");
     git("config", "commit.gpgsign", "false");
-    writeFileSync(join(cwd, ".openbot-upstream.json"), "baseline");
-    mkdirSync(join(cwd, "scripts"));
-    writeFileSync(join(cwd, "scripts/verify-ipix-release-pin.sh"), "exit 17\n");
+    writeFileSync(join(cwd, "README.md"), "base");
     git("add", ".");
     git("commit", "-qm", "base");
     const base = git("rev-parse", "HEAD");
-    const check = (event: string, mergeBase: string) =>
-      Bun.spawnSync(["bash", "-c", run], {
+    const out = join(cwd, "output");
+    const check = (sha: string, force = "false") => {
+      writeFileSync(out, "");
+      const result = Bun.spawnSync(["bash", "-c", run], {
         cwd,
         env: {
           ...process.env,
-          GITHUB_EVENT_NAME: event,
-          MERGE_BASE: mergeBase,
+          BASE: sha,
+          FORCE_UPGRADE: force,
+          GITHUB_OUTPUT: out,
         },
         stdout: "pipe",
         stderr: "pipe",
-      }).exitCode;
-    writeFileSync(join(cwd, "package.json"), "{}");
-    git("add", ".");
-    git("commit", "-qm", "ordinary change");
-    expect(check("merge_group", base)).toBe(0);
-    expect(check("merge_group", "")).not.toBe(0);
-    expect(check("merge_group", "a".repeat(40))).not.toBe(0);
-    expect(check("pull_request", "")).toBe(17);
-    writeFileSync(join(cwd, ".openbot-upstream.json"), "upgrade");
-    git("add", ".");
-    git("commit", "-qm", "upgrade");
-    expect(check("merge_group", base)).toBe(17);
-    writeFileSync(join(cwd, "scripts/verify-ipix-release-pin.sh"), "exit 0\n");
-    expect(check("merge_group", base)).toBe(0);
+      });
+      return {
+        code: result.exitCode,
+        selected: readFileSync(out, "utf8").trim(),
+      };
+    };
+    writeFileSync(join(cwd, "README.md"), "ordinary change");
+    git("add", "README.md");
+    git("commit", "-qm", "docs");
+    expect(check(base)).toEqual({ code: 0, selected: "required=false" });
+    expect(check(base, "true")).toEqual({ code: 0, selected: "required=true" });
+    expect(check("").code).not.toBe(0);
+    expect(check("a".repeat(40)).code).not.toBe(0);
+    for (const path of [
+      ".openbot-upstream.json",
+      "Dockerfile.railway",
+      "config/openbot-runtime.json",
+      "config/openbot-release/release-manifest.json.signed",
+    ]) {
+      mkdirSync(
+        join(
+          cwd,
+          path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ".",
+        ),
+        { recursive: true },
+      );
+      writeFileSync(join(cwd, path), "changed");
+      const previous = git("rev-parse", "HEAD");
+      git("add", path);
+      git("commit", "-qm", "runtime input");
+      expect(check(previous)).toEqual({ code: 0, selected: "required=true" });
+    }
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

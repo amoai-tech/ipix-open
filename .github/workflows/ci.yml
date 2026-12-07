@@ -1003,35 +1003,62 @@ jobs:
   # a decision that failed skips nothing.
   ipix-release-pin:
     name: iPix release image provenance
-    if: github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'upgrade/upstream-'))
+    # Always evaluate PRs and queued trees, not just trusted upgrade branch names.
+    if: github.event_name == 'merge_group' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
-      - name: Verify version, migration target and attested image
+          fetch-depth: 0
+      - id: select
+        name: Select runtime release verification from actual changed inputs
         env:
-          MERGE_BASE: ${{ github.event.merge_group.base_sha }}
+          BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+          FORCE_UPGRADE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'upgrade/upstream-') }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == merge_group ]]; then
-            # Examine the whole queued tree, including earlier PRs. A queue ref
-            # names only one PR; it cannot classify every upgrade in the group.
-            [[ "$MERGE_BASE" =~ ^[0-9a-f]{40}$ ]]
-            git merge-base --is-ancestor "$MERGE_BASE" HEAD
-            if git diff --quiet "$MERGE_BASE" HEAD -- .openbot-upstream.json; then
-              echo "No upstream baseline change in this merge group."
-              exit 0
-            else
-              status=$?
-              [[ "$status" == 1 ]]
-            fi
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$BASE" HEAD
+          if [[ "$FORCE_UPGRADE" == true ]]; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$BASE" HEAD -- .openbot-upstream.json package.json bun.lock backend-images.env release-policy.json Dockerfile.railway Dockerfile.railway.dockerignore .dockerignore config/openbot-runtime.json config/openbot-release config/ipix app/src app/public app/index.html app/artifact-print.html app/vite.config.ts app/tsconfig.json app/package.json tokens shared scripts/generate-app-config.ts tsconfig.base.json extension/package.json management-agent/package.json docs/cosign.pub scripts/verify-ipix-release-pin.sh scripts/check-ipix-railway-image.sh scripts/ipix-mastra-docker-smoke.sh scripts/verify-ipix-live.sh .github/workflows/ci.yml; then
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            [[ "$status" == 1 ]]
+            echo "required=true" >> "$GITHUB_OUTPUT"
           fi
-          bash scripts/verify-ipix-release-pin.sh
+      - name: Verify version, migration target and attested image
+        if: steps.select.outputs.required == 'true'
+        run: bash scripts/verify-ipix-release-pin.sh
+      - name: Bound Cosign installer download retries
+        if: steps.select.outputs.required == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/cosign-curl"
+          printf '%s\n' retry-all-errors 'retry-delay = 10' 'retry-max-time = 120' > "$RUNNER_TEMP/cosign-curl/.curlrc"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        env:
+          CURL_HOME: ${{ runner.temp }}/cosign-curl
+        if: steps.select.outputs.required == 'true'
+        with:
+          cosign-release: v2.6.5
+      - name: Verify official image signatures and inspect actual Railway build
+        if: steps.select.outputs.required == 'true'
+        run: |
+          set -euo pipefail
+          image="$(awk 'toupper($1) == "FROM" {image=$2; if (image ~ /^--platform=/) image=$3} END {print image}' Dockerfile.railway)"
+          # Official vendor key, signed images are not in the public transparency log.
+          cosign verify --key docs/cosign.pub --insecure-ignore-tlog=true "$image" >/dev/null
+          bash scripts/check-ipix-railway-image.sh
+          if [[ -f config/openbot-runtime.json ]]; then
+            mastra_image="$(jq -er .managedMastraImage config/openbot-runtime.json)"
+            docker pull "$mastra_image"
+            bash scripts/ipix-mastra-docker-smoke.sh "$mastra_image" --vendor-runtime
+          fi
       - if: failure()
         uses: $/.github/actions/stop-on-failure
 
@@ -1105,7 +1132,7 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
           RELEASE_PIN: ${{ needs.ipix-release-pin.result }}
-          RELEASE_PIN_REQUIRED: ${{ github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'upgrade/upstream-')) }}
+          RELEASE_PIN_REQUIRED: ${{ github.event_name == 'merge_group' || github.event_name == 'pull_request' }}
           CHANGES: ${{ needs.changes.result }}
           STATIC_PLAN: ${{ needs.changes.outputs.static }}
           STATIC_RESULT: ${{ needs.static.result }}
