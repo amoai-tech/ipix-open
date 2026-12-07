@@ -1035,7 +1035,7 @@ jobs:
       - name: Verify version, migration target and attested image
         if: steps.select.outputs.required == 'true'
         run: bash scripts/verify-ipix-release-pin.sh
-      - name: Bound Cosign installer download retries
+      - name: Retry the cosign installer's downloads on any error
         if: steps.select.outputs.required == 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/cosign-curl"
