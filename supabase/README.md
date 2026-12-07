@@ -62,4 +62,14 @@ Review hardening: every user-bound shoot RPC requires an existing, unexpired ses
 
 ## Declarative quality follow-up (IPI-1513)
 
-The new CLI-generated forward migration adds ten table comments, two composite FK indexes and consolidates two permissive membership DELETE policies using the same OR semantics. It changes no table/column types, RPC signatures or API grants. Existing restrictive permanent-user policy remains. The quality migration is local/review-only until separately authorized for production. Prior deployed SQL and existing tenant protections remain unchanged. Tests cover both legitimate owner removal and member departure plus peer/foreign removal denial, private RPC scope and exact catalog comments/indexes. Unused-index INFO on a new empty database and six private-table RLS-without-policy notices are expected; do not weaken security to remove them. Platform event-trigger warnings and deprecated Auth settings are separate reviewed follow-ups.
+The new CLI-generated forward migration adds ten table comments and consolidates two permissive membership DELETE policies using the same OR semantics. It changes no table/column types, RPC signatures or API grants. Existing restrictive permanent-user policy remains. The quality migration is local/review-only until separately authorized for production. Prior deployed SQL and existing tenant protections remain unchanged. Tests cover both legitimate owner removal and member departure plus peer/foreign removal denial, private RPC scope and exact catalog comments and existing constraint-backed indexes. Unused-index INFO on a new empty database and six private-table RLS-without-policy notices are expected; do not weaken security to remove them. Platform event-trigger warnings and deprecated Auth settings are separate reviewed follow-ups.
+
+
+### Deliberate foreign-key index advisory exceptions
+
+Retain the two informational `unindexed_foreign_keys` findings rather than add duplicate write overhead:
+
+- `shoots_approval_brand_fkey`: `shoots_approval_id_key` uniquely indexes approval_id, so an approval lookup can return at most one candidate row before checking brand_id.
+- `links_shot_same_shoot`: `shot_deliverable_links_pkey` starts with shot_id; the existing links_shoot_idx also indexes shoot_id. The planner can use those existing indexes and filter or combine them. The FK still enforces the same-shoot relationship.
+
+The complete composite FK constraints, existing indexes and RPC behavior remain unchanged. Reassess using EXPLAIN (ANALYZE, BUFFERS) on representative staging data if link fan-out or FK maintenance becomes costly. Do not globally suppress advisors or add indexes solely to remove INFO. See https://www.postgresql.org/docs/17/indexes-multicolumn.html.

@@ -170,9 +170,8 @@ create index links_deliverable_idx on shoot.shot_deliverable_links(deliverable_i
 create index links_shoot_idx on shoot.shot_deliverable_links(shoot_id);
 
 
--- Cover the complete composite foreign keys, without replacing existing readback indexes.
-create index shoots_approval_brand_idx on shoot.shoots (approval_id, brand_id);
-create index links_shot_same_shoot_idx on shoot.shot_deliverable_links (shot_id, shoot_id);
+-- Existing unique approval_id and shot_id-leading primary key support these FK lookups.
+-- See the README for the deliberate unindexed_foreign_keys advisory exceptions.
 
 comment on table shoot.shoot_plan_approvals is 'Immutable photoshoot plan revisions with exact human approval and replay evidence.';
 comment on table shoot.shoots is 'Canonical saved photoshoots associated with an approved plan and brand.';

@@ -247,17 +247,24 @@ begin
       and obj_description(c.oid,'pg_class') is not null) <> 10 then
     raise exception 'Missing business table comments';
   end if;
+  -- The existing constraint indexes supply the selective leading columns.
   if not exists (select 1 from pg_index i
-      where i.indexrelid=to_regclass('shoot.shoots_approval_brand_idx')
+      where i.indexrelid=to_regclass('shoot.shoots_approval_id_key')
       and i.indrelid='shoot.shoots'::regclass and i.indisvalid and i.indisready
-      and pg_get_indexdef(i.indexrelid) like '%(approval_id, brand_id)') then
-    raise exception 'Missing approval/brand composite index';
+      and i.indisunique and i.indpred is null
+      and pg_get_indexdef(i.indexrelid) like '%(approval_id)') then
+    raise exception 'Missing unique approval lookup index';
   end if;
   if not exists (select 1 from pg_index i
-      where i.indexrelid=to_regclass('shoot.links_shot_same_shoot_idx')
-      and i.indrelid='shoot.shot_deliverable_links'::regclass and i.indisvalid and i.indisready
-      and pg_get_indexdef(i.indexrelid) like '%(shot_id, shoot_id)') then
-    raise exception 'Missing same-shoot composite index';
+      where i.indexrelid=to_regclass('shoot.shot_deliverable_links_pkey')
+      and i.indrelid='shoot.shot_deliverable_links'::regclass
+      and i.indisvalid and i.indisready and i.indisprimary
+      and pg_get_indexdef(i.indexrelid) like '%(shot_id, deliverable_id)') then
+    raise exception 'Missing shot-leading primary key index';
+  end if;
+  if to_regclass('shoot.shoots_approval_brand_idx') is not null
+    or to_regclass('shoot.links_shot_same_shoot_idx') is not null then
+    raise exception 'Redundant FK index added';
   end if;
   if (select count(*) from pg_policy
       where polrelid='public.org_members'::regclass and polpermissive and polcmd='d') <> 1 then

@@ -2,12 +2,6 @@ drop policy "Member leaves own organization" on "public"."org_members";
 
 drop policy "Owner removes nonowner member" on "public"."org_members";
 
-create index links_shot_same_shoot_idx on shoot.shot_deliverable_links
-  using btree (shot_id, shoot_id);
-
-create index shoots_approval_brand_idx on shoot.shoots
-  using btree (approval_id, brand_id);
-
 create policy "Remove or leave nonowner membership" on "public"."org_members"
   for delete
   to "authenticated"

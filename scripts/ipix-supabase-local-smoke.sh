@@ -11,7 +11,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 migrations=(
   20261207093706_core_identity.sql
   20261207111057_core_shoot.sql
-  20261207134553_core_schema_quality.sql
+  20261207135600_core_schema_quality.sql
 )
 [[ -z "$(find "$root/supabase/tests" -type l -print)" ]]
 [[ -f "$root/supabase/database.types.ts" && ! -L "$root/supabase/database.types.ts" ]]
