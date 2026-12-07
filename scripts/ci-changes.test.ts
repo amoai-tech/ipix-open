@@ -45,10 +45,12 @@ function deps(options: {
   mentions?: Record<string, string[]>;
   files?: Record<string, string>;
   violations?: string[];
+  mergeBase?: string;
 }): Deps {
   return {
     ancestors: () => ["c3", "c2", "c1", "m0"],
     passed: (sha) => new Set(options.passed[sha] ?? []),
+    mergeBase: (base) => options.mergeBase ?? base,
     diff: (from): Change[] =>
       (options.changes[from] ?? []).map((path) => ({
         path,
@@ -153,6 +155,10 @@ describe("a pull request push", () => {
         deps({ passed: { c2: ALL_CI }, changes: { c2: [path] } }),
       );
       expect(decision.run.ipix_supabase_local).toBe(true);
+      if (path.startsWith("supabase/")) {
+        expect(decision.run.app_webkit).toBe(false);
+        expect(decision.run.desktop_browser).toBe(false);
+      }
     }
     const unrelated = decide(
       "ci",
@@ -258,6 +264,7 @@ describe("a pull request push", () => {
     expect(running(decision)).toEqual([
       "api",
       "app_browser",
+      "app_webkit",
       "build",
       "startup",
       "static",
@@ -277,6 +284,7 @@ describe("a pull request push", () => {
     expect(running(decision)).toEqual([
       "api",
       "app_browser",
+      "app_webkit",
       "build",
       "startup",
       "static",
@@ -388,6 +396,222 @@ describe("a pull request push", () => {
     expect(decision.desktopBrowserTests).toEqual([
       "desktop/src/setupLayout.browser.test.ts",
     ]);
+  });
+
+  test("browser jobs reuse independent successful baselines", () => {
+    const withoutWebkit = ALL_CI.filter(
+      (name) => name !== "app (real browser, WebKit)",
+    );
+    const decision = decide(
+      "ci",
+      PR,
+      deps({
+        passed: { c2: withoutWebkit },
+        changes: { c2: ["app/tests/task-line.test.ts"] },
+      }),
+    );
+    expect(decision.run.app_browser).toBe(false);
+    expect(decision.run.app_webkit).toBe(true);
+    expect(decision.run.desktop_browser).toBe(false);
+    expect(decision.tests).toEqual(["app/tests/task-line.test.ts"]);
+  });
+
+  test("isolated Mastra source does not schedule Python, WebKit or desktop setup", () => {
+    const decision = decide(
+      "ci",
+      PR,
+      deps({
+        passed: { c2: ALL_CI },
+        changes: { c2: ["agent-mastra/src/mastra/index.ts"] },
+      }),
+    );
+    expect(decision.run.python_harness).toBe(false);
+    expect(decision.run.app_webkit).toBe(false);
+    expect(decision.run.desktop_browser).toBe(false);
+    expect(decision.run.suite).toBe(true);
+    expect(decision.run.build).toBe(true);
+    expect(decision.run.static).toBe(true);
+  });
+
+  test("desktop implementation selects setup but not the full WebKit job", () => {
+    const decision = decide(
+      "ci",
+      PR,
+      deps({
+        passed: { c2: ALL_CI },
+        changes: { c2: ["desktop/src/App.tsx"] },
+      }),
+    );
+    expect(decision.run.desktop_browser).toBe(true);
+    expect(decision.run.app_webkit).toBe(false);
+  });
+
+  test("shared, dependency and unknown code inputs keep browser gates conservative", () => {
+    for (const path of [
+      "shared/agent-orb.ts",
+      "bun.lock",
+      "new-runtime/input.ts",
+    ]) {
+      const decision = decide(
+        "ci",
+        PR,
+        deps({
+          passed: { c2: ALL_CI },
+          changes: { c2: [path] },
+        }),
+      );
+      expect(decision.run.app_browser, path).toBe(true);
+      expect(decision.run.app_webkit, path).toBe(true);
+      expect(decision.run.desktop_browser, path).toBe(true);
+    }
+  });
+
+  test("changed browser tests remain selected even if another full browser gate runs", () => {
+    const webkit = "app/tests/service-terms.test.tsx";
+    const desktop = "desktop/src/setupLayout.browser.test.ts";
+    const decision = decide(
+      "ci",
+      PR,
+      deps({
+        passed: {
+          c2: ALL_CI.filter((name) => name !== "app (real browser)"),
+        },
+        changes: { c2: [webkit, desktop] },
+        files: { [webkit]: "OPENBOT_APP_BROWSER OPENBOT_APP_ENGINES" },
+      }),
+    );
+    expect(decision.run.app_browser).toBe(true);
+    expect(decision.run.app_webkit).toBe(false);
+    expect(decision.run.desktop_browser).toBe(false);
+    expect(decision.webkitTests).toEqual([webkit]);
+    expect(decision.desktopBrowserTests).toEqual([desktop]);
+    expect(decision.run.partial).toBe(true);
+  });
+
+  test("unlisted browser tests run alongside selected full browser jobs", () => {
+    const web = "app/tests/new-fashion.browser.test.ts";
+    const desktop = "desktop/src/new-setup.browser.test.ts";
+    const files = { [web]: "OPENBOT_APP_BROWSER OPENBOT_APP_ENGINES" };
+    const changes = [
+      "app/src/new-fashion.ts",
+      "desktop/src/new-setup.ts",
+      web,
+      desktop,
+    ];
+    for (const passed of [{ c2: ALL_CI }, {}] as Record<string, string[]>[]) {
+      const decision = decide(
+        "ci",
+        PR,
+        deps({
+          passed,
+          changes: { c2: changes, main: changes },
+          files,
+        }),
+      );
+      expect(decision.run.app_browser).toBe(true);
+      expect(decision.run.app_webkit).toBe(true);
+      expect(decision.run.desktop_browser).toBe(true);
+      expect(decision.run.partial).toBe(true);
+      expect(decision.browserTests).toEqual([web]);
+      expect(decision.webkitTests).toEqual([web]);
+      expect(decision.desktopBrowserTests).toEqual([desktop]);
+    }
+  });
+
+  test("full-ci PRs still execute new browser tests outside the fixed lists", () => {
+    const web = "app/tests/new-fashion.browser.test.ts";
+    const decision = decide(
+      "ci",
+      { ...PR, labels: ["full-ci"] },
+      deps({
+        passed: {},
+        changes: { main: [web] },
+        files: { [web]: "OPENBOT_APP_BROWSER OPENBOT_APP_ENGINES" },
+      }),
+    );
+    expect(decision.run.app_browser).toBe(true);
+    expect(decision.run.app_webkit).toBe(true);
+    expect(decision.run.partial).toBe(true);
+    expect(decision.browserTests).toEqual([web]);
+    expect(decision.webkitTests).toEqual([web]);
+  });
+
+  test("fallback selects only changes since the merge base", () => {
+    const web = "app/tests/new-fashion.browser.test.ts";
+    const unrelated = "app/tests/base-only.browser.test.ts";
+    for (const labels of [[], ["full-ci"]]) {
+      const decision = decide(
+        "ci",
+        { ...PR, labels },
+        deps({
+          passed: {},
+          mergeBase: "m0",
+          changes: { main: [web, unrelated], m0: [web] },
+        }),
+      );
+      expect(decision.browserTests).toEqual([web]);
+    }
+  });
+
+  test("unsafe fallback paths fail without reading or emitting candidates", () => {
+    const proof = deps({
+      passed: {},
+      changes: { main: ["app/tests/unsafe\n.browser.test.ts"] },
+    });
+    proof.mentions = () => {
+      throw new Error("unexpected mentions");
+    };
+    proof.read = () => {
+      throw new Error("unexpected read");
+    };
+    for (const labels of [[], ["full-ci"]]) {
+      expect(() => decide("ci", { ...PR, labels }, proof)).toThrow(
+        "Cannot safely select changed browser tests",
+      );
+    }
+  });
+
+  test("fallback preserves the original Git failure", () => {
+    for (const operation of ["mergeBase", "diff"] as const) {
+      const proof = deps({ passed: {}, changes: {} });
+      const cause = new Error(`git ${operation} failed`);
+      proof[operation] = () => {
+        throw cause;
+      };
+      expect(() => decide("ci", PR, proof)).toThrow(cause.message);
+    }
+  });
+
+  test("unknown agent implementations retain desktop setup coverage", () => {
+    const decision = decide(
+      "ci",
+      PR,
+      deps({
+        passed: { c2: ALL_CI },
+        changes: { c2: ["agent-future/src/index.ts"] },
+      }),
+    );
+    expect(decision.run.desktop_browser).toBe(true);
+    expect(decision.run.app_webkit).toBe(true);
+    expect(decision.run.python_harness).toBe(true);
+  });
+
+  test("Python and shared harness changes still select Python regressions", () => {
+    for (const path of [
+      "agent-crewai/src/agent.py",
+      "agent-new/src/agent.py",
+      "shared/harnesses.json",
+    ]) {
+      const decision = decide(
+        "ci",
+        PR,
+        deps({
+          passed: { c2: ALL_CI },
+          changes: { c2: [path] },
+        }),
+      );
+      expect(decision.run.python_harness, path).toBe(true);
+    }
   });
 
   test("a deleted test is not run, a test that names it is", () => {
@@ -844,6 +1068,199 @@ describe("the rules name the jobs the workflows run", () => {
     );
   });
 
+  test("ci.yml: all selected outputs are wired to the required verify job", () => {
+    const parsed = Bun.YAML.parse(
+      readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"),
+    ) as {
+      jobs: Record<
+        string,
+        {
+          if?: string;
+          needs?: string[];
+          outputs?: Record<string, string>;
+          steps?: { run?: string; env?: Record<string, string> }[];
+        }
+      >;
+    };
+    expect(Array.isArray(parsed.jobs.verify?.needs)).toBe(true);
+    for (const [job, output] of [
+      ["app-browser", "app_browser"],
+      ["app-browser-webkit", "app_webkit"],
+      ["app-browser-desktop", "desktop_browser"],
+      ["changed-tests", "partial"],
+    ]) {
+      expect(parsed.jobs.changes?.outputs?.[output]).toBe(
+        expression(`steps.decide.outputs.${output}`),
+      );
+      expect(parsed.jobs[job]?.if).toBe(
+        `needs.changes.outputs.${output} == 'true'`,
+      );
+      expect(parsed.jobs.verify?.needs).toContain(job);
+    }
+    expect(parsed.jobs.verify?.if).toBe("always()");
+    const verifyStep = parsed.jobs.verify?.steps?.find((step) => step.run);
+    const verify = verifyStep?.run;
+    const plans = [
+      ["STATIC_PLAN", "STATIC_RESULT", "static", "static"],
+      ["API_PLAN", "API_RESULT", "api", "api"],
+      ["MOBILE_PLAN", "MOBILE_RESULT", "mobile", "mobile"],
+      ["SUITE_PLAN", "SUITE_RESULT", "suite", "test"],
+      ["SUITE_TOTAL_PLAN", "SUITE_TOTAL_RESULT", "suite", "test-total"],
+      ["STARTUP_PLAN", "STARTUP_RESULT", "startup", "startup"],
+      ["LANGGRAPH_PLAN", "LANGGRAPH_RESULT", "langgraph_ts", "langgraph-ts"],
+      ["PYTHON_PLAN", "PYTHON_RESULT", "python_harness", "python-harness"],
+      [
+        "PYTHON_COMPOSE_PLAN",
+        "PYTHON_COMPOSE_RESULT",
+        "python_harness",
+        "python-harness-compose",
+      ],
+      ["BUILD_PLAN", "BUILD_RESULT", "build", "build"],
+      ["CHROMIUM_PLAN", "CHROMIUM_RESULT", "app_browser", "app-browser"],
+      ["WEBKIT_PLAN", "WEBKIT_RESULT", "app_webkit", "app-browser-webkit"],
+      [
+        "DESKTOP_PLAN",
+        "DESKTOP_RESULT",
+        "desktop_browser",
+        "app-browser-desktop",
+      ],
+      ["PARTIAL_PLAN", "PARTIAL_RESULT", "partial", "changed-tests"],
+      [
+        "MASTRA_SELECTED",
+        "MASTRA_RESULT",
+        "ipix_mastra_docker",
+        "ipix-mastra-docker",
+      ],
+      [
+        "SUPABASE_SELECTED",
+        "SUPABASE_RESULT",
+        "ipix_supabase_local",
+        "ipix-supabase-local",
+      ],
+    ];
+    expect(new Set(plans.map(([, , output]) => output))).toEqual(
+      new Set(
+        [...CI_RULES, SUITE_RULE].map((rule) => rule.output).concat("partial"),
+      ),
+    );
+    for (const [plan, result, output, job] of plans) {
+      expect(verifyStep?.env?.[plan]).toBe(
+        expression(`needs.changes.outputs.${output}`),
+      );
+      expect(verifyStep?.env?.[result]).toBe(expression(`needs.${job}.result`));
+      expect(parsed.jobs.verify?.needs).toContain(job);
+      expect(parsed.jobs.changes?.outputs?.[output]).toBe(
+        expression(`steps.decide.outputs.${output}`),
+      );
+    }
+    expect(new Set(parsed.jobs.verify?.needs)).toEqual(
+      new Set(Object.keys(parsed.jobs).filter((job) => job !== "verify")),
+    );
+
+    if (!verify) throw new Error("Missing verify script");
+    const run = (overrides: Record<string, string>) =>
+      Bun.spawnSync(["bash", "-c", verify], {
+        env: {
+          ...process.env,
+          RESULTS: "success skipped",
+          CHANGES: "success",
+          RELEASE_PIN_REQUIRED: "false",
+          RELEASE_PIN: "skipped",
+          QUEUE_RUN: "",
+          MASTRA_SELECTED: "false",
+          MASTRA_RESULT: "skipped",
+          SUPABASE_SELECTED: "false",
+          SUPABASE_RESULT: "skipped",
+          STATIC_PLAN: "false",
+          STATIC_RESULT: "skipped",
+          API_PLAN: "false",
+          API_RESULT: "skipped",
+          MOBILE_PLAN: "false",
+          MOBILE_RESULT: "skipped",
+          SUITE_PLAN: "false",
+          SUITE_RESULT: "skipped",
+          SUITE_TOTAL_PLAN: "false",
+          SUITE_TOTAL_RESULT: "skipped",
+          STARTUP_PLAN: "false",
+          STARTUP_RESULT: "skipped",
+          LANGGRAPH_PLAN: "false",
+          LANGGRAPH_RESULT: "skipped",
+          PYTHON_PLAN: "false",
+          PYTHON_RESULT: "skipped",
+          PYTHON_COMPOSE_PLAN: "false",
+          PYTHON_COMPOSE_RESULT: "skipped",
+          BUILD_PLAN: "false",
+          BUILD_RESULT: "skipped",
+          COMPONENT_PLAN: "false",
+          COMPONENT_LIST_RESULT: "skipped",
+          COMPONENT_DOCKER_RESULT: "skipped",
+          CHROMIUM_PLAN: "true",
+          CHROMIUM_RESULT: "success",
+          WEBKIT_PLAN: "false",
+          WEBKIT_RESULT: "skipped",
+          DESKTOP_PLAN: "false",
+          DESKTOP_RESULT: "skipped",
+          PARTIAL_PLAN: "false",
+          PARTIAL_RESULT: "skipped",
+          ...overrides,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      }).exitCode;
+    expect(run({})).toBe(0);
+    expect(run({ WEBKIT_PLAN: "true" })).not.toBe(0);
+    expect(run({ DESKTOP_PLAN: "true" })).not.toBe(0);
+    expect(run({ CHROMIUM_RESULT: "skipped" })).not.toBe(0);
+    expect(run({ WEBKIT_PLAN: "" })).not.toBe(0);
+    expect(run({ PARTIAL_PLAN: "true" })).not.toBe(0);
+    expect(run({ PARTIAL_PLAN: "" })).not.toBe(0);
+    expect(run({ PARTIAL_PLAN: "true", PARTIAL_RESULT: "success" })).toBe(0);
+    for (const [plan, result] of [
+      ["STATIC_PLAN", "STATIC_RESULT"],
+      ["API_PLAN", "API_RESULT"],
+      ["MOBILE_PLAN", "MOBILE_RESULT"],
+      ["SUITE_PLAN", "SUITE_RESULT"],
+      ["SUITE_TOTAL_PLAN", "SUITE_TOTAL_RESULT"],
+      ["STARTUP_PLAN", "STARTUP_RESULT"],
+      ["LANGGRAPH_PLAN", "LANGGRAPH_RESULT"],
+      ["PYTHON_PLAN", "PYTHON_RESULT"],
+      ["PYTHON_COMPOSE_PLAN", "PYTHON_COMPOSE_RESULT"],
+      ["BUILD_PLAN", "BUILD_RESULT"],
+      ["MASTRA_SELECTED", "MASTRA_RESULT"],
+      ["SUPABASE_SELECTED", "SUPABASE_RESULT"],
+      ["COMPONENT_PLAN", "COMPONENT_LIST_RESULT"],
+      ["COMPONENT_PLAN", "COMPONENT_DOCKER_RESULT"],
+    ]) {
+      expect(run({ [plan]: "true", [result]: "skipped" })).not.toBe(0);
+      expect(run({ [plan]: "", [result]: "success" })).not.toBe(0);
+      expect(run({ [plan]: "true", [result]: "failure" })).not.toBe(0);
+      expect(run({ [plan]: "true", [result]: "cancelled" })).not.toBe(0);
+    }
+    expect(
+      run({
+        COMPONENT_PLAN: "true",
+        COMPONENT_LIST_RESULT: "success",
+        COMPONENT_DOCKER_RESULT: "success",
+      }),
+    ).toBe(0);
+    expect(
+      run(
+        Object.fromEntries(
+          plans.flatMap(([plan, result]) => [
+            [plan, "true"],
+            [result, "success"],
+          ]),
+        ),
+      ),
+    ).toBe(0);
+    expect(
+      run({ RELEASE_PIN_REQUIRED: "true", RELEASE_PIN: "skipped" }),
+    ).not.toBe(0);
+    expect(run({ CHANGES: "failure" })).not.toBe(0);
+    expect(run({ RESULTS: "success failure" })).not.toBe(0);
+    expect(run({ RESULTS: "success cancelled" })).not.toBe(0);
+  });
+
   test("ci.yml: each real-browser job's Playwright image is the playwright-core the root pins", () => {
     // The image's browsers are the builds of its own Playwright version, and playwright-core
     // launches only its own builds, so a bump of one without the other fails the job.
@@ -899,7 +1316,7 @@ describe("the rules name the jobs the workflows run", () => {
       expect(line).toMatch(/--retry \d+ --retry-all-errors/);
   });
 
-  test("ci.yml: each real-browser job runs its files side by side, in one step", () => {
+  test("ci.yml: browser lists run in parallel except the isolated latency/layout regressions", () => {
     // The WebKit job began with one file and no --parallel. Files were added to its list, and as
     // steps of their own, until it ran 30 files in two engines one after another: 35 minutes, the
     // whole length of a run. A run narrowed to some of a file's tests (-t) is the one exception.
@@ -914,6 +1331,19 @@ describe("the rules name the jobs the workflows run", () => {
       const lists = (parsed.jobs[job]?.steps ?? [])
         .map((step) => step.run ?? "")
         .filter((run) => /\bbun test\b/.test(run) && !/\s-t\s/.test(run));
+      const isolated = [
+        "app/tests/first-message-thinking.test.tsx",
+        "app/tests/conversation-reply-toolbar-layout.test.tsx",
+      ];
+      if (job === "app-browser-webkit") {
+        expect(lists).toHaveLength(2);
+        const serial = lists.shift() ?? "";
+        expect(serial).not.toContain("--parallel");
+        expect(serial.match(/\S+\.test\.tsx?\b/g)?.sort()).toEqual(
+          isolated.sort(),
+        );
+        for (const file of isolated) expect(lists[0]).not.toContain(file);
+      }
       expect({ job, steps: lists.length }).toEqual({ job, steps: 1 });
       const files = lists[0]?.match(/\S+\.test\.tsx?\b/g) ?? [];
       if (files.length > 1) {
@@ -925,6 +1355,41 @@ describe("the rules name the jobs the workflows run", () => {
           parallel: true,
         });
       }
+    }
+  });
+
+  test("ci.yml: remaining WebKit steps run after failure but not cancellation", () => {
+    const parsed = Bun.YAML.parse(
+      readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"),
+    ) as {
+      jobs: Record<
+        string,
+        {
+          steps?: {
+            id?: string;
+            run?: string;
+            if?: string;
+            "continue-on-error"?: boolean;
+          }[];
+        }
+      >;
+    };
+    const allSteps = parsed.jobs["app-browser-webkit"]?.steps ?? [];
+    expect(allSteps.find((step) => step.id === "install")?.run).toBe(
+      "bun install --frozen-lockfile",
+    );
+    expect(allSteps.find((step) => step.id === "config")?.run).toBe(
+      "bun run generate:app-config",
+    );
+    const steps = allSteps.filter((step) => step.run?.includes("bun test"));
+    expect(steps).toHaveLength(3);
+    for (const step of steps.slice(1)) {
+      expect(step.if).toBe(
+        expression(
+          "!cancelled() && steps.install.outcome == 'success' && steps.config.outcome == 'success'",
+        ),
+      );
+      expect(step["continue-on-error"]).toBeUndefined();
     }
   });
 

@@ -125,20 +125,6 @@ export type Rule = {
   reads: (path: string) => boolean;
 };
 
-const pythonHarness = matcher(
-  "agent-*/**",
-  "shared/**",
-  "examples/**",
-  "*.yml",
-  "*.yaml",
-  ".env*",
-  "backend-images.env",
-  "desktop/src-tauri/telemetry.compose.yml",
-  "tests/compose.test.ts",
-  "package.json",
-  "bun.lock",
-);
-
 /** The harnesses ci.yml's `python-harness` matrix tests, one job each. */
 export const PYTHON_HARNESSES = [
   "agent-crewai",
@@ -155,6 +141,26 @@ export const PYTHON_HARNESSES = [
   "agent-ag2",
   "agent-microsoft",
 ];
+
+// Mastra and TypeScript LangGraph have their own TypeScript checks. Keep
+// unknown/new agent directories conservative rather than silently skipping.
+const pythonHarnessPaths = matcher(
+  "agent-*/**",
+  "shared/**",
+  "examples/**",
+  "*.yml",
+  "*.yaml",
+  ".env*",
+  "backend-images.env",
+  "desktop/src-tauri/telemetry.compose.yml",
+  "tests/compose.test.ts",
+  "package.json",
+  "bun.lock",
+);
+
+const pythonHarness = (path: string) =>
+  pythonHarnessPaths(path) &&
+  !matcher("agent-mastra/**", "agent-langgraph-ts/**")(path);
 
 export const CI_RULES: Rule[] = [
   {
@@ -198,12 +204,41 @@ export const CI_RULES: Rule[] = [
   },
   {
     output: "app_browser",
-    checks: [
-      "app (real browser)",
-      "app (real browser, WebKit)",
-      "app (real browser, desktop setup window)",
-    ],
+    checks: ["app (real browser)"],
     reads: isCode,
+  },
+  {
+    output: "app_webkit",
+    checks: ["app (real browser, WebKit)"],
+    // Keep the full browser gate for web/shared/API/config/unknown changes.
+    // A private engine or native-only implementation is not a WebKit input.
+    reads: (path) =>
+      isCode(path) &&
+      !matcher(
+        "supabase/**",
+        "agent-mastra/**",
+        "agent-langgraph-ts/**",
+        "desktop/**",
+        "mobile/**",
+      )(path),
+  },
+  {
+    output: "desktop_browser",
+    checks: ["app (real browser, desktop setup window)"],
+    // The setup fixture bundles desktop/src and imports shared and common
+    // browser helpers. Exclude only known independent implementation trees;
+    // shared/root/build/unknown inputs still invalidate the prior pass.
+    reads: (path) =>
+      isCode(path) &&
+      !matcher(
+        "app/**",
+        "extension/**",
+        "mobile/**",
+        "supabase/**",
+        "agent-mastra/**",
+        "agent-langgraph-ts/**",
+        ...PYTHON_HARNESSES.map((harness) => `${harness}/**`),
+      )(path),
   },
   {
     output: "startup",
@@ -301,6 +336,8 @@ export type Deps = {
   passed: (sha: string) => Set<string>;
   /** What changed between two commits. */
   diff: (from: string, to: string) => Change[];
+  /** Common ancestor of the PR base and head. */
+  mergeBase: (base: string, head: string) => string;
   /** The suite's test files that name any of these paths. */
   mentions: (paths: string[]) => string[];
   /** A file's text in the checkout, or undefined. */
@@ -385,7 +422,12 @@ export function decide(
     return everything(rules, "OpenBot upgrade: everything runs.");
   }
   if (pr.labels.includes("full-ci")) {
-    return everything(rules, "Labelled full-ci: everything runs.");
+    const decision = everything(rules, "Labelled full-ci: everything runs.");
+    // Fixed full-job lists do not necessarily include a newly added test.
+    if (workflow === "ci") {
+      decideSuite(decision, undefined, () => undefined, deps, pr);
+    }
+    return decision;
   }
 
   if (releaseShaped(pr)) {
@@ -475,9 +517,19 @@ export function decide(
   }
 
   if (workflow === "ci") {
-    decideSuite(decision, changesFor(SUITE_RULE), changesFor, deps);
+    decideSuite(decision, changesFor(SUITE_RULE), changesFor, deps, pr);
   }
   return decision;
+}
+
+class UnsafeBrowserSelection extends Error {
+  constructor(cause?: unknown) {
+    super(
+      "Cannot safely select changed browser tests; inspect PR paths and history." +
+        (cause === undefined ? "" : ` Git error: ${String(cause)}`),
+      { cause },
+    );
+  }
 }
 
 /** The suite, and the test files that run on their own when it does not. */
@@ -486,6 +538,7 @@ function decideSuite(
   suiteChanges: Change[] | undefined,
   changesFor: (rule: Rule) => Change[] | undefined,
   deps: Deps,
+  pr: PullRequest,
 ) {
   const { run, reasons } = decision;
   const code = suiteChanges?.filter((change) => isCode(change.path));
@@ -499,10 +552,18 @@ function decideSuite(
   }
 
   // The test files to run on their own: the ones changed since the suite last passed, and every test
-  // that names a changed file. Those the full suite or the browser job runs anyway are left out.
+  // that names a changed file. The full suite covers ordinary tests; browser
+  // jobs use fixed file lists, so never assume they cover a changed browser test.
   const candidates = new Set<string>();
-  const add = (changes: Change[] | undefined, browser: boolean) => {
+  const add = (
+    changes: Change[] | undefined,
+    browser: boolean,
+    include: (file: string) => boolean = () => true,
+  ) => {
     if (!changes) return;
+    if (changes.some((change) => unusualPath(change.path))) {
+      throw new UnsafeBrowserSelection();
+    }
     const named = changes
       .filter((change) => !manualOnly(change.path))
       .map((change) => change.path);
@@ -513,19 +574,48 @@ function decideSuite(
       ...deps.mentions(named),
     ];
     for (const file of files) {
-      if (isBunTest(file) && isBrowserTest(file, deps) === browser)
+      if (unusualPath(file)) throw new UnsafeBrowserSelection();
+      if (
+        isBunTest(file) &&
+        isBrowserTest(file, deps) === browser &&
+        include(file)
+      )
         candidates.add(file);
     }
   };
   if (!run.suite) add(suiteChanges, false);
-  if (!run.app_browser) {
-    add(
-      changesFor(
-        CI_RULES.find((rule) => rule.output === "app_browser") as Rule,
-      ),
-      true,
+  // A selected full browser job has a fixed list, not a discovery pass.
+  // Run changed browser tests independently, even when that job is selected.
+  // With no successful baseline, at least cover the PR diff as well as the
+  // selected full jobs. Duplicating a changed test is safer than losing it.
+  let prChanges: Change[] | undefined;
+  const browserChanges = (
+    output: "app_browser" | "app_webkit" | "desktop_browser",
+  ) => {
+    const changes = changesFor(
+      CI_RULES.find((rule) => rule.output === output) as Rule,
     );
-  }
+    if (changes) return changes;
+    if (!prChanges) {
+      try {
+        prChanges = deps.diff(deps.mergeBase(pr.base, pr.head), pr.head);
+      } catch (error) {
+        throw new UnsafeBrowserSelection(error);
+      }
+    }
+    return prChanges;
+  };
+  const appTest = (file: string) => !file.startsWith("desktop/");
+  add(browserChanges("app_browser"), true, appTest);
+  add(
+    browserChanges("app_webkit"),
+    true,
+    (file) =>
+      appTest(file) && !!deps.read(file)?.includes("OPENBOT_APP_ENGINES"),
+  );
+  add(browserChanges("desktop_browser"), true, (file) =>
+    file.startsWith("desktop/"),
+  );
 
   for (const file of [...candidates].sort()) {
     if (!isBrowserTest(file, deps)) {
@@ -758,6 +848,7 @@ function liveDeps(
       }
       return names;
     },
+    mergeBase: (base, head) => exec(["git", "merge-base", base, head]).trim(),
     diff: (from, to) => {
       const out = exec([
         "git",
@@ -929,6 +1020,7 @@ if (import.meta.main) {
       );
     }
   } catch (error) {
+    if (error instanceof UnsafeBrowserSelection) throw error;
     // Unable to decide is never a reason to skip: everything runs.
     decision = everything(
       rulesOf(workflow),
