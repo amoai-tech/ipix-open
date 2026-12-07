@@ -66,6 +66,7 @@ if [[ -f config/openbot-runtime.json ]]; then
   done
   test "$(sha256 docs/cosign.pub)" = f8893375408700e1be6a5276ec15f1f770bc682d7b801c72ac9d420c0977aca9
 
+  test "$(head -n 1 Dockerfile.railway)" = "# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183"
   test "$(awk 'toupper($1) == "FROM" {image=$2; if (image ~ /^--platform=/) image=$3} END {print image}' Dockerfile.railway)" = "$image"
   grep -Fx "ADD --checksum=sha256:$archive_hash $url /tmp/openbot-source.tar.gz" Dockerfile.railway >/dev/null
   # A distinct baked commit is permitted only for this reviewed immutable image.

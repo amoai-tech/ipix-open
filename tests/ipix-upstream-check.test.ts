@@ -299,16 +299,20 @@ test("public release pagination fails closed instead of truncating or trusting a
   ).toThrow();
 });
 
-test("release selector fails closed for changed build inputs on ordinary PRs and merge groups", () => {
+function releaseSelectorScript() {
   const workflow = Bun.YAML.parse(
     readFileSync(
       new URL("../.github/workflows/ci.yml", import.meta.url),
       "utf8",
     ),
   ) as { jobs: Record<string, { steps: { id?: string; run?: string }[] }> };
-  const run = workflow.jobs["ipix-release-pin"]!.steps.find(
+  return workflow.jobs["ipix-release-pin"]!.steps.find(
     (step) => step.id === "select",
   )!.run!;
+}
+
+test("release selector fails closed for changed build inputs on ordinary PRs and merge groups", () => {
+  const run = releaseSelectorScript();
   const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-select-"));
   const git = (...args: string[]) => {
     const result = Bun.spawnSync(["git", ...args], {
