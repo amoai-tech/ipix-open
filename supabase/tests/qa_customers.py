@@ -42,7 +42,7 @@ def request(path, token=None, method="GET", data=None, expected=(200,)):
 password_file = root / "fixture-password"
 assert not password_file.is_symlink()
 account_exists = json.loads((root / "account-exists.json").read_text())
-assert len(account_exists) == 2 and all(type(value) is bool for value in account_exists)
+assert len(account_exists) == 2 and all(isinstance(value, bool) for value in account_exists)
 if not password_file.exists():
     assert not any(account_exists), "Existing QA accounts lack the original fixture password; restore it or use a fresh isolated fixture."
     password_file.write_text(secrets.token_urlsafe(24))
