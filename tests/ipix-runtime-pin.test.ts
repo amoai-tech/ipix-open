@@ -94,13 +94,17 @@ test("artifact release verifier rejects changed signed pins", () => {
     expect(good.stderr.toString()).not.toContain("Review local source delta");
     expect(good.exitCode).toBe(0);
     expect(good.stdout.toString().trim()).toBe(pin.imageBuildCommit);
-    for (const key of [
-      "sourceSha256",
-      "image",
-      "migrationTo",
-      "releaseSourceCommit",
-    ] as const) {
-      writeFileSync(pinPath, JSON.stringify({ ...pin, [key]: "wrong" }));
+    // Preserve syntax so the signed-value checks, not only input validation, reject the pin.
+    const flipLastHex = (value: string) =>
+      value.slice(0, -1) + (value.endsWith("0") ? "1" : "0");
+    const mismatches = {
+      sourceSha256: flipLastHex(pin.sourceSha256),
+      image: flipLastHex(pin.image),
+      releaseSourceCommit: flipLastHex(pin.releaseSourceCommit),
+      migrationTo: "0226_different_migration",
+    };
+    for (const [key, value] of Object.entries(mismatches)) {
+      writeFileSync(pinPath, JSON.stringify({ ...pin, [key]: value }));
       expect(run().exitCode).not.toBe(0);
     }
     writeFileSync(pinPath, JSON.stringify(pin));
