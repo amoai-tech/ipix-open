@@ -1,0 +1,14 @@
+supabase/tests/qa_customers.py
+  h_d6ab5cbf015cfa 45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a46fc3390e4e8e101326950b40c2a72e50cefe00",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
