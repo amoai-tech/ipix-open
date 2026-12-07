@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "event_id": "evt-c84c9868-5236-4772-961a-0f9e5586f275",
+  "task_id": "ipi-1506",
+  "event_type": "claimed",
+  "actor_id": "ipix-1506-ci-budget-dec07",
+  "instance_id": "tasks-md-cli",
+  "created_at": "2026-12-07T06:21:26.088Z",
+  "parent_event_ids": [],
+  "payload": {
+    "claim_id": "claim-4bbbb41d-056f-4cdd-a0bf-11d0850a03d5",
+    "lease_expires_at": 1796710886087
+  }
+}
