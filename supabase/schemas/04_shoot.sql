@@ -168,3 +168,14 @@ create index links_deliverable_idx on shoot.shot_deliverable_links(deliverable_i
 
 -- Readback filters links by shoot, not by either child foreign key.
 create index links_shoot_idx on shoot.shot_deliverable_links(shoot_id);
+
+
+-- Existing unique approval_id and shot_id-leading primary key support these FK lookups.
+-- See the README for the deliberate unindexed_foreign_keys advisory exceptions.
+
+comment on table shoot.shoot_plan_approvals is 'Immutable photoshoot plan revisions with exact human approval and replay evidence.';
+comment on table shoot.shoots is 'Canonical saved photoshoots associated with an approved plan and brand.';
+comment on table shoot.shoot_deliverables is 'Required photoshoot media formats, quantities and destination channels.';
+comment on table shoot.shot_type_references is 'Text-only photography reference catalog for the approved Planner reader.';
+comment on table shoot.shot_list is 'Individual planned shots with creative directions and optional reference identifiers.';
+comment on table shoot.shot_deliverable_links is 'Same-shoot links associating individual shots with their required deliverables.';

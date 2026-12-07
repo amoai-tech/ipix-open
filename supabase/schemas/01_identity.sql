@@ -103,3 +103,9 @@ create index brands_org_id_idx on public.brands using btree (org_id);
 create index brands_instagram_handle_idx on public.brands using btree (instagram_handle) where (instagram_handle is not null);
 create index brands_intake_status_idx on public.brands using btree (intake_status);
 create index brands_approved_by_idx on public.brands (approved_by) where approved_by is not null;
+
+
+comment on table public.profiles is 'Customer profile linked to a Supabase Auth user; professional classification is not a tenant authorization role.';
+comment on table public.organizations is 'Fashion brands, agencies and studios that own tenant-scoped business data.';
+comment on table public.org_members is 'Current organization memberships and owner, editor or viewer authorization.';
+comment on table public.brands is 'Fashion brand records and approved brand profile metadata belonging to one organization.';
