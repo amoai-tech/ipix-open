@@ -6,14 +6,19 @@ umask 077
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 [[ ! -e "$root/supabase/.temp/project-ref" ]] || { echo "Refusing linked repository." >&2; exit 1; }
 [[ -z "$(find "$root/supabase/migrations" "$root/supabase/schemas" -type l -print)" ]] || { echo "Refusing symlinked schema inputs." >&2; exit 1; }
-[[ -z "$(find "$root/supabase/migrations" "$root/supabase/schemas" -name '*.sql' -print)" ]] || {
-  echo "Tooling-only smoke requires empty schema; extend with package-specific replay proof before adding DDL." >&2
-  exit 1
-}
+# First package is deliberately dependency-closed. Extend with the next
+# package's exact migration and tests, never silently skip new SQL.
+migration=20261207093706_core_identity.sql
+[[ -z "$(find "$root/supabase/tests" -type l -print)" ]]
+[[ -f "$root/supabase/database.types.ts" && ! -L "$root/supabase/database.types.ts" ]]
+[[ "$(find "$root/supabase/schemas" -name '*.sql' -printf '%f\n' | sort)" == $'01_identity.sql\n02_identity_functions.sql\n03_identity_security.sql' ]]
+[[ "$(find "$root/supabase/migrations" -name '*.sql' -printf '%f\n')" == "$migration" ]]
+cat "$root"/supabase/schemas/0[123]_identity*.sql | cmp - "$root/supabase/migrations/$migration"
 # Force local Docker socket and discard environment/config secrets.
 # A private scratch HOME prevents inheriting hosted profiles.
 scratch="$(mktemp -d)"
 mkdir -p "$scratch/home" "$scratch/supabase/migrations" "$scratch/supabase/schemas"
+cp "$root/supabase/migrations/$migration" "$scratch/supabase/migrations/"
 project="ipixcore$(basename "$scratch" | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]' | tail -c 12)"
 network="$project-loopback"
 docker_local() { env -i PATH="$PATH" HOME="$scratch/home" DOCKER_HOST=unix:///var/run/docker.sock docker "$@"; }
@@ -66,7 +71,7 @@ if awk '{print $4}' <<<"$listeners" | grep -E ':(56320|56321|56322|56323|56324|5
   echo "Local smoke ports occupied." >&2; exit 1
 fi
 # Copy the tracked, local config only. Do not copy .env, profiles, link markers or data.
-python3 - "$root/supabase/config.toml" "$scratch/supabase/config.toml" "$project" <<'PY'
+python3 -I - "$root/supabase/config.toml" "$scratch/supabase/config.toml" "$project" <<'PY'
 import sys, tomllib
 from pathlib import Path
 src, dst, project = sys.argv[1:]
@@ -101,32 +106,31 @@ for svc in db kong auth rest; do
   esac
 done
 [[ ! -e "$scratch/supabase/.temp/project-ref" ]]
-count="$(docker_local exec "supabase_db_$project" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','planner','talent');")"
-[[ "$count" == 0 ]]
-# Query the verified local container directly, not a CLI-selected remote target
-# or presentation-format migration listing. ON_ERROR_STOP fails on any query error.
-ledger_sql="$(cat <<'SQL'
-do $$ begin
-  if to_regclass('supabase_migrations.schema_migrations') is not null then
-    if exists (select 1 from supabase_migrations.schema_migrations) then
-      raise exception 'Migration ledger not empty.';
-    end if;
-  end if;
-end $$;
-SQL
-)"
 local_psql() {
   docker_local exec "supabase_db_$project" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c "$1"
 }
-local_psql "$ledger_sql" >"$scratch/ledger.log" 2>&1
-# Real negative regression in this disposable DB only. The transaction aborts
-# on the expected error, so no fake migration can survive the connection.
-if local_psql "begin; create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations (version text primary key); insert into supabase_migrations.schema_migrations(version) values ('20990101000000'); $ledger_sql rollback;" >"$scratch/ledger-negative.log" 2>&1; then
-  echo "Nonempty migration ledger was accepted." >&2; exit 1
+tables="$(local_psql "select string_agg(c.relname,',' order by c.relname) from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','planner','talent');")"
+[[ "$tables" == 'brands,org_members,organizations,profiles' ]]
+ledger="$(local_psql "select string_agg(version,',' order by version) from supabase_migrations.schema_migrations;")"
+[[ "$ledger" == "${migration%%_*}" ]]
+# Execute the negative ledger check inside a transaction; no synthetic row persists.
+ledger_sql="do \$\$ begin if (select array_agg(version order by version) from supabase_migrations.schema_migrations) is distinct from array['${migration%%_*}']::text[] then raise exception 'Unexpected migration ledger.'; end if; end \$\$;"
+local_psql "$ledger_sql"
+if local_psql "begin; insert into supabase_migrations.schema_migrations(version) values ('20990101000000'); $ledger_sql rollback;" >"$scratch/ledger-negative.log" 2>&1; then
+  echo "Unexpected migration ledger accepted." >&2; exit 1
 fi
-grep -Fq 'ERROR:  Migration ledger not empty.' "$scratch/ledger-negative.log" || {
-  echo "Negative ledger test failed for an unexpected reason." >&2; exit 1
-}
-local_psql "$ledger_sql" >"$scratch/ledger.log" 2>&1
-echo "PASS: nonempty ledger rejected and synthetic transaction rolled back."
-echo "PASS: four local services, loopback only, zero business tables, empty migration ledger."
+grep -Fq 'ERROR:  Unexpected migration ledger.' "$scratch/ledger-negative.log"
+local_psql "$ledger_sql"
+docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity.sql"
+# Status contains local-only credentials; never print it and keep it in private scratch.
+cli status -o json >"$scratch/status.json" 2>"$scratch/status.log"
+python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" setup "$scratch/identity-session.json"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity_membership_fixture.sql"
+python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" verify "$scratch/identity-session.json"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity_claim_email.sql"
+docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity.sql"
+cli db lint --schema public,ipix_private --level warning --fail-on warning
+cli db advisors --type security --level warn --fail-on error
+cli gen types --schema public 2>"$scratch/types.log" | python3 -I "$root/supabase/tests/normalize_types.py" >"$scratch/database.types.ts"
+cmp "$scratch/database.types.ts" "$root/supabase/database.types.ts"
+echo "PASS: four local services, loopback only, four business tables, exact migration ledger, lint and generated types."
