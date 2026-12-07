@@ -118,14 +118,23 @@ test("release reuse runs missing macOS and Windows startup tests before publishi
     "needs.metadata.outputs.is_release == 'true' && needs.gate.outputs.full_checks == 'false'",
   );
   expect(startup.permissions).toEqual({ contents: "read" });
+  // Release startup needs the tests, not the PR-only failure mark.
   expect(startup.steps).toEqual(
-    workflow("ci.yml").jobs.startup?.steps?.map((step) =>
-      step.uses?.startsWith("actions/checkout@")
-        ? { ...step, with: { ...step.with, ref: expression("github.sha") } }
-        : step.uses?.startsWith("oven-sh/setup-bun@")
-          ? { ...step, with: { ...step.with, "no-cache": true } }
-          : step,
-    ),
+    workflow("ci.yml")
+      .jobs.startup?.steps?.filter(
+        (step) =>
+          !(
+            step.if === "failure()" &&
+            step.uses === "$/.github/actions/stop-on-failure"
+          ),
+      )
+      .map((step) =>
+        step.uses?.startsWith("actions/checkout@")
+          ? { ...step, with: { ...step.with, ref: expression("github.sha") } }
+          : step.uses?.startsWith("oven-sh/setup-bun@")
+            ? { ...step, with: { ...step.with, "no-cache": true } }
+            : step,
+      ),
   );
   expect(
     startup.steps?.find((step) => step.uses?.startsWith("oven-sh/setup-bun@"))

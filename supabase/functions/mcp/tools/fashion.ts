@@ -36,7 +36,7 @@ export function registerFashionTools(
   server: McpServer,
   context: ToolContext,
 ): void {
-  const { supabase, userClaims } = context;
+  const { supabase } = context;
   server.registerTool(
     "list_my_brands",
     {
@@ -76,77 +76,10 @@ export function registerFashionTools(
       return error
         ? readFailed()
         : data
-          ? jsonResult({ brand: data })
-          : errorResult("Brand not available.");
+        ? jsonResult({ brand: data })
+        : errorResult("Brand not available.");
     },
   );
-  server.registerTool(
-    "list_campaigns",
-    {
-      description: "List campaign summaries in the current organization.",
-      inputSchema: page,
-      annotations: readOnly,
-    },
-    async ({ limit }) => {
-      const org = await resolveMembership(context);
-      if (!org) return denied();
-      const { data, error } = await supabase
-        .from("campaigns")
-        .select("id,name,brand_id,status,start_date,end_date")
-        .eq("org_id", org)
-        .order("id")
-        .limit(limit);
-      return error ? readFailed() : jsonResult({ campaigns: data });
-    },
-  );
-  server.registerTool(
-    "list_shoots",
-    {
-      description:
-        "List legacy shoot bookings owned by the signed-in designer; not all organization shoots.",
-      inputSchema: page,
-      annotations: readOnly,
-    },
-    async ({ limit }) => {
-      if (!(await resolveMembership(context))) return denied();
-      // Legacy bookings are personal, not organization-owned: the QA schema has
-      // designer_id but no org_id, and SELECT RLS is auth.uid() = designer_id.
-      // This is not a canonical Planner shoot reader (IPI-1494).
-      const { data, error } = await supabase
-        .from("shoots")
-        .select(
-          "id,shoot_type,scheduled_date,scheduled_time,status,looks_count",
-        )
-        .eq("designer_id", userClaims.id)
-        .order("id")
-        .limit(limit);
-      return error ? readFailed() : jsonResult({ shoots: data });
-    },
-  );
-  server.registerTool(
-    "list_assets",
-    {
-      description:
-        "List authorized asset metadata for brands in the current organization, not media URLs.",
-      inputSchema: page,
-      annotations: readOnly,
-    },
-    async ({ limit }) => {
-      const org = await resolveMembership(context);
-      if (!org) return denied();
-      const { data, error } = await supabase
-        .from("assets")
-        .select(
-          "id,brand_id,asset_type,status,width,height,brands!inner(org_id)",
-        )
-        .eq("brands.org_id", org)
-        .order("id")
-        .limit(limit);
-      return error
-        ? readFailed()
-        : jsonResult({
-            assets: data?.map(({ brands: _brands, ...asset }) => asset),
-          });
-    },
-  );
+  // Campaigns, legacy bookings and assets are not present in the Core business schema.
+  // Their canonical readers belong to the later domain packages.
 }

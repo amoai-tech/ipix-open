@@ -1,3 +1,7 @@
+## Current canonical QA boundary — December 7
+
+PR #16 now supplies the two genuine synthetic customers on 127.0.0.1:56421 with the canonical identity migration. Use that local fixture only for current integration, not the historical legacy QA SQL below. Only brand tools plus whoami are registered; campaigns, legacy bookings and assets are intentionally unavailable. No direct database policy or resource audience change is implied. Native OpenBot authentication and signed OAuth integration remain blocked until IPI-1490/1504 and exact resource support are proven. The old SQL scenarios below are historical compatibility experiments, not current acceptance tests.
+
 # iPix custom MCP — disposable RLS regression
 
 This test models candidate OAuth restrictions in PostgreSQL, not a release migration.

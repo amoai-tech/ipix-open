@@ -1,0 +1,128 @@
+# 02 — iPix OpenBot implementation roadmap: Core → MVP → Advanced
+
+**Status:** Proposed product/reuse roadmap for review. Does not change ADR, Linear dependencies, task ownership, service topology or production authorization.
+**Owner:** [IPI-1489](https://linear.app/amo100/issue/IPI-1489); [IPI-1488 epic](https://linear.app/amo100/issue/IPI-1488). Read [01 feature catalog](01-openbot-feature-catalog.md), [Phase 2 plan](phase-2-upgradeable-architecture.md) and [03 Supabase schema plan](supa/03-Supabase-business-schema-plan.md). The first journey remains six-look shoot planning, not all dashboards.
+
+## 1. Product outcome and faster approach
+
+Keep OpenBot as the AI workplace. Use CopilotKit for native UI, Mastra for specialist fashion computation, Supabase for approved fashion facts and membership, Cloudinary for authorized media, and Railway for runtime. Postiz is the proposed publishing provider under IPI-1525/195, subject to approved scope and verified provider contract. The legacy iPix code is a migration source only. Never duplicate generic auth, chat, approvals, agent transport, memory, scheduler, document editor, media delivery or business writes.
+
+Build one vertical slice: **sign in → choose brand → research authorized evidence → draft six looks, 24 images and budget → edit → approve exact revision → save once → read back after restart**. All quantities/prices in this document are illustrative until real data returns. The six looks and 24 photos are requested deliverables, not a claim that the current Planner produces them.
+
+| Layer | Owns | Does not own |
+| --- | --- | --- |
+| OpenBot / CopilotKit / AG-UI | Native Bot profile, conversation, approved tool access, UI, progress, approvals, routines, activity | Canonical brand or shoot data |
+| Private Mastra | Specialist planning, tool composition, workflow state where needed | Tenant identity from model output, another chatbot, autonomous write authority |
+| Supabase Auth + Postgres | Verified actor, membership, exact approved revision, domain records, RLS and atomic transaction | Native OpenBot operational database or conversation engine |
+| Cloudinary / provider | Authorized asset version, delivery transforms and external commerce/publication truth | Generic artifact editor, fabricated analytics |
+| Railway / GitHub / Linear | Deployment, CI, review, requirements | Human consent by implication of green CI |
+
+## 2. Core — first secure pilot (P0)
+
+Read the [current Linear view](https://linear.app/amo100/view/ipix-open-e511a4531c9d) before each step. Existing in-flight PRs take precedence; do not create duplicates. This order is a proposal, not a change to the tracker. C3 inventory/tooling and C4 identity-contract proof may proceed in parallel within approved scope. Accept the manifest, identity contract and single-writer handoff before C3 business DDL; complete C4 business-data isolation tests against the resulting local schema.
+
+| Step / owner | Outcome and exact reuse destination | Official reference / mode | PASS / STOP |
+| --- | --- | --- | --- |
+| C1 — [IPI-1490](https://linear.app/amo100/issue/IPI-1490), [IPI-1497](https://linear.app/amo100/issue/IPI-1497), [IPI-1514](https://linear.app/amo100/issue/IPI-1514) | Approve a safe target release; existing Dockerfile.railway, release-policy.json, .openbot-upstream.json, upstream scripts and Renovate; preserve config/ipix and existing pins until candidate approved | ADAPT [upstream integration](https://github.com/CopilotKit/OpenBot/blob/91145953e00c36cc91876de6c168b05c11f79d33/docs/upstream-upgrades.md) and [deployment](https://github.com/CopilotKit/OpenBot/blob/91145953e00c36cc91876de6c168b05c11f79d33/docs/deployment.md); no second updater | PASS exact signed source/image, CI, credential scope, protected publication, explicit deployment approval, licensed isolated backup/restore, health/release identity. STOP if any missing; keep flags off. |
+| C2 — [IPI-1491](https://linear.app/amo100/issue/IPI-1491), [IPI-1509](https://linear.app/amo100/issue/IPI-1509) | Load existing Production Assistant and Brand Knowledge in config/ipix/agents.yaml, channels.yaml, skills.yaml and knowledge.yaml; native shell; preserve IDs and history | ADAPT [tenant package](https://github.com/CopilotKit/OpenBot/blob/91145953e00c36cc91876de6c168b05c11f79d33/docs/configuration.md#tenant-package) and [Bots](https://github.com/CopilotKit/OpenBot/blob/91145953e00c36cc91876de6c168b05c11f79d33/docs/coworkers.md); no examples/ production move | PASS correct branding, two stable Bots after restart, no duplicate seed/grant. STOP on seed drift or wrong volume. |
+| C3 — [IPI-1512](https://linear.app/amo100/issue/IPI-1512), [IPI-1506](https://linear.app/amo100/issue/IPI-1506), [IPI-1513](https://linear.app/amo100/issue/IPI-1513), [IPI-1529](https://linear.app/amo100/issue/IPI-1529), [IPI-1516](https://linear.app/amo100/issue/IPI-1516), [IPI-1517](https://linear.app/amo100/issue/IPI-1517) | Review dependency closure and one migration owner; inventory/tooling can proceed in parallel with C4 identity proof. Defer business DDL and business-schema migration until the 03 schema plan's manifest, IPI-1504/1492 identity contract and single-writer handoff are accepted; first 10 tables are candidates, not a fixed cap | ADAPT [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) and [CLI workflows](https://supabase.com/docs/guides/local-development/cli-workflows); no duplicate native OpenBot tables or blind legacy replay | PASS constraints, grants, RLS, RPC, local migration and two tenant fixtures; STOP on missing accepted identity contract or unclear owner/schema/ACL. |
+| C4 — [IPI-1504](https://linear.app/amo100/issue/IPI-1504), [IPI-1492](https://linear.app/amo100/issue/IPI-1492), [IPI-1505](https://linear.app/amo100/issue/IPI-1505) | Evaluate native embedded sign-in in v1.2.8 and MCP host-token in v1.2.9 (details below); prove the actor contract before C3 business DDL, then verify business-data isolation on the resulting local schema. Existing auth/client and approved private identity boundary; no arbitrary service-token actor | ADAPT [configuration](https://github.com/CopilotKit/OpenBot/blob/91145953e00c36cc91876de6c168b05c11f79d33/docs/configuration.md#embedded-sign-in), [v1.2.9 release](https://github.com/CopilotKit/OpenBot/releases/tag/v1.2.9); preserve ADR and resource-bound MCP contract | PASS real account A/B, direct cross-org denial, stale/revoked identity denial, scoped read-only brand list; STOP if native flow cannot meet security/entitlement. |
+| C5 — [IPI-1493](https://linear.app/amo100/issue/IPI-1493), [IPI-1494](https://linear.app/amo100/issue/IPI-1494) | Reuse PR #17 compute once; private native Mastra registration under approved destination, generic agent-mastra remains reference only until topology reconciled; typed authorized brand/reference readers for the narrow synthetic pilot; live product/media readers only after approved dependency expansion (including required commerce/media packages) | ADAPT [Mastra integration](https://github.com/CopilotKit/OpenBot/blob/91145953e00c36cc91876de6c168b05c11f79d33/docs/agent-frameworks.md#mastra) and [per-run guidance](https://github.com/ag-ui-protocol/ag-ui/blob/96caee88f5e441d4901d626b5d199a3e9de7c667/integrations/mastra/typescript/README.md#per-run-guidance); do not copy service credentials or new transport | PASS exact agent roster, role/tool guidance once on every run including tool continuation, six requested looks or explicit missing inputs, no fake availability, isolated memory. Synthetic pilot proof does not pass live IPI-1494/1495 product/media acceptance; if required by accepted scope, expand C3 before testing those reads. STOP on topology/identity/adapter or required dependency uncertainty. |
+| C6 — [IPI-1508](https://linear.app/amo100/issue/IPI-1508), [IPI-1454](https://linear.app/amo100/issue/IPI-1454), [IPI-1495](https://linear.app/amo100/issue/IPI-1495) | Reuse native provider, OPENBOT_UI and gallery in app/src/lib/copilot; exact draft review, one server transaction on authorized revision | ADAPT [app guidelines](https://github.com/CopilotKit/OpenBot/blob/91145953e00c36cc91876de6c168b05c11f79d33/docs/app-guidelines.md), [approvals](https://github.com/CopilotKit/OpenBot/blob/91145953e00c36cc91876de6c168b05c11f79d33/docs/approvals.md); native UI is not authorization | PASS editable six-look draft, reject=0 writes, stale or concurrent edit denied, approve/retry=1 canonical shoot and children, read-back; STOP on stale revision, missing permission or partial save. |
+| C7 — [IPI-1496](https://linear.app/amo100/issue/IPI-1496), [IPI-1497](https://linear.app/amo100/issue/IPI-1497) | Verify native conversation.tsx, channel-chat.tsx, persisted state, Stop and restart; authenticated isolated browser journey then separate production approval | ADAPT [v1.2.12 release](https://github.com/CopilotKit/OpenBot/releases/tag/v1.2.12), [deployment](https://github.com/CopilotKit/OpenBot/blob/91145953e00c36cc91876de6c168b05c11f79d33/docs/deployment.md); no custom replay without evidence | PASS refresh/restart, network interruption, rejected/retried approval, two identities, backup restore, exact deployed fork SHA and signed release; STOP if runtime fails or /release cannot prove identity. |
+
+### Identity and tools — evaluate the native seam first
+
+Candidate configuration from official v1.2.12 docs: OPENBOT_EMBED_ISSUER, OPENBOT_EMBED_JWKS_URL, OPENBOT_EMBED_AUDIENCE, OPENBOT_EMBED_ORIGINS and configureEmbed. Embedded sign-in trades a short-lived signed host assertion for an OpenBot session. For host-user MCP the candidate release additionally documents OPENBOT_EMBED_HOST_TOKEN_KEY (private P-256 JWK), OPENBOT_EMBED_HOST_TOKEN_ENDPOINTS and the per-app hostToken setting. These are **candidate names**, not instructions to set live secrets or proof that Supabase can directly issue the required assertion. Review issuer, audience, signature, expiry, replay, organization/account mapping, token endpoint allowlist and current membership. Host-token exchange applies to supported MCP apps, not automatically to direct remote Mastra requests. Use existing server identity/authorization paths; if an adapter is needed, seek a reconciled ADR first. No browser orgId, model message or shared harness token authorizes business data.
+
+The official Mastra guide specifies @ag-ui/mastra 2.1.0+ guidance processor/authority/capability registration and a different older-adapter fallback. Inspect the actual lockfile and installed exports before selecting the path; do not duplicate guidance processors or remap context and system messages together. Verify role and tool guidance exactly once, including after tool results, with real streaming. Read the local [Mastra skill](../../.claude/skills/mastra/SKILL.md) and [CopilotKit skill](../../.claude/skills/copilotkit/SKILL.md). The destination services/ipix-planner remains a proposal in Phase 2, not an approved move.
+
+### Example first shoot contract
+
+1. Producer A signs in, selects Brand A and requests six looks, four images each, maximum budget USD 2,500.
+2. Native conversation and authorized data tools provide approved synthetic Brand DNA and vetted references for the narrow first proof; Planner computes a draft with line items and assumptions. Live product/media evidence requires the approved dependency expansion before the full accepted journey can pass. Unknown studio/model prices are estimates, not bookings.
+3. Native cards show six looks and 24 deliverables; producer edits one shot or price; server stages a new revision. The review surface must identify that exact revision.
+4. Human approves. A single transaction checks the verified human actor, current organization membership and role, and brand/resource ownership. Under consistent locking, replay an already-committed matching authorized request before testing whether the draft is latest; a valid retry returns the same canonical shoot with replayed=true, even after a newer draft. For a new save only, atomically check the approved revision/hash against the current draft, validate all data and write once. Reject stale/unapproved revisions, conflicting edits, mismatched retries, revoked access and wrong-brand requests without new writes. A Stop is not rollback of a committed action.
+5. Refresh and restart; same conversation and canonical shoot read back. Brand B is denied through UI and REST/RPC; verify asset-path denial when the approved media dependency is included. No external sending/payment/publishing is authorized.
+
+## 3. MVP — reusable fashion product surfaces (P1)
+
+| Feature / existing task | Practical journey | Reuse and boundary |
+| --- | --- | --- |
+| [IPI-1518](https://linear.app/amo100/issue/IPI-1518), [IPI-1354](https://linear.app/amo100/issue/IPI-1354), [IPI-1510](https://linear.app/amo100/issue/IPI-1510) Brand DNA | Read permitted brand documents, cite claims, review brand draft | Native research/skills and authorized readers; real approved profile/scores in Supabase; no memory as truth. |
+| [IPI-42](https://linear.app/amo100/issue/IPI-42), [IPI-158](https://linear.app/amo100/issue/IPI-158), [IPI-1521](https://linear.app/amo100/issue/IPI-1521) Campaign and creative | Produce three directions, image moodboards, versioned PDF/deck | Native image/artifact functions where licensed and configured; authoritative campaign revision remains business data; no public sharing by default. |
+| [IPI-1451](https://linear.app/amo100/issue/IPI-1451), [IPI-1509](https://linear.app/amo100/issue/IPI-1509), [IPI-1454](https://linear.app/amo100/issue/IPI-1454) Dashboard and Planner | Contextual chat, visual budgets, image-first shoot cards | Native OPENBOT_UI, existing gallery and design system; one contextual shell. Don't build 14 dashboards as prerequisite. |
+| [IPI-1519](https://linear.app/amo100/issue/IPI-1519), [IPI-1172](https://linear.app/amo100/issue/IPI-1172) Operations | Casting before fitting before shoot, deadline reminder | Native progress/routines/activity for AI; actual dependencies/assignments belong to production schedule records. No second generic scheduler. |
+| [IPI-1520](https://linear.app/amo100/issue/IPI-1520), [IPI-1069](https://linear.app/amo100/issue/IPI-1069), [IPI-1392](https://linear.app/amo100/issue/IPI-1392), [IPI-1360](https://linear.app/amo100/issue/IPI-1360), [IPI-1120](https://linear.app/amo100/issue/IPI-1120) Assets | Shortlist approved photos, review named versions, deliver only approved transforms | Native visual UI plus Cloudinary access controls and business version/receipt; artifact files are not canonical media. |
+| [IPI-1522](https://linear.app/amo100/issue/IPI-1522), [IPI-1071](https://linear.app/amo100/issue/IPI-1071), [IPI-1523](https://linear.app/amo100/issue/IPI-1523), [IPI-1070](https://linear.app/amo100/issue/IPI-1070) Talent/CRM | Shortlist three available models and track client inquiry | Native research/assistants and review; real bookings/availability/contacts in business tables. Consent, human action and conflict-safe transaction. |
+| [IPI-1507](https://linear.app/amo100/issue/IPI-1507), [IPI-1514](https://linear.app/amo100/issue/IPI-1514) Models | Use appropriate approved model for research or image | Existing provider config and managed pins; do not assume all provider support from upstream. Test actual Gemini, model behavior and cost limits. |
+
+MVP acceptance: authorized source and version, reliable UI states, human revision approval, real data read-back, provider failures handled, two-org denial. Each workstream must have a verified consumer before schema expansion. No invented metrics, free-form approval execution or automated external writes.
+
+### Practical artifact and image setup (conditional)
+
+Reuse the official [v1.2.5 artifact contract](https://github.com/CopilotKit/OpenBot/releases/tag/v1.2.5) and [configuration](https://github.com/CopilotKit/OpenBot/blob/91145953e00c36cc91876de6c168b05c11f79d33/docs/configuration.md). Start with a private synthetic campaign brief. Verify supported versioned object storage and separate artifact origin, edition/license, quotas, export formats and native artifact sharing controls in isolated QA. Do not reuse Cloudinary as an S3 bucket without a supported contract; don't create a second media system or enable public artifact sharing. Generated concepts are drafts; approved commercial asset references remain Cloudinary/Supabase.
+
+## 4. Advanced — only after MVP gates (P2)
+
+| Feature / owner | Example | Reuse / remaining business responsibility |
+| --- | --- | --- |
+| [IPI-1527](https://linear.app/amo100/issue/IPI-1527), [IPI-1510](https://linear.app/amo100/issue/IPI-1510) Deep intelligence/learning | Weekly competitor report, suggested research skill | Native routines/check-ins and reviewed learning, provider evidence; retain only required records, defer vector/graph until measured. |
+| [IPI-1528](https://linear.app/amo100/issue/IPI-1528), [IPI-1120](https://linear.app/amo100/issue/IPI-1120) Channel specs | Instagram 9:16 vs Shopify square | Reuse verified channel rules and Cloudinary transforms; do not duplicate provider spec catalog. |
+| [IPI-1524](https://linear.app/amo100/issue/IPI-1524), [IPI-882](https://linear.app/amo100/issue/IPI-882), [IPI-1096](https://linear.app/amo100/issue/IPI-1096) Commerce/booking | Link approved jacket images to actual product; deposit confirmation | Official provider/Stripe prebuilt flows after scope; no model-generated payment success, no autonomous pay. |
+| [IPI-1525](https://linear.app/amo100/issue/IPI-1525), [IPI-338](https://linear.app/amo100/issue/IPI-338), [IPI-195](https://linear.app/amo100/issue/IPI-195) Publishing | Approve exact Instagram post and see provider receipt | Native approval UI plus the proposed idempotent Postiz provider contract, subject to owner approval and provider verification. No parallel publisher/scheduler, always review exact channel/copy/media/time. |
+| [IPI-1526](https://linear.app/amo100/issue/IPI-1526), [IPI-1073](https://linear.app/amo100/issue/IPI-1073) Analytics | Compare campaign asset clicks and conversions | Provider-confirmed actual metrics, date and denominator; native charts/report artifacts, no fake ROI. |
+| [IPI-1510](https://linear.app/amo100/issue/IPI-1510) Multi-agent automation | Research Bot delegates to Brand Knowledge or specialist model | Native delegation, limited per-Bot grants and user confirmation; no autonomous publishing. Verify v1.2.11+ compatibility before use. |
+
+Desktop packaging, Azure Windows, Kubernetes management and consumer personal edition are reference-only/deferred unless a business requirement justifies a new approved task. Do not launch a second orchestration platform.
+
+## 5. How the existing tasks change
+
+These are **proposed edits**, not status changes. Reconcile active PRs #14–17, current criteria and dependencies before executing. The 51 issues in the inspected view include architecture, DB, product and legacy cross-reference items; cross-reference tasks remain owned by their current implementation until migration destination is approved. No automatic reassignment or new duplicate epic.
+
+| Task group | Proposed simplification |
+| --- | --- |
+| IPI-1489 / IPI-1488 | Keep existing architecture and private pilot; use this catalog for prioritization, not a new architecture. |
+| IPI-1490 / IPI-1497 | Review v1.2.12 as one candidate; preserve release policy and backup/restore, do not jump blindly. |
+| IPI-1504 / IPI-1492 / IPI-1505 | Test native embedded sign-in and host-user MCP before custom identity transport; keep actual auth/RLS and two-account certification. |
+| IPI-1493 / IPI-1494 | Reuse real Planner and native AG-UI; no second agent or unsupported delegation. Verify exact version and grants. |
+| IPI-1495 / IPI-1496 | Native approval UI/Stop/replay/reconnect; retain exact domain transaction and real Mastra lifecycle proof. |
+| IPI-1508 / IPI-1509 | Native components/Playground and shell; no parallel rendering runtime. |
+| IPI-1511 / IPI-1512 / IPI-1513 / IPI-1529 / IPI-1506 | Retain reviewed schema handoff and narrow dependency closure; native operational tables are not business tables. |
+| IPI-1516–1528 | Keep necessary domain tables, test first real consumer; reduce generic duplicated state, not required business records. |
+| IPI-42 / 158 / 1354 / 1451 / 1454 / 1172 / 1069 / 1392 / 1360 / 1120 | Reuse native images/artifacts/cards/progress, retain product-specific data and exact approvals. |
+| IPI-1070 / 1071 / 1096 / 195 / 338 / 1073 / 882 | Keep CRM, booking, commerce, publishing and analytics provider truth. Later scope only. |
+
+## 6. Upgrade and implementation gates
+
+At the earlier post-merge inspection PR #26 was merged, v1.2.7 signed pin passed, but live /release returned 404, publishing controls remained incomplete, no isolated restore was proven and the native candidate had not been certified. A later Railway deployment success for 0107b56b does not prove signed release identity or licensed tenant workflows. Recheck live state once under the owning release task, not on every docs edit.
+
+Before considering the v1.2.12 candidate: verify independent reviewer and scoped App, retire old repository secret in coordinated rotation, keep automatic publishing off until approved; check protected paths and exact main, signed manifest/source/image, direct migration compatibility, database backup and isolated restore, licensed QA runtime and secure release gate. Official release notes specify 0206 → 0226 across five releases; determine direct vs staged path from actual candidate manifest, schema and evidence. Avoid schema writes in business Supabase during native OpenBot upgrade. Do not redeploy an old build or a dirty worktree.
+
+### Test commands and evidence (planned; run in appropriate owner task)
+
+Use the existing scripts and exact pinned dependency set, not a new test framework.
+
+    bun test tests/ipix-upstream-check.test.ts tests/upstream-integration.test.ts tests/upstream-upgrade-checks.test.ts tests/upstream-upgrade-publish.test.ts
+    bash scripts/verify-ipix-release-pin.sh
+    bash scripts/check-ipix-railway-image.sh
+
+After separately approved deployment, use the existing post-deploy verification workflow and script; verify linked environment and exact SHA before any Railway operation. Do not relax /release assertion. Use the existing QA fixtures and authenticated Playwright, database runner and focused Planner tests in their owning tasks.
+
+| Gate | Required evidence |
+| --- | --- |
+| Source and deployment | Exact head, signed manifest/image, CI, reviewed candidate, Railway fork SHA, health/release and bounded sanitized logs |
+| Isolation | Two real authorized QA accounts, negative direct API/RPC/Storage, expiry and revocation, no shared service token as actor |
+| Planner | Actual connected agent and tools, role/guidance once, six-look coverage, estimates vs provider facts |
+| Review | Edit exact revision, reject, stale revision, concurrent edit, approve and matching retry (including after a newer draft); revoke access or mismatch replay and verify denial; one durable record, no partial write |
+| Recovery | Reload, interruption, Stop, restart, licensed isolated backup restore; do not assume rollback-compatible schema |
+| UI | Accessible keyboard flow, mobile/desktop, component grant denial, loading/error/reconnect states; no second runtime |
+| Governance | Native deny controls plus server permission checks, no secrets in chat/logs, no unapproved external action |
+
+Record PASS/FAIL/BLOCKED/NOT VERIFIED and exact evidence in Linear and GitHub. Documentation merge is not runtime certification. Any unmet required gate stops affected execution; independent approved work can continue. No worktree deletion until verified.
+
+## 7. Maintainability
+
+Review this roadmap when a new upstream stable release is considered, not every day. Update [01 catalog](01-openbot-feature-catalog.md) version/source/status only where new behavior affects an existing task. Keep this roadmap short and link the owning technical plan instead of duplicating it. Follow [documentation index](README.md), preserve the [engineering rules](engineering-rules.md) and current ADR. Update existing issues after owner approves scope; no automated ticket creation.
+
+Sources: [official current docs index](https://github.com/CopilotKit/OpenBot/tree/main/docs), [release list](https://github.com/CopilotKit/OpenBot/releases), [version-pinned feature references](01-openbot-feature-catalog.md#6-official-reference-map-version-pinned), [Linear roadmap](https://linear.app/amo100/view/ipix-open-e511a4531c9d).

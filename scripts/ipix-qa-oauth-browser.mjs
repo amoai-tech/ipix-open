@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { chromium } from "playwright-core";
 
-const origin = "http://127.0.0.1:56121";
+const origin = "http://127.0.0.1:56421";
 const ui = "http://127.0.0.1:4175";
 const callback = `${ui}/oauth/test-callback`;
 const resource = "http://127.0.0.1:8787/mcp";

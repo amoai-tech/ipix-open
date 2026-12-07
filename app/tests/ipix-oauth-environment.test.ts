@@ -19,7 +19,7 @@ test("existing loopback QA is allowed in development", () => {
     isOAuthEnvironmentEnabled({
       dev: true,
       origin: "http://127.0.0.1:4175",
-      url: "http://127.0.0.1:56121",
+      url: "http://127.0.0.1:56421",
       key: hosted.key,
     }),
   ).toBe(true);
@@ -49,7 +49,7 @@ test.each([
     qaOrigin: "https://qa.example.test/path",
   },
   { origin: "https://127.0.0.1", qaOrigin: "https://127.0.0.1" },
-  { url: "http://127.0.0.1:56121", origin: "http://127.0.0.1:4175" },
+  { url: "http://127.0.0.1:56421", origin: "http://127.0.0.1:4175" },
 ])("fails closed on invalid or production config %#", (overrides) => {
   expect(isOAuthEnvironmentEnabled({ ...hosted, ...overrides })).toBe(false);
 });

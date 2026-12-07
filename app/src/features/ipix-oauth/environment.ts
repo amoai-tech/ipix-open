@@ -1,8 +1,8 @@
 // Build-time deployment guard, not a database authorization boundary.
 // Local QA remains available. Hosted QA needs an explicitly selected origin
 // and dedicated Supabase project; the existing production projects stay off.
-const localProject = "http://127.0.0.1:56121";
-const productionProject = "nvdlhrodvevgwdsneplk";
+const localProject = "http://127.0.0.1:56421";
+const productionProjects = new Set(["nvdlhrodvevgwdsneplk", "zjaybqqzobhyvknzfrph"]);
 const productionOrigins = new Set([
   "https://ipix-open-pilot-production.up.railway.app",
   "https://ipixai-amo-agency.vercel.app",
@@ -28,7 +28,7 @@ export function isOAuthEnvironmentEnabled(config: OAuthEnvironment): boolean {
   if (
     !qaProjectRef ||
     !/^[a-z0-9]{20}$/.test(qaProjectRef) ||
-    qaProjectRef === productionProject
+    productionProjects.has(qaProjectRef)
   )
     return false;
   if (url !== `https://${qaProjectRef}.supabase.co`) return false;

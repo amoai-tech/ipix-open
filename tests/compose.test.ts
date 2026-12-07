@@ -93,6 +93,13 @@ function runLangGraphAguiModelProbe(
         "tools.current_tools = lambda: SimpleNamespace(model='', effort='')",
         "tools.model_messages = lambda messages: messages",
         "sys.modules['src.tool_runtime'] = tools",
+        // An OpenAI-compatible model is built as `SignedChatOpenAI(model=..., **kwargs)`, which is
+        // `init_chat_model`'s own construction for `openai`: stood in for the same way.
+        "signatures = ModuleType('src.thought_signatures')",
+        "signatures.SignedChatOpenAI = lambda model, **kwargs: {'model': model, 'model_provider': 'openai'}",
+        "signatures.is_gemini = lambda model: False",
+        "signatures.signed = lambda messages, found: messages",
+        "sys.modules['src.thought_signatures'] = signatures",
         "from src import main",
         "chosen = main._model()",
         "print(json.dumps({'base_url': os.environ.get('OPENAI_BASE_URL'), **chosen}))",
@@ -114,11 +121,17 @@ function runLangGraphAguiModelProbe(
       join(dir, "fastapi", "__init__.py"),
       [
         "class FastAPI:",
+        "    def add_middleware(self, *_args, **_kwargs):",
+        "        pass",
         "    def middleware(self, *_args, **_kwargs):",
         "        def decorator(fn):",
         "            return fn",
         "        return decorator",
         "    def get(self, *_args, **_kwargs):",
+        "        def decorator(fn):",
+        "            return fn",
+        "        return decorator",
+        "    def post(self, *_args, **_kwargs):",
         "        def decorator(fn):",
         "            return fn",
         "        return decorator",
@@ -526,6 +539,42 @@ test("runs the TypeScript LangGraph engine beside the others", () => {
   );
 });
 
+/**
+ * Every Bot runs on that engine, and the server refuses a Bot it cannot reach the engine for rather
+ * than run it on its built-in agent. So the server is always told the engine's name on this network,
+ * whatever the deployment sets, as LANGGRAPH_TS_COMPOSE_AG_UI_URL: the address the server tries
+ * last, after one an operator names in LANGGRAPH_TS_AG_UI_URL and after a picked harness that is
+ * the engine (OpenBot Desktop's, which it starts as `agent-harness`).
+ *
+ * The engine is under no profile, so a plain `docker compose up` starts it, and the server does not
+ * wait on it: OpenBot Desktop starts its services by name from images it pulled, and a dependency
+ * would make it start one it never pulled.
+ */
+test("always names the TypeScript engine to the server, and does not make the server wait for it", () => {
+  const services = composeServices();
+  expect(services["agent-langgraph-ts"]?.profiles).toBeUndefined();
+  expect(services.server?.environment?.LANGGRAPH_TS_COMPOSE_AG_UI_URL).toBe(
+    "http://agent-langgraph-ts:4215/",
+  );
+  const dependsOn: unknown = services.server?.depends_on ?? {};
+  const waitsFor = Array.isArray(dependsOn)
+    ? dependsOn
+    : Object.keys(dependsOn as Record<string, unknown>);
+  expect(waitsFor).not.toContain("agent-langgraph-ts");
+
+  for (const env of [
+    {},
+    { LANGGRAPH_TS_AG_UI_URL: "" },
+    { LANGGRAPH_TS_AG_UI_URL: "http://127.0.0.1:4215/" },
+    { PICKED_HARNESS_URL: "http://agent-harness:4215/" },
+  ]) {
+    expect(
+      runComposeConfig(env).services.server.environment
+        .LANGGRAPH_TS_COMPOSE_AG_UI_URL,
+    ).toBe("http://agent-langgraph-ts:4215/");
+  }
+});
+
 test("tags the TypeScript engine's built image by the stack's project, unless LANGGRAPH_TS_IMAGE names one", () => {
   const image = (env: Record<string, string>) =>
     (
@@ -674,6 +723,43 @@ test("publishes every service that holds a secret on loopback only", () => {
       expect(["127.0.0.1:", "[::1]:"]).toContain(mapping[1]);
     }
   }
+  // The artifacts host's, which has no default port: on 127.0.0.1 alone.
+  expect(
+    [...compose.matchAll(/^\s*- "([^"\n]*?)\$\{ARTIFACTS_PORT-\}:3001"/gm)].map(
+      (mapping) => mapping[1],
+    ),
+  ).toEqual(["127.0.0.1:"]);
+});
+
+/**
+ * An artifact's page is served from the artifacts host and framed by the app. OpenBot Desktop gave
+ * the server no artifacts host, so every page read "This page can't be shown here". It names
+ * ARTIFACTS_PORT, and the file makes the host from it: 127.0.0.1 and that port, published to the
+ * same server, so it is another origin than the app's and nothing but this machine can open it.
+ * Without ARTIFACTS_PORT (`scripts/start.sh`) there is no artifacts host, as before.
+ */
+test("serves artifacts from a loopback port of their own where ARTIFACTS_PORT names one", () => {
+  type Port = { host_ip?: string; published?: string; target?: number };
+  const server = (env: Record<string, string>) =>
+    (
+      runComposeConfig(env).services as Record<
+        string,
+        { environment: Record<string, string>; ports?: Port[] }
+      >
+    ).server;
+  const desktop = server({ ARTIFACTS_PORT: "3011", APP_PORT: "3010" });
+  expect(desktop?.environment.ARTIFACTS_PUBLIC_HOST).toBe("127.0.0.1:3011");
+  expect(
+    (desktop?.ports ?? []).filter((port) => port.published === "3011"),
+  ).toEqual([
+    expect.objectContaining({
+      host_ip: "127.0.0.1",
+      published: "3011",
+      target: 3001,
+    }),
+  ]);
+  const checkout = server({});
+  expect(checkout?.environment.ARTIFACTS_PUBLIC_HOST ?? "").toBe("");
 });
 
 /**
@@ -810,7 +896,7 @@ test("passes the selected Anthropic provider and model into the picked harness",
 
 test("mounts the ChatGPT token store directory into the ChatGPT plan's engine", () => {
   const config = runEveryProfileConfig({
-    CHATGPT_PLAN_IMAGE: "openbot-agent-langgraph-agui:test",
+    CHATGPT_PLAN_IMAGE: "openbot-agent-openai-agents:test",
   });
 
   expect(config.services["agent-chatgpt-plan"].environment).toMatchObject({
@@ -1102,8 +1188,10 @@ test("starts the server once PostgreSQL is healthy, because it migrates as it st
   const server = composeServices().server;
 
   expect(server.command).toBeUndefined();
+  // And once the artifacts bucket is made and versioned, which it checks as it starts.
   expect(server.depends_on).toEqual({
     postgres: { condition: "service_healthy" },
+    "object-storage-init": { condition: "service_completed_successfully" },
   });
 });
 
@@ -1209,11 +1297,7 @@ test("gives the selected harness the same governed callback as the managed Bot",
     OPENBOT_TOOL_URL: "http://callback.example/api/agent-tools/call",
     AGENT_TOOL_TOKEN: "synthetic-callback-token",
   });
-  for (const service of [
-    "agent-harness",
-    "agent-langgraph-agui",
-    "agent-langgraph-ts",
-  ] as const) {
+  for (const service of ["agent-harness", "agent-langgraph-agui"] as const) {
     expect(config.services[service].environment).toMatchObject({
       OPENBOT_TOOL_URL: "http://callback.example/api/agent-tools/call",
       AGENT_TOOL_TOKEN: "synthetic-callback-token",
@@ -1222,6 +1306,21 @@ test("gives the selected harness the same governed callback as the managed Bot",
       "host.docker.internal=host-gateway",
     );
   }
+});
+
+/**
+ * The TypeScript engine calls nothing back: every OpenBot tool it calls is handed back over AG-UI,
+ * as a Bot somebody connects hands it back, so it holds neither the callback's address nor its
+ * secret.
+ */
+test("gives the TypeScript engine no tool callback", () => {
+  const config = runComposeConfig({
+    OPENBOT_TOOL_URL: "http://callback.example/api/agent-tools/call",
+    AGENT_TOOL_TOKEN: "synthetic-callback-token",
+  });
+  const environment = config.services["agent-langgraph-ts"].environment;
+  expect(environment.OPENBOT_TOOL_URL).toBeUndefined();
+  expect(environment.AGENT_TOOL_TOKEN).toBeUndefined();
 });
 
 /**
@@ -1280,6 +1379,8 @@ test("gives the server container addresses, not the host's loopback", () => {
     AGENT_COMPUTER_URL: "http://agent-computer:4100",
   });
   for (const [name, value] of Object.entries(environment)) {
+    // The artifacts host is the one address here a browser opens, never one the server dials.
+    if (name === "ARTIFACTS_PUBLIC_HOST") continue;
     expect(`${name}=${value}`).not.toMatch(/localhost|127\.0\.0\.1|\[::1\]/);
   }
   // Production refuses `AGENT_COMPUTER_ALLOW_PRIVATE_HOSTS`, which a local OpenBot needs.
@@ -1309,13 +1410,114 @@ test("puts the server beside the database and the Bots, and nothing a Bot can re
   const besideTheDatabase = Object.entries(services)
     .filter(([, service]) => service.networks?.includes("data"))
     .map(([name]) => name);
-  // `migrate` and `worker` for this one release, on `data` alone, as they always were.
+  // `migrate` and `worker` for this one release, on `data` alone, as they always were. The
+  // artifacts store and its bucket's set-up, on `data` alone: a Bot's computer cannot reach them.
   expect(besideTheDatabase.sort()).toEqual([
     "migrate",
+    "object-storage",
+    "object-storage-init",
     "postgres",
     "server",
     "worker",
   ]);
+  for (const name of ["object-storage", "object-storage-init"])
+    expect(services[name]?.networks).toEqual(["data"]);
+});
+
+/**
+ * Artifacts are kept in a versioned S3-compatible store, never in Postgres. The store runs beside
+ * the database with no published port; a one-shot service makes the bucket and switches versioning
+ * on, on every start, and the server waits for it; the server is pointed at it with exactly the
+ * settings it reads. One set of credentials reaches all three, so the server signs in with the key
+ * the store was started with.
+ */
+test("keeps artifacts in a versioned bucket the server waits for, on a store nothing else reaches", () => {
+  const services = composeServices();
+  const store = services["object-storage"];
+  const init = services["object-storage-init"];
+  expect(store?.image).toStartWith(
+    "ghcr.io/copilotkit/intelligence/local-object-storage@sha256:",
+  );
+  expect(init?.image).toStartWith(
+    "ghcr.io/copilotkit/intelligence/local-object-storage-init@sha256:",
+  );
+  expect(store?.volumes).toEqual(["artifacts-data:/data"]);
+  expect(
+    Object.keys(
+      (parse(composeFile()) as { volumes: Record<string, unknown> }).volumes,
+    ),
+  ).toContain("artifacts-data");
+  expect(composeFile()).not.toMatch(/^\s*- "[^"]*:9000"/m);
+  const script = init?.command?.join(" ") ?? "";
+  expect(script).toContain("mc mb --ignore-existing local/openbot-artifacts");
+  expect(script).toContain("mc version enable local/openbot-artifacts");
+  expect(init?.depends_on).toEqual({
+    "object-storage": { condition: "service_healthy" },
+  });
+  expect(services.server.depends_on?.["object-storage-init"]).toEqual({
+    condition: "service_completed_successfully",
+  });
+
+  const config = runComposeConfig({
+    OBJECT_STORAGE_ACCESS_KEY: "0123456789abcdef0123",
+    OBJECT_STORAGE_SECRET_KEY: "0123456789abcdef0123456789abcdef01234567",
+  });
+  const rendered = config.services as Record<
+    string,
+    { environment: Record<string, string>; ports?: unknown[] }
+  >;
+  expect(rendered["object-storage"]?.ports).toBeUndefined();
+  expect(rendered["object-storage-init"]?.ports).toBeUndefined();
+  expect(rendered["object-storage"]?.environment).toMatchObject({
+    MINIO_ROOT_USER: "0123456789abcdef0123",
+    MINIO_ROOT_PASSWORD: "0123456789abcdef0123456789abcdef01234567",
+  });
+  expect(rendered["object-storage-init"]?.environment).toMatchObject({
+    OBJECT_STORAGE_ACCESS_KEY: "0123456789abcdef0123",
+    OBJECT_STORAGE_SECRET_KEY: "0123456789abcdef0123456789abcdef01234567",
+  });
+  const server = rendered.server?.environment ?? {};
+  expect(
+    Object.fromEntries(
+      Object.entries(server).filter(
+        ([name]) => name.startsWith("ARTIFACTS_") || name.startsWith("S3_"),
+      ),
+    ),
+  ).toEqual({
+    // No artifacts host without ARTIFACTS_PORT (see the test below).
+    ARTIFACTS_PUBLIC_HOST: "",
+    ARTIFACTS_STORE: "s3",
+    ARTIFACTS_BUCKET: "openbot-artifacts",
+    ARTIFACTS_PREFIX: "openbot/",
+    ARTIFACTS_ENDPOINT: "http://object-storage:9000",
+    ARTIFACTS_REGION: "us-east-1",
+    ARTIFACTS_FORCE_PATH_STYLE: "true",
+    ARTIFACTS_ACCESS_KEY_ID: "0123456789abcdef0123",
+    ARTIFACTS_SECRET_ACCESS_KEY: "0123456789abcdef0123456789abcdef01234567",
+  });
+  // The artifacts store's keys are its own: a deployment's files-store keys don't change them,
+  // and Compose hands the files store none of the artifacts store's.
+  const ownKeys = runComposeConfig({
+    OBJECT_STORAGE_ACCESS_KEY: "0123456789abcdef0123",
+    OBJECT_STORAGE_SECRET_KEY: "0123456789abcdef0123456789abcdef01234567",
+    S3_ACCESS_KEY_ID: "AKIAFILESSTOREKEY000",
+    S3_SECRET_ACCESS_KEY: "files-store-secret",
+  }).services.server?.environment;
+  expect(ownKeys?.ARTIFACTS_ACCESS_KEY_ID).toBe("0123456789abcdef0123");
+  expect(ownKeys?.ARTIFACTS_SECRET_ACCESS_KEY).toBe(
+    "0123456789abcdef0123456789abcdef01234567",
+  );
+  expect(ownKeys?.S3_ACCESS_KEY_ID).toBeUndefined();
+  // The store's credentials reach the store, its set-up and the server, and no Bot.
+  const holders = Object.entries(rendered)
+    .filter(([, service]) =>
+      Object.values(service.environment ?? {}).includes(
+        "0123456789abcdef0123456789abcdef01234567",
+      ),
+    )
+    .map(([name]) => name)
+    .sort();
+  expect(holders).toEqual(["object-storage", "object-storage-init", "server"]);
 });
 
 test("hands the desktop's host-access token to the server and nothing else", () => {
@@ -1429,7 +1631,7 @@ test("addresses the server's Bots and endpoints from inside the network", () => 
 });
 
 /**
- * A Google or xAI sign-in is a file the server renews itself, so it reaches the container as the
+ * An xAI sign-in is a file the server renews itself, so it reaches the container as the
  * folder it sits in: the renewal writes a sibling and renames it over the original.
  */
 test("mounts the model sign-in folder into the server, and only there", () => {
@@ -1524,9 +1726,9 @@ const desktopGateway = {
   MODEL_GATEWAY_ANTHROPIC_URL:
     "http://server:3001/api/model-provider/anthropic",
   CLAUDE_PLAN_HARNESS_URL: "http://agent-claude-plan:4212",
-  CHATGPT_PLAN_HARNESS_URL: "http://agent-chatgpt-plan:4206",
+  CHATGPT_PLAN_HARNESS_URL: "http://agent-chatgpt-plan:4216",
   CLAUDE_PLAN_IMAGE: "openbot-agent-claude-sdk:test",
-  CHATGPT_PLAN_IMAGE: "openbot-agent-langgraph-agui:test",
+  CHATGPT_PLAN_IMAGE: "openbot-agent-openai-agents:test",
   // The person's own keys and plan token, which the server reads only to import the connection.
   OPENAI_API_KEY: "sentinel-openai-key",
   ANTHROPIC_API_KEY: "sentinel-anthropic-key",
@@ -1607,7 +1809,7 @@ test("runs a ChatGPT plan on its own engine, with the store the engine renews mo
   const plan = config.services["agent-chatgpt-plan"];
   expect(plan).toBeDefined();
   expect(plan.profiles).toEqual(["chatgpt-plan", "harness"]);
-  expect(plan.image).toBe("openbot-agent-langgraph-agui:test");
+  expect(plan.image).toBe("openbot-agent-openai-agents:test");
   expect(plan.environment).toMatchObject({
     CHATGPT_AUTH_FILE: "/root/.langchain/chatgpt-auth.json",
   });
@@ -1620,7 +1822,7 @@ test("runs a ChatGPT plan on its own engine, with the store the engine renews mo
   );
   expect(plan.ports ?? []).toEqual([]);
   expect(JSON.stringify(plan.healthcheck?.test)).toContain(
-    "127.0.0.1:4206/health",
+    "127.0.0.1:4216/health",
   );
 });
 
@@ -1635,7 +1837,7 @@ test("gives the server the gateway token, both plan engines, the connection and 
   expect(config.services.server.environment).toMatchObject({
     MODEL_GATEWAY_TOKEN: "sentinel-gateway-token",
     CLAUDE_PLAN_HARNESS_URL: "http://agent-claude-plan:4212",
-    CHATGPT_PLAN_HARNESS_URL: "http://agent-chatgpt-plan:4206",
+    CHATGPT_PLAN_HARNESS_URL: "http://agent-chatgpt-plan:4216",
     OPENBOT_AI_CONNECTION: '{"provider":"anthropic","login":"plan"}',
     OPENBOT_AI_CONNECTION_CHOSEN_AT: "2026-11-17T23:00:00Z",
     // Inside the sign-in folder the server already mounts.
@@ -1662,7 +1864,7 @@ test("tells every engine where the model gateway is, and the TypeScript engine w
   for (const service of ["agent-harness", "agent-langgraph-ts"]) {
     expect(config.services[service].environment).toMatchObject({
       CLAUDE_PLAN_HARNESS_URL: "http://agent-claude-plan:4212",
-      CHATGPT_PLAN_HARNESS_URL: "http://agent-chatgpt-plan:4206",
+      CHATGPT_PLAN_HARNESS_URL: "http://agent-chatgpt-plan:4216",
       OPENAI_API_KEY: "sentinel-gateway-token",
       ANTHROPIC_API_KEY: "sentinel-gateway-token",
     });

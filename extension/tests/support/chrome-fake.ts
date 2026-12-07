@@ -138,6 +138,8 @@ export type ChromeFake = {
   alarms: {
     created: Map<string, chrome.alarms.AlarmCreateInfo>;
     fire(name: string): void;
+    /** Wait for the listeners' own promises, as fireInstalled does; Chrome itself does not wait. */
+    fireAndWait(name: string): Promise<void>;
   };
   tabs: Map<number, chrome.tabs.Tab>;
   /**
@@ -511,6 +513,11 @@ export function installChromeFake(
       created: new Map(),
       fire(name) {
         alarmEvents.onAlarm.dispatch({ name, scheduledTime: Date.now() });
+      },
+      async fireAndWait(name) {
+        await Promise.all(
+          alarmEvents.onAlarm.dispatch({ name, scheduledTime: Date.now() }),
+        );
       },
     },
     tabs: new Map(),

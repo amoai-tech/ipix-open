@@ -113,7 +113,7 @@ export function OAuthConsentCard({
       </dl>
       <p className="text-sm text-muted-foreground">
         Allow access only if you recognize this application. iPix MCP tools read
-        authorized brand, campaign, shoot and asset summaries. The OAuth
+        authorized brand summaries. The OAuth
         identity scopes are not a database permission boundary.
       </p>
       {error && (

@@ -1,4 +1,4 @@
-import { IconChevronRight, IconUsersGroup } from "@tabler/icons-react";
+import { IconChevronRight, IconUsersGroup } from "@/components/icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
+import { failureSaid } from "@/lib/load-failure";
 import {
   replaceAppTeamGrantsMutationOptions,
   replaceSkillTeamGrantsMutationOptions,
@@ -146,8 +147,9 @@ function TeamGrantsRow({
         <ItemContent>
           <ItemTitle>Teams</ItemTitle>
           <ItemDescription role="alert">
-            {failed?.message ??
-              "Couldn't load the teams it's given to. Try again in a moment."}
+            {failed
+              ? failureSaid(failed)
+              : "Couldn't load the teams it's given to. Try again in a moment."}
           </ItemDescription>
         </ItemContent>
       </Item>
@@ -290,7 +292,7 @@ function TeamGrantsDialog({
           )}
           {error ? (
             <p className="mt-4 text-destructive text-sm" role="alert">
-              {error.message}
+              {failureSaid(error)}
             </p>
           ) : null}
         </DialogBody>

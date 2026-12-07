@@ -334,8 +334,7 @@ environment **secrets**:
 | `TAURI_SIGNING_PRIVATE_KEY` | The Tauri updater private key (`tauri signer generate`) |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | That key's password |
 
-The job also reads the existing `OPENBOT_GOOGLE_MODEL_OAUTH_*` variables and secret, as the other
-desktop builds do. Desktop Windows signing's **Sign the installer for the updater** job reads the
+Desktop Windows signing's **Sign the installer for the updater** job reads the
 two `TAURI_SIGNING_*` secrets from this environment too; nothing else outside it holds them.
 
 Put the matching updater **public** key in `plugins.updater.pubkey` in
@@ -1106,11 +1105,11 @@ A job added to `ci.yml` is covered by it without anybody updating a list.
 | `native types` | a type error in the `mobile` app, which installs from its own npm lockfile |
 | `app (real browser)`, `app (real browser, WebKit)`, `app (real browser, desktop setup window)` | the app and desktop setup window behavior only a real Chromium shows, such as layout, and following the system's light or dark, and dictation's languages in WebKit, the engine the Mac window draws with |
 | `tests` | a decision made wrongly, in isolation |
-| `python harness (agent-langgraph-agui)` and one per harness | a provider-boundary regression in that Python Bot harness |
+| `python harness (agent-crewai)` and one per harness | a provider-boundary regression in that Python Bot harness |
 | `compose config` | a Compose file an older Compose cannot read |
-| `startup (ubuntu-latest)` | the app's serve-or-build cache on Linux; Windows/macOS startup checks are opt-in through CI dispatch and required for desktop releases |
+| `startup (macos-latest)`, `startup (windows-latest)` | the app's serve-or-build cache deciding wrongly on macOS or Windows |
 | `build` | the app not compiling |
-| `component dockerfiles` | a Dockerfile a release would publish that no longer builds, or one the publish list has stopped covering |
+| `component list`, `component dockerfile (<image>)` | a Dockerfile the publish list has stopped covering, or one a release would publish that no longer builds, one check per image |
 
 None of these runs the OpenBot server. It comes as published images, which a release pins by digest
 and refuses to publish without (see [What merging does](#what-merging-does)).
@@ -1123,16 +1122,16 @@ release commit:
 
 - When the release commit changes nothing but the release files from the commit it merged onto
   (its first parent), and main's CI passed on that commit, they do not. That commit's tree has been
-  through the Linux-first suite already. The release workflow runs the missing Windows and macOS startup tests before publishing. The release files are `CHANGELOG.md` and `release-policy.json`, which
+  through all of them already. The release files are `CHANGELOG.md` and `release-policy.json`, which
   may change freely, and the `version` in `package.json`, the `OPENBOT_BACKEND_TAG` line in
   `backend-images.env` and the `openbot-desktop` version line in
   `desktop/src-tauri/Cargo.toml` and `Cargo.lock`, which may change nothing else. Only a run of `ci.yml` for a push to this repository's `main`, at
   exactly that commit, counts; a pull request's run tests a merge of the PR, not the commit, and
-  skips `component dockerfiles` unless it was labelled `full-ci`. A run still in progress is waited for, up to 40 minutes. In
+  skips the component dockerfile checks unless it was labelled `full-ci`. A run still in progress is waited for, up to 40 minutes. In
   their place the job re-runs the checks that read the files the release did change: formatting and
   lint, the desktop version against `package.json`, and every test that names
   `CHANGELOG.md` or `release-policy.json`.
-- Otherwise they all run again, including cross-platform startup: when any other path is added, removed, renamed or
+- Otherwise they all run again, as before: when any other path is added, removed, renamed or
   changed, when a version file changes more than its version, or when main's CI on that commit
   failed, was cancelled, never ran, could not be read, or was still running after the wait.
 
@@ -1151,9 +1150,7 @@ skipped check as a pass. Main's CI on the merge commit still runs every check, w
 publish gate waits for.
 
 **No secrets are required to release.** CI and **Create release PR** use only the built-in
-`GITHUB_TOKEN`. **Publish release**, **Internal build** and the desktop build workflows also pass
-`OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET` to the installer build when it is set, and build without
-it when it is not. Signed desktop builds are the exception: they read the `macos-signing` and
+`GITHUB_TOKEN`. Signed desktop builds are the exception: they read the `macos-signing` and
 `windows-signing` environments described above and in [Windows signing](windows-signing.md).
 Downloads sync signs in to AWS with GitHub's OIDC token rather than a stored key.
 
@@ -1167,8 +1164,8 @@ plan's backend a fixed Codex client version (`DEFAULT_CLIENT_VERSION` in
 with. A provider can refuse a new model to an older client while the picker keeps offering it:
 "Claude Code 2.1.259 does not support this model; version 2.1.290 or newer is required".
 
-**Model compatibility** (`.github/workflows/model-compat.yml`) is retained as an upstream-only
-manual workflow. iPix uses the targeted Model lock PR check and local model probes instead. One job per harness in `.github/published-images.json` runs
+**Model compatibility** (`.github/workflows/model-compat.yml`) checks for that daily, and by hand
+from the Actions tab. One job per harness in `.github/published-images.json` runs
 [`scripts/model-compat.ts`](../scripts/model-compat.ts), which:
 
 - lists each provider's models from the same source, with the same filter, as the picker (see
@@ -1182,12 +1179,14 @@ manual workflow. iPix uses the targeted Model lock PR check and local model prob
 
 It writes a pass, fail or skipped row per harness, image, provider and model, with the provider's
 own words, to the run's summary. On any failure the run fails and opens or updates one issue,
-**Model compatibility check failing**, and the first passing run closes it. The broad upstream workflow runs only by hand on upstream `main`, never on a pull request.
+**Model compatibility check failing**, and the first passing run closes it. It runs only on a
+schedule or by hand on `main`, never on a pull request.
 
 Each provider needs its key as a repository secret: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
-`GEMINI_API_KEY` (Google) and `XAI_API_KEY`. A provider without one is
-reported as skipped, not failed, and the summary names the missing secrets. Unbiased AI is not
-checked: it is a gateway serving its own model, not a provider's listing.
+`GEMINI_API_KEY` (Google, also used for Antigravity) and `XAI_API_KEY`. A provider without one is
+reported as skipped, not failed, and the summary names the missing secrets. TrustedRouter, a
+gateway in front of many providers, is excluded from this check. So is Privatemode, whose model
+list needs a key.
 
 **When it fails**, read the provider's words in the table:
 
@@ -1232,17 +1231,9 @@ the harness is hidden, and a conversation already set to one runs on the default
   (TypeScript) engine, `agent-langgraph-ts`) must verify at least one model on every provider it is
   locked for, or `scripts/model-lock.test.ts` fails: write its entry from a run, never empty. The
   lock can't reach main before an engine it names has its row in `shared/harnesses.json`.
-- **A new model** on a locked engine/provider pair stays hidden until verified results are merged
-  into the lock. There is no scheduled refresh. In iPix, a maintainer opens
-  [Model lock](https://github.com/amoai-tech/ipix-open/actions/workflows/model-lock.yml),
-  selects **Run workflow**, chooses the trusted branch and retained harness, and runs the check.
-  Download its `model-lock-<harness>` artifact, write and guard the lock using the commands below,
-  review the resulting change to `shared/model-lock.json`, and open a normal pull request.
-  A model verified on the source image becomes eligible for the picker after the updated lock
-  is merged and deployed; skipped probes are not verification. Upstream maintainers instead
-  dispatch [Model compatibility](https://github.com/CopilotKit/OpenBot/actions/workflows/model-compat.yml)
-  on upstream `main` with `latest,source`. If the lock changes, that run opens or updates
-  **Refresh the model lock** on `model-lock/refresh`; it does not merge the pull request.
+- **A new model** stays hidden until a daily run proves it. The run then opens or updates one pull
+  request, **Refresh the model lock**, on the branch `model-lock/refresh`, listing the models that
+  started and stopped answering and the clients that moved. Merging it lets the picker offer them.
   Every failure is asked once more before it counts. A failure that says nothing about the client
   keeps what the lock said before: the harness never started, a timeout, a rate limit, or a bare
   404 for a model the check's key can't see. A model the provider retires ("no longer available to
@@ -1252,7 +1243,7 @@ the harness is hidden, and a conversation already set to one runs on the default
   runs the **Model lock** workflow, which builds that harness, sends every listed model a request
   through it and through the published image, and fails when a model the lock verifies no longer
   answers through the change's image but still does through the published one. Models the bump
-  newly fixes can be added by a reviewed manual refresh using the procedure above.
+  newly fixes are added by the next daily refresh.
 - **The lock matches the pins.** The lock records the clients it was proven on, and
   `scripts/model-lock.test.ts` fails when a harness pins a different version (an exact
   `requirements.txt` pin, `agent-mastra/bun.lock`, or the Codex client version): a lock proven on
