@@ -60,6 +60,8 @@ function verify(
       RELEASE_PIN: "skipped",
       MASTRA_SELECTED: "false",
       MASTRA_RESULT: "skipped",
+      SUPABASE_SELECTED: "false",
+      SUPABASE_RESULT: "skipped",
       ...gates,
       QUEUE_RUN: "",
       REPOSITORY: "CopilotKit/OpenBot",
@@ -136,7 +138,7 @@ describe("verify names what failed", () => {
     ]);
   });
 
-  test("selected provenance and Mastra checks fail closed even when other checks passed", () => {
+  test("selected provenance, Mastra and Supabase checks fail closed even when other checks passed", () => {
     const provenance = verify("success skipped", undefined, {
       RELEASE_PIN_REQUIRED: "true",
       RELEASE_PIN: "skipped",
@@ -149,12 +151,23 @@ describe("verify names what failed", () => {
     });
     expect(mastra.code).toBe(1);
     expect(mastra.errors).toContain("Selected Mastra runtime check must pass.");
+    const supabase = verify("success skipped", undefined, {
+      SUPABASE_SELECTED: "true",
+      SUPABASE_RESULT: "skipped",
+    });
+    expect(supabase.code).toBe(1);
+    expect(supabase.errors).toContain(
+      "Selected Supabase local replay must pass.",
+    );
+
     expect(
       verify("success success", undefined, {
         RELEASE_PIN_REQUIRED: "true",
         RELEASE_PIN: "success",
         MASTRA_SELECTED: "true",
         MASTRA_RESULT: "success",
+        SUPABASE_SELECTED: "true",
+        SUPABASE_RESULT: "success",
       }).code,
     ).toBe(0);
   });

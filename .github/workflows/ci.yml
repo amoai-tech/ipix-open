@@ -77,6 +77,7 @@ jobs:
       ipix_mastra_docker: ${{ steps.decide.outputs.ipix_mastra_docker }}
       # The tests set aside, as JSON, for every test job's flaky-tests-quarantine step.
       flaky_tests: ${{ steps.flaky.outputs.list }}
+      ipix_supabase_local: ${{ steps.decide.outputs.ipix_supabase_local }}
       static: ${{ steps.decide.outputs.static }}
       api: ${{ steps.decide.outputs.api }}
       mobile: ${{ steps.decide.outputs.mobile }}
@@ -1423,7 +1424,7 @@ jobs:
   release-note:
     name: release note
     if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-    needs: [changes, static, api, mobile, app-browser, app-browser-webkit, app-browser-desktop, test, test-total, changed-tests, startup, langgraph-ts, python-harness, python-harness-compose, build, component-list, component-dockerfiles, ipix-release-pin]
+    needs: [changes, static, api, mobile, app-browser, app-browser-webkit, app-browser-desktop, test, test-total, changed-tests, startup, langgraph-ts, python-harness, python-harness-compose, build, component-list, component-dockerfiles, ipix-release-pin, ipix-supabase-local]
     runs-on: ubuntu-latest
     timeout-minutes: 5 # usually seconds
     permissions:
@@ -1518,6 +1519,36 @@ jobs:
       - run: docker build -f agent-mastra/Dockerfile -t ipix-mastra:ci-smoke .
       - run: bash scripts/ipix-mastra-docker-smoke.sh ipix-mastra:ci-smoke
 
+  ipix-supabase-local:
+    name: iPix Supabase local replay
+    needs: changes
+    if: needs.changes.outputs.ipix_supabase_local == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.2.0
+      - name: Reject remote arguments
+        run: |
+          if output="$(bash scripts/ipix-supabase-local-smoke.sh --remote 2>&1)"; then
+            echo "::error::Local smoke accepted a remote argument"
+            exit 1
+          fi
+          if [[ "$output" != "This smoke accepts no arguments (local only)." ]]; then
+            echo "::error::Local smoke failed without the expected remote rejection"
+            exit 1
+          fi
+      - name: Prove independent local replay twice
+        run: |
+          bash scripts/ipix-supabase-local-smoke.sh
+          bash scripts/ipix-supabase-local-smoke.sh
+
   verify:
     name: verify
     # A standard runner: it reads the other jobs' results in seconds. On the 16-core pool a
@@ -1526,7 +1557,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5 # usually seconds
     if: always()
-    needs: [changes, release-note, static, api, mobile, app-browser, app-browser-webkit, app-browser-desktop, test, test-total, changed-tests, startup, langgraph-ts, python-harness, python-harness-compose, build, component-list, component-dockerfiles, ipix-release-pin, ipix-mastra-docker]
+    needs: [changes, release-note, static, api, mobile, app-browser, app-browser-webkit, app-browser-desktop, test, test-total, changed-tests, startup, langgraph-ts, python-harness, python-harness-compose, build, component-list, component-dockerfiles, ipix-release-pin, ipix-mastra-docker, ipix-supabase-local]
     permissions:
       contents: read
       # To name the jobs that failed. A job that stopped its run at its first failure is recorded
@@ -1541,6 +1572,8 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           MASTRA_SELECTED: ${{ needs.changes.outputs.ipix_mastra_docker }}
           MASTRA_RESULT: ${{ needs.ipix-mastra-docker.result }}
+          SUPABASE_SELECTED: ${{ needs.changes.outputs.ipix_supabase_local }}
+          SUPABASE_RESULT: ${{ needs.ipix-supabase-local.result }}
           QUEUE_RUN: ${{ needs.changes.outputs.queue_run }}
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -1606,6 +1639,10 @@ jobs:
           fi
           if [ "$MASTRA_SELECTED" = true ] && [ "$MASTRA_RESULT" != success ]; then
             echo "::error::Selected Mastra runtime check must pass."
+            exit 1
+          fi
+          if [ "$SUPABASE_SELECTED" = true ] && [ "$SUPABASE_RESULT" != success ]; then
+            echo "::error::Selected Supabase local replay must pass."
             exit 1
           fi
           for result in $RESULTS; do

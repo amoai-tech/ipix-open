@@ -511,6 +511,30 @@ describe("what a changed file is", () => {
 });
 
 describe("a pull request push", () => {
+  test("business schema and tooling changes require isolated Supabase replay", () => {
+    for (const path of [
+      "supabase/config.toml",
+      "supabase/schemas/identity.sql",
+      "supabase/migrations/20261207000000_identity.sql",
+      "supabase/tests/security.sql",
+      "scripts/ipix-supabase-local-smoke.sh",
+      ".github/workflows/ci.yml",
+    ]) {
+      const decision = decide(
+        "ci",
+        PR,
+        deps({ passed: { c2: ALL_CI }, changes: { c2: [path] } }),
+      );
+      expect(decision.run.ipix_supabase_local).toBe(true);
+    }
+    const unrelated = decide(
+      "ci",
+      PR,
+      deps({ passed: { c2: ALL_CI }, changes: { c2: ["README.md"] } }),
+    );
+    expect(unrelated.run.ipix_supabase_local).toBe(false);
+  });
+
   test("Mastra dependency and provider changes require the real runtime test", () => {
     for (const path of [
       "agent-mastra/package.json",
