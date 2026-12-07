@@ -1,0 +1,14 @@
+supabase/functions/mcp/tools/fashion.ts
+  h_d6ab5cbf015cfa 79-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "296eb7ebd4a5c661ff651824eff0ec3c1046e1ce",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
