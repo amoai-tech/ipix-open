@@ -6,13 +6,15 @@ umask 077
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 [[ ! -e "$root/supabase/.temp/project-ref" ]] || { echo "Refusing linked repository." >&2; exit 1; }
 [[ -z "$(find "$root/supabase/migrations" "$root/supabase/schemas" -type l -print)" ]] || { echo "Refusing symlinked schema inputs." >&2; exit 1; }
-# Review each new migration by adding its generated filename to this inventory.
-# The first two migrations are deployed, immutable historical artifacts.
-migrations=(
-  20261207093706_core_identity.sql
-  20261207111057_core_shoot.sql
-  20261207135600_core_schema_quality.sql
-)
+# Review every migration by adding its generated filename and SHA-256.
+# Deployed migrations are immutable; an undeployed replacement needs review.
+migration_checksums="$(cat <<'CHECKSUMS'
+7231efe7fe0ea4e74653b5379eca44a48d1cffcdee03ccaf6bf80329b1d5c2e2  20261207093706_core_identity.sql
+83b0f51ec5e24f6ebb83b4be7a62f4d6c923d621d25634b3eef25f60d923a918  20261207111057_core_shoot.sql
+ebead4a6b0711850495a99de530a58c8197fa8b3ca8de87a724d764abaa53353  20261207135600_core_schema_quality.sql
+CHECKSUMS
+)"
+mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
 [[ -z "$(find "$root/supabase/tests" -type l -print)" ]]
 [[ -f "$root/supabase/database.types.ts" && ! -L "$root/supabase/database.types.ts" ]]
 [[ -n "$(find "$root/supabase/schemas" -type f -name '*.sql' -print -quit)" ]]
@@ -20,10 +22,7 @@ expected_files="$(printf '%s\n' "${migrations[@]}")"
 [[ "$(find "$root/supabase/migrations" -type f -name '*.sql' -printf '%P\n' | sort)" == "$expected_files" ]]
 (
   cd "$root/supabase/migrations"
-  sha256sum -c <<'CHECKSUMS'
-7231efe7fe0ea4e74653b5379eca44a48d1cffcdee03ccaf6bf80329b1d5c2e2  20261207093706_core_identity.sql
-83b0f51ec5e24f6ebb83b4be7a62f4d6c923d621d25634b3eef25f60d923a918  20261207111057_core_shoot.sql
-CHECKSUMS
+  sha256sum --strict -c <<<"$migration_checksums"
 )
 # Force local Docker socket and discard environment/config secrets.
 # A private scratch HOME prevents inheriting hosted profiles.
@@ -111,11 +110,11 @@ import json
 import subprocess
 import sys
 
-candidate = ipaddress.IPv4Network(sys.argv[1])
+candidate = ipaddress.IPv4Network(sys.argv[1], strict=True)
 assert candidate.subnet_of(ipaddress.IPv4Network("10.0.0.0/8"))
 assert 24 <= candidate.prefixlen <= 28
 ids = subprocess.check_output(["docker", "network", "ls", "-q"], text=True).split()
-networks = json.loads(subprocess.check_output(["docker", "network", "inspect", *ids]))
+networks = json.loads(subprocess.check_output(["docker", "network", "inspect", *ids])) if ids else []
 occupied = [ipaddress.ip_network(config["Subnet"], strict=False)
             for network in networks for config in network["IPAM"].get("Config") or []
             if config.get("Subnet")]
@@ -129,7 +128,9 @@ fi
 network_id="$(docker_local network create "${network_args[@]}" -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network")"
 [[ "$(docker_local network inspect "$network" --format '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}')" == 127.0.0.1 ]]
 cleanup_allowed=true
-# Compare declarative state against migration history, not the running database.
+# Compare declarative state against migration history in temporary shadow DBs.
+# --network-id places those containers on our owned loopback network; no running
+# application stack is required. The explicit network also avoids exhausted default pools.
 # CLI 3.2.0 has no --exit-code; fail if generation adds even one new migration.
 cli --network-id "$network" db schema declarative sync --no-apply --strict-coverage --no-cache -f unexpected_schema_drift >"$scratch/declarative.log" 2>&1
 [[ "$(find "$scratch/supabase/migrations" -type f -name '*.sql' -printf '%P\n' | sort)" == "$expected_files" ]] || { echo "Declarative schema drift detected." >&2; exit 1; }
@@ -154,8 +155,17 @@ done
 local_psql() {
   docker_local exec "supabase_db_$project" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c "$1"
 }
-tables="$(local_psql "select string_agg(c.relname,',' order by c.relname) from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','planner','talent');")"
-[[ "$tables" == 'brands,org_members,organizations,profiles,shoot_deliverables,shoot_plan_approvals,shoots,shot_deliverable_links,shot_list,shot_type_references' ]]
+# Enforce the approved exact inventory, including schema names; never ignore extras.
+expected_tables="$(printf '%s\n' \
+  public.brands public.org_members public.organizations public.profiles \
+  shoot.shoot_deliverables shoot.shoot_plan_approvals shoot.shoots \
+  shoot.shot_deliverable_links shoot.shot_list shoot.shot_type_references | LC_ALL=C sort)"
+tables="$(local_psql "select n.nspname || '.' || c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','ipix_private','planner','talent');" | LC_ALL=C sort)"
+if [[ "$tables" != "$expected_tables" ]]; then
+  echo "Unexpected business table inventory (expected vs actual):" >&2
+  diff -u <(printf '%s\n' "$expected_tables") <(printf '%s\n' "$tables") >&2 || true
+  exit 1
+fi
 ledger="$(local_psql "select string_agg(version,',' order by version) from supabase_migrations.schema_migrations;")"
 versions=()
 for migration in "${migrations[@]}"; do versions+=("${migration%%_*}"); done
