@@ -148,12 +148,39 @@ def check_shoot_http(ta, tb, te, fixtures):
     assert shoot_rpc("save_approved_shoot", ta, {"p_approval_id": rejected["id"]})["code"] == "NOT_APPROVED"
     assert shoot_rpc("decide_shoot_plan_revision", ta, decision(invalid, "approved"))["ok"]
     assert shoot_rpc("save_approved_shoot", ta, {"p_approval_id": invalid["id"]})["code"] == "INVALID_PLAN"
-    assert shoot_rpc("list_shoot_references", ta, {}) == []
+    # Read the complete reviewed catalog through the existing authenticated RPC.
+    seed_path, = (Path(__file__).resolve().parents[1] / "migrations").glob("*_seed_shot_type_references.sql")
+    expected = json.loads(seed_path.read_text().split("$catalog$")[1])
+    catalog = shoot_rpc("list_shoot_references", ta, {})
+    by_key = {row["reference_key"]: row for row in catalog}
+    assert len(catalog) == len(by_key) == len(expected) == 49
+    assert [{k: by_key[row["reference_key"]][k] for k in row} for row in expected] == expected
+    assert all("has_preview" not in row and "image_url" not in row for row in catalog)
+    assert shoot_rpc("list_shoot_references", tb, {}) == catalog
+    assert shoot_rpc("list_shoot_references", te, {}) == []
+    shoot_rpc("list_shoot_references", None, {}, (401, 403, 404))
+    reference_id = by_key["clothing_model_full_body_front"]["id"]
+    assert all(shot["reference_id"] == reference_id for shot in detail["shots"])
+    # Second real QA organization: approve/save through the same operator RPC,
+    # never by inserting approval or shoot rows directly. Automated test decisions only.
+    b_approval = fixtures["http-approve-b"]
+    assert shoot_rpc("decide_shoot_plan_revision", ta, decision(b_approval, "approved"))["code"] == "FORBIDDEN"
+    assert shoot_rpc("decide_shoot_plan_revision", tb, decision(b_approval, "approved"))["ok"]
+    b_save = shoot_rpc("save_approved_shoot", tb, {"p_approval_id": b_approval["id"]})
+    assert b_save["ok"]
+    b_retry = shoot_rpc("save_approved_shoot", tb, {"p_approval_id": b_approval["id"]})
+    assert b_retry["replayed"] and b_retry["shootId"] == b_save["shootId"]
+    b_sid = {"p_shoot_id": b_save["shootId"]}
+    b_detail = shoot_rpc("get_saved_shoot", tb, b_sid)
+    assert b_detail["ok"] and len(b_detail["shots"]) == len(b_detail["links"]) == 24
+    assert all(shot["reference_id"] == reference_id for shot in b_detail["shots"])
+    assert shoot_rpc("get_saved_shoot", ta, b_sid)["code"] == "NOT_FOUND"
     # Revoke the actual local Auth session, then reuse its signed access JWT.
     # The account and membership still exist; only the session was removed.
     request("/auth/v1/logout?scope=local", ta, "POST", expected=(204,))
     assert shoot_rpc("get_shoot_plan_approval", ta, aid)["code"] == "UNAUTHENTICATED"
     assert shoot_rpc("get_saved_shoot", ta, sid)["code"] == "UNAUTHENTICATED"
+    assert shoot_rpc("list_shoot_references", ta, {}) == []
     assert shoot_rpc("save_approved_shoot", ta, aid)["code"] == "UNAUTHENTICATED"
     assert shoot_rpc("decide_shoot_plan_revision", ta, decision(approved, "approved"))["code"] == "UNAUTHENTICATED"
     print(f"PASS: {checks} real shoot HTTP requests; exact approval, cross-tenant/revoked denial, concurrent save, rejection, invalid child rollback and readback.")
