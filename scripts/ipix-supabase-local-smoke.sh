@@ -9,16 +9,18 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 # First package is deliberately dependency-closed. Extend with the next
 # package's exact migration and tests, never silently skip new SQL.
 migration=20261207093706_core_identity.sql
+shoot_migration=20261207111057_core_shoot.sql
 [[ -z "$(find "$root/supabase/tests" -type l -print)" ]]
 [[ -f "$root/supabase/database.types.ts" && ! -L "$root/supabase/database.types.ts" ]]
-[[ "$(find "$root/supabase/schemas" -name '*.sql' -printf '%f\n' | sort)" == $'01_identity.sql\n02_identity_functions.sql\n03_identity_security.sql' ]]
-[[ "$(find "$root/supabase/migrations" -name '*.sql' -printf '%f\n')" == "$migration" ]]
+[[ "$(find "$root/supabase/schemas" -name '*.sql' -printf '%f\n' | sort)" == $'01_identity.sql\n02_identity_functions.sql\n03_identity_security.sql\n04_shoot.sql\n05_shoot_functions.sql\n06_shoot_security.sql' ]]
+[[ "$(find "$root/supabase/migrations" -name '*.sql' -printf '%f\n' | sort)" == "$migration"$'\n'"$shoot_migration" ]]
 cat "$root"/supabase/schemas/0[123]_identity*.sql | cmp - "$root/supabase/migrations/$migration"
+cat "$root"/supabase/schemas/0[456]_shoot*.sql | cmp - "$root/supabase/migrations/$shoot_migration"
 # Force local Docker socket and discard environment/config secrets.
 # A private scratch HOME prevents inheriting hosted profiles.
 scratch="$(mktemp -d)"
 mkdir -p "$scratch/home" "$scratch/supabase/migrations" "$scratch/supabase/schemas"
-cp "$root/supabase/migrations/$migration" "$scratch/supabase/migrations/"
+cp "$root/supabase/migrations/$migration" "$root/supabase/migrations/$shoot_migration" "$scratch/supabase/migrations/"
 project="ipixcore$(basename "$scratch" | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]' | tail -c 12)"
 network="$project-loopback"
 docker_local() { env -i PATH="$PATH" HOME="$scratch/home" DOCKER_HOST=unix:///var/run/docker.sock docker "$@"; }
@@ -110,11 +112,11 @@ local_psql() {
   docker_local exec "supabase_db_$project" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c "$1"
 }
 tables="$(local_psql "select string_agg(c.relname,',' order by c.relname) from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','planner','talent');")"
-[[ "$tables" == 'brands,org_members,organizations,profiles' ]]
+[[ "$tables" == 'brands,org_members,organizations,profiles,shoot_deliverables,shoot_plan_approvals,shoots,shot_deliverable_links,shot_list,shot_type_references' ]]
 ledger="$(local_psql "select string_agg(version,',' order by version) from supabase_migrations.schema_migrations;")"
-[[ "$ledger" == "${migration%%_*}" ]]
+[[ "$ledger" == "${migration%%_*},${shoot_migration%%_*}" ]]
 # Execute the negative ledger check inside a transaction; no synthetic row persists.
-ledger_sql="do \$\$ begin if (select array_agg(version order by version) from supabase_migrations.schema_migrations) is distinct from array['${migration%%_*}']::text[] then raise exception 'Unexpected migration ledger.'; end if; end \$\$;"
+ledger_sql="do \$\$ begin if (select array_agg(version order by version) from supabase_migrations.schema_migrations) is distinct from array['${migration%%_*}','${shoot_migration%%_*}']::text[] then raise exception 'Unexpected migration ledger.'; end if; end \$\$;"
 local_psql "$ledger_sql"
 if local_psql "begin; insert into supabase_migrations.schema_migrations(version) values ('20990101000000'); $ledger_sql rollback;" >"$scratch/ledger-negative.log" 2>&1; then
   echo "Unexpected migration ledger accepted." >&2; exit 1
@@ -129,8 +131,15 @@ docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v O
 python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" verify "$scratch/identity-session.json"
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity_claim_email.sql"
 docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity.sql"
-cli db lint --schema public,ipix_private --level warning --fail-on warning
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/shoot.sql"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/shoot_http_fixture.sql"
+local_psql "select jsonb_object_agg(workflow_run_id,jsonb_build_object('id',id,'revision',revision,'plan_hash',plan_hash)) from shoot.shoot_plan_approvals where workflow_run_id like 'http-%';" >"$scratch/shoot-fixtures.json"
+python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" shoot "$scratch/identity-session.json" "$scratch/shoot-fixtures.json"
+[[ "$(local_psql 'select count(*) from shoot.shoots;')" == 1 ]]
+[[ "$(local_psql 'select count(*) from shoot.shot_list;')" == 24 ]]
+[[ "$(local_psql 'select count(*) from shoot.shot_deliverable_links;')" == 24 ]]
+cli db lint --schema public,ipix_private,shoot --level warning --fail-on warning
 cli db advisors --type security --level warn --fail-on error
 cli gen types --schema public 2>"$scratch/types.log" | python3 -I "$root/supabase/tests/normalize_types.py" >"$scratch/database.types.ts"
 cmp "$scratch/database.types.ts" "$root/supabase/database.types.ts"
-echo "PASS: four local services, loopback only, four business tables, exact migration ledger, lint and generated types."
+echo "PASS: four local services, loopback only, ten business tables, exact migration ledger, lint and generated types."
