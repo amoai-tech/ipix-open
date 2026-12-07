@@ -1,0 +1,18 @@
+.claude/skills/mastra/references/planner-migration.md
+  h_d6ab5cbf015cfa 3,8,16
+tests/ipix-live-verifier.test.ts
+  h_d6ab5cbf015cfa 36-45
+tests/ipix-runtime-pin.test.ts
+  h_d6ab5cbf015cfa 40-46,50,87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "08c4adbf5581756e692fc8ea613290b5d1fccbd6",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
