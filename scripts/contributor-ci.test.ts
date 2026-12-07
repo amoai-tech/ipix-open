@@ -258,7 +258,7 @@ describe("contributor CI looks when CI starts or finishes, not on a tight timer"
       workflow_run?: { workflows: string[]; types: string[] };
       schedule?: { cron: string }[];
     };
-    jobs: Record<string, { "runs-on": string }>;
+    jobs: Record<string, { "runs-on": string; if?: string }>;
   };
   const ROOT = join(import.meta.dir, "..");
   const read = (path: string) =>
@@ -287,16 +287,13 @@ describe("contributor CI looks when CI starts or finishes, not on a tight timer"
     }
   });
 
-  test("it is woken when a run of each watched workflow is requested and when one completes", () => {
-    const names = [
-      ".github/workflows/ci.yml",
-      ".github/workflows/desktop.yml",
-    ].map((path) => read(path).name);
-    expect(workflow.on.workflow_run?.workflows.sort()).toEqual(names.sort());
-    expect(workflow.on.workflow_run?.types.sort()).toEqual([
-      "completed",
-      "requested",
-    ]);
+  test("iPix cannot automatically start the upstream-only contributor controller", () => {
+    expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"]);
+    expect(workflow.jobs.yield?.if).toBe(
+      "github.repository == 'CopilotKit/OpenBot'",
+    );
+    expect(workflow.on.workflow_run).toBeUndefined();
+    expect(workflow.on.schedule).toBeUndefined();
   });
 
   test("its own run waiting behind another is never the team waiting", () => {

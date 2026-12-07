@@ -73,11 +73,7 @@ jobs:
       artifact: openbot-windows-signed-${{ github.run_id }}-${{ github.run_attempt }}
       # Whether the build carries the updater: every build but a pinned candidate or beta.
       updater: ${{ steps.build.outputs.updater }}
-    if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.signing-mode == 'keyvault') ||
-      (github.event_name == 'pull_request' && github.event.action == 'labeled' &&
-       github.event.label.name == 'windows-signing' &&
-       github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' && inputs.signing-mode == 'keyvault'
     environment: windows-signing
     permissions:
       contents: read

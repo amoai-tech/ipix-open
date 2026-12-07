@@ -52,6 +52,24 @@ describe("the budget, before a pull request merges", () => {
       expect(started(jobs)).toBeLessThanOrEqual(total(count, run.name));
   });
 
+  test("iPix retains bounded standard-runner timeouts and the global job cap", () => {
+    const count = pullRequestJobs(workflows, REPOSITORY, file);
+    expect(file.limits["pull request jobs"]).toBe(82);
+    expect(file.limits["time limit"]).toBe(30);
+    expect(file.limits["matrix legs"]["ci.yml/startup"]).toBe(3);
+    expect(
+      count.jobs
+        .filter((job) => (job.limit ?? 0) > 30)
+        .map((job) => job.where)
+        .sort(),
+    ).toEqual([
+      "ci.yml/app-browser-webkit",
+      "desktop-upgrade.yml/upgrade",
+      "model-lock.yml/check",
+    ]);
+    expect(count.jobs.every((job) => (job.limit ?? 0) <= 60)).toBe(true);
+  });
+
   test("a workflow over every limit fails, saying what is over", () => {
     const over = join(FIXTURES, "over-budget");
     const budgets = parseBudgets(
@@ -98,10 +116,10 @@ describe("a job's condition on a pull request", () => {
         `${EXPRESSION} !cancelled() && (github.event_name == 'pull_request' || (needs.legs.result == 'success' && needs.legs.outputs.releases != '[]')) }}`,
       ),
     ).toBe(true);
-    // Windows signing runs only by hand or for a label, never for a push.
+    // iPix Windows signing runs only by hand, never for a PR or its labels.
     expect(
       on(
-        "(github.event_name == 'workflow_dispatch' && inputs.signing-mode == 'keyvault') || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'windows-signing' && github.event.pull_request.head.repo.full_name == github.repository)",
+        "github.event_name == 'workflow_dispatch' && inputs.signing-mode == 'keyvault'",
       ),
     ).toBe(false);
   });

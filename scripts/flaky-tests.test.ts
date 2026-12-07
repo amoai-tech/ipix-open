@@ -339,7 +339,7 @@ describe("the token stays out of the test steps", () => {
     expect(run.stdout).toContain("no list of them was written");
   }, 60_000);
 
-  test("ci.yml: every job that runs tests reads the list first, and no step that runs tests holds a token", () => {
+  test("ci.yml: every test job receives an empty quarantine and no test step holds a token", () => {
     // Regression, 5 December: a token in the test shard's step also broke the upstream upgrade,
     // which runs that job's `run` steps itself and refuses a value it cannot read
     // (scripts/integrate-upstream.ts, ciChecks).
@@ -363,14 +363,29 @@ describe("the token stays out of the test steps", () => {
     const jobs = Object.entries(workflow.jobs).filter(([, job]) =>
       (job.steps ?? []).some((step) => runsTests.test(step.run ?? "")),
     );
-    // Regression, 5 December: each test job read the issues itself, a request a job, and with the
-    // watch the repository's token ran out. `changes` reads them once a run, for every job.
+    // The upstream wrapper stays useful for reporting retries. In iPix, an issue
+    // must never silently make a required test pass. Assert the exact empty list
+    // producer, its wiring and the absence of network quarantine readers.
     const reads = Object.entries(workflow.jobs).filter(([, job]) =>
       (job.steps ?? []).some((step) =>
         /flaky-tests\.ts quarantine/.test(step.run ?? ""),
       ),
     );
-    expect(reads.map(([id]) => id)).toEqual(["changes"]);
+    expect(reads).toEqual([]);
+    const changes = workflow.jobs.changes as typeof workflow.jobs.changes & {
+      outputs?: Record<string, string>;
+      steps?: { id?: string; run?: string; env?: Record<string, unknown> }[];
+      permissions?: Record<string, string>;
+    };
+    const producer = changes.steps?.find((step) => step.id === "flaky");
+    expect(producer?.run).toBe(
+      'echo \'list={"tests":{}}\' >> "$GITHUB_OUTPUT"',
+    );
+    expect(producer?.env ?? {}).toEqual({});
+    expect(changes.outputs?.flaky_tests).toBe(
+      `${"$"}{{ steps.flaky.outputs.list }}`,
+    );
+    expect(changes.permissions?.issues).toBeUndefined();
     expect(jobs.map(([id]) => id).sort()).toEqual([
       "app-browser",
       "app-browser-desktop",
@@ -426,6 +441,9 @@ test("the watch reads the notes of every job that runs tests, and of no other, a
     "workflow_dispatch",
     "workflow_run",
   ]);
+  expect(watch.jobs.watch.if).toContain(
+    "github.repository == 'CopilotKit/OpenBot'",
+  );
   expect(watch.jobs.watch.if).not.toContain("pull_request");
   expect(watch.jobs.watch.if).toContain(
     "github.event.workflow_run.event == 'merge_group'",

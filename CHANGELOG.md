@@ -12,6 +12,12 @@ Newest first. `Unreleased` is what is on `main` and not yet tagged.
 
 **Before upgrading.**
 
+- **iPix compatibility extension:** the fork adopts these two older upstream deprecations in
+  this upgrade. Their original release history is retained below; iPix extends both sunset
+  dates to 2028-01-03 to preserve the minimum 365-day compatibility window.
+  - `GET /api/v2/organizations/{organizationId}/bots/{botId}/apps/{appId} query actions`: send the actions in a body with readBotApp instead. Sunset 2028-01-03.
+  - `GET /api/v2/organizations/{organizationId}/people/{personId}/recording-titles`: send the ids in a body with readRecordingTitles instead. Sunset 2028-01-03.
+
 - **Seven migrations and no downtime.** The database goes from `0219_action_policy_rules`, where
   1.2.11 left it, to `0226_close_moved_on_approvals`. Every one leaves a database that 1.2.11's
   server still works against, so servers roll one by one and 1.2.11 keeps serving while they do:

@@ -73,8 +73,6 @@ jobs:
       # To read which jobs passed on the commits this one sits on, and to cancel this run at its
       # first failure (.github/actions/stop-on-failure).
       actions: read
-      # To read the tests set aside (the open flaky-test issues), once for the whole run.
-      issues: read
     outputs:
       ipix_mastra_docker: ${{ steps.decide.outputs.ipix_mastra_docker }}
       # The tests set aside, as JSON, for every test job's flaky-tests-quarantine step.
@@ -130,9 +128,8 @@ jobs:
           # main's own run of the same push.
           WORKFLOW_NAME: ${{ github.workflow }}
         run: bun scripts/ci-changes.ts ci
-      # The tests set aside, read here once for the run with one request, and handed to each test
-      # job, whose steps hold no token (scripts/flaky-tests.ts). A read that fails, a rate limit
-      # included, sets nothing aside with a warning and never fails this job.
+      # iPix does not quarantine required tests. Every test job receives the same empty
+      # list, without reading GitHub issues or giving test steps a token.
       - id: flaky
         name: No test quarantine in iPix CI
         run: echo 'list={"tests":{}}' >> "$GITHUB_OUTPUT"
