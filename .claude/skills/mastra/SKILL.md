@@ -7,7 +7,7 @@ description: "Use when migrating or reviewing the iPix fashion Production Planne
 
 **Source — ADAPT:** https://github.com/amoai-tech/ipixai/tree/13bf2af385ebbe68a78c652daf5cffa3db95df24/src/mastra
 
-**Target:** Standalone `ipix-open`, under [owner-directed PR #3](https://github.com/amoai-tech/ipix-open/pull/3) (unmerged at the 2026-11-23 review checkpoint; verify current state). The legacy `ipixai` runtime is migration source **only**, not a service that the completed app calls. Follow [shared boundaries](../README-ipix.md#architecture-status-and-ownership).
+**Target:** Standalone `ipix-open`, under the merged [owner-directed PR #3](https://github.com/amoai-tech/ipix-open/pull/3) and IPI-1489 owner decision (verify current state). The legacy `ipixai` runtime is migration source **only**, not a service that the completed app calls. Follow [shared boundaries](../README-ipix.md#architecture-status-and-ownership).
 
 ## First inspect the native harness
 
@@ -18,7 +18,7 @@ description: "Use when migrating or reviewing the iPix fashion Production Planne
 ## Migration procedure
 
 1. Inspect the legacy Planner dependency closure, current installed `@mastra/core` and Bun compatibility. **COPY+CLEAN** pure planning logic; **ADAPT** auth, imports, storage, workflow persistence and platform-specific code; **DROP** obsolete Next.js routes and duplicate transports.
-2. **Default to an isolated iPix Planner service within this same `ipix-open` repository**; keep the generic `agent-mastra/` harness unchanged and treat it as a **REFERENCE ONLY** pattern. PR #3 lists that harness as a candidate; this source inspection shows it is shared, so reconcile that candidate with IPI-1493 before implementation. Reuse a process only if its per-Bot identity, tool grants, secrets, memory and agent selection are independently proven isolated. Never depend on a deployed legacy-repo service.
+2. **Use the approved isolated iPix Planner service destination `services/ipix-planner/` within this same `ipix-open` repository** (IPI-1489 owner acceptance, 2026-12-07); keep the generic `agent-mastra/` harness unchanged and treat it as a **REFERENCE ONLY** pattern. Coordinate IPI-1493 before implementation. Prove per-Bot identity, tool grants, secrets, memory and agent selection before enabling it. Never depend on a deployed legacy-repo service.
 3. Default-deny tools. Start with planning and authorized reads; do not expose computer/shell, broad MCP, publish/pay/delete, or writes on model request.
 4. Verify **per-user** Supabase identity and current membership at the trusted server. Never treat OpenBot session, model text, browser orgId, or shared agent token as business authorization.
 5. Before any test run, prove a nonproduction Supabase target **and isolated Mastra memory**; synthetic requests can still create threads/working-memory rows. Stop if the storage boundary is uncertain.

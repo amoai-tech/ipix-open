@@ -10,14 +10,14 @@ This change hardens the existing OpenBot integration; it does not upgrade the so
 4. The publishing job independently reads the baseline from trusted main, checks the exact published stable upstream release and tag, recomputes the clean merge and rejects stale candidates or changes to config/ipix. It has only a read-only default token; the scoped App is the only publishing credential. Full CI is selected for same-repository upgrade branches. Merge groups must pass the provenance job; it checks the combined tree against the event's base SHA and verifies the signed pin if the upstream record changed. Ordinary release-only groups do not need a yet-unpublished upstream artifact. Public release metadata, manifest and attestation bundles are downloaded without fork credentials; GitHub CLI verifies the local bundle against the official signer.
 5. Upgrade PRs must align package.json, backend-images.env, release-policy.json, .openbot-upstream.json and Dockerfile.railway with the official release. The required upstream-upgrade PR CI gate verifies the attested upstream manifest, version, migration target and image digest. A clean merge can still need operator edits and review to align release pins; Upgrade CI must fail until they agree. Ordinary and unpublished release PRs use the native release CI; they do not require a not-yet-published upstream manifest.
 6. Before deployment, record actual running Railway fork SHA, native database starting schema, an independently verified backup, isolated migration/restore proof, and human approval. Use an approved logical PostgreSQL backup/restore procedure or eligible managed backup entitlement; do not expose credentials or run migrations against iPix business Supabase.
-7. Run the manual Verify live iPix release workflow from main after an approved deployment. It verifies public health, the signed vendor manifest build SHA (not the fork baseline) and anonymous access; it does not prove the Railway fork SHA, signed-in workflows, entitlement or isolation. Separately certify the exact Railway deployment, Google login, both fashion coworkers, refresh/restart persistence, approval and two-account isolation with isolated test identities. Never test destructive actions on real customers.
+7. Run the manual **Verify live iPix public smoke** workflow from main after an approved deployment. It verifies public health and anonymous denial only. Use the separate internal-release evidence procedure below to verify the vendor build identity; neither check alone proves the Railway fork SHA, signed-in workflows, entitlement or isolation. Separately certify the exact Railway deployment, Google login, both fashion coworkers, refresh/restart persistence, approval and two-account isolation with isolated test identities. Never test destructive actions on real customers.
 
 ## Verification
 
 - `bun test tests/ipix-upstream-check.test.ts tests/upstream-upgrade-checks.test.ts tests/upstream-upgrade-publish.test.ts scripts/ci-changes.test.ts scripts/ipix-ci-policy.test.ts tests/ipix-default-package.test.ts tests/ipix-tenant-package.test.ts`
 - `bash scripts/verify-ipix-release-pin.sh` (requires network access to the official public release and attestation API, GitHub CLI local-bundle support, curl and jq; no upstream credential).
 - `bash scripts/check-ipix-railway-image.sh` (build and inspect; no customer data).
-- `bash scripts/verify-ipix-live.sh`.
+- `bash scripts/verify-ipix-live.sh --public-only` (read-only public smoke; use the internal-release evidence procedure below for release identity).
 
 ## References used
 
@@ -30,3 +30,51 @@ This change hardens the existing OpenBot integration; it does not upgrade the so
 - REFERENCE https://docs.railway.com/volumes/backups and https://docs.railway.com/deployments/github-autodeploys — external operator gates; no production deployment from this PR.
 
 Tracking: https://linear.app/amo100/issue/IPI-1490
+
+
+## Runtime-only Railway upgrade (IPI-1530)
+
+Owner-approved 2026-12-07: the deployed web runtime may advance independently of
+the integrated source checkout. `config/openbot-runtime.json` pins the release
+source, original image build commit, exact signed OCI digest, source archive
+SHA-256, vendor managed Mastra image and migration/recovery policy. The
+`.signed` files in `config/openbot-release/` retain the publisher's exact bytes;
+do not reformat them. Verify with the existing release-pin script, official
+portable bundles and vendor Cosign key. The managed Mastra component uses
+GitHub keyless provenance from images.yml, not the backend key. Dockerfile.railway downloads only the
+authenticated archive hash and compiles its native frontend with config/ipix;
+no old server rebuild, floating image tag or build-identity override. The
+Dockerfile BuildKit frontend is pinned to the exact previously tested digest,
+and the release verifier requires that directive.
+
+The integrated source version, backend-images.env, release-policy.json and
+.openbot-upstream.json remain the actual v1.2.7 checkout. Four reviewed local
+source differences are explicitly pinned: the generator's local default is
+replaced by the same explicit TENANT_PACKAGE_DIR, harness localInstall flags
+apply to local orchestration only, and the local model lock corresponds to the
+independently pinned local Mastra source. Do not copy that lock into the vendor
+frontend/backend or claim the vendor managed harness uses the newer local
+Mastra version. Both v1.2.7 and v1.2.12 vendor source locks use core 1.82.0;
+local agent-mastra retains its 1.87.0 pin. The authenticated vendor component
+contains CLI 1.38.0 and Bun 1.4.5 (the native Dockerfile uses Bun 1.4-alpine);
+these are independently checked without relaxing the local Bun 1.4.3 check. Confirm actual native managed
+harness compatibility at staging. Any new local runtime-affecting source
+difference must be explicitly integrated into the build or reviewed; the
+release verifier refuses unknown differences rather than silently dropping
+them. A later source integration must reconcile the runtime pin explicitly.
+
+CI evaluates release-input changes on all PRs and merge groups, including
+ordinary branch names. It authenticates both release files, verifies the backend key signature and managed component attestation and builds/inspects the actual Railway image, then runs the existing managed Mastra smoke against the
+pinned vendor component. Unrelated
+PRs skip these expensive steps only after a validated base comparison. No new
+workflow or automation flag is enabled.
+
+The native /release endpoint is loopback-only. The existing workflow checks
+public health and anonymous denial ONLY. For release certification, an
+authorized operator selects the exact Railway deployment, obtains its internal
+/release JSON through Railway SSH (curl http://127.0.0.1:3001/release), and
+runs `bash scripts/verify-ipix-live.sh --internal-release-file /absolute/path/to/release.json`
+from the exact reviewed revision. Independently bind that evidence to the
+actual deployed fork SHA, immutable image, and authenticated journeys. Never
+override OPENBOT_BUILD_* to hide mismatches or publish /release publicly.
+Retain all staging, human review, entitlement, backup and restore gates.

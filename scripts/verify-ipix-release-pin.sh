@@ -2,6 +2,98 @@
 # Read-only release certification: never starts a server or applies a migration.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Runtime-only releases have their own pin. The integrated source baseline is not advanced.
+# The checked-in signed files are exact vendor bytes, not a new trust root.
+if [[ -f config/openbot-runtime.json ]]; then
+  pin=config/openbot-runtime.json
+  assets=config/openbot-release
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+  version="$(jq -er .version "$pin")"
+  source_commit="$(jq -er .releaseSourceCommit "$pin")"
+  build_commit="$(jq -er .imageBuildCommit "$pin")"
+  image="$(jq -er .image "$pin")"
+  archive_hash="$(jq -er .sourceSha256 "$pin")"
+  [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+  [[ "$source_commit" =~ ^[0-9a-f]{40}$ && "$build_commit" =~ ^[0-9a-f]{40}$ ]]
+  [[ "$archive_hash" =~ ^[0-9a-f]{64}$ ]]
+  [[ "$image" =~ ^ghcr\.io/copilotkit/openbot@sha256:[0-9a-f]{64}$ ]]
+  source_version="v$(jq -er .version package.json)"
+  test "$source_version" = "$(jq -er .sourceBaseline.version "$pin")"
+  test "$source_version" = "$(jq -er .version release-policy.json)"
+  test "$source_version" = "$(sed -n 's/^OPENBOT_BACKEND_TAG=//p' backend-images.env)"
+  test "$(jq -er .sourceBaseline.commit "$pin")" = "$(jq -er .upstreamCommit .openbot-upstream.json)"
+  test "$(jq -er '.upstreamRepository | ascii_downcase' .openbot-upstream.json)" = copilotkit/openbot
+  cp "$assets/release-manifest.json.signed" "$tmp/release-manifest.json"
+  cp "$assets/release-provenance.sigstore.json.signed" "$tmp/bundle.json"
+  GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 gh attestation verify "$tmp/release-manifest.json" --bundle "$tmp/bundle.json" --repo CopilotKit/OpenBot --signer-workflow CopilotKit/OpenBot/.github/workflows/publish-release.yml >&2
+  url="https://github.com/CopilotKit/OpenBot/releases/download/$version/openbot-source.tar.gz"
+  jq -e --slurpfile pin "$pin" --arg url "$url" '
+    $pin[0] as $p |
+    .version == $p.version and .distribution.channel == "stable" and
+    (.distribution.repository | ascii_downcase) == "copilotkit/openbot" and
+    .distribution.id == "CopilotKit/OpenBot" and
+    (.source.upstreamRepository | ascii_downcase) == "copilotkit/openbot" and
+    .source.modified == false and .source.commit == $p.releaseSourceCommit and
+    .source.upstreamCommit == $p.releaseSourceCommit and
+    .artifacts.source.url == $url and .artifacts.source.sha256 == $p.sourceSha256 and
+    .artifacts.images.openbot.reference == $p.image and
+    .artifacts.images["agent-mastra"].reference == $p.managedMastraImage and
+    .compatibility.database.to == $p.migrationTo and
+    (.compatibility.database.from | index($p.migrationFrom)) != null and
+    (.upgrade.fromVersions | index($p.sourceBaseline.version)) != null and
+    .compatibility.database.rollbackCompatible == $p.rollbackCompatible and
+    .upgrade.recovery == $p.recovery
+  ' "$tmp/release-manifest.json" >/dev/null
+  test "$(jq -er .migrationFrom "$pin")" = "$(jq -er .compatibility.database.to release-policy.json)"
+  # Do not silently discard fork UI/build changes when using the official source.
+  # These four reviewed files are deliberate local-development-only deltas.
+  baseline="$(jq -er .sourceBaseline.commit "$pin")"
+  [[ "$baseline" =~ ^[0-9a-f]{40}$ ]]
+  git merge-base --is-ancestor "$baseline" HEAD
+  git diff --exit-code "$baseline" -- package.json bun.lock extension/package.json management-agent/package.json app/src app/public app/index.html app/artifact-print.html app/vite.config.ts app/tsconfig.json app/package.json tokens shared scripts/generate-app-config.ts tsconfig.base.json \
+    ':(exclude)scripts/generate-app-config.ts' ':(exclude)shared/harnesses.json' \
+    ':(exclude)shared/harnesses.ts' ':(exclude)shared/model-lock.json' >&2
+  sha256() {
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
+    else shasum -a 256 "$1" | cut -d' ' -f1; fi
+  }
+  for path in scripts/generate-app-config.ts shared/harnesses.json shared/harnesses.ts shared/model-lock.json; do
+    test "$(sha256 "$path")" = "$(jq -er --arg path "$path" '.localSourceExceptions[$path]' "$pin")" || {
+      echo "Review local source delta before shipping artifact runtime: $path" >&2
+      exit 1
+    }
+  done
+  test "$(sha256 docs/cosign.pub)" = f8893375408700e1be6a5276ec15f1f770bc682d7b801c72ac9d420c0977aca9
+
+  test "$(head -n 1 Dockerfile.railway)" = "# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183"
+  test "$(awk 'toupper($1) == "FROM" {image=$2; if (image ~ /^--platform=/) image=$3} END {print image}' Dockerfile.railway)" = "$image"
+  grep -Fx "ADD --checksum=sha256:$archive_hash $url /tmp/openbot-source.tar.gz" Dockerfile.railway >/dev/null
+  # A distinct baked commit is permitted only for this reviewed immutable image.
+  # The actual OCI config is inspected after pull/build; do not set OPENBOT_BUILD_* at runtime.
+  if grep -E '^[[:space:]]*(ENV|ARG)[[:space:]].*OPENBOT_BUILD_' Dockerfile.railway; then
+    echo "Do not override vendor build identity" >&2
+    exit 1
+  fi
+  if [[ "${1:-}" == --print-build-commit ]]; then
+    printf '%s\n' "$build_commit"
+    exit 0
+  fi
+  [[ "$#" == 0 ]]
+  curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --max-time 120 "$url" -o "$tmp/openbot-source.tar.gz"
+  test "$(sha256 "$tmp/openbot-source.tar.gz")" = "$archive_hash"
+  GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 gh attestation verify "$tmp/openbot-source.tar.gz" --bundle "$tmp/bundle.json" --repo CopilotKit/OpenBot --signer-workflow CopilotKit/OpenBot/.github/workflows/publish-release.yml >&2
+  tar -xOf "$tmp/openbot-source.tar.gz" openbot/agent-mastra/bun.lock > "$tmp/mastra.lock"
+  grep -F '"@mastra/core": ["@mastra/core@'"$(jq -er .managedMastraCore "$pin")"'"' "$tmp/mastra.lock" >/dev/null
+  grep -F '"mastra": ["mastra@'"$(jq -er .managedMastraCli "$pin")"'"' "$tmp/mastra.lock" >/dev/null
+  cp "$assets/managed-mastra-provenance.jsonl.signed" "$tmp/mastra-bundle.jsonl"
+  # Component images use GitHub's keyless image-workflow attestation, not the server key.
+  GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 gh attestation verify "oci://$(jq -er .managedMastraImage "$pin")" --bundle "$tmp/mastra-bundle.jsonl" --repo CopilotKit/OpenBot --signer-workflow CopilotKit/OpenBot/.github/workflows/images.yml >&2
+
+  printf 'PASS: %s signed source, runtime pin and migration policy match; OCI identity checked by image smoke.\n' "$version"
+  exit 0
+fi
+
 version="v$(jq -er .version package.json)"
 [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 test "$(jq -er .version release-policy.json)" = "$version"
@@ -14,18 +106,8 @@ public_get() {
 }
 manifest="$tmp/release-manifest.json"
 public_get "https://github.com/CopilotKit/OpenBot/releases/download/$version/release-manifest.json" -o "$manifest"
-# GNU/Linux and stock macOS provide different SHA-256 commands.
-if command -v sha256sum >/dev/null 2>&1; then
-  digest="$(sha256sum "$manifest" | cut -d' ' -f1)"
-else
-  digest="$(shasum -a 256 "$manifest" | cut -d' ' -f1)"
-fi
-[[ "$digest" =~ ^[0-9a-f]{64}$ ]]
-public_get "https://api.github.com/repos/CopilotKit/OpenBot/attestations/sha256:$digest" |
-  jq -ce '.attestations[].bundle | select(type == "object")' > "$tmp/bundles.jsonl"
-test -s "$tmp/bundles.jsonl"
-# Verify the bytes and signer using GitHub CLI's local-bundle mode, not an authenticated upstream API call.
-GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 gh attestation verify "$manifest" --bundle "$tmp/bundles.jsonl" --repo CopilotKit/OpenBot --signer-workflow CopilotKit/OpenBot/.github/workflows/publish-release.yml >&2
+public_get "https://github.com/CopilotKit/OpenBot/releases/download/$version/release-provenance.sigstore.json" -o "$tmp/bundle.json"
+GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 gh attestation verify "$manifest" --bundle "$tmp/bundle.json" --repo CopilotKit/OpenBot --signer-workflow CopilotKit/OpenBot/.github/workflows/publish-release.yml >&2
 test "$(jq -er .version "$manifest")" = "$version"
 test "$(jq -er .distribution.channel "$manifest")" = stable
 test "$(jq -er '.distribution.repository | ascii_downcase' "$manifest")" = copilotkit/openbot

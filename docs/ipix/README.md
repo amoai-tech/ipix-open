@@ -20,7 +20,7 @@ New iPix planning documents use a stable two-digit prefix and a descriptive keba
 | 09 | [OpenBot v1.2.7 upgrade](upgrade-v1.2.7.md) | Release evidence — recheck current pins and deployed revision. |
 | 10 | [Clean v1.2.2 foundation](clean-v122-foundation.md) | Historical foundation; not a current release instruction. |
 
-The Phase 2 document's proposed Planner service destination still requires owner approval and reconciliation with the ADR, engineering rules and Mastra skill. Keep config/ipix/ canonical and upstream examples unchanged. OpenBot owns its operational database; Supabase owns business records and membership. No approved schema, customer-data transfer or hosted migration is implied by a merged plan.
+The owner accepted the dedicated Planner destination `services/ipix-planner/` on 2026-12-07 (IPI-1489). The ADR, engineering rules and Mastra skill record the same decision; implementation, independent review, identity, memory and tool isolation remain separate gates. Keep config/ipix/ canonical and upstream examples unchanged. OpenBot owns its operational database; Supabase owns business records and membership. No approved schema, customer-data transfer or hosted migration is implied by a merged plan.
 
 ## 2. Quick path by role
 

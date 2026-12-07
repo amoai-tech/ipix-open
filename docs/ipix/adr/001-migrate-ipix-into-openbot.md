@@ -1,11 +1,17 @@
 # iPix Open ADR 001 — Migrate iPix into OpenBot
 
-**Status:** Owner-directed migration into ipix-open. Development and synthetic verification first; exact-head merge, live customer data and production cutover remain separate gates.
+**Status:** Owner accepted the runtime-first architecture on 2026-12-07 (IPI-1489). Implementation and synthetic verification first; independent review, exact-head merge, live customer data and production cutover remain separate gates.
 **Date:** 2026-11-23
 **Task:** [IPI-1489](https://linear.app/amo100/issue/IPI-1489)
 **Canonical application:** https://github.com/amoai-tech/ipix-open
 **Legacy migration source only:** https://github.com/amoai-tech/ipixai
 **Source baselines:** legacy 13bf2af385ebbe68a78c652daf5cffa3db95df24; OpenBot v1.1.2 8826a0fe3827b80c519b6b8a274e74efbaef7868. Revalidate before each migration.
+
+## Accepted runtime-first deployment — 2026-12-07
+
+Use the official immutable OpenBot v1.2.12 backend and matching authenticated release frontend, built with the unchanged canonical `config/ipix/`. Do not merge the entire upstream repository to deploy the web runtime. The integrated source baseline remains v1.2.7 until a real source integration. The [runtime pin](../../../config/openbot-runtime.json) records the separate release-source commit, original image-build commit, signed image digest, source checksum and native migration policy. The official publisher signs the release manifest and source archive, and packages its previously published signed images; verify both distinct commit identities and image digest rather than overriding the native build environment. See [official publication workflow](https://github.com/CopilotKit/OpenBot/blob/v1.2.12/.github/workflows/publish-release.yml) and [deployment guide](https://github.com/CopilotKit/OpenBot/blob/v1.2.12/docs/deployment.md).
+
+One isolated single-customer pilot is the default. A shared customer deployment requires separate entitlement and complete native tenant-isolation proof plus owner approval. One dedicated private Planner service within `services/ipix-planner/` is approved as the destination, with the generic `agent-mastra/` harness reference-only for this migration. Do not deploy the Planner until its own identity, dependency, memory and tool-grant gates pass. Supabase Auth and business data remain authoritative; native OpenBot PostgreSQL and Intelligence remain separate; Cloudinary remains the media boundary. IPI-1530 prepares one reviewed artifact candidate, IPI-1531 owns staging and separately authorized rollout. No actual Planner implementation, entitlement, authentication or production release is certified by this ADR.
 
 ## Clean foundation candidate — 2026-11-28
 
@@ -31,13 +37,13 @@ flowchart TD
     T --> C["Cloudinary media"]
 ```
 
-The candidate destination is agent-mastra/src/mastra/ with migrated supporting domain modules and tests. Confirm the Bun/Node, dependency, alias and Docker compatibility first; if the existing harness cannot host the dependencies cleanly, use a dedicated iPix service inside ipix-open, not another repository. OpenBot v1.1.2 has a packaged backend, not editable server/src in this checkout.
+The approved destination is services/ipix-planner/ with migrated supporting domain modules and tests. Confirm Bun/Node, dependency, alias and Docker compatibility first. The generic agent-mastra/ harness is reference only, not the fashion Planner. Keep one private Planner in this repository; no legacy runtime dependency.
 
 ## Migration sequence and implementation references
 
 ### Step 1 — Fashion configuration (IPI-1490 / IPI-1491)
 
-**Version and customer isolation decision — IPI-1490:** Keep v1.1.2 as the pinned synthetic single-customer baseline; no unrelated customers share that deployment. Evaluate v1.1.3 as a candidate in isolated QA before selecting the customer deployment topology. Record the selected upstream commit, compatible package lockfile and image digests, cost/entitlement, migration and rollback evidence. Do not upgrade production or adopt prereleases by default.
+**Historical version and customer isolation decision — IPI-1490 (superseded by accepted runtime-first decision above):** v1.1.2 was the earlier synthetic single-customer baseline and v1.1.3 the earlier candidate. No unrelated customers share the pilot deployment. Record the selected upstream commit, compatible package lockfile and image digests, cost/entitlement, migration and rollback evidence. Do not upgrade production or adopt prereleases by default.
 
 **Reference — REFERENCE ONLY:** https://github.com/CopilotKit/OpenBot/releases/tag/v1.1.3 → Before upgrading / organization authority and organization-scoped Intelligence. v1.1.3 replaces `OPENBOT_MULTIPLE_ORGANIZATIONS` with `OPENBOT_ORGANIZATION_AUTHORITY`; existing multi-organization deployments require the Intelligence platform authority and entitlement, and secondary organizations start with fresh Intelligence history, Learning and memory (old data stays with default). Do not assume a version bump transfers history or establishes isolation. Apply to IPI-1490 version decision and IPI-1497 rollout: test disposable QA upgrade, rollback and tenant A/B access to conversations, memory, files, computers, credentials, tools, APIs and realtime events. Prefer one isolated deployment per customer unless the selected shared topology passes all tests and commercial gates. Stop customer onboarding if the selected topology remains unproven.
 **Destination:** `config/ipix/` as the canonical iPix application package, plus `docker-compose.yml`; preserve upstream examples unchanged.
@@ -61,7 +67,7 @@ The candidate destination is agent-mastra/src/mastra/ with migrated supporting d
 - Checkpoint: stop before real data if per-user authorization, required security tests or OpenBot workspace isolation fails.
 
 ### Step 3 — Migrate the real Planner (IPI-1493)
-**Destination:** candidate agent-mastra/src/mastra/ and compatible domain modules/tests, all within ipix-open.
+**Destination:** approved services/ipix-planner/ and compatible domain modules/tests, all within ipix-open.
 **Reference — ADAPT:** https://github.com/CopilotKit/OpenBot/blob/v1.1.2/agent-mastra/src/mastra/index.ts → native Mastra HTTP server and @ag-ui/mastra. Use native adapter if verified user identity is supported; otherwise test a bounded authenticated MCP operation calling the migrated Planner. Do not copy demo managed token as user identity or old custom AG-UI/SSE example.
 **Reference — ADAPT:** https://github.com/amoai-tech/ipixai/tree/13bf2af385ebbe68a78c652daf5cffa3db95df24/src/mastra → agents/production-planner.ts, instructions, runtime.ts, planning/compose-shoot-plan/brand-intelligence tools, workflows, pg-store, thread-persistence, planner-tool-gate, run-control. Inspect dependency closure with Graphify and TypeScript. Copy pure logic; adapt runtime-specific auth and aliases; pin compatible packages and migrate corresponding tests. Legacy registry key default differs from agent ID production-planner; test discovery.
 - Dependency inventory (minimum, not a complete transitive closure): `agents/production-planner.ts`, `agents/production-planner-instructions.ts`, agent registry, `runtime.ts`, planning tools, `tools/compose-shoot-plan.ts`, `tools/brand-intelligence.ts`, `workflows/brand-intelligence.ts`, `workflows/shoot-plan-review.ts`, `pg-store.ts`, `thread-persistence.ts`, `server-auth.ts`, `planner-tool-gate.ts`, `run-control.ts`, `run-control-routes.ts`, domain services/types/schemas, approval contracts and corresponding tests. Record actual imports, package versions, required environment variable names and platform assumptions; classify each COPY+CLEAN / ADAPT / DROP and verify clean locked install. Do not assume this list is sufficient until the dependency closure builds.

@@ -1,4 +1,4 @@
-name: Verify live iPix release
+name: Verify live iPix public smoke
 on:
   workflow_dispatch:
 
@@ -14,5 +14,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify live release identity and anonymous access
-        run: bash scripts/verify-ipix-live.sh
+      - name: Verify public health and anonymous access (not release identity)
+        run: bash scripts/verify-ipix-live.sh --public-only

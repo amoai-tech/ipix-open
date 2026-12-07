@@ -18,7 +18,7 @@ On other developer machines, use the dedicated sibling `ipix-open-wt/` directory
 ## Application boundaries
 
 - Canonical iPix application configuration: `config/ipix/`. Preserve `examples/` as upstream references; do not use an example directory as the production app.
-- Mastra migration candidate: `agent-mastra/src/mastra/`. Reuse audited legacy agents, tools, workflows and tests, adapting code to this repo's runtime; do not duplicate Planner functionality.
+- Approved private Mastra Planner destination: `services/ipix-planner/` (IPI-1489); the generic `agent-mastra/` harness remains reference only for this migration. Reuse audited legacy agents, tools, workflows and tests, adapting code to this repo's runtime; do not duplicate Planner functionality.
 - OpenBot / CopilotKit owns AI UI; Mastra owns agents/workflows; Supabase Auth + RLS and server membership checks own access; Supabase owns durable fashion data; Cloudinary owns media.
 - Never treat a shared harness token, browser `orgId`, user metadata or model output as end-user authorization. Require real per-user identity and Org A/B isolation proof before customer data access.
 - AI proposals require human review and server-side validation of the exact approved revision before idempotent durable writes. No autonomous publishing, payments or deletions.

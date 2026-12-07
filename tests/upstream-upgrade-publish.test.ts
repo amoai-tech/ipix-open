@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
@@ -21,7 +21,28 @@ const expression = (value: string) => ["$", "{{ ", value, " }}"].join("");
 // pushed from a fresh clone by the second, against real repositories.
 
 const directories: string[] = [];
+const gitConfigKeys = ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"] as const;
+const savedGitConfig = new Map<string, string | undefined>();
+
+beforeEach(() => {
+  // Real fixture repositories must not inherit developer Git integrations.
+  // Git AI's global trace2.eventTarget can asynchronously update refs/notes/ai,
+  // triggering a planted reference hook independently of the publisher.
+  // Keep repository-local hooks enabled; the publisher must suppress its own.
+  const config = join(scratch("openbot-git-config-"), "gitconfig");
+  writeFileSync(config, "");
+  for (const key of gitConfigKeys) savedGitConfig.set(key, process.env[key]);
+  process.env.GIT_CONFIG_GLOBAL = config;
+  process.env.GIT_CONFIG_NOSYSTEM = "1";
+});
+
 afterEach(() => {
+  for (const key of gitConfigKeys) {
+    const previous = savedGitConfig.get(key);
+    if (previous === undefined) delete process.env[key];
+    else process.env[key] = previous;
+  }
+  savedGitConfig.clear();
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });
 });
@@ -152,6 +173,15 @@ function rebundle(output: string, bundle: string, originalCommit: string) {
 }
 
 describe("handing an integrated candidate to the publishing job", () => {
+  test("isolated fixture Git still runs ordinary repository-local reference hooks", () => {
+    const repo = fork();
+    const clone = freshClone(repo);
+    const marker = join(scratch("openbot-hook-control-"), "ran");
+    hook(join(clone, ".git/hooks/reference-transaction"), marker);
+    git(clone, "update-ref", "refs/heads/hook-probe", "HEAD");
+    expect(readFileSync(marker, "utf8")).toBe("ran\n");
+  });
+
   test("a fresh clone verifies the bundle and pushes exactly the candidate, and no hook runs on either side", async () => {
     const repo = fork();
     const markers = scratch("openbot-markers-");
