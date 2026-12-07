@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "event_id": "evt-4a1318ba-9df6-4f73-9a57-80e447b7e225",
+  "task_id": "ipi-1506",
+  "event_type": "updated",
+  "actor_id": "ipix-1506-ci-budget-dec07",
+  "instance_id": "tasks-md-cli",
+  "created_at": "2026-12-07T06:22:49.104Z",
+  "parent_event_ids": [],
+  "payload": {
+    "blocked": "review-pending"
+  }
+}
