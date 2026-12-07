@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "event_id": "evt-a7891db4-be2b-4eb5-9f76-721045ad971a",
+  "task_id": "ipi-1512",
+  "event_type": "updated",
+  "actor_id": "ipix-1512-review-dec07",
+  "instance_id": "tasks-md-cli",
+  "created_at": "2026-12-07T08:29:54.571Z",
+  "parent_event_ids": [],
+  "payload": {
+    "blocked": "review-pending"
+  }
+}
