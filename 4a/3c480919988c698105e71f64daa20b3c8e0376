@@ -1,0 +1,16 @@
+scripts/ipix-supabase-local-smoke.sh
+  h_d6ab5cbf015cfa 9-17,25,113,117,131-133,158-168
+supabase/README.md
+  h_d6ab5cbf015cfa 21,65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a3c480919988c698105e71f64daa20b3c8e0376",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
