@@ -1658,7 +1658,13 @@
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": true,
-      "definition_sha256": "191b1f20743757223ee37b7d573bb86d7cb8813aa0f009a917d417cd6782f258"
+      "definition_sha256": "191b1f20743757223ee37b7d573bb86d7cb8813aa0f009a917d417cd6782f258",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
     },
     {
       "function": "public.block_brand_org_change",
@@ -1670,7 +1676,13 @@
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": true,
-      "definition_sha256": "b0379e6b5a5ec562d48d7bb35e687b315e745f70cb714d128c97b128a4290192"
+      "definition_sha256": "b0379e6b5a5ec562d48d7bb35e687b315e745f70cb714d128c97b128a4290192",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
     },
     {
       "function": "public.decide_shoot_plan_revision",
@@ -1682,7 +1694,13 @@
       "anon_exec": false,
       "authenticated_exec": true,
       "service_exec": false,
-      "definition_sha256": "6930c7db2ad70b5411ef2a4ae4d9e3344856d7019940d81d771a3c0ae942b79c"
+      "definition_sha256": "6930c7db2ad70b5411ef2a4ae4d9e3344856d7019940d81d771a3c0ae942b79c",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
     },
     {
       "function": "public.get_shoot_detail",
@@ -1694,7 +1712,49 @@
       "anon_exec": false,
       "authenticated_exec": true,
       "service_exec": true,
-      "definition_sha256": "a69f51efa1c8065a930fb74b57f3bbdd01e300f32cb36811388c01bb0db8d962"
+      "definition_sha256": "a69f51efa1c8065a930fb74b57f3bbdd01e300f32cb36811388c01bb0db8d962",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "public.get_shoot_plan_approval",
+      "args": "p_approval_id uuid",
+      "definer": true,
+      "config": [
+        "search_path=\"\""
+      ],
+      "anon_exec": false,
+      "authenticated_exec": true,
+      "service_exec": false,
+      "definition_sha256": "b08c0307fda9afcefea1e094485744f9c0ca45b77f006f580e1dca1f61a4abac",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "public.get_shoot_plan_approval_proof",
+      "args": "p_approval_id uuid",
+      "definer": true,
+      "config": [
+        "search_path=\"\""
+      ],
+      "anon_exec": false,
+      "authenticated_exec": false,
+      "service_exec": true,
+      "definition_sha256": "9906b144015218c5c7507d2662aed46f8171ab379e1fe177fd6f2e9f59723457",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
     },
     {
       "function": "public.handle_new_user",
@@ -1706,7 +1766,13 @@
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": true,
-      "definition_sha256": "e21810ed909a1a52c8030627009cad8067b40c76922be23f635f1f03a2fd0a20"
+      "definition_sha256": "e21810ed909a1a52c8030627009cad8067b40c76922be23f635f1f03a2fd0a20",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
     },
     {
       "function": "public.handle_updated_at",
@@ -1730,7 +1796,13 @@
       "anon_exec": false,
       "authenticated_exec": true,
       "service_exec": true,
-      "definition_sha256": "f2395db63d40655b0bf7222d6eb3a42151538752d0176f5148a10c259c9da866"
+      "definition_sha256": "f2395db63d40655b0bf7222d6eb3a42151538752d0176f5148a10c259c9da866",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
     },
     {
       "function": "public.is_org_member",
@@ -1742,7 +1814,13 @@
       "anon_exec": false,
       "authenticated_exec": true,
       "service_exec": true,
-      "definition_sha256": "7899adbc2b45417039e9196088d64e2a5aac2e401114e375feb603a684b98386"
+      "definition_sha256": "7899adbc2b45417039e9196088d64e2a5aac2e401114e375feb603a684b98386",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
     },
     {
       "function": "public.is_org_owner",
@@ -1754,7 +1832,13 @@
       "anon_exec": false,
       "authenticated_exec": true,
       "service_exec": true,
-      "definition_sha256": "3ce50422545edf74f1203f10a26a2078ca7d32007882ea8d39bde7501720fedc"
+      "definition_sha256": "3ce50422545edf74f1203f10a26a2078ca7d32007882ea8d39bde7501720fedc",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
     },
     {
       "function": "public.save_approved_shoot",
@@ -1766,7 +1850,13 @@
       "anon_exec": false,
       "authenticated_exec": true,
       "service_exec": false,
-      "definition_sha256": "0d8e3757574ab204a0441af1bba92094691e4856d24cf01010d4659e8ea29eb4"
+      "definition_sha256": "0d8e3757574ab204a0441af1bba92094691e4856d24cf01010d4659e8ea29eb4",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
     },
     {
       "function": "public.set_updated_at",
@@ -1802,7 +1892,13 @@
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": true,
-      "definition_sha256": "5e0317e32586b9f14f8496cc70b809d59fe9304303dcb41ffdea4492a38a1e62"
+      "definition_sha256": "5e0317e32586b9f14f8496cc70b809d59fe9304303dcb41ffdea4492a38a1e62",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
     },
     {
       "function": "public.stamp_analysis_locked_at",
@@ -1826,7 +1922,13 @@
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": true,
-      "definition_sha256": "08fbcf6faf6c5174e78facc3b0980ddd1629e7e9cecb3be99558c52766e270a0"
+      "definition_sha256": "08fbcf6faf6c5174e78facc3b0980ddd1629e7e9cecb3be99558c52766e270a0",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
     },
     {
       "function": "shoot.set_updated_at",
@@ -1850,7 +1952,13 @@
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": false,
-      "definition_sha256": "cc8f2e0638d39344b047142c921e782af404191d98a861b1312ebb131873ca45"
+      "definition_sha256": "cc8f2e0638d39344b047142c921e782af404191d98a861b1312ebb131873ca45",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
     },
     {
       "function": "shoot.shot_type_references_lock_reference_key",
