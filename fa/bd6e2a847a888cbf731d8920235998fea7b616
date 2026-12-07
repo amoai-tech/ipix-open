@@ -1,0 +1,26 @@
+scripts/ipix-reference-media-import.py
+  h_d6ab5cbf015cfa 6,19-55,60,64,67-75,78,122-128
+scripts/ipix-supabase-local-smoke.sh
+  h_d6ab5cbf015cfa 16,205-215,219,223,225
+supabase/README.md
+  h_d6ab5cbf015cfa 90-93,99-102
+supabase/migrations/20261207180045_core_reference_media.sql
+  h_d6ab5cbf015cfa 41-44,76,86
+supabase/tests/reference_media_acl_assert.sql
+  h_d6ab5cbf015cfa 1-17
+supabase/tests/reference_media_acl_setup.sql
+  h_d6ab5cbf015cfa 1-8
+supabase/tests/reference_media_import_test.py
+  h_d6ab5cbf015cfa 1-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fabd6e2a847a888cbf731d8920235998fea7b616",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
