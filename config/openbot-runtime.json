@@ -1,0 +1,25 @@
+{
+  "version": "v1.2.12",
+  "sourceBaseline": {
+    "version": "v1.2.7",
+    "commit": "843b8029f210eee732b52f9458e4b23582111d44"
+  },
+  "releaseSourceCommit": "91145953e00c36cc91876de6c168b05c11f79d33",
+  "imageBuildCommit": "b28609e228c4bbd285d1a3c61e1db66665e93637",
+  "image": "ghcr.io/copilotkit/openbot@sha256:9946e965351b880feaf463dcfb60aba363e9be451062335a8d76c2333545a4d9",
+  "sourceSha256": "a414db496221a6dc48fd6b918a1cdfb007dee6c15be6a145df4518fb1bbedab7",
+  "migrationFrom": "0206_artifacts_collab",
+  "migrationTo": "0226_close_moved_on_approvals",
+  "managedMastraImage": "ghcr.io/copilotkit/openbot-agent-mastra@sha256:2c0b743ca95ef8eb859828d25866607d64eefa0e3a4baebd3e72dca85d1c5fd6",
+  "rollbackCompatible": false,
+  "recovery": "restore-backup",
+  "localSourceExceptions": {
+    "scripts/generate-app-config.ts": "11c192595cb325928c6ad429d8fb7feafff0a0c066e118640572377e82b4e807",
+    "shared/harnesses.json": "01a2aa27166a41573eaf99b2344fcaadeaa34f9608c4b79f9a0cdaf7fd85d3e9",
+    "shared/harnesses.ts": "1eb12b1b134fe95b9cf691cbf20ee555612d4e1eee3785f0013b6e2f3ec432e8",
+    "shared/model-lock.json": "5105c9cfbfe8d5db14a7d5561b143b490f32bac311ef94f0631a0d41639437ef"
+  },
+  "managedMastraCore": "1.82.0",
+  "managedMastraCli": "1.38.0",
+  "managedMastraBun": "1.4.5"
+}
