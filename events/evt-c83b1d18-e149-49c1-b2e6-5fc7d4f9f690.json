@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "event_id": "evt-c83b1d18-e149-49c1-b2e6-5fc7d4f9f690",
+  "task_id": "ipi-1506",
+  "event_type": "updated",
+  "actor_id": "coordinator-ipix-dec07",
+  "instance_id": "tasks-md-cli",
+  "created_at": "2026-12-07T06:21:09.692Z",
+  "parent_event_ids": [],
+  "payload": {
+    "blocked": ""
+  }
+}
