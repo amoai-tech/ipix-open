@@ -11,9 +11,9 @@ function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 Deno.test({
-  name:
-    "MCP denies first-party QA tokens and verifies both OAuth actors when required",
-  ignore: Deno.env.get("IPIX_LOCAL_QA") !== "1" &&
+  name: "MCP denies first-party QA tokens and verifies both OAuth actors when required",
+  ignore:
+    Deno.env.get("IPIX_LOCAL_QA") !== "1" &&
     Deno.env.get("IPIX_QA_REQUIRE_OAUTH") !== "1",
   async fn() {
     assert(
@@ -30,7 +30,8 @@ Deno.test({
       refreshed: Deno.env.get(`IPIX_QA_OAUTH_REFRESHED_${label}`),
     }));
     const requireOAuth = Deno.env.get("IPIX_QA_REQUIRE_OAUTH") === "1";
-    const hasOAuth = requireOAuth ||
+    const hasOAuth =
+      requireOAuth ||
       !!expectedClient ||
       oauthPairs.some(({ initial, refreshed }) => initial || refreshed);
     if (hasOAuth) {
@@ -72,10 +73,12 @@ Deno.test({
         }),
       );
       const content = await response.text();
-      const text = content.startsWith("{") ? content : content
-        .split("\n")
-        .find((line) => line.startsWith("data: "))
-        ?.slice(6);
+      const text = content.startsWith("{")
+        ? content
+        : content
+            .split("\n")
+            .find((line) => line.startsWith("data: "))
+            ?.slice(6);
       return {
         status: response.status,
         challenge: response.headers.get("WWW-Authenticate"),
@@ -93,12 +96,10 @@ Deno.test({
       `Invalid token accepted: ${bad.status}`,
     );
     const actors: { token: string; brand: string; id: string }[] = [];
-    for (
-      const email of [
-        "ipi1084-owner-a@ipix.test",
-        "ipi1084-orgb@ipix.test",
-      ]
-    ) {
+    for (const email of [
+      "ipi1084-owner-a@ipix.test",
+      "ipi1084-orgb@ipix.test",
+    ]) {
       const client = createClient(url, key, {
         auth: { persistSession: false, autoRefreshToken: false },
       });
@@ -164,12 +165,17 @@ Deno.test({
             "Unexpected MCP tool list",
           );
           for (const name of ["list_campaigns", "list_shoots", "list_assets"]) {
-            const reply = await call("tools/call", {
-              name,
-              arguments: { limit: 3 },
-            }, oauthToken);
+            const reply = await call(
+              "tools/call",
+              {
+                name,
+                arguments: { limit: 3 },
+              },
+              oauthToken,
+            );
             assert(
-              reply.status !== 200 || reply.body?.error ||
+              reply.status !== 200 ||
+                reply.body?.error ||
                 reply.body?.result?.isError,
               `Unsupported tool unexpectedly available: ${name}`,
             );

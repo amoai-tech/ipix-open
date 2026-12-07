@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { type Failure, failureInstead } from "@/lib/load-failure";
 import { createClient } from "./client";
 import { safeNextPath } from "./safe-next-path";
 
@@ -32,7 +33,7 @@ const useOAuthConsent = ({
   const [details, setDetails] = useState<OAuthAuthorizationDetails | null>(
     null,
   );
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [decision, setDecision] = useState<OAuthConsentDecision | null>(null);
   // Each committed authorization has its own decision owner. Invalidate before
@@ -50,6 +51,9 @@ const useOAuthConsent = ({
 
   useEffect(() => {
     let active = true;
+    const owner = decisionOwner.current;
+    const isCurrent = () =>
+      active && owner !== null && decisionOwner.current === owner;
 
     const loadAuthorization = async () => {
       setIsLoading(true);
@@ -58,9 +62,10 @@ const useOAuthConsent = ({
       if (!decisionOwner.current?.busy) setDecision(null);
 
       if (!authorizationId) {
-        setError(
-          "This page needs an authorization_id. Start again from your OAuth client.",
-        );
+        setError({
+          message:
+            "This page needs an authorization_id. Start again from your OAuth client.",
+        });
         setIsLoading(false);
         return;
       }
@@ -73,8 +78,13 @@ const useOAuthConsent = ({
         } = await supabase.auth.getUser();
 
         if (userError && !isAuthSessionMissingError(userError)) {
-          if (active) {
-            setError(userError.message);
+          if (isCurrent()) {
+            setError(
+              failureInstead(
+                userError,
+                "Unable to verify your QA session. Sign in again.",
+              ),
+            );
             setIsLoading(false);
           }
           return;
@@ -82,7 +92,7 @@ const useOAuthConsent = ({
 
         if (!user) {
           const next = `${window.location.pathname}${window.location.search}`;
-          if (active) {
+          if (isCurrent()) {
             window.location.replace(
               withNextParam(safeNextPath(signInPath, "/auth/login"), next),
             );
@@ -93,29 +103,35 @@ const useOAuthConsent = ({
         const { data, error } =
           await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
         if (error) {
-          if (active) {
-            setError(error.message);
+          if (isCurrent()) {
+            setError(
+              failureInstead(
+                error,
+                "Unable to load authorization. Start again from your OAuth client.",
+              ),
+            );
             setIsLoading(false);
           }
           return;
         }
 
         if (!("authorization_id" in data)) {
-          if (active) {
+          if (isCurrent()) {
             window.location.replace(data.redirect_url);
           }
           return;
         }
 
-        if (active) {
+        if (isCurrent()) {
           setDetails(data);
           setIsLoading(false);
         }
       } catch {
-        if (active) {
-          setError(
-            "Unable to load authorization. Check your connection and start again.",
-          );
+        if (isCurrent()) {
+          setError({
+            message:
+              "Unable to load authorization. Check your connection and start again.",
+          });
           setIsLoading(false);
         }
       }
@@ -156,22 +172,29 @@ const useOAuthConsent = ({
 
         if (decisionOwner.current !== owner) return;
         if (result.error) {
-          setError(result.error.message);
+          setError(
+            failureInstead(
+              result.error,
+              "Unable to submit authorization. Check your connection and try again.",
+            ),
+          );
           return;
         }
         if (!result.data?.redirect_url) {
-          setError(
-            "The server did not return a redirect. Start again from your OAuth client.",
-          );
+          setError({
+            message:
+              "The server did not return a redirect. Start again from your OAuth client.",
+          });
           return;
         }
         window.location.assign(result.data.redirect_url);
         redirecting = true;
       } catch {
         if (decisionOwner.current !== owner) return;
-        setError(
-          "Unable to submit authorization. Check your connection and try again.",
-        );
+        setError({
+          message:
+            "Unable to submit authorization. Check your connection and try again.",
+        });
       } finally {
         if (!redirecting && decisionOwner.current === owner) {
           setDecision(null);

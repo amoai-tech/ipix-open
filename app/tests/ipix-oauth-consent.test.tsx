@@ -59,7 +59,9 @@ test.each(["createClient", "getUser", "getAuthorizationDetails"] as const)(
         useOAuthConsent({ authorizationId: "qa" }),
       );
       await waitFor(() => expect(result.current.isLoading).toBe(false));
-      expect(result.current.error).toContain("Unable to load authorization");
+      expect(result.current.error?.message).toContain(
+        "Unable to load authorization",
+      );
     } finally {
       cleanup();
       spy.mockRestore();
@@ -72,7 +74,9 @@ test.each(["approve", "deny"] as const)(
   async (action) => {
     const api = fixture();
     let calls = 0;
-    const operation = async () => {
+    const operation = async (
+      ..._args: [string?, { skipBrowserRedirect: boolean }?]
+    ) => {
       calls++;
       if (calls === 1) throw new Error("offline");
       return { data: null, error: { message: "Retry confirmed" } };
@@ -100,7 +104,9 @@ test.each(["approve", "deny"] as const)(
           : result.current.deny());
       });
       expect(result.current.decision).toBeNull();
-      expect(result.current.error).toContain("Unable to submit authorization");
+      expect(result.current.error?.message).toContain(
+        "Unable to submit authorization",
+      );
       await act(async () => {
         await (action === "approve"
           ? result.current.approve()
@@ -112,7 +118,9 @@ test.each(["approve", "deny"] as const)(
         ["qa", { skipBrowserRedirect: true }],
       ]);
       expect(unselected).not.toHaveBeenCalled();
-      expect(result.current.error).toBe("Retry confirmed");
+      expect(result.current.error?.message).toBe(
+        "Unable to submit authorization. Check your connection and try again.",
+      );
       expect(result.current.decision).toBeNull();
     } finally {
       cleanup();
@@ -260,6 +268,57 @@ test("changing sign-in path does not unlock an in-flight decision", async () => 
     });
     expect(result.current.decision).toBeNull();
   } finally {
+    cleanup();
+    spy.mockRestore();
+  }
+});
+
+test("a stale consent load cannot redirect a newer authorization", async () => {
+  const api = fixture();
+  let finish!: (value: { data: { redirect_url: string }; error: null }) => void;
+  const pending = new Promise<{ data: { redirect_url: string }; error: null }>(
+    (resolve) => {
+      finish = resolve;
+    },
+  );
+  const load = mock((id: string) =>
+    id === "a"
+      ? pending
+      : Promise.resolve({
+          data: { authorization_id: id, user: { email: "qa@example.test" } },
+          error: null,
+        }),
+  );
+  const spy = spyOn(clientModule, "createClient").mockReturnValue({
+    auth: {
+      ...api.auth,
+      oauth: { ...api.auth.oauth, getAuthorizationDetails: load },
+    },
+  } as unknown as Client);
+  const replace = window.location.replace;
+  const navigate = mock((_url: string | URL) => {});
+  window.location.replace = navigate;
+  try {
+    const { result, rerender } = renderHook(
+      ({ id }) => useOAuthConsent({ authorizationId: id }),
+      { initialProps: { id: "a" } },
+    );
+    await waitFor(() => expect(load).toHaveBeenCalledWith("a"));
+    rerender({ id: "b" });
+    await waitFor(() =>
+      expect(result.current.details?.authorization_id).toBe("b"),
+    );
+    await act(async () => {
+      finish({
+        data: { redirect_url: "https://example.invalid/stale" },
+        error: null,
+      });
+      await pending;
+    });
+    expect(navigate).not.toHaveBeenCalled();
+    expect(result.current.details?.authorization_id).toBe("b");
+  } finally {
+    window.location.replace = replace;
     cleanup();
     spy.mockRestore();
   }

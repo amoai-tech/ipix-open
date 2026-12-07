@@ -1167,6 +1167,7 @@ describe("the rules name the jobs the workflows run", () => {
           RELEASE_PIN_REQUIRED: "false",
           RELEASE_PIN: "skipped",
           QUEUE_RUN: "",
+          IPIX_MCP_RESULT: "success",
           MASTRA_SELECTED: "false",
           MASTRA_RESULT: "skipped",
           SUPABASE_SELECTED: "false",
@@ -1207,7 +1208,14 @@ describe("the rules name the jobs the workflows run", () => {
         stdout: "pipe",
         stderr: "pipe",
       }).exitCode;
+    expect(verifyStep?.env?.IPIX_MCP_RESULT).toBe(
+      expression("needs.ipix-mcp.result"),
+    );
+    expect(parsed.jobs.verify?.needs).toContain("ipix-mcp");
     expect(run({})).toBe(0);
+    for (const result of ["failure", "cancelled", "skipped", ""]) {
+      expect(run({ IPIX_MCP_RESULT: result })).not.toBe(0);
+    }
     expect(run({ WEBKIT_PLAN: "true" })).not.toBe(0);
     expect(run({ DESKTOP_PLAN: "true" })).not.toBe(0);
     expect(run({ CHROMIUM_RESULT: "skipped" })).not.toBe(0);

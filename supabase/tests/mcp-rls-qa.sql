@@ -105,6 +105,8 @@ BEGIN
         OR (SELECT count(*) FROM public.shoots WHERE id IN (SELECT shoot FROM ipix_mcp_qa)) <> n
         OR (SELECT count(*) FROM public.shoots WHERE id = f.shoot) <> n
         OR (SELECT count(*) FROM public.org_members WHERE user_id = f.actor) <> n
+        OR EXISTS (SELECT 1 FROM public.org_members WHERE user_id IN
+          (SELECT actor FROM ipix_mcp_qa WHERE actor <> f.actor))
       THEN
         RAISE EXCEPTION 'Read visibility mismatch: %', mode;
       END IF;

@@ -1099,6 +1099,9 @@ jobs:
   ipix-mcp:
     name: iPix MCP contract
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: supabase/functions/mcp
@@ -1111,6 +1114,8 @@ jobs:
           deno-version: 2.9.8
       - run: deno task check
       - run: deno task test:contract
+      - if: failure()
+        uses: $/.github/actions/stop-on-failure
 
   verify:
     name: verify

@@ -20,7 +20,9 @@ type OAuthEnvironment = {
   qaProjectRef?: string;
 };
 
-export function isOAuthEnvironmentEnabled(config: OAuthEnvironment): boolean {
+export function isOAuthEnvironmentEnabled(
+  config: OAuthEnvironment,
+): config is OAuthEnvironment & { url: string; key: string } {
   if (!config.key?.startsWith("sb_publishable_")) return false;
   if (config.dev && config.url === localProject) {
     return config.origin === "http://127.0.0.1:4175";
@@ -50,13 +52,27 @@ export function isOAuthEnvironmentEnabled(config: OAuthEnvironment): boolean {
   }
 }
 
-export function isOAuthEnabled() {
-  return isOAuthEnvironmentEnabled({
+function currentEnvironment(): OAuthEnvironment {
+  return {
     dev: import.meta.env.DEV,
     origin: window.location.origin,
     url: import.meta.env.VITE_SUPABASE_URL,
     key: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
     qaOrigin: import.meta.env.VITE_IPIX_OAUTH_QA_ORIGIN,
     qaProjectRef: import.meta.env.VITE_IPIX_OAUTH_QA_PROJECT_REF,
-  });
+  };
+}
+
+export function isOAuthEnabled() {
+  return isOAuthEnvironmentEnabled(currentEnvironment());
+}
+
+export function requireOAuthEnvironment() {
+  const config = currentEnvironment();
+  if (!isOAuthEnvironmentEnabled(config)) {
+    throw new Error(
+      "iPix OAuth is disabled outside the isolated QA environment.",
+    );
+  }
+  return config;
 }

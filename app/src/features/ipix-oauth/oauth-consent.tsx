@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { type Failure, failureSaid } from "@/lib/load-failure";
 import { cn } from "@/lib/utils";
 import {
   type OAuthConsentDecision,
@@ -61,7 +62,7 @@ export interface OAuthConsentCardProps
   redirectUri: string;
   email: string;
   scopes?: string[];
-  error?: string | null;
+  error?: Failure | null;
   decision?: OAuthConsentDecision | null;
   onApprove?: () => void;
   onDeny?: () => void;
@@ -118,7 +119,7 @@ export function OAuthConsentCard({
       </p>
       {error && (
         <p role="alert" className="text-sm text-destructive">
-          {error}
+          {failureSaid(error)}
         </p>
       )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -169,7 +170,7 @@ export function OAuthConsent({
           </p>
         ) : (
           <p role="alert" className="text-sm text-destructive">
-            {error ??
+            {failureSaid(error) ??
               "Unable to load the authorization request. Start again from your OAuth client."}
           </p>
         )}
