@@ -76,8 +76,8 @@ export function registerFashionTools(
       return error
         ? readFailed()
         : data
-        ? jsonResult({ brand: data })
-        : errorResult("Brand not available.");
+          ? jsonResult({ brand: data })
+          : errorResult("Brand not available.");
     },
   );
   // Campaigns, legacy bookings and assets are not present in the Core business schema.
