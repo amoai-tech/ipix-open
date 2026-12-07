@@ -1,0 +1,28 @@
+app/src/features/ipix-oauth/environment.ts
+  h_d6ab5cbf015cfa 5-8
+app/src/features/ipix-oauth/oauth-consent.tsx
+  h_d6ab5cbf015cfa 116-117
+app/src/features/ipix-oauth/use-oauth-consent.ts
+  h_d6ab5cbf015cfa 45,49,58,182
+app/src/routes/oauth.login.tsx
+  h_d6ab5cbf015cfa 52-54,68-70,81-83
+app/tests/ipix-oauth-consent.test.tsx
+  h_d6ab5cbf015cfa 98-100,105-107,110-113,195-197,206,217-266
+scripts/ipix-qa-oauth-browser.mjs
+  h_d6ab5cbf015cfa 11-12,85,95-102,116,183
+supabase/functions/mcp/qa.integration.deno.ts
+  h_d6ab5cbf015cfa 98
+supabase/tests/README.md
+  h_d6ab5cbf015cfa 56,167-171,180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dc3f088449a7db5b76fbc012f62da42bcf1dfc1f",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
