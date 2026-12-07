@@ -64,6 +64,7 @@ jobs:
       actions: read
     outputs:
       ipix_mastra_docker: ${{ steps.decide.outputs.ipix_mastra_docker }}
+      ipix_supabase_local: ${{ steps.decide.outputs.ipix_supabase_local }}
       static: ${{ steps.decide.outputs.static }}
       api: ${{ steps.decide.outputs.api }}
       mobile: ${{ steps.decide.outputs.mobile }}
@@ -1044,12 +1045,40 @@ jobs:
       - if: failure()
         uses: $/.github/actions/stop-on-failure
 
+  ipix-supabase-local:
+    name: iPix Supabase local replay
+    needs: changes
+    if: needs.changes.outputs.ipix_supabase_local == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.2.0
+      - name: Reject remote arguments
+        run: |
+          if bash scripts/ipix-supabase-local-smoke.sh --remote; then
+            echo "::error::Local smoke accepted a remote argument"
+            exit 1
+          fi
+      - name: Prove independent local replay twice
+        run: |
+          bash scripts/ipix-supabase-local-smoke.sh
+          bash scripts/ipix-supabase-local-smoke.sh
+      - if: failure()
+        uses: $/.github/actions/stop-on-failure
+
   verify:
     name: verify
     runs-on: ubuntu-latest
     timeout-minutes: 5 # usually seconds
     if: always()
-    needs: [changes, static, api, mobile, app-browser, app-browser-webkit, app-browser-desktop, test, test-total, changed-tests, startup, langgraph-ts, python-harness, python-harness-compose, build, component-list, component-dockerfiles, ipix-release-pin, ipix-mastra-docker]
+    needs: [changes, static, api, mobile, app-browser, app-browser-webkit, app-browser-desktop, test, test-total, changed-tests, startup, langgraph-ts, python-harness, python-harness-compose, build, component-list, component-dockerfiles, ipix-release-pin, ipix-mastra-docker, ipix-supabase-local]
     steps:
       - name: Require every check
         env:
@@ -1059,6 +1088,8 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           MASTRA_SELECTED: ${{ needs.changes.outputs.ipix_mastra_docker }}
           MASTRA_RESULT: ${{ needs.ipix-mastra-docker.result }}
+          SUPABASE_SELECTED: ${{ needs.changes.outputs.ipix_supabase_local }}
+          SUPABASE_RESULT: ${{ needs.ipix-supabase-local.result }}
           QUEUE_RUN: ${{ needs.changes.outputs.queue_run }}
         run: |
           set -euo pipefail
@@ -1077,6 +1108,10 @@ jobs:
           fi
           if [ "$MASTRA_SELECTED" = true ] && [ "$MASTRA_RESULT" != success ]; then
             echo "::error::Selected Mastra runtime check must pass."
+            exit 1
+          fi
+          if [ "$SUPABASE_SELECTED" = true ] && [ "$SUPABASE_RESULT" != success ]; then
+            echo "::error::Selected Supabase local replay must pass."
             exit 1
           fi
           for result in $RESULTS; do

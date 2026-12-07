@@ -1,0 +1,5 @@
+.temp/
+.branches/
+.env
+.env.*
+signing_keys.json
