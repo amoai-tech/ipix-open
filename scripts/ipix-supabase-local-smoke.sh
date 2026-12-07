@@ -92,7 +92,8 @@ for svc in db kong auth rest; do
   [[ "$(docker_local inspect "$name" --format '{{index .Config.Labels "com.supabase.cli.workdir"}}')" == "$scratch" ]]
   [[ "$(docker_local inspect "$name" --format '{{index .Config.Labels "com.supabase.cli.project"}}')" == "$project" ]]
   [[ "$(docker_local inspect "$name" --format '{{.State.Running}}')" == true ]]
-  ports="$(docker_local inspect "$name" --format '{{range $port, $bindings := .NetworkSettings.Ports}}{{range $bindings}}{{printf "%s %s %s\n" $port .HostIp .HostPort}}{{end}}{{end}}')"
+  # Dollar signs belong to Docker Go templates, not Bash variables.
+  ports="$(docker_local inspect "$name" --format "{{range \$port, \$bindings := .NetworkSettings.Ports}}{{range \$bindings}}{{printf \"%s %s %s\\n\" \$port .HostIp .HostPort}}{{end}}{{end}}")"
   case "$svc" in
     db) [[ "$ports" == '5432/tcp 127.0.0.1 56322' ]] ;;
     kong) [[ "$ports" == '8000/tcp 127.0.0.1 56321' ]] ;;
