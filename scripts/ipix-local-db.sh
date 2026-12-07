@@ -5,8 +5,8 @@ umask 077
 fail() { echo "QA: $*" >&2; exit 1; }
 [[ $# == 0 ]] || fail "No arguments supported; local QA only."
 source_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-root="$source_root/.logs/ipixqa1505core"
-project=ipixqa1505core
+root="$source_root/.logs/ipixqa1505native"
+project=ipixqa1505native
 network="$project-loopback"
 [[ ! -L "$source_root/.logs" && ! -L "$root" ]] || fail "Refusing symlinked QA root."
 [[ ! -L "$root/home" && ! -L "$root/supabase" && ! -L "$root/supabase/migrations" ]] || fail "Refusing symlinked QA directories."
@@ -42,21 +42,16 @@ assert parsed["api"]["schemas"] == ["public", "graphql_public"]
 assert parsed["api"]["auto_expose_new_tables"] is False
 assert parsed["db"]["major_version"] == 17 and parsed["db"]["port"] == 56322
 assert not parsed.get("remotes") and not parsed["db"]["seed"]["enabled"]
-# Separate loopback ports and a local OAuth compatibility endpoint only.
-qa = original.replace('project_id = "ipixcore"', 'project_id = "ipixqa1505core"', 1)
+# Separate fixed loopback ports; preserve native first-party Auth settings.
+qa = original.replace('project_id = "ipixcore"', 'project_id = "ipixqa1505native"', 1)
 for old in (56320, 56321, 56322, 56323, 56324, 56327, 56329):
-    qa = qa.replace(str(old), str(old + 100))
-qa = qa.replace('site_url = "http://127.0.0.1:3010"', 'site_url = "http://127.0.0.1:4175"')
-qa = qa.replace('additional_redirect_urls = ["http://127.0.0.1:3010", "http://localhost:3010"]',
-                'additional_redirect_urls = ["http://127.0.0.1:4175/oauth/test-callback", "http://127.0.0.1:3010"]')
-qa = qa.replace("[auth.oauth_server]\n# Enable OAuth server functionality\nenabled = false",
-                "[auth.oauth_server]\n# Enable OAuth server functionality\nenabled = true")
-qa = qa.replace("allow_dynamic_registration = false", "allow_dynamic_registration = true")
+    qa = qa.replace(str(old), str(old + 200))
 q = tomllib.loads(qa)
-assert q["auth"]["oauth_server"]["enabled"] and q["auth"]["oauth_server"]["allow_dynamic_registration"]
-assert q["api"]["port"] == 56421 and q["db"]["port"] == 56422
-assert q["auth"]["site_url"] == "http://127.0.0.1:4175"
-assert q["auth"]["additional_redirect_urls"] == ["http://127.0.0.1:4175/oauth/test-callback", "http://127.0.0.1:3010"]
+assert not q["auth"]["oauth_server"]["enabled"]
+assert not q["auth"]["oauth_server"]["allow_dynamic_registration"]
+assert q["api"]["port"] == 56521 and q["db"]["port"] == 56522
+assert q["auth"]["site_url"] == "http://127.0.0.1:3010"
+assert q["auth"]["additional_redirect_urls"] == ["http://127.0.0.1:3010", "http://localhost:3010"]
 expected = {target / "supabase/config.toml": qa.encode()}
 for relative in sql:
     path = source / relative
@@ -113,8 +108,8 @@ verify_stack() {
     fi
     actual_ports="$(docker_local inspect "$name" --format "{{range \$port, \$bindings := .NetworkSettings.Ports}}{{range \$bindings}}{{printf \"%s %s %s\\n\" \$port .HostIp .HostPort}}{{end}}{{end}}")"
     case "$service" in
-      db) expected_ports="5432/tcp 127.0.0.1 56422" ;;
-      kong) expected_ports="8000/tcp 127.0.0.1 56421" ;;
+      db) expected_ports="5432/tcp 127.0.0.1 56522" ;;
+      kong) expected_ports="8000/tcp 127.0.0.1 56521" ;;
       *) expected_ports="" ;;
     esac
     configured_ports="$(docker_local inspect "$name" --format "{{range \$port, \$bindings := .HostConfig.PortBindings}}{{range \$bindings}}{{printf \"%s %s %s\\n\" \$port .HostIp .HostPort}}{{end}}{{end}}")"
@@ -151,4 +146,4 @@ actual_ledger="$(docker_local exec "supabase_db_$project" psql -X -U postgres -d
 cli status -o json >"$root/status.json" 2>"$root/status.log"
 docker_local exec "supabase_db_$project" psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c "select jsonb_build_array(exists(select 1 from auth.users where email='ipi1084-owner-a@ipix.test'),exists(select 1 from auth.users where email='ipi1084-orgb@ipix.test'));" >"$root/account-exists.json"
 python3 -I "$source_root/supabase/tests/qa_customers.py" "$root"
-echo "PASS: persistent canonical local QA, API 127.0.0.1:56421; no hosted writes."
+echo "PASS: persistent canonical local QA, API 127.0.0.1:56521; no hosted writes."

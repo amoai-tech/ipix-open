@@ -6,9 +6,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-BASE = "http://127.0.0.1:56421"
+BASE = "http://127.0.0.1:56521"
 root = Path(sys.argv[1])
-assert root.name == "ipixqa1505core" and root.parent.name == ".logs"
+assert root.name == "ipixqa1505native" and root.parent.name == ".logs"
 assert not root.is_symlink()
 status = json.loads((root / "status.json").read_text())
 assert status["API_URL"].rstrip("/") == BASE
