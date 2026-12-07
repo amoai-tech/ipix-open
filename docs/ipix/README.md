@@ -26,9 +26,9 @@ The Phase 2 document's proposed Planner service destination still requires owner
 
 | Reader | Read in order |
 | --- | --- |
-| Product / coordinator | 01 → 02 → 03 → 04 → live Linear |
+| Product / coordinator | 00 → 01 → 02 → 03 → 04 → live Linear |
 | AI/UI engineer | 00 → 01 → 02 → 04 → 05 → CopilotKit and Mastra skills |
-| Database/security engineer | 00 → 03 → 04 → 02 → API/migration rules |
+| Database/security engineer | 00 → [API/migration rules](../api-and-migrations.md) → 03 → 04 → 02 |
 | Release operator | 00 → 06 → 07 → 09 → native deployment guide |
 | Agent executing a task | 00 → 08 → owning task/PR → relevant plan |
 
@@ -54,8 +54,8 @@ The Phase 2 document's proposed Planner service destination still requires owner
 | Architecture reconciliation | [IPI-1489](https://linear.app/amo100/issue/IPI-1489) |
 | Foundation and tenant deployment | [IPI-1490](https://linear.app/amo100/issue/IPI-1490), [IPI-1491](https://linear.app/amo100/issue/IPI-1491) |
 | Database inventory and governance | [IPI-1512](https://linear.app/amo100/issue/IPI-1512), [IPI-1506](https://linear.app/amo100/issue/IPI-1506) |
-| Business schema after reviewed dependency and ownership handoff | [IPI-1513](https://linear.app/amo100/issue/IPI-1513), [IPI-1529](https://linear.app/amo100/issue/IPI-1529) |
-| Isolated QA and verified identity | [IPI-1505](https://linear.app/amo100/issue/IPI-1505), [IPI-1504](https://linear.app/amo100/issue/IPI-1504), [IPI-1492](https://linear.app/amo100/issue/IPI-1492) |
+| Business schema after accepted manifest, identity contract and single-writer handoff | [IPI-1513](https://linear.app/amo100/issue/IPI-1513), [IPI-1529](https://linear.app/amo100/issue/IPI-1529) |
+| Identity contract in parallel with inventory/tooling; isolated business-data QA after schema | [IPI-1505](https://linear.app/amo100/issue/IPI-1505), [IPI-1504](https://linear.app/amo100/issue/IPI-1504), [IPI-1492](https://linear.app/amo100/issue/IPI-1492) |
 | Planner, authorized data and approved save | [IPI-1493](https://linear.app/amo100/issue/IPI-1493), [IPI-1494](https://linear.app/amo100/issue/IPI-1494), [IPI-1495](https://linear.app/amo100/issue/IPI-1495) |
 | Recovery and hosted certification | [IPI-1496](https://linear.app/amo100/issue/IPI-1496), [IPI-1497](https://linear.app/amo100/issue/IPI-1497) |
 
