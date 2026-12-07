@@ -181,9 +181,7 @@
           "name": "brands_delete_org",
           "qual": "(((org_id IS NULL) AND (user_id = ( SELECT auth.uid() AS uid))) OR ((org_id IS NOT NULL) AND is_org_owner(org_id)))",
           "check": null,
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         },
         {
@@ -191,9 +189,7 @@
           "name": "brands_insert_org",
           "qual": null,
           "check": "((org_id IS NOT NULL) AND is_org_editor_or_above(org_id) AND (user_id = ( SELECT auth.uid() AS uid)))",
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         },
         {
@@ -201,9 +197,7 @@
           "name": "brands_select_org",
           "qual": "(((org_id IS NULL) AND (user_id = ( SELECT auth.uid() AS uid))) OR ((org_id IS NOT NULL) AND is_org_member(org_id)))",
           "check": null,
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         },
         {
@@ -211,9 +205,7 @@
           "name": "brands_update_org",
           "qual": "(((org_id IS NULL) AND (user_id = ( SELECT auth.uid() AS uid))) OR ((org_id IS NOT NULL) AND is_org_editor_or_above(org_id)))",
           "check": "(((org_id IS NULL) AND (user_id = ( SELECT auth.uid() AS uid))) OR ((org_id IS NOT NULL) AND is_org_editor_or_above(org_id)))",
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         }
       ],
@@ -316,9 +308,7 @@
           "name": "org_members_delete",
           "qual": "(is_org_owner(org_id) OR (( SELECT auth.uid() AS uid) = user_id))",
           "check": null,
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         },
         {
@@ -326,9 +316,7 @@
           "name": "org_members_insert_owner",
           "qual": null,
           "check": "is_org_owner(org_id)",
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         },
         {
@@ -336,9 +324,7 @@
           "name": "org_members_select_member",
           "qual": "is_org_member(org_id)",
           "check": null,
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         },
         {
@@ -346,9 +332,7 @@
           "name": "org_members_update_owner",
           "qual": "is_org_owner(org_id)",
           "check": "is_org_owner(org_id)",
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         }
       ],
@@ -521,9 +505,7 @@
           "name": "organizations_delete",
           "qual": "((( SELECT auth.uid() AS uid) = owner_id) OR (EXISTS ( SELECT 1\n   FROM profiles\n  WHERE ((profiles.id = ( SELECT auth.uid() AS uid)) AND (profiles.role = 'admin'::user_role)))))",
           "check": null,
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         },
         {
@@ -531,9 +513,7 @@
           "name": "organizations_insert",
           "qual": null,
           "check": "((( SELECT auth.uid() AS uid) = owner_id) OR (EXISTS ( SELECT 1\n   FROM profiles\n  WHERE ((profiles.id = ( SELECT auth.uid() AS uid)) AND (profiles.role = 'admin'::user_role)))))",
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         },
         {
@@ -541,9 +521,7 @@
           "name": "organizations_select",
           "qual": "(is_org_member(id) OR (( SELECT auth.uid() AS uid) = owner_id))",
           "check": null,
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         },
         {
@@ -551,9 +529,7 @@
           "name": "organizations_update",
           "qual": "(is_org_owner(id) OR (EXISTS ( SELECT 1\n   FROM profiles\n  WHERE ((profiles.id = ( SELECT auth.uid() AS uid)) AND (profiles.role = 'admin'::user_role)))))",
           "check": "(is_org_owner(id) OR (EXISTS ( SELECT 1\n   FROM profiles\n  WHERE ((profiles.id = ( SELECT auth.uid() AS uid)) AND (profiles.role = 'admin'::user_role)))))",
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         }
       ],
@@ -698,9 +674,7 @@
           "name": "authenticated_users_can_insert_own_profile",
           "qual": null,
           "check": "(auth.uid() = id)",
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         },
         {
@@ -708,9 +682,7 @@
           "name": "authenticated_users_can_update_own_profile",
           "qual": "(auth.uid() = id)",
           "check": "(auth.uid() = id)",
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         },
         {
@@ -718,20 +690,12 @@
           "name": "authenticated_users_can_view_own_profile",
           "qual": "(auth.uid() = id)",
           "check": null,
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         }
       ],
       "grants": {
-        "anon": [
-          "SELECT",
-          "DELETE",
-          "TRUNCATE",
-          "REFERENCES",
-          "TRIGGER"
-        ],
+        "anon": ["SELECT", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"],
         "service_role": [
           "SELECT",
           "INSERT",
@@ -849,9 +813,7 @@
           "name": "shoot_deliverables_select_owner",
           "qual": "(shoot_id IN ( SELECT shoots.id\n   FROM shoot.shoots\n  WHERE (shoots.brand_id IN ( SELECT brands.id\n           FROM brands\n          WHERE is_org_member(brands.org_id)))))",
           "check": null,
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         }
       ],
@@ -866,9 +828,7 @@
           "REFERENCES",
           "TRIGGER"
         ],
-        "authenticated": [
-          "SELECT"
-        ]
+        "authenticated": ["SELECT"]
       }
     },
     {
@@ -1052,23 +1012,14 @@
           "name": "shoot_plan_approvals_select_org",
           "qual": "(brand_id IN ( SELECT brands.id\n   FROM brands\n  WHERE is_org_member(brands.org_id)))",
           "check": null,
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         }
       ],
       "grants": {
         "anon": [],
-        "service_role": [
-          "SELECT",
-          "TRUNCATE",
-          "REFERENCES",
-          "TRIGGER"
-        ],
-        "authenticated": [
-          "SELECT"
-        ]
+        "service_role": ["SELECT", "TRUNCATE", "REFERENCES", "TRIGGER"],
+        "authenticated": ["SELECT"]
       }
     },
     {
@@ -1283,9 +1234,7 @@
           "name": "shoots_select_owner",
           "qual": "(brand_id IN ( SELECT brands.id\n   FROM brands\n  WHERE is_org_member(brands.org_id)))",
           "check": null,
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         }
       ],
@@ -1300,9 +1249,7 @@
           "REFERENCES",
           "TRIGGER"
         ],
-        "authenticated": [
-          "SELECT"
-        ]
+        "authenticated": ["SELECT"]
       }
     },
     {
@@ -1351,9 +1298,7 @@
           "name": "sdl_select_owner",
           "qual": "(deliverable_id IN ( SELECT d.id\n   FROM shoot.shoot_deliverables d\n  WHERE (d.shoot_id IN ( SELECT shoots.id\n           FROM shoot.shoots\n          WHERE (shoots.brand_id IN ( SELECT brands.id\n                   FROM brands\n                  WHERE is_org_member(brands.org_id)))))))",
           "check": null,
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         }
       ],
@@ -1368,9 +1313,7 @@
           "REFERENCES",
           "TRIGGER"
         ],
-        "authenticated": [
-          "SELECT"
-        ]
+        "authenticated": ["SELECT"]
       }
     },
     {
@@ -1496,9 +1439,7 @@
           "name": "shot_list_select_owner",
           "qual": "(shoot_id IN ( SELECT shoots.id\n   FROM shoot.shoots\n  WHERE (shoots.brand_id IN ( SELECT brands.id\n           FROM brands\n          WHERE is_org_member(brands.org_id)))))",
           "check": null,
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         }
       ],
@@ -1513,9 +1454,7 @@
           "REFERENCES",
           "TRIGGER"
         ],
-        "authenticated": [
-          "SELECT"
-        ]
+        "authenticated": ["SELECT"]
       }
     },
     {
@@ -1624,9 +1563,7 @@
           "name": "authenticated can read shot references",
           "qual": "true",
           "check": null,
-          "roles": [
-            "authenticated"
-          ],
+          "roles": ["authenticated"],
           "permissive": "PERMISSIVE"
         }
       ],
@@ -1641,9 +1578,7 @@
           "REFERENCES",
           "TRIGGER"
         ],
-        "authenticated": [
-          "SELECT"
-        ]
+        "authenticated": ["SELECT"]
       }
     }
   ],
@@ -1652,9 +1587,7 @@
       "function": "public.auto_add_org_owner",
       "args": "",
       "definer": true,
-      "config": [
-        "search_path=public"
-      ],
+      "config": ["search_path=public"],
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": true,
@@ -1670,9 +1603,7 @@
       "function": "public.block_brand_org_change",
       "args": "",
       "definer": true,
-      "config": [
-        "search_path=public"
-      ],
+      "config": ["search_path=public"],
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": true,
@@ -1688,9 +1619,7 @@
       "function": "public.decide_shoot_plan_revision",
       "args": "p_approval_id uuid, p_revision integer, p_plan_hash text, p_decision text, p_idempotency_key text, p_note text",
       "definer": true,
-      "config": [
-        "search_path=\"\""
-      ],
+      "config": ["search_path=\"\""],
       "anon_exec": false,
       "authenticated_exec": true,
       "service_exec": false,
@@ -1706,9 +1635,7 @@
       "function": "public.get_shoot_detail",
       "args": "p_shoot_id uuid",
       "definer": true,
-      "config": [
-        "search_path=\"\""
-      ],
+      "config": ["search_path=\"\""],
       "anon_exec": false,
       "authenticated_exec": true,
       "service_exec": true,
@@ -1724,9 +1651,7 @@
       "function": "public.get_shoot_plan_approval",
       "args": "p_approval_id uuid",
       "definer": true,
-      "config": [
-        "search_path=\"\""
-      ],
+      "config": ["search_path=\"\""],
       "anon_exec": false,
       "authenticated_exec": true,
       "service_exec": false,
@@ -1742,9 +1667,7 @@
       "function": "public.get_shoot_plan_approval_proof",
       "args": "p_approval_id uuid",
       "definer": true,
-      "config": [
-        "search_path=\"\""
-      ],
+      "config": ["search_path=\"\""],
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": true,
@@ -1760,9 +1683,7 @@
       "function": "public.handle_new_user",
       "args": "",
       "definer": true,
-      "config": [
-        "search_path=public"
-      ],
+      "config": ["search_path=public"],
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": true,
@@ -1778,9 +1699,7 @@
       "function": "public.handle_updated_at",
       "args": "",
       "definer": false,
-      "config": [
-        "search_path=\"\""
-      ],
+      "config": ["search_path=\"\""],
       "anon_exec": true,
       "authenticated_exec": true,
       "service_exec": true,
@@ -1790,9 +1709,7 @@
       "function": "public.is_org_editor_or_above",
       "args": "p_org_id uuid",
       "definer": true,
-      "config": [
-        "search_path=public"
-      ],
+      "config": ["search_path=public"],
       "anon_exec": false,
       "authenticated_exec": true,
       "service_exec": true,
@@ -1808,9 +1725,7 @@
       "function": "public.is_org_member",
       "args": "p_org_id uuid",
       "definer": true,
-      "config": [
-        "search_path=public"
-      ],
+      "config": ["search_path=public"],
       "anon_exec": false,
       "authenticated_exec": true,
       "service_exec": true,
@@ -1826,9 +1741,7 @@
       "function": "public.is_org_owner",
       "args": "p_org_id uuid",
       "definer": true,
-      "config": [
-        "search_path=public"
-      ],
+      "config": ["search_path=public"],
       "anon_exec": false,
       "authenticated_exec": true,
       "service_exec": true,
@@ -1844,9 +1757,7 @@
       "function": "public.save_approved_shoot",
       "args": "p_approval_id uuid",
       "definer": true,
-      "config": [
-        "search_path=\"\""
-      ],
+      "config": ["search_path=\"\""],
       "anon_exec": false,
       "authenticated_exec": true,
       "service_exec": false,
@@ -1862,9 +1773,7 @@
       "function": "public.set_updated_at",
       "args": "",
       "definer": false,
-      "config": [
-        "search_path=\"\""
-      ],
+      "config": ["search_path=\"\""],
       "anon_exec": true,
       "authenticated_exec": true,
       "service_exec": true,
@@ -1874,9 +1783,7 @@
       "function": "public.shoot_v2_assets_brand_guard",
       "args": "",
       "definer": false,
-      "config": [
-        "search_path=public, shoot"
-      ],
+      "config": ["search_path=public, shoot"],
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": true,
@@ -1886,9 +1793,7 @@
       "function": "public.stage_shoot_plan_revision",
       "args": "p_brand_id uuid, p_workflow_run_id text, p_plan jsonb, p_staged_by uuid, p_agent_thread_id text, p_expires_at timestamp with time zone",
       "definer": true,
-      "config": [
-        "search_path=\"\""
-      ],
+      "config": ["search_path=\"\""],
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": true,
@@ -1904,9 +1809,7 @@
       "function": "public.stamp_analysis_locked_at",
       "args": "",
       "definer": false,
-      "config": [
-        "search_path=\"\""
-      ],
+      "config": ["search_path=\"\""],
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": true,
@@ -1916,9 +1819,7 @@
       "function": "public.trg_organizations_ensure_planner_default",
       "args": "",
       "definer": true,
-      "config": [
-        "search_path=public, planner"
-      ],
+      "config": ["search_path=public, planner"],
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": true,
@@ -1934,9 +1835,7 @@
       "function": "shoot.set_updated_at",
       "args": "",
       "definer": false,
-      "config": [
-        "search_path=\"\""
-      ],
+      "config": ["search_path=\"\""],
       "anon_exec": true,
       "authenticated_exec": true,
       "service_exec": true,
@@ -1946,9 +1845,7 @@
       "function": "shoot.shoot_plan_approvals_lock_identity",
       "args": "",
       "definer": true,
-      "config": [
-        "search_path=\"\""
-      ],
+      "config": ["search_path=\"\""],
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": false,
@@ -1964,9 +1861,7 @@
       "function": "shoot.shot_type_references_lock_reference_key",
       "args": "",
       "definer": false,
-      "config": [
-        "search_path=\"\""
-      ],
+      "config": ["search_path=\"\""],
       "anon_exec": false,
       "authenticated_exec": false,
       "service_exec": false,
@@ -2039,11 +1934,7 @@
     },
     {
       "type": "shoot.shot_status",
-      "labels": [
-        "pending",
-        "captured",
-        "approved"
-      ]
+      "labels": ["pending", "captured", "approved"]
     }
   ],
   "columnGrants": [
@@ -2103,66 +1994,37 @@
       "object": "public.brands",
       "grantee": "authenticated",
       "privilege_type": "INSERT",
-      "columns": [
-        "brand_url",
-        "id",
-        "name",
-        "org_id",
-        "user_id"
-      ]
+      "columns": ["brand_url", "id", "name", "org_id", "user_id"]
     },
     {
       "object": "public.brands",
       "grantee": "authenticated",
       "privilege_type": "UPDATE",
-      "columns": [
-        "brand_url",
-        "name"
-      ]
+      "columns": ["brand_url", "name"]
     },
     {
       "object": "public.org_members",
       "grantee": "anon",
       "privilege_type": "INSERT",
-      "columns": [
-        "joined_at",
-        "org_id",
-        "role",
-        "user_id"
-      ]
+      "columns": ["joined_at", "org_id", "role", "user_id"]
     },
     {
       "object": "public.org_members",
       "grantee": "anon",
       "privilege_type": "UPDATE",
-      "columns": [
-        "joined_at",
-        "org_id",
-        "role",
-        "user_id"
-      ]
+      "columns": ["joined_at", "org_id", "role", "user_id"]
     },
     {
       "object": "public.org_members",
       "grantee": "authenticated",
       "privilege_type": "INSERT",
-      "columns": [
-        "joined_at",
-        "org_id",
-        "role",
-        "user_id"
-      ]
+      "columns": ["joined_at", "org_id", "role", "user_id"]
     },
     {
       "object": "public.org_members",
       "grantee": "authenticated",
       "privilege_type": "UPDATE",
-      "columns": [
-        "joined_at",
-        "org_id",
-        "role",
-        "user_id"
-      ]
+      "columns": ["joined_at", "org_id", "role", "user_id"]
     },
     {
       "object": "public.organizations",

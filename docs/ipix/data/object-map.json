@@ -1,7 +1,7 @@
 {
   "status": "review candidate mapping; unresolved source/consumer and decision closure remains a STOP gate",
   "legacyCommit": "13bf2af385ebbe68a78c652daf5cffa3db95df24",
-  "notes": "sourceCandidates are pinned lexical matches, not proof each migration defines this object. startingSources are reviewed table or critical RPC references. Proposed tests not run. Existing legacyTests may require adapting fixtures/dependencies. Do not use this map as executable DDL. Child entries inherit omitted owner, consumer, disposition, dependency summary, source and test fields from inheritsTableContext. Four live-only constraint origins are explicitly unresolved; the other implicit constraint/index names map to their inline definitions. This does not certify later ALTER or consumer closure.",
+  "notes": "sourceCandidates are pinned lexical matches, not proof each migration defines this object. startingSources are reviewed table or critical RPC references. Proposed tests not run. Existing legacyTests may require adapting fixtures/dependencies. Do not use this map as executable DDL. Child entries inherit omitted owner, consumer, disposition, dependency summary, source and test fields from inheritsTableContext. Four live-only constraint origins are explicitly unresolved; the other implicit constraint/index names map to their inline definitions. This does not certify later ALTER or consumer closure. Function statement references identify source locations, not a proof of equivalence or complete ALTER replay. The live routine-body review adds direct reads/writes; transitive dependencies and target authorization are still subject to the STOP gate.",
   "objects": [
     {
       "owner": "IPI-1516",
@@ -21,7 +21,118 @@
         "supabase/migrations/20260911000000_ipi1093_brand_db_write_boundary.sql",
         "supabase/migrations/20261110153417_ipi1314_limit_brand_insert_and_update_to_owner_editor.sql"
       ],
-      "sourceCandidates": ["supabase/migrations/20250125000008_create_brands_designers.sql", "supabase/migrations/20251129070503_create_fashion_show_designer_profiles.sql", "supabase/migrations/20251129173107_seed_01_organizations.sql", "supabase/migrations/20251129174117_seed_organizations_live.sql", "supabase/migrations/20260117025233_fix_fashion_brands_rls_policies.sql", "supabase/migrations/20260121084455_fix_fashion_brands_insert_rls.sql", "supabase/migrations/20260614000000_ipix_platform_mvp.sql", "supabase/migrations/20260614000002_brand_scores_delete_rls.sql", "supabase/migrations/20260618090000_assets_brand_rls.sql", "supabase/migrations/20260621000000_context_engineering.sql", "supabase/migrations/20260622120000_shoot_core_schema.sql", "supabase/migrations/20260623000000_web015_chatbot_lead_drafts.sql", "supabase/migrations/20260624000000_ipi16_org_layer.sql", "supabase/migrations/20260624180628_brand_scores_rls_org_member.sql", "supabase/migrations/20260625000000_brand_scores_unique_update_rls.sql", "supabase/migrations/20260625000001_add_ai_profile_draft.sql", "supabase/migrations/20260625120000_brand_scores_dedup_rls_repair.sql", "supabase/migrations/20260625155519_brand_graph_tables_and_rpcs.sql", "supabase/migrations/20260626000000_brand_intelligence_v2_foundation.sql", "supabase/migrations/20260626000001_brand_social_channels.sql", "supabase/migrations/20260626000002_brand_competitors.sql", "supabase/migrations/20260626000003_brand_crawl_results.sql", "supabase/migrations/20260626000004_brand_agent_results.sql", "supabase/migrations/20260626000005_brand_intake_drafts_rls.sql", "supabase/migrations/20260626000006_brand_agent_results_require_brand_id.sql", "supabase/migrations/20260626000007_shoot_portfolio_view.sql", "supabase/migrations/20260627000000_brand_crawls_job_pages.sql", "supabase/migrations/20260627130000_brand_scores_insert_org_rls.sql", "supabase/migrations/20260627140000_brand_scores_insert_editor_rls.sql", "supabase/migrations/20260627150000_brand_scores_delete_editor_rls.sql", "supabase/migrations/20260627160000_brand_scores_update_editor_rls.sql", "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql", "supabase/migrations/20260630052200_cloudinary_assets_extend_and_brand_rls.sql", "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql", "supabase/migrations/20260630143000_cloudinary_assets_brand_id_rls_enforcement.sql", "supabase/migrations/20260701070100_fix_security_definer_views.sql", "supabase/migrations/20260701125300_talent_booking_core_schema.sql", "supabase/migrations/20260702140000_talent_booking_review_fixes.sql", "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql", "supabase/migrations/20260703030208_shoot_data_contract_fixes.sql", "supabase/migrations/20260703030218_get_brand_assets_rpc.sql", "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql", "supabase/migrations/20260703194500_ipi340_create_booking_request_rpc.sql", "supabase/migrations/20260703230000_shoot_data_review_fixes.sql", "supabase/migrations/20260703240000_shoot_data_contract_nits.sql", "supabase/migrations/20260704085653_crm_core_schema.sql", "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql", "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql", "supabase/migrations/20260710203324_assets_select_org_aware.sql", "supabase/migrations/20260712084425_crm_deals_convert_rpc.sql", "supabase/migrations/20260712091149_crm_deals_convert_hardening.sql", "supabase/migrations/20260712091706_crm_deals_convert_hardening_fix_ambiguous_column.sql", "supabase/migrations/20260712094357_crm_deals_convert_reject_cross_org_company.sql", "supabase/migrations/20260712100030_crm_deals_convert_validate_company_org_all_decisions.sql", "supabase/migrations/20260716115854_ipi276_assets_cloudinary_org_rls.sql", "supabase/migrations/20260716214521_planner_create_instance_shoot_tenancy_and_race_fix.sql", "supabase/migrations/20260716215242_planner_create_instance_idempotency_key_guard.sql", "supabase/migrations/20260718003034_planner_create_instance_engine_computed_tasks.sql", "supabase/migrations/20260718003640_planner_create_instance_owner_assignment.sql", "supabase/migrations/20260718025415_planner_create_instance_authz_and_validation_hardening.sql", "supabase/migrations/20260718031801_planner_create_instance_final.sql", "supabase/migrations/20260718130000_ipi670_enforce_complete_workflow_phases.sql", "supabase/migrations/20260718131500_ipi670_canonicalize_distinct_phase_ids.sql", "supabase/migrations/20260718140000_ipi665_fix_db_lint_errors.sql", "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql", "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql", "supabase/migrations/20260720072001_ipi737_brand_url_backfill.sql", "supabase/migrations/20260720073657_ipi732_shoot_creation_editor_owner.sql", "supabase/migrations/20260720114712_brands_analysis_lock_token.sql", "supabase/migrations/20260720133826_take_over_stale_analysis_lock.sql", "supabase/migrations/20260720143048_analysis_lock_null_tolerant_and_db_clock.sql", "supabase/migrations/20260720163626_expire_stale_brand_analysis_cron.sql", "supabase/migrations/20260720170252_expire_stale_brand_analysis_null_grace_period.sql", "supabase/migrations/20260722083853_ipi770_where_used_org_aware_select.sql", "supabase/migrations/20260722084151_ipi770_asset_links_event_type_harden.sql", "supabase/migrations/20260730032841_consolidate_multiple_permissive_policies_assets.sql", "supabase/migrations/20260801051934_onboarding_sessions_and_materialize_rpc.sql", "supabase/migrations/20260801080000_brands_realtime_publication.sql", "supabase/migrations/20260802043000_ipi903_materialize_persist_analysis_screen.sql", "supabase/migrations/20260802081000_materialize_onboarding_replay_select.sql", "supabase/migrations/20260805000000_assets_brand_hygiene.sql", "supabase/migrations/20260806000000_ipi772_get_openable_shoots.sql", "supabase/migrations/20260806010000_ipi924_search_brands_org_scope.sql", "supabase/migrations/20260806055154_cld_rls_001_assets_org_only.sql", "supabase/migrations/20260810025951_cld_dna_001_single_source.sql", "supabase/migrations/20260810122542_ipi962_drop_cloudinary_assets_brand_id.sql", "supabase/migrations/20260812000000_ipi441_asset_events.sql", "supabase/migrations/20260812000001_ipi441_asset_events_repair.sql", "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql", "supabase/migrations/20260903020000_ipi1111_apply_cloudinary_asset_event.sql", "supabase/migrations/20260903120000_ipi1110_v2_shoot_owned_rpc.sql", "supabase/migrations/20260904213320_ipi1147_sb_sec_010.sql", "supabase/migrations/20260905094610_ipi1111-schema-version-guard.sql", "supabase/migrations/20260905123545_ipi1089_onboarding_one_materialized_per_user.sql", "supabase/migrations/20260907010000_ipi1167_sb_fix_011_block_brand_org_change_null_safety.sql", "supabase/migrations/20260909000000_ipi1093_brand_intel_approve_contract.sql", "supabase/migrations/20260909000001_ipi1093_brand_draft_hash_rpc.sql", "supabase/migrations/20260909124501_reconcile_public_schema_with_live.sql", "supabase/migrations/20260909224846_ipi1093_brand_draft_snapshot_rpc.sql", "supabase/migrations/20260911000000_ipi1093_brand_db_write_boundary.sql", "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql", "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql", "supabase/migrations/20260915000000_ipi1119_media_approval.sql", "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql", "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql", "supabase/migrations/20260923173858_ipi1311_reconcile_duplicate_org_membership.sql", "supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql", "supabase/migrations/20260926100000_ipi1348_expire_stale_brand_crawl.sql", "supabase/migrations/20260926105135_ipi1348_expire_stale_brand_crawl.sql", "supabase/migrations/20261110153417_ipi1314_limit_brand_insert_and_update_to_owner_editor.sql"]
+      "sourceCandidates": [
+        "supabase/migrations/20250125000008_create_brands_designers.sql",
+        "supabase/migrations/20251129070503_create_fashion_show_designer_profiles.sql",
+        "supabase/migrations/20251129173107_seed_01_organizations.sql",
+        "supabase/migrations/20251129174117_seed_organizations_live.sql",
+        "supabase/migrations/20260117025233_fix_fashion_brands_rls_policies.sql",
+        "supabase/migrations/20260121084455_fix_fashion_brands_insert_rls.sql",
+        "supabase/migrations/20260614000000_ipix_platform_mvp.sql",
+        "supabase/migrations/20260614000002_brand_scores_delete_rls.sql",
+        "supabase/migrations/20260618090000_assets_brand_rls.sql",
+        "supabase/migrations/20260621000000_context_engineering.sql",
+        "supabase/migrations/20260622120000_shoot_core_schema.sql",
+        "supabase/migrations/20260623000000_web015_chatbot_lead_drafts.sql",
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+        "supabase/migrations/20260624180628_brand_scores_rls_org_member.sql",
+        "supabase/migrations/20260625000000_brand_scores_unique_update_rls.sql",
+        "supabase/migrations/20260625000001_add_ai_profile_draft.sql",
+        "supabase/migrations/20260625120000_brand_scores_dedup_rls_repair.sql",
+        "supabase/migrations/20260625155519_brand_graph_tables_and_rpcs.sql",
+        "supabase/migrations/20260626000000_brand_intelligence_v2_foundation.sql",
+        "supabase/migrations/20260626000001_brand_social_channels.sql",
+        "supabase/migrations/20260626000002_brand_competitors.sql",
+        "supabase/migrations/20260626000003_brand_crawl_results.sql",
+        "supabase/migrations/20260626000004_brand_agent_results.sql",
+        "supabase/migrations/20260626000005_brand_intake_drafts_rls.sql",
+        "supabase/migrations/20260626000006_brand_agent_results_require_brand_id.sql",
+        "supabase/migrations/20260626000007_shoot_portfolio_view.sql",
+        "supabase/migrations/20260627000000_brand_crawls_job_pages.sql",
+        "supabase/migrations/20260627130000_brand_scores_insert_org_rls.sql",
+        "supabase/migrations/20260627140000_brand_scores_insert_editor_rls.sql",
+        "supabase/migrations/20260627150000_brand_scores_delete_editor_rls.sql",
+        "supabase/migrations/20260627160000_brand_scores_update_editor_rls.sql",
+        "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql",
+        "supabase/migrations/20260630052200_cloudinary_assets_extend_and_brand_rls.sql",
+        "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql",
+        "supabase/migrations/20260630143000_cloudinary_assets_brand_id_rls_enforcement.sql",
+        "supabase/migrations/20260701070100_fix_security_definer_views.sql",
+        "supabase/migrations/20260701125300_talent_booking_core_schema.sql",
+        "supabase/migrations/20260702140000_talent_booking_review_fixes.sql",
+        "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql",
+        "supabase/migrations/20260703030208_shoot_data_contract_fixes.sql",
+        "supabase/migrations/20260703030218_get_brand_assets_rpc.sql",
+        "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql",
+        "supabase/migrations/20260703194500_ipi340_create_booking_request_rpc.sql",
+        "supabase/migrations/20260703230000_shoot_data_review_fixes.sql",
+        "supabase/migrations/20260703240000_shoot_data_contract_nits.sql",
+        "supabase/migrations/20260704085653_crm_core_schema.sql",
+        "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql",
+        "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql",
+        "supabase/migrations/20260710203324_assets_select_org_aware.sql",
+        "supabase/migrations/20260712084425_crm_deals_convert_rpc.sql",
+        "supabase/migrations/20260712091149_crm_deals_convert_hardening.sql",
+        "supabase/migrations/20260712091706_crm_deals_convert_hardening_fix_ambiguous_column.sql",
+        "supabase/migrations/20260712094357_crm_deals_convert_reject_cross_org_company.sql",
+        "supabase/migrations/20260712100030_crm_deals_convert_validate_company_org_all_decisions.sql",
+        "supabase/migrations/20260716115854_ipi276_assets_cloudinary_org_rls.sql",
+        "supabase/migrations/20260716214521_planner_create_instance_shoot_tenancy_and_race_fix.sql",
+        "supabase/migrations/20260716215242_planner_create_instance_idempotency_key_guard.sql",
+        "supabase/migrations/20260718003034_planner_create_instance_engine_computed_tasks.sql",
+        "supabase/migrations/20260718003640_planner_create_instance_owner_assignment.sql",
+        "supabase/migrations/20260718025415_planner_create_instance_authz_and_validation_hardening.sql",
+        "supabase/migrations/20260718031801_planner_create_instance_final.sql",
+        "supabase/migrations/20260718130000_ipi670_enforce_complete_workflow_phases.sql",
+        "supabase/migrations/20260718131500_ipi670_canonicalize_distinct_phase_ids.sql",
+        "supabase/migrations/20260718140000_ipi665_fix_db_lint_errors.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+        "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql",
+        "supabase/migrations/20260720072001_ipi737_brand_url_backfill.sql",
+        "supabase/migrations/20260720073657_ipi732_shoot_creation_editor_owner.sql",
+        "supabase/migrations/20260720114712_brands_analysis_lock_token.sql",
+        "supabase/migrations/20260720133826_take_over_stale_analysis_lock.sql",
+        "supabase/migrations/20260720143048_analysis_lock_null_tolerant_and_db_clock.sql",
+        "supabase/migrations/20260720163626_expire_stale_brand_analysis_cron.sql",
+        "supabase/migrations/20260720170252_expire_stale_brand_analysis_null_grace_period.sql",
+        "supabase/migrations/20260722083853_ipi770_where_used_org_aware_select.sql",
+        "supabase/migrations/20260722084151_ipi770_asset_links_event_type_harden.sql",
+        "supabase/migrations/20260730032841_consolidate_multiple_permissive_policies_assets.sql",
+        "supabase/migrations/20260801051934_onboarding_sessions_and_materialize_rpc.sql",
+        "supabase/migrations/20260801080000_brands_realtime_publication.sql",
+        "supabase/migrations/20260802043000_ipi903_materialize_persist_analysis_screen.sql",
+        "supabase/migrations/20260802081000_materialize_onboarding_replay_select.sql",
+        "supabase/migrations/20260805000000_assets_brand_hygiene.sql",
+        "supabase/migrations/20260806000000_ipi772_get_openable_shoots.sql",
+        "supabase/migrations/20260806010000_ipi924_search_brands_org_scope.sql",
+        "supabase/migrations/20260806055154_cld_rls_001_assets_org_only.sql",
+        "supabase/migrations/20260810025951_cld_dna_001_single_source.sql",
+        "supabase/migrations/20260810122542_ipi962_drop_cloudinary_assets_brand_id.sql",
+        "supabase/migrations/20260812000000_ipi441_asset_events.sql",
+        "supabase/migrations/20260812000001_ipi441_asset_events_repair.sql",
+        "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql",
+        "supabase/migrations/20260903020000_ipi1111_apply_cloudinary_asset_event.sql",
+        "supabase/migrations/20260903120000_ipi1110_v2_shoot_owned_rpc.sql",
+        "supabase/migrations/20260904213320_ipi1147_sb_sec_010.sql",
+        "supabase/migrations/20260905094610_ipi1111-schema-version-guard.sql",
+        "supabase/migrations/20260905123545_ipi1089_onboarding_one_materialized_per_user.sql",
+        "supabase/migrations/20260907010000_ipi1167_sb_fix_011_block_brand_org_change_null_safety.sql",
+        "supabase/migrations/20260909000000_ipi1093_brand_intel_approve_contract.sql",
+        "supabase/migrations/20260909000001_ipi1093_brand_draft_hash_rpc.sql",
+        "supabase/migrations/20260909124501_reconcile_public_schema_with_live.sql",
+        "supabase/migrations/20260909224846_ipi1093_brand_draft_snapshot_rpc.sql",
+        "supabase/migrations/20260911000000_ipi1093_brand_db_write_boundary.sql",
+        "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql",
+        "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql",
+        "supabase/migrations/20260915000000_ipi1119_media_approval.sql",
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql",
+        "supabase/migrations/20260923173858_ipi1311_reconcile_duplicate_org_membership.sql",
+        "supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql",
+        "supabase/migrations/20260926100000_ipi1348_expire_stale_brand_crawl.sql",
+        "supabase/migrations/20260926105135_ipi1348_expire_stale_brand_crawl.sql",
+        "supabase/migrations/20261110153417_ipi1314_limit_brand_insert_and_update_to_owner_editor.sql"
+      ]
     },
     {
       "object": "public.brands.brands_approved_by_fkey",
@@ -46,7 +157,9 @@
     {
       "object": "public.brands.brands_org_id_fkey",
       "kind": "constraint",
-      "sourceCandidates": ["supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.brands"
     },
@@ -83,28 +196,36 @@
     {
       "object": "public.brands.brands_user_id_idx",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260614000000_ipix_platform_mvp.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260614000000_ipix_platform_mvp.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.brands"
     },
     {
       "object": "public.brands.brands_org_id_idx",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.brands"
     },
     {
       "object": "public.brands.brands_instagram_handle_idx",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260626000000_brand_intelligence_v2_foundation.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260626000000_brand_intelligence_v2_foundation.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.brands"
     },
     {
       "object": "public.brands.brands_intake_status_idx",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260626000000_brand_intelligence_v2_foundation.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260626000000_brand_intelligence_v2_foundation.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.brands"
     },
@@ -112,7 +233,9 @@
       "disposition": "DEFER with vector column only after consumer approval",
       "object": "public.brands.brands_embedding_idx",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260625155519_brand_graph_tables_and_rpcs.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260625155519_brand_graph_tables_and_rpcs.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.brands"
     },
@@ -120,52 +243,101 @@
       "disposition": "ADAPT immutable ownership guard, pending approval",
       "object": "public.brands.block_brand_org_change",
       "kind": "trigger",
-      "sourceCandidates": ["supabase/migrations/20260707100000_ipi268_campaigns_schema.sql", "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql", "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql", "supabase/migrations/20260907010000_ipi1167_sb_fix_011_block_brand_org_change_null_safety.sql", "supabase/migrations/20260907030000_ipi1163_sb_sec_tighten_brand_scores_select_via_brand.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql",
+        "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+        "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql",
+        "supabase/migrations/20260907010000_ipi1167_sb_fix_011_block_brand_org_change_null_safety.sql",
+        "supabase/migrations/20260907030000_ipi1163_sb_sec_tighten_brand_scores_select_via_brand.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.brands"
     },
     {
       "object": "public.brands.brands_set_updated_at",
       "kind": "trigger",
-      "sourceCandidates": ["supabase/migrations/20260614000000_ipix_platform_mvp.sql", "supabase/migrations/20260720170252_expire_stale_brand_analysis_null_grace_period.sql", "supabase/migrations/20260926100000_ipi1348_expire_stale_brand_crawl.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260614000000_ipix_platform_mvp.sql",
+        "supabase/migrations/20260720170252_expire_stale_brand_analysis_null_grace_period.sql",
+        "supabase/migrations/20260926100000_ipi1348_expire_stale_brand_crawl.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.brands"
     },
     {
       "object": "public.brands.brands_stamp_analysis_locked_at",
       "kind": "trigger",
-      "sourceCandidates": ["supabase/migrations/20260720143048_analysis_lock_null_tolerant_and_db_clock.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260720143048_analysis_lock_null_tolerant_and_db_clock.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.brands"
     },
     {
       "object": "public.brands.brands_delete_org",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql", "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql", "supabase/migrations/20260911000000_ipi1093_brand_db_write_boundary.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+        "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql",
+        "supabase/migrations/20260911000000_ipi1093_brand_db_write_boundary.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
-      "inheritsTableContext": "public.brands"
+      "inheritsTableContext": "public.brands",
+      "observedPolicyDependencies": {
+        "helpers": ["public.is_org_owner", "auth.uid()"],
+        "relations": []
+      }
     },
     {
       "object": "public.brands.brands_insert_org",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql", "supabase/migrations/20261110153417_ipi1314_limit_brand_insert_and_update_to_owner_editor.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+        "supabase/migrations/20261110153417_ipi1314_limit_brand_insert_and_update_to_owner_editor.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
-      "inheritsTableContext": "public.brands"
+      "inheritsTableContext": "public.brands",
+      "observedPolicyDependencies": {
+        "helpers": ["public.is_org_editor_or_above", "auth.uid()"],
+        "relations": []
+      }
     },
     {
       "object": "public.brands.brands_select_org",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql", "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql", "supabase/migrations/20260710203324_assets_select_org_aware.sql", "supabase/migrations/20260716115854_ipi276_assets_cloudinary_org_rls.sql", "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+        "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql",
+        "supabase/migrations/20260710203324_assets_select_org_aware.sql",
+        "supabase/migrations/20260716115854_ipi276_assets_cloudinary_org_rls.sql",
+        "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.brands",
-      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies."
+      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies.",
+      "observedPolicyDependencies": {
+        "helpers": ["public.is_org_member", "auth.uid()"],
+        "relations": []
+      }
     },
     {
       "object": "public.brands.brands_update_org",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql", "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql", "supabase/migrations/20260716115854_ipi276_assets_cloudinary_org_rls.sql", "supabase/migrations/20260720133826_take_over_stale_analysis_lock.sql", "supabase/migrations/20260720143048_analysis_lock_null_tolerant_and_db_clock.sql", "supabase/migrations/20260911000000_ipi1093_brand_db_write_boundary.sql", "supabase/migrations/20261110153417_ipi1314_limit_brand_insert_and_update_to_owner_editor.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+        "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql",
+        "supabase/migrations/20260716115854_ipi276_assets_cloudinary_org_rls.sql",
+        "supabase/migrations/20260720133826_take_over_stale_analysis_lock.sql",
+        "supabase/migrations/20260720143048_analysis_lock_null_tolerant_and_db_clock.sql",
+        "supabase/migrations/20260911000000_ipi1093_brand_db_write_boundary.sql",
+        "supabase/migrations/20261110153417_ipi1314_limit_brand_insert_and_update_to_owner_editor.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
-      "inheritsTableContext": "public.brands"
+      "inheritsTableContext": "public.brands",
+      "observedPolicyDependencies": {
+        "helpers": ["public.is_org_editor_or_above", "auth.uid()"],
+        "relations": []
+      }
     },
     {
       "object": "public.brands.id",
@@ -304,7 +476,42 @@
         "supabase/migrations/20260624000001_ipi16_org_auto_owner.sql",
         "supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql"
       ],
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql", "supabase/migrations/20260624000001_ipi16_org_auto_owner.sql", "supabase/migrations/20260627140000_brand_scores_insert_editor_rls.sql", "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql", "supabase/migrations/20260701125300_talent_booking_core_schema.sql", "supabase/migrations/20260709000000_planner_schema_rls.sql", "supabase/migrations/20260712091149_crm_deals_convert_hardening.sql", "supabase/migrations/20260714100216_planner_member_mutations_rpc.sql", "supabase/migrations/20260714100858_planner_member_mutations_deadlock_fix.sql", "supabase/migrations/20260714102056_planner_member_mutations_ambiguous_column_fix.sql", "supabase/migrations/20260714211800_planner_member_mutations_security_fix.sql", "supabase/migrations/20260714223218_assignments_insert_manager_owner_gate.sql", "supabase/migrations/20260716201314_planner_create_instance_rpc.sql", "supabase/migrations/20260716202037_planner_create_instance_no_auto_deps.sql", "supabase/migrations/20260716210838_planner_shift_update_task_security_fix_10.sql", "supabase/migrations/20260716214521_planner_create_instance_shoot_tenancy_and_race_fix.sql", "supabase/migrations/20260716215242_planner_create_instance_idempotency_key_guard.sql", "supabase/migrations/20260718003034_planner_create_instance_engine_computed_tasks.sql", "supabase/migrations/20260718003640_planner_create_instance_owner_assignment.sql", "supabase/migrations/20260718025415_planner_create_instance_authz_and_validation_hardening.sql", "supabase/migrations/20260718031801_planner_create_instance_final.sql", "supabase/migrations/20260718130000_ipi670_enforce_complete_workflow_phases.sql", "supabase/migrations/20260718131500_ipi670_canonicalize_distinct_phase_ids.sql", "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql", "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql", "supabase/migrations/20260720073657_ipi732_shoot_creation_editor_owner.sql", "supabase/migrations/20260727020000_org_tenant_isolation.sql", "supabase/migrations/20260801051934_onboarding_sessions_and_materialize_rpc.sql", "supabase/migrations/20260818215030_ipi585_create_talent_profile_rpc.sql", "supabase/migrations/20260818221926_ipi585_talent_source_review_status.sql", "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql", "supabase/migrations/20260907030000_ipi1163_sb_sec_tighten_brand_scores_select_via_brand.sql", "supabase/migrations/20260923173858_ipi1311_reconcile_duplicate_org_membership.sql", "supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql"]
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+        "supabase/migrations/20260624000001_ipi16_org_auto_owner.sql",
+        "supabase/migrations/20260627140000_brand_scores_insert_editor_rls.sql",
+        "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql",
+        "supabase/migrations/20260701125300_talent_booking_core_schema.sql",
+        "supabase/migrations/20260709000000_planner_schema_rls.sql",
+        "supabase/migrations/20260712091149_crm_deals_convert_hardening.sql",
+        "supabase/migrations/20260714100216_planner_member_mutations_rpc.sql",
+        "supabase/migrations/20260714100858_planner_member_mutations_deadlock_fix.sql",
+        "supabase/migrations/20260714102056_planner_member_mutations_ambiguous_column_fix.sql",
+        "supabase/migrations/20260714211800_planner_member_mutations_security_fix.sql",
+        "supabase/migrations/20260714223218_assignments_insert_manager_owner_gate.sql",
+        "supabase/migrations/20260716201314_planner_create_instance_rpc.sql",
+        "supabase/migrations/20260716202037_planner_create_instance_no_auto_deps.sql",
+        "supabase/migrations/20260716210838_planner_shift_update_task_security_fix_10.sql",
+        "supabase/migrations/20260716214521_planner_create_instance_shoot_tenancy_and_race_fix.sql",
+        "supabase/migrations/20260716215242_planner_create_instance_idempotency_key_guard.sql",
+        "supabase/migrations/20260718003034_planner_create_instance_engine_computed_tasks.sql",
+        "supabase/migrations/20260718003640_planner_create_instance_owner_assignment.sql",
+        "supabase/migrations/20260718025415_planner_create_instance_authz_and_validation_hardening.sql",
+        "supabase/migrations/20260718031801_planner_create_instance_final.sql",
+        "supabase/migrations/20260718130000_ipi670_enforce_complete_workflow_phases.sql",
+        "supabase/migrations/20260718131500_ipi670_canonicalize_distinct_phase_ids.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+        "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql",
+        "supabase/migrations/20260720073657_ipi732_shoot_creation_editor_owner.sql",
+        "supabase/migrations/20260727020000_org_tenant_isolation.sql",
+        "supabase/migrations/20260801051934_onboarding_sessions_and_materialize_rpc.sql",
+        "supabase/migrations/20260818215030_ipi585_create_talent_profile_rpc.sql",
+        "supabase/migrations/20260818221926_ipi585_talent_source_review_status.sql",
+        "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql",
+        "supabase/migrations/20260907030000_ipi1163_sb_sec_tighten_brand_scores_select_via_brand.sql",
+        "supabase/migrations/20260923173858_ipi1311_reconcile_duplicate_org_membership.sql",
+        "supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql"
+      ]
     },
     {
       "object": "public.org_members.org_members_org_id_fkey",
@@ -349,7 +556,9 @@
     {
       "object": "public.org_members.org_members_user_id_key",
       "kind": "constraint",
-      "sourceCandidates": ["supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.org_members"
     },
@@ -366,52 +575,82 @@
     {
       "object": "public.org_members.org_members_user_id_idx",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.org_members"
     },
     {
       "object": "public.org_members.org_members_org_id_idx",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.org_members"
     },
     {
       "object": "public.org_members.org_members_user_id_key",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.org_members"
     },
     {
       "object": "public.org_members.org_members_delete",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
-      "inheritsTableContext": "public.org_members"
+      "inheritsTableContext": "public.org_members",
+      "observedPolicyDependencies": {
+        "helpers": ["public.is_org_owner", "auth.uid()"],
+        "relations": []
+      }
     },
     {
       "object": "public.org_members.org_members_insert_owner",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
-      "inheritsTableContext": "public.org_members"
+      "inheritsTableContext": "public.org_members",
+      "observedPolicyDependencies": {
+        "helpers": ["public.is_org_owner"],
+        "relations": []
+      }
     },
     {
       "object": "public.org_members.org_members_select_member",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.org_members",
-      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies."
+      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies.",
+      "observedPolicyDependencies": {
+        "helpers": ["public.is_org_member"],
+        "relations": []
+      }
     },
     {
       "object": "public.org_members.org_members_update_owner",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
-      "inheritsTableContext": "public.org_members"
+      "inheritsTableContext": "public.org_members",
+      "observedPolicyDependencies": {
+        "helpers": ["public.is_org_owner"],
+        "relations": []
+      }
     },
     {
       "object": "public.org_members.org_id",
@@ -458,14 +697,53 @@
         "supabase/migrations/20251129062152_create_organizations_table.sql",
         "supabase/migrations/20260624000000_ipi16_org_layer.sql"
       ],
-      "sourceCandidates": ["supabase/migrations/20250125000006_create_sponsor_system.sql", "supabase/migrations/20251129062152_create_organizations_table.sql", "supabase/migrations/20251129062153_seed_organizations_20250128.sql", "supabase/migrations/20251129173107_seed_01_organizations.sql", "supabase/migrations/20251129174117_seed_organizations_live.sql", "supabase/migrations/20260117025320_fix_organizations_rls_policies_corrected.sql", "supabase/migrations/20260121084451_fix_sponsor_organizations_rls.sql", "supabase/migrations/20260121084519_fix_organizations_insert_rls_v2.sql", "supabase/migrations/20260121084538_fix_remaining_rls_issues.sql", "supabase/migrations/20260624000000_ipi16_org_layer.sql", "supabase/migrations/20260624000001_ipi16_org_auto_owner.sql", "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql", "supabase/migrations/20260701125300_talent_booking_core_schema.sql", "supabase/migrations/20260701125400_notifications_table.sql", "supabase/migrations/20260704085653_crm_core_schema.sql", "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql", "supabase/migrations/20260709000000_planner_schema_rls.sql", "supabase/migrations/20260710080000_planner_grants_and_seed_backfill.sql", "supabase/migrations/20260710123617_planner_org_default_workflow_bootstrap.sql", "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql", "supabase/migrations/20260727020000_org_tenant_isolation.sql", "supabase/migrations/20260730032238_consolidate_multiple_permissive_policies_organizations.sql", "supabase/migrations/20260730032448_consolidate_multiple_permissive_policies_organizations_delete_insert.sql", "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql", "supabase/migrations/20260801051934_onboarding_sessions_and_materialize_rpc.sql", "supabase/migrations/20260802043000_ipi903_materialize_persist_analysis_screen.sql", "supabase/migrations/20260802081000_materialize_onboarding_replay_select.sql", "supabase/migrations/20260904213320_ipi1147_sb_sec_010.sql", "supabase/migrations/20260904213833_ipi1147_sb_sec_010_search_path_fix.sql", "supabase/migrations/20260909000000_ipi1093_brand_intel_approve_contract.sql", "supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql"]
+      "sourceCandidates": [
+        "supabase/migrations/20250125000006_create_sponsor_system.sql",
+        "supabase/migrations/20251129062152_create_organizations_table.sql",
+        "supabase/migrations/20251129062153_seed_organizations_20250128.sql",
+        "supabase/migrations/20251129173107_seed_01_organizations.sql",
+        "supabase/migrations/20251129174117_seed_organizations_live.sql",
+        "supabase/migrations/20260117025320_fix_organizations_rls_policies_corrected.sql",
+        "supabase/migrations/20260121084451_fix_sponsor_organizations_rls.sql",
+        "supabase/migrations/20260121084519_fix_organizations_insert_rls_v2.sql",
+        "supabase/migrations/20260121084538_fix_remaining_rls_issues.sql",
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+        "supabase/migrations/20260624000001_ipi16_org_auto_owner.sql",
+        "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql",
+        "supabase/migrations/20260701125300_talent_booking_core_schema.sql",
+        "supabase/migrations/20260701125400_notifications_table.sql",
+        "supabase/migrations/20260704085653_crm_core_schema.sql",
+        "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql",
+        "supabase/migrations/20260709000000_planner_schema_rls.sql",
+        "supabase/migrations/20260710080000_planner_grants_and_seed_backfill.sql",
+        "supabase/migrations/20260710123617_planner_org_default_workflow_bootstrap.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+        "supabase/migrations/20260727020000_org_tenant_isolation.sql",
+        "supabase/migrations/20260730032238_consolidate_multiple_permissive_policies_organizations.sql",
+        "supabase/migrations/20260730032448_consolidate_multiple_permissive_policies_organizations_delete_insert.sql",
+        "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+        "supabase/migrations/20260801051934_onboarding_sessions_and_materialize_rpc.sql",
+        "supabase/migrations/20260802043000_ipi903_materialize_persist_analysis_screen.sql",
+        "supabase/migrations/20260802081000_materialize_onboarding_replay_select.sql",
+        "supabase/migrations/20260904213320_ipi1147_sb_sec_010.sql",
+        "supabase/migrations/20260904213833_ipi1147_sb_sec_010_search_path_fix.sql",
+        "supabase/migrations/20260909000000_ipi1093_brand_intel_approve_contract.sql",
+        "supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql"
+      ]
     },
     {
       "object": "public.organizations.organizations_name_check",
       "kind": "constraint",
       "sourceCandidates": [],
       "sourceStatus": "unresolved live-only constraint source: historical CREATE/ALTER examined; exact definition not located in pinned chain. Preserve live constraint in reviewed target; reconcile provenance before acceptance.",
-      "inheritsTableContext": "public.organizations"
+      "inheritsTableContext": "public.organizations",
+      "catalogEvidence": {
+        "table": "public.organizations",
+        "constraint": "organizations_name_check",
+        "observedDefinition": "CHECK ((char_length(name) > 0))",
+        "source": "live legacy catalog snapshot in migration-manifest.json",
+        "targetDecision": "ADAPT observed definition only after owner accepts missing historical source; test allowed and rejected values"
+      }
     },
     {
       "object": "public.organizations.organizations_owner_id_fkey",
@@ -502,7 +780,14 @@
       "kind": "constraint",
       "sourceCandidates": [],
       "sourceStatus": "unresolved live-only constraint source: historical CREATE/ALTER examined; exact definition not located in pinned chain. Preserve live constraint in reviewed target; reconcile provenance before acceptance.",
-      "inheritsTableContext": "public.organizations"
+      "inheritsTableContext": "public.organizations",
+      "catalogEvidence": {
+        "table": "public.organizations",
+        "constraint": "organizations_slug_check",
+        "observedDefinition": "CHECK ((slug ~ '^[a-z0-9-]+$'::text))",
+        "source": "live legacy catalog snapshot in migration-manifest.json",
+        "targetDecision": "ADAPT observed definition only after owner accepts missing historical source; test allowed and rejected values"
+      }
     },
     {
       "object": "public.organizations.organizations_slug_key",
@@ -519,7 +804,14 @@
       "kind": "constraint",
       "sourceCandidates": [],
       "sourceStatus": "unresolved live-only constraint source: historical CREATE/ALTER examined; exact definition not located in pinned chain. Preserve live constraint in reviewed target; reconcile provenance before acceptance.",
-      "inheritsTableContext": "public.organizations"
+      "inheritsTableContext": "public.organizations",
+      "catalogEvidence": {
+        "table": "public.organizations",
+        "constraint": "organizations_type_check",
+        "observedDefinition": "CHECK ((type = ANY (ARRAY['studio'::text, 'agency'::text, 'brand'::text])))",
+        "source": "live legacy catalog snapshot in migration-manifest.json",
+        "targetDecision": "ADAPT observed definition only after owner accepts missing historical source; test allowed and rejected values"
+      }
     },
     {
       "object": "public.organizations.organizations_pkey",
@@ -544,21 +836,29 @@
     {
       "object": "public.organizations.organizations_owner_id_idx",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.organizations"
     },
     {
       "object": "public.organizations.organizations_slug_lower_key",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.organizations"
     },
     {
       "object": "public.organizations.organizations_auto_add_owner",
       "kind": "trigger",
-      "sourceCandidates": ["supabase/migrations/20260624000001_ipi16_org_auto_owner.sql", "supabase/migrations/20260727020000_org_tenant_isolation.sql", "supabase/migrations/20260801051934_onboarding_sessions_and_materialize_rpc.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000001_ipi16_org_auto_owner.sql",
+        "supabase/migrations/20260727020000_org_tenant_isolation.sql",
+        "supabase/migrations/20260801051934_onboarding_sessions_and_materialize_rpc.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.organizations"
     },
@@ -566,45 +866,73 @@
       "disposition": "DEFER to IPI-1519; preserve atomic owner bootstrap",
       "object": "public.organizations.organizations_ensure_planner_default",
       "kind": "trigger",
-      "sourceCandidates": ["supabase/migrations/20260710123617_planner_org_default_workflow_bootstrap.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260710123617_planner_org_default_workflow_bootstrap.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.organizations"
     },
     {
       "object": "public.organizations.organizations_set_updated_at",
       "kind": "trigger",
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.organizations"
     },
     {
       "object": "public.organizations.organizations_delete",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260730032448_consolidate_multiple_permissive_policies_organizations_delete_insert.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260730032448_consolidate_multiple_permissive_policies_organizations_delete_insert.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
-      "inheritsTableContext": "public.organizations"
+      "inheritsTableContext": "public.organizations",
+      "observedPolicyDependencies": {
+        "helpers": ["auth.uid()"],
+        "relations": ["public.profiles"]
+      }
     },
     {
       "object": "public.organizations.organizations_insert",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260730032448_consolidate_multiple_permissive_policies_organizations_delete_insert.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260730032448_consolidate_multiple_permissive_policies_organizations_delete_insert.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
-      "inheritsTableContext": "public.organizations"
+      "inheritsTableContext": "public.organizations",
+      "observedPolicyDependencies": {
+        "helpers": ["auth.uid()"],
+        "relations": ["public.profiles"]
+      }
     },
     {
       "object": "public.organizations.organizations_select",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260730032238_consolidate_multiple_permissive_policies_organizations.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260730032238_consolidate_multiple_permissive_policies_organizations.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.organizations",
-      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies."
+      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies.",
+      "observedPolicyDependencies": {
+        "helpers": ["public.is_org_member", "auth.uid()"],
+        "relations": []
+      }
     },
     {
       "object": "public.organizations.organizations_update",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260730032238_consolidate_multiple_permissive_policies_organizations.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260730032238_consolidate_multiple_permissive_policies_organizations.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
-      "inheritsTableContext": "public.organizations"
+      "inheritsTableContext": "public.organizations",
+      "observedPolicyDependencies": {
+        "helpers": ["public.is_org_owner", "auth.uid()"],
+        "relations": ["public.profiles"]
+      }
     },
     {
       "object": "public.organizations.id",
@@ -683,9 +1011,7 @@
       "consumer": "Auth bootstrap and profile read; IPI-1492/1504",
       "disposition": "ADAPT; pending accepted target contract",
       "requiredTests": "Own read and safe insert/update; role escalation denied; verified Auth bootstrap.",
-      "legacyTests": [
-        "supabase/tests/security/ipi1433-profile-role-acl.sql"
-      ],
+      "legacyTests": ["supabase/tests/security/ipi1433-profile-role-acl.sql"],
       "dependencySummary": "auth.users; user_role; protect role and identity columns; review bootstrap trigger and error handling",
       "object": "public.profiles",
       "kind": "table",
@@ -694,12 +1020,50 @@
         "supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql",
         "supabase/migrations/20261110113223_ipi1433_block_client_profile_role_writes.sql"
       ],
-      "sourceCandidates": ["supabase/migrations/20250125000007_create_casting_system.sql", "supabase/migrations/20251129061543_create_profiles_20250127.sql", "supabase/migrations/20251129061731_create_shoots_table_service_booking_fixed_20250128.sql", "supabase/migrations/20251129061806_create_shoot_booking_rls_policies_fixed_20250128.sql", "supabase/migrations/20251129063303_create_updated_functions_20250128.sql", "supabase/migrations/20251129070503_create_fashion_show_designer_profiles.sql", "supabase/migrations/20251129070624_extend_event_schedule_table.sql", "supabase/migrations/20251129070700_update_call_times_fashion_show.sql", "supabase/migrations/20251129071356_seed_fashion_show_designer_profiles.sql", "supabase/migrations/20251129080632_seed_fashion_show_designer_profiles_fixed_20250128.sql", "supabase/migrations/20260117025240_fix_fashion_show_designer_profiles_rls.sql", "supabase/migrations/20260117025252_add_missing_foreign_key_indexes.sql", "supabase/migrations/20260121084408_fix_sponsorship_packages_reference_rls.sql", "supabase/migrations/20260121084451_fix_sponsor_organizations_rls.sql", "supabase/migrations/20260121084455_fix_fashion_brands_insert_rls.sql", "supabase/migrations/20260121084519_fix_organizations_insert_rls_v2.sql", "supabase/migrations/20260121084538_fix_remaining_rls_issues.sql", "supabase/migrations/20260614000000_ipix_platform_mvp.sql", "supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql", "supabase/migrations/20260701125300_talent_booking_core_schema.sql", "supabase/migrations/20260702140000_talent_booking_review_fixes.sql", "supabase/migrations/20260704085653_crm_core_schema.sql", "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql", "supabase/migrations/20260714193304_planner_get_member_names_rpc.sql", "supabase/migrations/20260715020000_planner_get_member_names_display_name.sql", "supabase/migrations/20260730032238_consolidate_multiple_permissive_policies_organizations.sql", "supabase/migrations/20260730032309_consolidate_multiple_permissive_policies_profiles.sql", "supabase/migrations/20260730032448_consolidate_multiple_permissive_policies_organizations_delete_insert.sql", "supabase/migrations/20260730032627_consolidate_multiple_permissive_policies_model_profiles.sql", "supabase/migrations/20260730032722_consolidate_multiple_permissive_policies_fashion_show_designer_profiles.sql", "supabase/migrations/20260730050000_fix_consolidation_regressions.sql", "supabase/migrations/20260818215030_ipi585_create_talent_profile_rpc.sql", "supabase/migrations/20260818221926_ipi585_talent_source_review_status.sql", "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql", "supabase/migrations/20261110113223_ipi1433_block_client_profile_role_writes.sql"]
+      "sourceCandidates": [
+        "supabase/migrations/20250125000007_create_casting_system.sql",
+        "supabase/migrations/20251129061543_create_profiles_20250127.sql",
+        "supabase/migrations/20251129061731_create_shoots_table_service_booking_fixed_20250128.sql",
+        "supabase/migrations/20251129061806_create_shoot_booking_rls_policies_fixed_20250128.sql",
+        "supabase/migrations/20251129063303_create_updated_functions_20250128.sql",
+        "supabase/migrations/20251129070503_create_fashion_show_designer_profiles.sql",
+        "supabase/migrations/20251129070624_extend_event_schedule_table.sql",
+        "supabase/migrations/20251129070700_update_call_times_fashion_show.sql",
+        "supabase/migrations/20251129071356_seed_fashion_show_designer_profiles.sql",
+        "supabase/migrations/20251129080632_seed_fashion_show_designer_profiles_fixed_20250128.sql",
+        "supabase/migrations/20260117025240_fix_fashion_show_designer_profiles_rls.sql",
+        "supabase/migrations/20260117025252_add_missing_foreign_key_indexes.sql",
+        "supabase/migrations/20260121084408_fix_sponsorship_packages_reference_rls.sql",
+        "supabase/migrations/20260121084451_fix_sponsor_organizations_rls.sql",
+        "supabase/migrations/20260121084455_fix_fashion_brands_insert_rls.sql",
+        "supabase/migrations/20260121084519_fix_organizations_insert_rls_v2.sql",
+        "supabase/migrations/20260121084538_fix_remaining_rls_issues.sql",
+        "supabase/migrations/20260614000000_ipix_platform_mvp.sql",
+        "supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql",
+        "supabase/migrations/20260701125300_talent_booking_core_schema.sql",
+        "supabase/migrations/20260702140000_talent_booking_review_fixes.sql",
+        "supabase/migrations/20260704085653_crm_core_schema.sql",
+        "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql",
+        "supabase/migrations/20260714193304_planner_get_member_names_rpc.sql",
+        "supabase/migrations/20260715020000_planner_get_member_names_display_name.sql",
+        "supabase/migrations/20260730032238_consolidate_multiple_permissive_policies_organizations.sql",
+        "supabase/migrations/20260730032309_consolidate_multiple_permissive_policies_profiles.sql",
+        "supabase/migrations/20260730032448_consolidate_multiple_permissive_policies_organizations_delete_insert.sql",
+        "supabase/migrations/20260730032627_consolidate_multiple_permissive_policies_model_profiles.sql",
+        "supabase/migrations/20260730032722_consolidate_multiple_permissive_policies_fashion_show_designer_profiles.sql",
+        "supabase/migrations/20260730050000_fix_consolidation_regressions.sql",
+        "supabase/migrations/20260818215030_ipi585_create_talent_profile_rpc.sql",
+        "supabase/migrations/20260818221926_ipi585_talent_source_review_status.sql",
+        "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql",
+        "supabase/migrations/20261110113223_ipi1433_block_client_profile_role_writes.sql"
+      ]
     },
     {
       "object": "public.profiles.profiles_email_check",
       "kind": "constraint",
-      "sourceCandidates": ["supabase/migrations/20251129061543_create_profiles_20250127.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20251129061543_create_profiles_20250127.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "public.profiles"
     },
@@ -718,7 +1082,14 @@
       "kind": "constraint",
       "sourceCandidates": [],
       "sourceStatus": "unresolved live-only constraint source: historical CREATE/ALTER examined; exact definition not located in pinned chain. Preserve live constraint in reviewed target; reconcile provenance before acceptance.",
-      "inheritsTableContext": "public.profiles"
+      "inheritsTableContext": "public.profiles",
+      "catalogEvidence": {
+        "table": "public.profiles",
+        "constraint": "profiles_onboarding_status_check",
+        "observedDefinition": "CHECK ((onboarding_status = ANY (ARRAY['pending'::text, 'brand_draft'::text, 'complete'::text])))",
+        "source": "live legacy catalog snapshot in migration-manifest.json",
+        "targetDecision": "ADAPT observed definition only after owner accepts missing historical source; test allowed and rejected values"
+      }
     },
     {
       "object": "public.profiles.profiles_pkey",
@@ -743,23 +1114,42 @@
     {
       "object": "public.profiles.authenticated_users_can_insert_own_profile",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
-      "inheritsTableContext": "public.profiles"
+      "inheritsTableContext": "public.profiles",
+      "observedPolicyDependencies": {
+        "helpers": ["auth.uid()"],
+        "relations": []
+      }
     },
     {
       "object": "public.profiles.authenticated_users_can_update_own_profile",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql", "supabase/migrations/20260730032309_consolidate_multiple_permissive_policies_profiles.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql",
+        "supabase/migrations/20260730032309_consolidate_multiple_permissive_policies_profiles.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
-      "inheritsTableContext": "public.profiles"
+      "inheritsTableContext": "public.profiles",
+      "observedPolicyDependencies": {
+        "helpers": ["auth.uid()"],
+        "relations": []
+      }
     },
     {
       "object": "public.profiles.authenticated_users_can_view_own_profile",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
-      "inheritsTableContext": "public.profiles"
+      "inheritsTableContext": "public.profiles",
+      "observedPolicyDependencies": {
+        "helpers": ["auth.uid()"],
+        "relations": []
+      }
     },
     {
       "object": "public.profiles.id",
@@ -854,7 +1244,24 @@
       "startingSources": [
         "supabase/migrations/20260622120000_shoot_core_schema.sql"
       ],
-      "sourceCandidates": ["supabase/migrations/20260622120000_shoot_core_schema.sql", "supabase/migrations/20260628105303_add_commit_shoot_draft_rpc.sql", "supabase/migrations/20260628105606_fix_commit_shoot_draft_channel_cast.sql", "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql", "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql", "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql", "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql", "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql", "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql", "supabase/migrations/20260720073657_ipi732_shoot_creation_editor_owner.sql", "supabase/migrations/20260810025951_cld_dna_001_single_source.sql", "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql", "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql", "supabase/migrations/20260915000000_ipi1119_media_approval.sql", "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql", "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"]
+      "sourceCandidates": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql",
+        "supabase/migrations/20260628105303_add_commit_shoot_draft_rpc.sql",
+        "supabase/migrations/20260628105606_fix_commit_shoot_draft_channel_cast.sql",
+        "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql",
+        "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql",
+        "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql",
+        "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+        "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql",
+        "supabase/migrations/20260720073657_ipi732_shoot_creation_editor_owner.sql",
+        "supabase/migrations/20260810025951_cld_dna_001_single_source.sql",
+        "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql",
+        "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql",
+        "supabase/migrations/20260915000000_ipi1119_media_approval.sql",
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
+      ]
     },
     {
       "object": "shoot.shoot_deliverables.shoot_deliverables_origin_check",
@@ -901,17 +1308,26 @@
     {
       "object": "shoot.shoot_deliverables.idx_shoot_deliverables_shoot_id",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260622120000_shoot_core_schema.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoot_deliverables"
     },
     {
       "object": "shoot.shoot_deliverables.shoot_deliverables_select_owner",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260622120000_shoot_core_schema.sql", "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoot_deliverables",
-      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies."
+      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies.",
+      "observedPolicyDependencies": {
+        "helpers": ["public.is_org_member"],
+        "relations": ["public.brands", "shoot.shoots"]
+      }
     },
     {
       "object": "shoot.shoot_deliverables.id",
@@ -992,7 +1408,11 @@
         "supabase/migrations/20260918000001_ipi1084_plan_approval_service_read.sql",
         "supabase/migrations/20260918000002_ipi1084_decide_revoke_service_role.sql"
       ],
-      "sourceCandidates": ["supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql", "supabase/migrations/20260918000001_ipi1084_plan_approval_service_read.sql", "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"]
+      "sourceCandidates": [
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+        "supabase/migrations/20260918000001_ipi1084_plan_approval_service_read.sql",
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
+      ]
     },
     {
       "object": "shoot.shoot_plan_approvals.shoot_plan_approvals_brand_id_fkey",
@@ -1097,45 +1517,61 @@
     {
       "object": "shoot.shoot_plan_approvals.idx_shoot_plan_approvals_brand_id",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoot_plan_approvals"
     },
     {
       "object": "shoot.shoot_plan_approvals.idx_shoot_plan_approvals_run_status",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoot_plan_approvals"
     },
     {
       "object": "shoot.shoot_plan_approvals.idx_shoot_plan_approvals_brand_status",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoot_plan_approvals"
     },
     {
       "object": "shoot.shoot_plan_approvals.trg_shoot_plan_approvals_lock_identity",
       "kind": "trigger",
-      "sourceCandidates": ["supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoot_plan_approvals"
     },
     {
       "object": "shoot.shoot_plan_approvals.trg_shoot_plan_approvals_updated_at",
       "kind": "trigger",
-      "sourceCandidates": ["supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoot_plan_approvals"
     },
     {
       "object": "shoot.shoot_plan_approvals.shoot_plan_approvals_select_org",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoot_plan_approvals",
-      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies."
+      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies.",
+      "observedPolicyDependencies": {
+        "helpers": ["public.is_org_member"],
+        "relations": ["public.brands"]
+      }
     },
     {
       "object": "shoot.shoot_plan_approvals.id",
@@ -1268,7 +1704,69 @@
         "supabase/migrations/20260622120000_shoot_core_schema.sql",
         "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
       ],
-      "sourceCandidates": ["supabase/migrations/20251129061515_extensions_enums_20250127.sql", "supabase/migrations/20251129061731_create_shoots_table_service_booking_fixed_20250128.sql", "supabase/migrations/20251129061736_create_shoot_items_table_service_booking_fixed_20250128.sql", "supabase/migrations/20251129061741_create_shoot_assets_table_service_booking_fixed_20250128.sql", "supabase/migrations/20251129061747_create_shoot_payments_table_service_booking_fixed_20250128.sql", "supabase/migrations/20251129061806_create_shoot_booking_rls_policies_fixed_20250128.sql", "supabase/migrations/20251129061807_create_shoot_booking_triggers_fixed_20250128.sql", "supabase/migrations/20251129062153_seed_organizations_20250128.sql", "supabase/migrations/20251129062737_create_assets_table_20250128.sql", "supabase/migrations/20251129062801_create_assets_rls_policies_20250128.sql", "supabase/migrations/20251129062905_create_asset_variants_rls_policies_retry_20250128.sql", "supabase/migrations/20251129063303_create_updated_functions_20250128.sql", "supabase/migrations/20251129063633_create_shopify_media_links_20250128.sql", "supabase/migrations/20251129063656_create_amazon_media_links_20250128.sql", "supabase/migrations/20251129063729_create_cloudinary_assets_table_20250128.sql", "supabase/migrations/20260117025403_fix_asset_links_rls_policy_simplified.sql", "supabase/migrations/20260614000000_ipix_platform_mvp.sql", "supabase/migrations/20260622120000_shoot_core_schema.sql", "supabase/migrations/20260626000007_shoot_portfolio_view.sql", "supabase/migrations/20260628105303_add_commit_shoot_draft_rpc.sql", "supabase/migrations/20260628105606_fix_commit_shoot_draft_channel_cast.sql", "supabase/migrations/20260628120000_harden_commit_shoot_draft_grants.sql", "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql", "supabase/migrations/20260701070100_fix_security_definer_views.sql", "supabase/migrations/20260701125300_talent_booking_core_schema.sql", "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql", "supabase/migrations/20260703030208_shoot_data_contract_fixes.sql", "supabase/migrations/20260703030218_get_brand_assets_rpc.sql", "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql", "supabase/migrations/20260703194500_ipi340_create_booking_request_rpc.sql", "supabase/migrations/20260703230000_shoot_data_review_fixes.sql", "supabase/migrations/20260703240000_shoot_data_contract_nits.sql", "supabase/migrations/20260704085653_crm_core_schema.sql", "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql", "supabase/migrations/20260716201314_planner_create_instance_rpc.sql", "supabase/migrations/20260716202037_planner_create_instance_no_auto_deps.sql", "supabase/migrations/20260716214521_planner_create_instance_shoot_tenancy_and_race_fix.sql", "supabase/migrations/20260716215242_planner_create_instance_idempotency_key_guard.sql", "supabase/migrations/20260718003034_planner_create_instance_engine_computed_tasks.sql", "supabase/migrations/20260718003640_planner_create_instance_owner_assignment.sql", "supabase/migrations/20260718025415_planner_create_instance_authz_and_validation_hardening.sql", "supabase/migrations/20260718031801_planner_create_instance_final.sql", "supabase/migrations/20260718130000_ipi670_enforce_complete_workflow_phases.sql", "supabase/migrations/20260718131500_ipi670_canonicalize_distinct_phase_ids.sql", "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql", "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql", "supabase/migrations/20260720073657_ipi732_shoot_creation_editor_owner.sql", "supabase/migrations/20260730032841_consolidate_multiple_permissive_policies_assets.sql", "supabase/migrations/20260805000000_assets_brand_hygiene.sql", "supabase/migrations/20260806000000_ipi772_get_openable_shoots.sql", "supabase/migrations/20260806055154_cld_rls_001_assets_org_only.sql", "supabase/migrations/20260810025951_cld_dna_001_single_source.sql", "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql", "supabase/migrations/20260903120000_ipi1110_v2_shoot_owned_rpc.sql", "supabase/migrations/20260905123545_ipi1089_onboarding_one_materialized_per_user.sql", "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql", "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql", "supabase/migrations/20260915000000_ipi1119_media_approval.sql", "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql", "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql", "supabase/migrations/20260923173858_ipi1311_reconcile_duplicate_org_membership.sql"]
+      "sourceCandidates": [
+        "supabase/migrations/20251129061515_extensions_enums_20250127.sql",
+        "supabase/migrations/20251129061731_create_shoots_table_service_booking_fixed_20250128.sql",
+        "supabase/migrations/20251129061736_create_shoot_items_table_service_booking_fixed_20250128.sql",
+        "supabase/migrations/20251129061741_create_shoot_assets_table_service_booking_fixed_20250128.sql",
+        "supabase/migrations/20251129061747_create_shoot_payments_table_service_booking_fixed_20250128.sql",
+        "supabase/migrations/20251129061806_create_shoot_booking_rls_policies_fixed_20250128.sql",
+        "supabase/migrations/20251129061807_create_shoot_booking_triggers_fixed_20250128.sql",
+        "supabase/migrations/20251129062153_seed_organizations_20250128.sql",
+        "supabase/migrations/20251129062737_create_assets_table_20250128.sql",
+        "supabase/migrations/20251129062801_create_assets_rls_policies_20250128.sql",
+        "supabase/migrations/20251129062905_create_asset_variants_rls_policies_retry_20250128.sql",
+        "supabase/migrations/20251129063303_create_updated_functions_20250128.sql",
+        "supabase/migrations/20251129063633_create_shopify_media_links_20250128.sql",
+        "supabase/migrations/20251129063656_create_amazon_media_links_20250128.sql",
+        "supabase/migrations/20251129063729_create_cloudinary_assets_table_20250128.sql",
+        "supabase/migrations/20260117025403_fix_asset_links_rls_policy_simplified.sql",
+        "supabase/migrations/20260614000000_ipix_platform_mvp.sql",
+        "supabase/migrations/20260622120000_shoot_core_schema.sql",
+        "supabase/migrations/20260626000007_shoot_portfolio_view.sql",
+        "supabase/migrations/20260628105303_add_commit_shoot_draft_rpc.sql",
+        "supabase/migrations/20260628105606_fix_commit_shoot_draft_channel_cast.sql",
+        "supabase/migrations/20260628120000_harden_commit_shoot_draft_grants.sql",
+        "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql",
+        "supabase/migrations/20260701070100_fix_security_definer_views.sql",
+        "supabase/migrations/20260701125300_talent_booking_core_schema.sql",
+        "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql",
+        "supabase/migrations/20260703030208_shoot_data_contract_fixes.sql",
+        "supabase/migrations/20260703030218_get_brand_assets_rpc.sql",
+        "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql",
+        "supabase/migrations/20260703194500_ipi340_create_booking_request_rpc.sql",
+        "supabase/migrations/20260703230000_shoot_data_review_fixes.sql",
+        "supabase/migrations/20260703240000_shoot_data_contract_nits.sql",
+        "supabase/migrations/20260704085653_crm_core_schema.sql",
+        "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql",
+        "supabase/migrations/20260716201314_planner_create_instance_rpc.sql",
+        "supabase/migrations/20260716202037_planner_create_instance_no_auto_deps.sql",
+        "supabase/migrations/20260716214521_planner_create_instance_shoot_tenancy_and_race_fix.sql",
+        "supabase/migrations/20260716215242_planner_create_instance_idempotency_key_guard.sql",
+        "supabase/migrations/20260718003034_planner_create_instance_engine_computed_tasks.sql",
+        "supabase/migrations/20260718003640_planner_create_instance_owner_assignment.sql",
+        "supabase/migrations/20260718025415_planner_create_instance_authz_and_validation_hardening.sql",
+        "supabase/migrations/20260718031801_planner_create_instance_final.sql",
+        "supabase/migrations/20260718130000_ipi670_enforce_complete_workflow_phases.sql",
+        "supabase/migrations/20260718131500_ipi670_canonicalize_distinct_phase_ids.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+        "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql",
+        "supabase/migrations/20260720073657_ipi732_shoot_creation_editor_owner.sql",
+        "supabase/migrations/20260730032841_consolidate_multiple_permissive_policies_assets.sql",
+        "supabase/migrations/20260805000000_assets_brand_hygiene.sql",
+        "supabase/migrations/20260806000000_ipi772_get_openable_shoots.sql",
+        "supabase/migrations/20260806055154_cld_rls_001_assets_org_only.sql",
+        "supabase/migrations/20260810025951_cld_dna_001_single_source.sql",
+        "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql",
+        "supabase/migrations/20260903120000_ipi1110_v2_shoot_owned_rpc.sql",
+        "supabase/migrations/20260905123545_ipi1089_onboarding_one_materialized_per_user.sql",
+        "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql",
+        "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql",
+        "supabase/migrations/20260915000000_ipi1119_media_approval.sql",
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql",
+        "supabase/migrations/20260923173858_ipi1311_reconcile_duplicate_org_membership.sql"
+      ]
     },
     {
       "object": "shoot.shoots.shoots_approval_id_fkey",
@@ -1283,14 +1781,18 @@
     {
       "object": "shoot.shoots.shoots_approval_id_key",
       "kind": "constraint",
-      "sourceCandidates": ["supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoots"
     },
     {
       "object": "shoot.shoots.shoots_approval_provenance_complete",
       "kind": "constraint",
-      "sourceCandidates": ["supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoots"
     },
@@ -1347,28 +1849,37 @@
     {
       "object": "shoot.shoots.idx_shoots_brand_id",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260622120000_shoot_core_schema.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoots"
     },
     {
       "object": "shoot.shoots.idx_shoots_status",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20251129061731_create_shoots_table_service_booking_fixed_20250128.sql", "supabase/migrations/20260622120000_shoot_core_schema.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20251129061731_create_shoots_table_service_booking_fixed_20250128.sql",
+        "supabase/migrations/20260622120000_shoot_core_schema.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoots"
     },
     {
       "object": "shoot.shoots.idx_shoots_start_date",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260622120000_shoot_core_schema.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoots"
     },
     {
       "object": "shoot.shoots.shoots_approval_id_key",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoots"
     },
@@ -1376,24 +1887,36 @@
       "disposition": "ADAPT immutable ownership guard, pending approval",
       "object": "shoot.shoots.shoot_v2_assets_brand_guard",
       "kind": "trigger",
-      "sourceCandidates": ["supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoots"
     },
     {
       "object": "shoot.shoots.trg_shoots_updated_at",
       "kind": "trigger",
-      "sourceCandidates": ["supabase/migrations/20260622120000_shoot_core_schema.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoots"
     },
     {
       "object": "shoot.shoots.shoots_select_owner",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260622120000_shoot_core_schema.sql", "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql", "supabase/migrations/20260806000000_ipi772_get_openable_shoots.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+        "supabase/migrations/20260806000000_ipi772_get_openable_shoots.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shoots",
-      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies."
+      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies.",
+      "observedPolicyDependencies": {
+        "helpers": ["public.is_org_member"],
+        "relations": ["public.brands"]
+      }
     },
     {
       "object": "shoot.shoots.id",
@@ -1560,7 +2083,11 @@
       "startingSources": [
         "supabase/migrations/20260622120000_shoot_core_schema.sql"
       ],
-      "sourceCandidates": ["supabase/migrations/20260622120000_shoot_core_schema.sql", "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql", "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"]
+      "sourceCandidates": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
+      ]
     },
     {
       "object": "shoot.shot_deliverable_links.shot_deliverable_links_deliverable_id_fkey",
@@ -1593,17 +2120,30 @@
     {
       "object": "shoot.shot_deliverable_links.idx_sdl_deliverable_id",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260622120000_shoot_core_schema.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shot_deliverable_links"
     },
     {
       "object": "shoot.shot_deliverable_links.sdl_select_owner",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260622120000_shoot_core_schema.sql", "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shot_deliverable_links",
-      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies."
+      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies.",
+      "observedPolicyDependencies": {
+        "helpers": ["public.is_org_member"],
+        "relations": [
+          "public.brands",
+          "shoot.shoot_deliverables",
+          "shoot.shoots"
+        ]
+      }
     },
     {
       "object": "shoot.shot_deliverable_links.shot_id",
@@ -1639,7 +2179,25 @@
         "supabase/migrations/20260622120000_shoot_core_schema.sql",
         "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
       ],
-      "sourceCandidates": ["supabase/migrations/20260622120000_shoot_core_schema.sql", "supabase/migrations/20260628105303_add_commit_shoot_draft_rpc.sql", "supabase/migrations/20260628105606_fix_commit_shoot_draft_channel_cast.sql", "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql", "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql", "supabase/migrations/20260703030208_shoot_data_contract_fixes.sql", "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql", "supabase/migrations/20260703240000_shoot_data_contract_nits.sql", "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql", "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql", "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql", "supabase/migrations/20260720073657_ipi732_shoot_creation_editor_owner.sql", "supabase/migrations/20260810025951_cld_dna_001_single_source.sql", "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql", "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql", "supabase/migrations/20260915000000_ipi1119_media_approval.sql", "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"]
+      "sourceCandidates": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql",
+        "supabase/migrations/20260628105303_add_commit_shoot_draft_rpc.sql",
+        "supabase/migrations/20260628105606_fix_commit_shoot_draft_channel_cast.sql",
+        "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql",
+        "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql",
+        "supabase/migrations/20260703030208_shoot_data_contract_fixes.sql",
+        "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql",
+        "supabase/migrations/20260703240000_shoot_data_contract_nits.sql",
+        "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+        "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql",
+        "supabase/migrations/20260720073657_ipi732_shoot_creation_editor_owner.sql",
+        "supabase/migrations/20260810025951_cld_dna_001_single_source.sql",
+        "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql",
+        "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql",
+        "supabase/migrations/20260915000000_ipi1119_media_approval.sql",
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
+      ]
     },
     {
       "object": "shoot.shot_list.shot_list_origin_check",
@@ -1694,17 +2252,26 @@
     {
       "object": "shoot.shot_list.idx_shot_list_shoot_id",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260622120000_shoot_core_schema.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shot_list"
     },
     {
       "object": "shoot.shot_list.shot_list_select_owner",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260622120000_shoot_core_schema.sql", "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shot_list",
-      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies."
+      "dependencySummary": "Calls public.is_org_member(p_org_id uuid); install approved IPI-1516 helper before policy; retain inherited table dependencies.",
+      "observedPolicyDependencies": {
+        "helpers": ["public.is_org_member"],
+        "relations": ["public.brands", "shoot.shoots"]
+      }
     },
     {
       "object": "shoot.shot_list.id",
@@ -1812,7 +2379,14 @@
         "supabase/migrations/20260627200000_shot_type_references.sql",
         "supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql"
       ],
-      "sourceCandidates": ["supabase/migrations/20260627200000_shot_type_references.sql", "supabase/migrations/20260701070100_fix_security_definer_views.sql", "supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql", "supabase/migrations/20260915130000_ipi644_reference_candidate_recording.sql", "supabase/migrations/20260915160000_ipi644_drop_reference_rights_fields.sql", "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"]
+      "sourceCandidates": [
+        "supabase/migrations/20260627200000_shot_type_references.sql",
+        "supabase/migrations/20260701070100_fix_security_definer_views.sql",
+        "supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql",
+        "supabase/migrations/20260915130000_ipi644_reference_candidate_recording.sql",
+        "supabase/migrations/20260915160000_ipi644_drop_reference_rights_fields.sql",
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
+      ]
     },
     {
       "object": "shoot.shot_type_references.shot_type_references_pkey",
@@ -1827,14 +2401,18 @@
     {
       "object": "shoot.shot_type_references.shot_type_references_reference_key_format",
       "kind": "constraint",
-      "sourceCandidates": ["supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shot_type_references"
     },
     {
       "object": "shoot.shot_type_references.shot_type_references_reference_key_key",
       "kind": "constraint",
-      "sourceCandidates": ["supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shot_type_references"
     },
@@ -1851,23 +2429,33 @@
     {
       "object": "shoot.shot_type_references.shot_type_references_reference_key_key",
       "kind": "index",
-      "sourceCandidates": ["supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shot_type_references"
     },
     {
       "object": "shoot.shot_type_references.shot_type_references_lock_reference_key",
       "kind": "trigger",
-      "sourceCandidates": ["supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
       "inheritsTableContext": "shoot.shot_type_references"
     },
     {
       "object": "shoot.shot_type_references.authenticated can read shot references",
       "kind": "policy",
-      "sourceCandidates": ["supabase/migrations/20260627200000_shot_type_references.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260627200000_shot_type_references.sql"
+      ],
       "sourceStatus": "candidate matches; reconcile exact DDL",
-      "inheritsTableContext": "shoot.shot_type_references"
+      "inheritsTableContext": "shoot.shot_type_references",
+      "observedPolicyDependencies": {
+        "helpers": [],
+        "relations": []
+      }
     },
     {
       "object": "shoot.shot_type_references.id",
@@ -1948,15 +2536,50 @@
       "owner": "IPI-1516",
       "consumer": "organization bootstrap and membership; IPI-1492/1504",
       "verifiedCallerPaths": [],
-      "dependencySummary": "public.organizations; atomic owner membership bootstrap; INSERT public.org_members using NEW public.organizations.id/owner_id; membership model pending owner decision",
+      "dependencySummary": "public.organizations; atomic owner membership bootstrap; INSERT public.org_members using NEW public.organizations.id/owner_id; membership model pending owner decision; live body review: INSERT public.org_members using NEW public.organizations.id/owner_id; owner membership uniqueness decision pending.",
       "disposition": "ADAPT pending approved ACL and contract",
-      "startingSources": [],
-      "sourceCandidates": ["supabase/migrations/20260624000001_ipi16_org_auto_owner.sql", "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql", "supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql"],
+      "startingSources": [
+        "supabase/migrations/20260624000001_ipi16_org_auto_owner.sql",
+        "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+        "supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql"
+      ],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000001_ipi16_org_auto_owner.sql",
+        "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+        "supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1311-org-members-single-membership.sql"
       ],
       "requiredTests": "atomic owner membership bootstrap; Atomic owner bootstrap; foreign and admin-labeled foreign denial; plan, owner_id and id mutation denied.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260624000001_ipi16_org_auto_owner.sql",
+          "line": 6
+        },
+        {
+          "path": "supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql",
+          "line": 54
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+          "line": 27
+        },
+        {
+          "path": "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+          "line": 33
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql",
+          "line": 54
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "public.block_brand_org_change",
@@ -1965,16 +2588,57 @@
       "owner": "IPI-1516",
       "consumer": "IPI-1494 authorized brand read; approval functions",
       "verifiedCallerPaths": [],
-      "dependencySummary": "public.brands; immutable ownership; defer campaigns dependency",
+      "dependencySummary": "public.brands; immutable ownership; defer campaigns dependency; live body review: READ public.campaigns on change of public.brands.org_id; deferred campaign dependency; immutable ownership adaptation pending.",
       "disposition": "ADAPT pending approved ACL and contract",
-      "startingSources": [],
-      "sourceCandidates": ["supabase/migrations/20260707100000_ipi268_campaigns_schema.sql", "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql", "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql", "supabase/migrations/20260907010000_ipi1167_sb_fix_011_block_brand_org_change_null_safety.sql", "supabase/migrations/20260907030000_ipi1163_sb_sec_tighten_brand_scores_select_via_brand.sql"],
+      "startingSources": [
+        "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql",
+        "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+        "supabase/migrations/20260907010000_ipi1167_sb_fix_011_block_brand_org_change_null_safety.sql"
+      ],
+      "sourceCandidates": [
+        "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql",
+        "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+        "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql",
+        "supabase/migrations/20260907010000_ipi1167_sb_fix_011_block_brand_org_change_null_safety.sql",
+        "supabase/migrations/20260907030000_ipi1163_sb_sec_tighten_brand_scores_select_via_brand.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1093-brand-db-write-boundary.sql",
         "supabase/tests/security/ipi1314-brand-permission-matrix.sql"
       ],
       "requiredTests": "immutable ownership; defer campaigns dependency; Owner/editor safe fields; viewer/anon/foreign deny; immutable org ownership; approved DNA and metadata restrictions.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql",
+          "line": 41
+        },
+        {
+          "path": "supabase/migrations/20260907010000_ipi1167_sb_fix_011_block_brand_org_change_null_safety.sql",
+          "line": 46
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+          "line": 29
+        },
+        {
+          "path": "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+          "line": 35
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql",
+          "line": 41
+        },
+        {
+          "path": "supabase/migrations/20260907010000_ipi1167_sb_fix_011_block_brand_org_change_null_safety.sql",
+          "line": 46
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "public.decide_shoot_plan_revision",
@@ -1982,22 +2646,54 @@
       "kind": "function",
       "owner": "IPI-1517",
       "consumer": "stage/decide/save RPCs; IPI-1495",
-      "verifiedCallerPaths": [
-        "src/lib/shoot/decide-shoot-plan-revision.ts"
-      ],
-      "dependencySummary": "shoot.shoot_plan_approvals; authenticated-only exact human decision; service_role denied",
+      "verifiedCallerPaths": ["src/lib/shoot/decide-shoot-plan-revision.ts"],
+      "dependencySummary": "shoot.shoot_plan_approvals; authenticated-only exact human decision; service_role denied; live body review: READ/LOCK and UPDATE shoot.shoot_plan_approvals; READ public.brands; auth.uid(), extensions.digest, transaction advisory lock; inspect current membership helper and locking contract before target adoption.",
       "disposition": "ADAPT pending approved ACL and contract",
       "startingSources": [
         "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
         "supabase/migrations/20260918000002_ipi1084_decide_revoke_service_role.sql"
       ],
-      "sourceCandidates": ["supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql", "supabase/migrations/20260918000002_ipi1084_decide_revoke_service_role.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+        "supabase/migrations/20260918000002_ipi1084_decide_revoke_service_role.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1084-shoot-plan-approval-acl.sql",
         "supabase/tests/security/ipi1084-shoot-plan-approval-lock.sh"
       ],
       "requiredTests": "authenticated-only exact human decision; service_role denied; Stage verified actor; human JWT only decide/save; immutable revision; stale/reject/concurrency/retry.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 222
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 458
+        },
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 459
+        },
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 460
+        },
+        {
+          "path": "supabase/migrations/20260918000002_ipi1084_decide_revoke_service_role.sql",
+          "line": 22
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 222
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "public.get_shoot_detail",
@@ -2005,18 +2701,169 @@
       "kind": "function",
       "owner": "IPI-1517",
       "consumer": "save_approved_shoot; IPI-1495 canonical readback",
-      "verifiedCallerPaths": [
-        "src/lib/shoot/get-shoot-detail.ts"
-      ],
-      "dependencySummary": "shoot.shoots; legacy full detail consumer; defer until media/crew/drafts/log dependencies or approved narrow readback",
+      "verifiedCallerPaths": ["src/lib/shoot/get-shoot-detail.ts"],
+      "dependencySummary": "shoot.shoots; legacy full detail consumer; defer until media/crew/drafts/log dependencies or approved narrow readback; live body review: READ shoot.shoots, public.brands, shoot.shoot_deliverables, shoot.shot_list, public.assets, public.cloudinary_assets, shoot.shoot_crew, shoot.shoot_intake_drafts, public.ai_agent_logs; auth.uid(); full detail deferred, narrow readback requires approval.",
       "disposition": "DEFER pending dependency/consumer decision",
-      "startingSources": [],
-      "sourceCandidates": ["supabase/migrations/20260630120000_get_shoot_detail_rpc.sql", "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql", "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql", "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql", "supabase/migrations/20260712235936_planner_get_my_assignment_rpc.sql", "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql", "supabase/migrations/20260806000000_ipi772_get_openable_shoots.sql", "supabase/migrations/20260810025951_cld_dna_001_single_source.sql", "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql", "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql", "supabase/migrations/20260915000000_ipi1119_media_approval.sql", "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"],
-      "legacyTests": [
-        "supabase/tests/security/v2-shoot-owned-rpc.sql"
+      "startingSources": [
+        "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql",
+        "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql",
+        "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql",
+        "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+        "supabase/migrations/20260810025951_cld_dna_001_single_source.sql",
+        "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql",
+        "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql",
+        "supabase/migrations/20260915000000_ipi1119_media_approval.sql",
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
       ],
+      "sourceCandidates": [
+        "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql",
+        "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql",
+        "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql",
+        "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql",
+        "supabase/migrations/20260712235936_planner_get_my_assignment_rpc.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+        "supabase/migrations/20260806000000_ipi772_get_openable_shoots.sql",
+        "supabase/migrations/20260810025951_cld_dna_001_single_source.sql",
+        "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql",
+        "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql",
+        "supabase/migrations/20260915000000_ipi1119_media_approval.sql",
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
+      ],
+      "legacyTests": ["supabase/tests/security/v2-shoot-owned-rpc.sql"],
       "requiredTests": "legacy full detail consumer; defer until media/crew/drafts/log dependencies or approved narrow readback; Same-brand approval, one save, same-tenant read; direct writes denied; no reassignment.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql",
+          "line": 4
+        },
+        {
+          "path": "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql",
+          "line": 4
+        },
+        {
+          "path": "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql",
+          "line": 3
+        },
+        {
+          "path": "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql",
+          "line": 9
+        },
+        {
+          "path": "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+          "line": 164
+        },
+        {
+          "path": "supabase/migrations/20260810025951_cld_dna_001_single_source.sql",
+          "line": 39
+        },
+        {
+          "path": "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql",
+          "line": 28
+        },
+        {
+          "path": "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql",
+          "line": 6
+        },
+        {
+          "path": "supabase/migrations/20260915000000_ipi1119_media_approval.sql",
+          "line": 665
+        },
+        {
+          "path": "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql",
+          "line": 232
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql",
+          "line": 77
+        },
+        {
+          "path": "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql",
+          "line": 78
+        },
+        {
+          "path": "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql",
+          "line": 149
+        },
+        {
+          "path": "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql",
+          "line": 150
+        },
+        {
+          "path": "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql",
+          "line": 154
+        },
+        {
+          "path": "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql",
+          "line": 155
+        },
+        {
+          "path": "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql",
+          "line": 161
+        },
+        {
+          "path": "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql",
+          "line": 162
+        },
+        {
+          "path": "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+          "line": 319
+        },
+        {
+          "path": "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+          "line": 320
+        },
+        {
+          "path": "supabase/migrations/20260810025951_cld_dna_001_single_source.sql",
+          "line": 194
+        },
+        {
+          "path": "supabase/migrations/20260810025951_cld_dna_001_single_source.sql",
+          "line": 195
+        },
+        {
+          "path": "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql",
+          "line": 185
+        },
+        {
+          "path": "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql",
+          "line": 186
+        },
+        {
+          "path": "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql",
+          "line": 165
+        },
+        {
+          "path": "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql",
+          "line": 166
+        },
+        {
+          "path": "supabase/migrations/20260915000000_ipi1119_media_approval.sql",
+          "line": 827
+        },
+        {
+          "path": "supabase/migrations/20260915000000_ipi1119_media_approval.sql",
+          "line": 828
+        },
+        {
+          "path": "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql",
+          "line": 402
+        },
+        {
+          "path": "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql",
+          "line": 403
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql",
+          "line": 232
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "public.get_shoot_plan_approval",
@@ -2042,7 +2889,38 @@
         "supabase/tests/security/ipi1084-shoot-plan-approval-acl.sql"
       ],
       "requiredTests": "Authenticated member read with hashMatches/isCurrent; Org B denied; anon and service_role EXECUTE denied; no-session fails closed. Preserve equivalent read behavior if replaced.",
-      "sourceStatus": "live signature/ACL/fingerprint and pinned read contract verified; target owner/privilege/RLS assessment pending"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 382
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 462
+        },
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 463
+        },
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 464
+        },
+        {
+          "path": "supabase/migrations/20260918000001_ipi1084_plan_approval_service_read.sql",
+          "line": 31
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 382
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "public.get_shoot_plan_approval_proof",
@@ -2050,9 +2928,7 @@
       "kind": "function",
       "owner": "IPI-1517",
       "consumer": "Trusted workflow durable proof read; IPI-1495",
-      "verifiedCallerPaths": [
-        "src/mastra/workflows/shoot-plan-review.ts"
-      ],
+      "verifiedCallerPaths": ["src/mastra/workflows/shoot-plan-review.ts"],
       "dependencySummary": "Reads shoot.shoot_plan_approvals; extensions.digest; recomputes hash and current revision; trusted service-only caller, no human decision authority.",
       "disposition": "ADAPT pending approved ACL and contract; replacement requires equivalent distinct read boundary",
       "startingSources": [
@@ -2065,7 +2941,38 @@
         "supabase/tests/security/ipi1084-shoot-plan-approval-acl.sql"
       ],
       "requiredTests": "Service-only EXECUTE; anon/authenticated denied; exactly 10 proof fields including ok, no plan, actor, note or thread; current/superseded readback; cannot decide or directly mutate. Preserve equivalent bounded proof if replaced.",
-      "sourceStatus": "live signature/ACL/fingerprint and pinned read contract verified; target owner/privilege/RLS assessment pending"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260918000001_ipi1084_plan_approval_service_read.sql",
+          "line": 43
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260918000001_ipi1084_plan_approval_service_read.sql",
+          "line": 91
+        },
+        {
+          "path": "supabase/migrations/20260918000001_ipi1084_plan_approval_service_read.sql",
+          "line": 92
+        },
+        {
+          "path": "supabase/migrations/20260918000001_ipi1084_plan_approval_service_read.sql",
+          "line": 93
+        },
+        {
+          "path": "supabase/migrations/20260918000001_ipi1084_plan_approval_service_read.sql",
+          "line": 94
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260918000001_ipi1084_plan_approval_service_read.sql",
+          "line": 43
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "public.handle_new_user",
@@ -2074,15 +2981,48 @@
       "owner": "IPI-1516",
       "consumer": "Auth bootstrap and profile read; IPI-1492/1504",
       "verifiedCallerPaths": [],
-      "dependencySummary": "public.profiles; Auth trigger; no editable metadata authority; no silent unknown errors",
+      "dependencySummary": "public.profiles; Auth trigger; no editable metadata authority; no silent unknown errors; live body review: auth.users trigger; INSERT/UPDATE public.profiles; metadata for display fields only; validate bootstrap failure semantics and role default.",
       "disposition": "ADAPT pending approved ACL and contract",
-      "startingSources": [],
-      "sourceCandidates": ["supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql", "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql", "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql"],
-      "legacyTests": [
-        "supabase/tests/security/ipi1433-profile-role-acl.sql"
+      "startingSources": [
+        "supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql",
+        "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+        "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql"
       ],
+      "sourceCandidates": [
+        "supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql",
+        "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+        "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql"
+      ],
+      "legacyTests": ["supabase/tests/security/ipi1433-profile-role-acl.sql"],
       "requiredTests": "Auth trigger; no editable metadata authority; no silent unknown errors; Own read and safe insert/update; role escalation denied; verified Auth bootstrap.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql",
+          "line": 4
+        },
+        {
+          "path": "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql",
+          "line": 57
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+          "line": 28
+        },
+        {
+          "path": "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+          "line": 34
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql",
+          "line": 57
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "public.handle_updated_at",
@@ -2091,15 +3031,49 @@
       "owner": "IPI-1516",
       "consumer": "organization bootstrap and membership; IPI-1492/1504; public.organizations.organizations_set_updated_at; shoot.shoot_plan_approvals.trg_shoot_plan_approvals_updated_at (IPI-1517)",
       "verifiedCallerPaths": [],
-      "dependencySummary": "public.organizations; timestamp trigger; verify update behavior; install shared function before IPI-1517 approval trigger",
+      "dependencySummary": "public.organizations; timestamp trigger; verify update behavior; install shared function before IPI-1517 approval trigger; live body review: NEW.updated_at on public.organizations and shoot.shoot_plan_approvals.",
       "disposition": "ADAPT pending approved ACL and contract",
-      "startingSources": [],
-      "sourceCandidates": ["supabase/migrations/20251129061807_create_shoot_booking_triggers_fixed_20250128.sql", "supabase/migrations/20251130205105_add_asset_links_table.sql", "supabase/migrations/20251130205110_standardize_asset_triggers.sql", "supabase/migrations/20260117025331_fix_functions_search_path_corrected.sql", "supabase/migrations/20260624000000_ipi16_org_layer.sql", "supabase/migrations/20260701125300_talent_booking_core_schema.sql", "supabase/migrations/20260704085653_crm_core_schema.sql", "supabase/migrations/20260709000000_planner_schema_rls.sql", "supabase/migrations/20260802100030_planner_gate_approvals.sql", "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"],
+      "startingSources": [
+        "supabase/migrations/20251129061807_create_shoot_booking_triggers_fixed_20250128.sql",
+        "supabase/migrations/20260117025331_fix_functions_search_path_corrected.sql"
+      ],
+      "sourceCandidates": [
+        "supabase/migrations/20251129061807_create_shoot_booking_triggers_fixed_20250128.sql",
+        "supabase/migrations/20251130205105_add_asset_links_table.sql",
+        "supabase/migrations/20251130205110_standardize_asset_triggers.sql",
+        "supabase/migrations/20260117025331_fix_functions_search_path_corrected.sql",
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+        "supabase/migrations/20260701125300_talent_booking_core_schema.sql",
+        "supabase/migrations/20260704085653_crm_core_schema.sql",
+        "supabase/migrations/20260709000000_planner_schema_rls.sql",
+        "supabase/migrations/20260802100030_planner_gate_approvals.sql",
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1311-org-members-single-membership.sql"
       ],
       "requiredTests": "timestamp trigger; verify update behavior; Atomic owner bootstrap; foreign and admin-labeled foreign denial; plan, owner_id and id mutation denied.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20251129061807_create_shoot_booking_triggers_fixed_20250128.sql",
+          "line": 10
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260117025331_fix_functions_search_path_corrected.sql",
+          "line": 8
+        }
+      ],
+      "liveBodyMatchedSources": [],
+      "bodyComparison": "PENDING qualified full-body match; later unqualified candidate has same displayed timestamp assignment and return; reconcile historical search_path before accepting origin.",
+      "unqualifiedDefinitionCandidates": [
+        {
+          "path": "supabase/migrations/20251130205110_standardize_asset_triggers.sql",
+          "line": 16
+        }
+      ]
     },
     {
       "object": "public.is_org_editor_or_above",
@@ -2108,17 +3082,68 @@
       "owner": "IPI-1516",
       "consumer": "membership helpers and organization access",
       "verifiedCallerPaths": [],
-      "dependencySummary": "public.org_members; live member role; explicit execute ACL and no recursion",
+      "dependencySummary": "public.org_members; live member role; explicit execute ACL and no recursion; live body review: READ public.org_members; auth.uid(); role predicate.",
       "disposition": "ADAPT pending approved ACL and contract",
-      "startingSources": [],
-      "sourceCandidates": ["supabase/migrations/20260627140000_brand_scores_insert_editor_rls.sql", "supabase/migrations/20260627150000_brand_scores_delete_editor_rls.sql", "supabase/migrations/20260627160000_brand_scores_update_editor_rls.sql", "supabase/migrations/20260701125300_talent_booking_core_schema.sql", "supabase/migrations/20260702140000_talent_booking_review_fixes.sql", "supabase/migrations/20260702160000_booking_trigger_reschedule_and_delete_fix.sql", "supabase/migrations/20260712091149_crm_deals_convert_hardening.sql", "supabase/migrations/20260712091706_crm_deals_convert_hardening_fix_ambiguous_column.sql", "supabase/migrations/20260712094357_crm_deals_convert_reject_cross_org_company.sql", "supabase/migrations/20260712100030_crm_deals_convert_validate_company_org_all_decisions.sql", "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql", "supabase/migrations/20260720073657_ipi732_shoot_creation_editor_owner.sql", "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql", "supabase/migrations/20260818215030_ipi585_create_talent_profile_rpc.sql", "supabase/migrations/20260818221926_ipi585_talent_source_review_status.sql", "supabase/migrations/20260909000000_ipi1093_brand_intel_approve_contract.sql", "supabase/migrations/20260915000000_ipi1119_media_approval.sql", "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql", "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql", "supabase/migrations/20261110153417_ipi1314_limit_brand_insert_and_update_to_owner_editor.sql"],
+      "startingSources": [
+        "supabase/migrations/20260627140000_brand_scores_insert_editor_rls.sql",
+        "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql"
+      ],
+      "sourceCandidates": [
+        "supabase/migrations/20260627140000_brand_scores_insert_editor_rls.sql",
+        "supabase/migrations/20260627150000_brand_scores_delete_editor_rls.sql",
+        "supabase/migrations/20260627160000_brand_scores_update_editor_rls.sql",
+        "supabase/migrations/20260701125300_talent_booking_core_schema.sql",
+        "supabase/migrations/20260702140000_talent_booking_review_fixes.sql",
+        "supabase/migrations/20260702160000_booking_trigger_reschedule_and_delete_fix.sql",
+        "supabase/migrations/20260712091149_crm_deals_convert_hardening.sql",
+        "supabase/migrations/20260712091706_crm_deals_convert_hardening_fix_ambiguous_column.sql",
+        "supabase/migrations/20260712094357_crm_deals_convert_reject_cross_org_company.sql",
+        "supabase/migrations/20260712100030_crm_deals_convert_validate_company_org_all_decisions.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+        "supabase/migrations/20260720073657_ipi732_shoot_creation_editor_owner.sql",
+        "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+        "supabase/migrations/20260818215030_ipi585_create_talent_profile_rpc.sql",
+        "supabase/migrations/20260818221926_ipi585_talent_source_review_status.sql",
+        "supabase/migrations/20260909000000_ipi1093_brand_intel_approve_contract.sql",
+        "supabase/migrations/20260915000000_ipi1119_media_approval.sql",
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql",
+        "supabase/migrations/20261110153417_ipi1314_limit_brand_insert_and_update_to_owner_editor.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1311-org-members-single-membership.sql",
         "supabase/tests/security/ipi1093-brand-db-write-boundary.sql",
         "supabase/tests/security/ipi1314-brand-permission-matrix.sql"
       ],
       "requiredTests": "live member role; explicit execute ACL and no recursion; Revoked/nonmember denial; role elevation denied; approved one/multi-org model and atomic membership operations.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260627140000_brand_scores_insert_editor_rls.sql",
+          "line": 4
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+          "line": 20
+        },
+        {
+          "path": "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+          "line": 24
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260627140000_brand_scores_insert_editor_rls.sql",
+          "line": 4
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed.",
+      "policyConsumers": [
+        "public.brands.brands_insert_org",
+        "public.brands.brands_update_org"
+      ]
     },
     {
       "object": "public.is_org_member",
@@ -2127,17 +3152,137 @@
       "owner": "IPI-1516",
       "consumer": "membership helpers and organization access; policy consumers: public.brands.brands_select_org, public.org_members.org_members_select_member, public.organizations.organizations_select, shoot.shoot_deliverables.shoot_deliverables_select_owner, shoot.shoot_plan_approvals.shoot_plan_approvals_select_org, shoot.shoots.shoots_select_owner, shoot.shot_deliverable_links.sdl_select_owner, shoot.shot_list.shot_list_select_owner; public.get_shoot_plan_approval(uuid)",
       "verifiedCallerPaths": [],
-      "dependencySummary": "public.org_members; live membership and revoked/foreign denial; IPI-1517 requires approved helper before shoot SELECT policies and operator approval read",
+      "dependencySummary": "public.org_members; live membership and revoked/foreign denial; IPI-1517 requires approved helper before shoot SELECT policies and operator approval read; live body review: READ public.org_members; auth.uid(); membership predicate and policy consumers already mapped.",
       "disposition": "ADAPT pending approved ACL and contract",
-      "startingSources": [],
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql", "supabase/migrations/20260624180628_brand_scores_rls_org_member.sql", "supabase/migrations/20260625000000_brand_scores_unique_update_rls.sql", "supabase/migrations/20260625120000_brand_scores_dedup_rls_repair.sql", "supabase/migrations/20260625155519_brand_graph_tables_and_rpcs.sql", "supabase/migrations/20260626000001_brand_social_channels.sql", "supabase/migrations/20260626000002_brand_competitors.sql", "supabase/migrations/20260626000003_brand_crawl_results.sql", "supabase/migrations/20260626000004_brand_agent_results.sql", "supabase/migrations/20260626000005_brand_intake_drafts_rls.sql", "supabase/migrations/20260626000006_brand_agent_results_require_brand_id.sql", "supabase/migrations/20260627000000_brand_crawls_job_pages.sql", "supabase/migrations/20260627130000_brand_scores_insert_org_rls.sql", "supabase/migrations/20260627140000_brand_scores_insert_editor_rls.sql", "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql", "supabase/migrations/20260701125300_talent_booking_core_schema.sql", "supabase/migrations/20260701125400_notifications_table.sql", "supabase/migrations/20260701135900_notifications_rls_tighten.sql", "supabase/migrations/20260701141200_talent_public_rpc_bridge.sql", "supabase/migrations/20260702140000_talent_booking_review_fixes.sql", "supabase/migrations/20260703030218_get_brand_assets_rpc.sql", "supabase/migrations/20260703194500_ipi340_create_booking_request_rpc.sql", "supabase/migrations/20260703220000_ipi342_get_list_booking_rpcs.sql", "supabase/migrations/20260703223000_ipi343_notification_reads_and_rpcs.sql", "supabase/migrations/20260703230000_shoot_data_review_fixes.sql", "supabase/migrations/20260703240000_shoot_data_contract_nits.sql", "supabase/migrations/20260704023432_ipi341_transition_booking_rpc.sql", "supabase/migrations/20260704085653_crm_core_schema.sql", "supabase/migrations/20260705003842_notifications_crm_deal_rls.sql", "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql", "supabase/migrations/20260709000000_planner_schema_rls.sql", "supabase/migrations/20260710081000_planner_realtime_auth_helper.sql", "supabase/migrations/20260710082000_planner_broadcast_contributor_only.sql", "supabase/migrations/20260710083000_planner_realtime_uuid_guard.sql", "supabase/migrations/20260710203324_assets_select_org_aware.sql", "supabase/migrations/20260712084425_crm_deals_convert_rpc.sql", "supabase/migrations/20260712091149_crm_deals_convert_hardening.sql", "supabase/migrations/20260712091706_crm_deals_convert_hardening_fix_ambiguous_column.sql", "supabase/migrations/20260716115854_ipi276_assets_cloudinary_org_rls.sql", "supabase/migrations/20260716180015_planner_shift_update_task_security_fixes.sql", "supabase/migrations/20260716182007_planner_shift_update_task_security_fixes_2.sql", "supabase/migrations/20260716190118_planner_shift_update_task_security_fixes_3.sql", "supabase/migrations/20260716190654_planner_shift_update_task_security_fixes_4.sql", "supabase/migrations/20260716191154_planner_shift_task_security_fix_5.sql", "supabase/migrations/20260716191733_planner_shift_task_security_fix_6.sql", "supabase/migrations/20260716192636_planner_shift_task_security_fix_7.sql", "supabase/migrations/20260716203949_planner_shift_update_task_security_fix_8.sql", "supabase/migrations/20260716205424_planner_update_task_hash_expected_updated_at.sql", "supabase/migrations/20260716210838_planner_shift_update_task_security_fix_10.sql", "supabase/migrations/20260720032307_planner_select_assigned.sql", "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql", "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql", "supabase/migrations/20260720160815_ipi562_crm_org_composite_fks_and_grants.sql", "supabase/migrations/20260722083853_ipi770_where_used_org_aware_select.sql", "supabase/migrations/20260722084151_ipi770_asset_links_event_type_harden.sql", "supabase/migrations/20260727020000_org_tenant_isolation.sql", "supabase/migrations/20260730032238_consolidate_multiple_permissive_policies_organizations.sql", "supabase/migrations/20260730032647_consolidate_multiple_permissive_policies_talent_availability.sql", "supabase/migrations/20260730032841_consolidate_multiple_permissive_policies_assets.sql", "supabase/migrations/20260730050000_fix_consolidation_regressions.sql", "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql", "supabase/migrations/20260801051934_onboarding_sessions_and_materialize_rpc.sql", "supabase/migrations/20260802100030_planner_gate_approvals.sql", "supabase/migrations/20260806000000_ipi772_get_openable_shoots.sql", "supabase/migrations/20260806055154_cld_rls_001_assets_org_only.sql", "supabase/migrations/20260810025951_cld_dna_001_single_source.sql", "supabase/migrations/20260810122542_ipi962_drop_cloudinary_assets_brand_id.sql", "supabase/migrations/20260812000000_ipi441_asset_events.sql", "supabase/migrations/20260812000001_ipi441_asset_events_repair.sql", "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql", "supabase/migrations/20260903120000_ipi1110_v2_shoot_owned_rpc.sql", "supabase/migrations/20260904213320_ipi1147_sb_sec_010.sql", "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql", "supabase/migrations/20260907030000_ipi1163_sb_sec_tighten_brand_scores_select_via_brand.sql", "supabase/migrations/20260907120000_plans_001_read_contract.sql", "supabase/migrations/20260909000000_ipi1093_brand_intel_approve_contract.sql", "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql", "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql", "supabase/migrations/20260915000000_ipi1119_media_approval.sql", "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql", "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql", "supabase/migrations/20260928055117_ipi_1117_planner_run_realtime_auth.sql", "supabase/migrations/20261110153417_ipi1314_limit_brand_insert_and_update_to_owner_editor.sql"],
+      "startingSources": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+        "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql"
+      ],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+        "supabase/migrations/20260624180628_brand_scores_rls_org_member.sql",
+        "supabase/migrations/20260625000000_brand_scores_unique_update_rls.sql",
+        "supabase/migrations/20260625120000_brand_scores_dedup_rls_repair.sql",
+        "supabase/migrations/20260625155519_brand_graph_tables_and_rpcs.sql",
+        "supabase/migrations/20260626000001_brand_social_channels.sql",
+        "supabase/migrations/20260626000002_brand_competitors.sql",
+        "supabase/migrations/20260626000003_brand_crawl_results.sql",
+        "supabase/migrations/20260626000004_brand_agent_results.sql",
+        "supabase/migrations/20260626000005_brand_intake_drafts_rls.sql",
+        "supabase/migrations/20260626000006_brand_agent_results_require_brand_id.sql",
+        "supabase/migrations/20260627000000_brand_crawls_job_pages.sql",
+        "supabase/migrations/20260627130000_brand_scores_insert_org_rls.sql",
+        "supabase/migrations/20260627140000_brand_scores_insert_editor_rls.sql",
+        "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql",
+        "supabase/migrations/20260701125300_talent_booking_core_schema.sql",
+        "supabase/migrations/20260701125400_notifications_table.sql",
+        "supabase/migrations/20260701135900_notifications_rls_tighten.sql",
+        "supabase/migrations/20260701141200_talent_public_rpc_bridge.sql",
+        "supabase/migrations/20260702140000_talent_booking_review_fixes.sql",
+        "supabase/migrations/20260703030218_get_brand_assets_rpc.sql",
+        "supabase/migrations/20260703194500_ipi340_create_booking_request_rpc.sql",
+        "supabase/migrations/20260703220000_ipi342_get_list_booking_rpcs.sql",
+        "supabase/migrations/20260703223000_ipi343_notification_reads_and_rpcs.sql",
+        "supabase/migrations/20260703230000_shoot_data_review_fixes.sql",
+        "supabase/migrations/20260703240000_shoot_data_contract_nits.sql",
+        "supabase/migrations/20260704023432_ipi341_transition_booking_rpc.sql",
+        "supabase/migrations/20260704085653_crm_core_schema.sql",
+        "supabase/migrations/20260705003842_notifications_crm_deal_rls.sql",
+        "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql",
+        "supabase/migrations/20260709000000_planner_schema_rls.sql",
+        "supabase/migrations/20260710081000_planner_realtime_auth_helper.sql",
+        "supabase/migrations/20260710082000_planner_broadcast_contributor_only.sql",
+        "supabase/migrations/20260710083000_planner_realtime_uuid_guard.sql",
+        "supabase/migrations/20260710203324_assets_select_org_aware.sql",
+        "supabase/migrations/20260712084425_crm_deals_convert_rpc.sql",
+        "supabase/migrations/20260712091149_crm_deals_convert_hardening.sql",
+        "supabase/migrations/20260712091706_crm_deals_convert_hardening_fix_ambiguous_column.sql",
+        "supabase/migrations/20260716115854_ipi276_assets_cloudinary_org_rls.sql",
+        "supabase/migrations/20260716180015_planner_shift_update_task_security_fixes.sql",
+        "supabase/migrations/20260716182007_planner_shift_update_task_security_fixes_2.sql",
+        "supabase/migrations/20260716190118_planner_shift_update_task_security_fixes_3.sql",
+        "supabase/migrations/20260716190654_planner_shift_update_task_security_fixes_4.sql",
+        "supabase/migrations/20260716191154_planner_shift_task_security_fix_5.sql",
+        "supabase/migrations/20260716191733_planner_shift_task_security_fix_6.sql",
+        "supabase/migrations/20260716192636_planner_shift_task_security_fix_7.sql",
+        "supabase/migrations/20260716203949_planner_shift_update_task_security_fix_8.sql",
+        "supabase/migrations/20260716205424_planner_update_task_hash_expected_updated_at.sql",
+        "supabase/migrations/20260716210838_planner_shift_update_task_security_fix_10.sql",
+        "supabase/migrations/20260720032307_planner_select_assigned.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+        "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql",
+        "supabase/migrations/20260720160815_ipi562_crm_org_composite_fks_and_grants.sql",
+        "supabase/migrations/20260722083853_ipi770_where_used_org_aware_select.sql",
+        "supabase/migrations/20260722084151_ipi770_asset_links_event_type_harden.sql",
+        "supabase/migrations/20260727020000_org_tenant_isolation.sql",
+        "supabase/migrations/20260730032238_consolidate_multiple_permissive_policies_organizations.sql",
+        "supabase/migrations/20260730032647_consolidate_multiple_permissive_policies_talent_availability.sql",
+        "supabase/migrations/20260730032841_consolidate_multiple_permissive_policies_assets.sql",
+        "supabase/migrations/20260730050000_fix_consolidation_regressions.sql",
+        "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+        "supabase/migrations/20260801051934_onboarding_sessions_and_materialize_rpc.sql",
+        "supabase/migrations/20260802100030_planner_gate_approvals.sql",
+        "supabase/migrations/20260806000000_ipi772_get_openable_shoots.sql",
+        "supabase/migrations/20260806055154_cld_rls_001_assets_org_only.sql",
+        "supabase/migrations/20260810025951_cld_dna_001_single_source.sql",
+        "supabase/migrations/20260810122542_ipi962_drop_cloudinary_assets_brand_id.sql",
+        "supabase/migrations/20260812000000_ipi441_asset_events.sql",
+        "supabase/migrations/20260812000001_ipi441_asset_events_repair.sql",
+        "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql",
+        "supabase/migrations/20260903120000_ipi1110_v2_shoot_owned_rpc.sql",
+        "supabase/migrations/20260904213320_ipi1147_sb_sec_010.sql",
+        "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql",
+        "supabase/migrations/20260907030000_ipi1163_sb_sec_tighten_brand_scores_select_via_brand.sql",
+        "supabase/migrations/20260907120000_plans_001_read_contract.sql",
+        "supabase/migrations/20260909000000_ipi1093_brand_intel_approve_contract.sql",
+        "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql",
+        "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql",
+        "supabase/migrations/20260915000000_ipi1119_media_approval.sql",
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql",
+        "supabase/migrations/20260928055117_ipi_1117_planner_run_realtime_auth.sql",
+        "supabase/migrations/20261110153417_ipi1314_limit_brand_insert_and_update_to_owner_editor.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1311-org-members-single-membership.sql",
         "supabase/tests/security/ipi1093-brand-db-write-boundary.sql",
         "supabase/tests/security/ipi1314-brand-permission-matrix.sql"
       ],
       "requiredTests": "live membership and revoked/foreign denial; Revoked/nonmember denial; role elevation denied; approved one/multi-org model and atomic membership operations.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+          "line": 46
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+          "line": 18
+        },
+        {
+          "path": "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+          "line": 22
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+          "line": 46
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed.",
+      "policyConsumers": [
+        "public.brands.brands_select_org",
+        "public.org_members.org_members_select_member",
+        "public.organizations.organizations_select",
+        "shoot.shoot_deliverables.shoot_deliverables_select_owner",
+        "shoot.shoot_plan_approvals.shoot_plan_approvals_select_org",
+        "shoot.shoots.shoots_select_owner",
+        "shoot.shot_deliverable_links.sdl_select_owner",
+        "shoot.shot_list.shot_list_select_owner"
+      ]
     },
     {
       "object": "public.is_org_owner",
@@ -2146,15 +3291,58 @@
       "owner": "IPI-1516",
       "consumer": "membership helpers and organization access",
       "verifiedCallerPaths": [],
-      "dependencySummary": "public.org_members; owner checks and role mutation denial",
+      "dependencySummary": "public.org_members; owner checks and role mutation denial; live body review: READ public.org_members; auth.uid(); owner predicate.",
       "disposition": "ADAPT pending approved ACL and contract",
-      "startingSources": [],
-      "sourceCandidates": ["supabase/migrations/20260624000000_ipi16_org_layer.sql", "supabase/migrations/20260624000001_ipi16_org_auto_owner.sql", "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql", "supabase/migrations/20260701125300_talent_booking_core_schema.sql", "supabase/migrations/20260704085653_crm_core_schema.sql", "supabase/migrations/20260709000000_planner_schema_rls.sql", "supabase/migrations/20260720160815_ipi562_crm_org_composite_fks_and_grants.sql", "supabase/migrations/20260730032238_consolidate_multiple_permissive_policies_organizations.sql", "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql"],
+      "startingSources": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+        "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql"
+      ],
+      "sourceCandidates": [
+        "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+        "supabase/migrations/20260624000001_ipi16_org_auto_owner.sql",
+        "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql",
+        "supabase/migrations/20260701125300_talent_booking_core_schema.sql",
+        "supabase/migrations/20260704085653_crm_core_schema.sql",
+        "supabase/migrations/20260709000000_planner_schema_rls.sql",
+        "supabase/migrations/20260720160815_ipi562_crm_org_composite_fks_and_grants.sql",
+        "supabase/migrations/20260730032238_consolidate_multiple_permissive_policies_organizations.sql",
+        "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1311-org-members-single-membership.sql"
       ],
       "requiredTests": "owner checks and role mutation denial; Revoked/nonmember denial; role elevation denied; approved one/multi-org model and atomic membership operations.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+          "line": 60
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+          "line": 19
+        },
+        {
+          "path": "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+          "line": 23
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+          "line": 60
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed.",
+      "policyConsumers": [
+        "public.brands.brands_delete_org",
+        "public.org_members.org_members_delete",
+        "public.org_members.org_members_insert_owner",
+        "public.org_members.org_members_update_owner",
+        "public.organizations.organizations_update"
+      ]
     },
     {
       "object": "public.save_approved_shoot",
@@ -2162,21 +3350,44 @@
       "kind": "function",
       "owner": "IPI-1517",
       "consumer": "save_approved_shoot; IPI-1495 canonical readback",
-      "verifiedCallerPaths": [
-        "src/lib/shoot/save-approved-shoot.ts"
-      ],
+      "verifiedCallerPaths": ["src/lib/shoot/save-approved-shoot.ts"],
       "dependencySummary": "shoot.shoots; exact approved revision/hash and current membership atomically; one saved shoot; confirmed direct reads: shoot.shoot_plan_approvals (row lock/current revision), public.brands, shoot.shoots (idempotent readback); inserts: shoot.shoots, shoot.shoot_deliverables, shoot.shot_list, shoot.shot_deliverable_links; public.is_org_editor_or_above(uuid), auth.uid(), extensions.digest, advisory lock; reference FK to shoot.shot_type_references; transitive trigger/helper dependencies and same-transaction membership locking adaptation unresolved pending source/contract review",
       "disposition": "ADAPT pending approved ACL and contract",
       "startingSources": [
         "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
       ],
-      "sourceCandidates": ["supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1083-save-approved-shoot.sql",
         "supabase/tests/security/ipi1083-save-approved-shoot-concurrency.sh"
       ],
       "requiredTests": "exact approved revision/hash and current membership atomically; one saved shoot; Same-brand approval, one save, same-tenant read; direct writes denied; no reassignment.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql",
+          "line": 28
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql",
+          "line": 227
+        },
+        {
+          "path": "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql",
+          "line": 228
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql",
+          "line": 28
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "public.set_updated_at",
@@ -2185,16 +3396,59 @@
       "owner": "IPI-1516",
       "consumer": "IPI-1494 authorized brand read; approval functions",
       "verifiedCallerPaths": [],
-      "dependencySummary": "public.brands; timestamp trigger; qualified function and constrained ACL",
+      "dependencySummary": "public.brands; timestamp trigger; qualified function and constrained ACL; live body review: NEW.updated_at on public.brands; confirm other consumers before adoption.",
       "disposition": "ADAPT pending approved ACL and contract",
-      "startingSources": [],
-      "sourceCandidates": ["supabase/migrations/20260614000000_ipix_platform_mvp.sql", "supabase/migrations/20260622120000_shoot_core_schema.sql", "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql", "supabase/migrations/20260801051934_onboarding_sessions_and_materialize_rpc.sql", "supabase/migrations/20260824065614_ipi_v2_000_sb_fix_009_lock_mutable_function_search_path.sql", "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql"],
+      "startingSources": [
+        "supabase/migrations/20260614000000_ipix_platform_mvp.sql",
+        "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql",
+        "supabase/migrations/20260824065614_ipi_v2_000_sb_fix_009_lock_mutable_function_search_path.sql",
+        "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql"
+      ],
+      "sourceCandidates": [
+        "supabase/migrations/20260614000000_ipix_platform_mvp.sql",
+        "supabase/migrations/20260622120000_shoot_core_schema.sql",
+        "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql",
+        "supabase/migrations/20260801051934_onboarding_sessions_and_materialize_rpc.sql",
+        "supabase/migrations/20260824065614_ipi_v2_000_sb_fix_009_lock_mutable_function_search_path.sql",
+        "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1093-brand-db-write-boundary.sql",
         "supabase/tests/security/ipi1314-brand-permission-matrix.sql"
       ],
       "requiredTests": "timestamp trigger; qualified function and constrained ACL; Owner/editor safe fields; viewer/anon/foreign deny; immutable org ownership; approved DNA and metadata restrictions.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260614000000_ipix_platform_mvp.sql",
+          "line": 90
+        },
+        {
+          "path": "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql",
+          "line": 17
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260824065614_ipi_v2_000_sb_fix_009_lock_mutable_function_search_path.sql",
+          "line": 20
+        },
+        {
+          "path": "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql",
+          "line": 33
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260614000000_ipix_platform_mvp.sql",
+          "line": 90
+        },
+        {
+          "path": "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql",
+          "line": 17
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "public.shoot_v2_assets_brand_guard",
@@ -2203,16 +3457,43 @@
       "owner": "IPI-1517",
       "consumer": "save_approved_shoot; IPI-1495 canonical readback",
       "verifiedCallerPaths": [],
-      "dependencySummary": "shoot.shoots; immutable brand until asset module; no unsafe reassignment",
+      "dependencySummary": "shoot.shoots; immutable brand until asset module; no unsafe reassignment; live body review: READ public.assets by v2_shoot_id on changed shoot.shoots.brand_id; deferred media guard adaptation.",
       "disposition": "ADAPT pending approved ACL and contract",
-      "startingSources": [],
-      "sourceCandidates": ["supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql"],
+      "startingSources": [
+        "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql"
+      ],
+      "sourceCandidates": [
+        "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1083-save-approved-shoot.sql",
         "supabase/tests/security/ipi1083-save-approved-shoot-concurrency.sh"
       ],
       "requiredTests": "immutable brand until asset module; no unsafe reassignment; Same-brand approval, one save, same-tenant read; direct writes denied; no reassignment.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql",
+          "line": 243
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql",
+          "line": 271
+        },
+        {
+          "path": "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql",
+          "line": 272
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql",
+          "line": 243
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "public.stage_shoot_plan_revision",
@@ -2220,21 +3501,52 @@
       "kind": "function",
       "owner": "IPI-1517",
       "consumer": "stage/decide/save RPCs; IPI-1495",
-      "verifiedCallerPaths": [
-        "src/lib/shoot/stage-shoot-plan-revision.ts"
-      ],
-      "dependencySummary": "shoot.shoot_plan_approvals; trusted stage; verified current membership; no AI self approval",
+      "verifiedCallerPaths": ["src/lib/shoot/stage-shoot-plan-revision.ts"],
+      "dependencySummary": "shoot.shoot_plan_approvals; trusted stage; verified current membership; no AI self approval; live body review: READ public.brands, auth.users and shoot.shoot_plan_approvals; INSERT shoot.shoot_plan_approvals; extensions.digest; transaction advisory lock; trusted server must validate membership before stage.",
       "disposition": "ADAPT pending approved ACL and contract",
       "startingSources": [
         "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"
       ],
-      "sourceCandidates": ["supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1084-shoot-plan-approval-acl.sql",
         "supabase/tests/security/ipi1084-shoot-plan-approval-lock.sh"
       ],
       "requiredTests": "trusted stage; verified current membership; no AI self approval; Stage verified actor; human JWT only decide/save; immutable revision; stale/reject/concurrency/retry.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 140
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 453
+        },
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 454
+        },
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 455
+        },
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 456
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 140
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "public.stamp_analysis_locked_at",
@@ -2243,16 +3555,41 @@
       "owner": "IPI-1516",
       "consumer": "IPI-1494 authorized brand read; approval functions",
       "verifiedCallerPaths": [],
-      "dependencySummary": "public.brands; analysis lock token timestamp; defer if no consumer after approval",
+      "dependencySummary": "public.brands; analysis lock token timestamp; defer if no consumer after approval; live body review: NEW.analysis_locked_at on public.brands; consumer decision pending.",
       "disposition": "ADAPT pending approved ACL and contract",
-      "startingSources": [],
-      "sourceCandidates": ["supabase/migrations/20260720143048_analysis_lock_null_tolerant_and_db_clock.sql", "supabase/migrations/20260824065614_ipi_v2_000_sb_fix_009_lock_mutable_function_search_path.sql"],
+      "startingSources": [
+        "supabase/migrations/20260720143048_analysis_lock_null_tolerant_and_db_clock.sql",
+        "supabase/migrations/20260824065614_ipi_v2_000_sb_fix_009_lock_mutable_function_search_path.sql"
+      ],
+      "sourceCandidates": [
+        "supabase/migrations/20260720143048_analysis_lock_null_tolerant_and_db_clock.sql",
+        "supabase/migrations/20260824065614_ipi_v2_000_sb_fix_009_lock_mutable_function_search_path.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1093-brand-db-write-boundary.sql",
         "supabase/tests/security/ipi1314-brand-permission-matrix.sql"
       ],
       "requiredTests": "analysis lock token timestamp; defer if no consumer after approval; Owner/editor safe fields; viewer/anon/foreign deny; immutable org ownership; approved DNA and metadata restrictions.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260720143048_analysis_lock_null_tolerant_and_db_clock.sql",
+          "line": 47
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260824065614_ipi_v2_000_sb_fix_009_lock_mutable_function_search_path.sql",
+          "line": 19
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260720143048_analysis_lock_null_tolerant_and_db_clock.sql",
+          "line": 47
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "public.trg_organizations_ensure_planner_default",
@@ -2261,15 +3598,44 @@
       "owner": "IPI-1516",
       "consumer": "organization bootstrap and membership; IPI-1492/1504",
       "verifiedCallerPaths": [],
-      "dependencySummary": "public.organizations; DEFER planner bootstrap to IPI-1519",
+      "dependencySummary": "public.organizations; DEFER planner bootstrap to IPI-1519; live body review: Calls planner.ensure_default_5_week_workflow(NEW.id); deferred IPI-1519.",
       "disposition": "DEFER pending dependency/consumer decision",
-      "startingSources": [],
-      "sourceCandidates": ["supabase/migrations/20260710123617_planner_org_default_workflow_bootstrap.sql", "supabase/migrations/20260714072837_planner_revoke_anon_execute.sql"],
+      "startingSources": [
+        "supabase/migrations/20260710123617_planner_org_default_workflow_bootstrap.sql",
+        "supabase/migrations/20260714072837_planner_revoke_anon_execute.sql"
+      ],
+      "sourceCandidates": [
+        "supabase/migrations/20260710123617_planner_org_default_workflow_bootstrap.sql",
+        "supabase/migrations/20260714072837_planner_revoke_anon_execute.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1311-org-members-single-membership.sql"
       ],
       "requiredTests": "DEFER planner bootstrap to IPI-1519; Atomic owner bootstrap; foreign and admin-labeled foreign denial; plan, owner_id and id mutation denied.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260710123617_planner_org_default_workflow_bootstrap.sql",
+          "line": 68
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260714072837_planner_revoke_anon_execute.sql",
+          "line": 16
+        },
+        {
+          "path": "supabase/migrations/20260714072837_planner_revoke_anon_execute.sql",
+          "line": 22
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260710123617_planner_org_default_workflow_bootstrap.sql",
+          "line": 68
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "shoot.set_updated_at",
@@ -2278,16 +3644,39 @@
       "owner": "IPI-1517",
       "consumer": "save_approved_shoot; IPI-1495 canonical readback",
       "verifiedCallerPaths": [],
-      "dependencySummary": "shoot.shoots; timestamp trigger; qualified function and constrained ACL",
+      "dependencySummary": "shoot.shoots; timestamp trigger; qualified function and constrained ACL; live body review: NEW.updated_at on shoot.shoots; actual attached triggers in catalog.",
       "disposition": "ADAPT pending approved ACL and contract",
-      "startingSources": [],
-      "sourceCandidates": ["supabase/migrations/20260614000000_ipix_platform_mvp.sql", "supabase/migrations/20260622120000_shoot_core_schema.sql", "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql", "supabase/migrations/20260801051934_onboarding_sessions_and_materialize_rpc.sql", "supabase/migrations/20260824065614_ipi_v2_000_sb_fix_009_lock_mutable_function_search_path.sql", "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql"],
+      "startingSources": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql"
+      ],
+      "sourceCandidates": [
+        "supabase/migrations/20260614000000_ipix_platform_mvp.sql",
+        "supabase/migrations/20260622120000_shoot_core_schema.sql",
+        "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql",
+        "supabase/migrations/20260801051934_onboarding_sessions_and_materialize_rpc.sql",
+        "supabase/migrations/20260824065614_ipi_v2_000_sb_fix_009_lock_mutable_function_search_path.sql",
+        "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1083-save-approved-shoot.sql",
         "supabase/tests/security/ipi1083-save-approved-shoot-concurrency.sh"
       ],
       "requiredTests": "timestamp trigger; qualified function and constrained ACL; Same-brand approval, one save, same-tenant read; direct writes denied; no reassignment.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260622120000_shoot_core_schema.sql",
+          "line": 205
+        }
+      ],
+      "qualifiedAclAlterReferences": [],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260622120000_shoot_core_schema.sql",
+          "line": 205
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "shoot.shoot_plan_approvals_lock_identity",
@@ -2296,16 +3685,47 @@
       "owner": "IPI-1517",
       "consumer": "stage/decide/save RPCs; IPI-1495",
       "verifiedCallerPaths": [],
-      "dependencySummary": "shoot.shoot_plan_approvals; immutable approval identity",
+      "dependencySummary": "shoot.shoot_plan_approvals; immutable approval identity; live body review: Compares OLD/NEW brand_id, workflow_run_id, revision, plan, plan_hash; rejects mutation.",
       "disposition": "ADAPT pending approved ACL and contract",
-      "startingSources": [],
-      "sourceCandidates": ["supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"],
+      "startingSources": [
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"
+      ],
+      "sourceCandidates": [
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1084-shoot-plan-approval-acl.sql",
         "supabase/tests/security/ipi1084-shoot-plan-approval-lock.sh"
       ],
       "requiredTests": "immutable approval identity; Stage verified actor; human JWT only decide/save; immutable revision; stale/reject/concurrency/retry.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 89
+        }
+      ],
+      "qualifiedAclAlterReferences": [
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 108
+        },
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 109
+        },
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 110
+        }
+      ],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+          "line": 89
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "shoot.shot_type_references_lock_reference_key",
@@ -2314,27 +3734,47 @@
       "owner": "IPI-1517",
       "consumer": "IPI-1494 reference reads and shot list",
       "verifiedCallerPaths": [],
-      "dependencySummary": "shoot.shot_type_references; immutable catalog key",
+      "dependencySummary": "shoot.shot_type_references; immutable catalog key; live body review: Compares OLD/NEW reference_key; rejects mutation.",
       "disposition": "ADAPT pending approved ACL and contract",
-      "startingSources": [],
-      "sourceCandidates": ["supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql"],
+      "startingSources": [
+        "supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql"
+      ],
+      "sourceCandidates": [
+        "supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql"
+      ],
       "legacyTests": [
         "supabase/tests/security/ipi1083-save-approved-shoot.sql",
         "supabase/tests/security/ipi1083-save-approved-shoot-concurrency.sh"
       ],
       "requiredTests": "immutable catalog key; Vetted seed rights; immutable keys; authenticated read only; anon/write deny; missing reference fails.",
-      "sourceStatus": "review exact definitions and later ACL/ALTERs"
+      "sourceStatus": "Pinned qualified declaration and ACL/ALTER statement locations; validate signatures and complete statements against observed catalog before accepting historical equivalence.",
+      "qualifiedDefinitionReferences": [
+        {
+          "path": "supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql",
+          "line": 96
+        }
+      ],
+      "qualifiedAclAlterReferences": [],
+      "liveBodyMatchedSources": [
+        {
+          "path": "supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql",
+          "line": 96
+        }
+      ],
+      "bodyComparison": "Full stored body matches pinned source (outer whitespace/line endings ignored); signature, grants and ownership separately reviewed."
     },
     {
       "object": "public.brand_intake_status",
       "kind": "enum",
       "owner": "IPI-1513",
-      "consumer": [
-        "public.brands"
-      ],
+      "consumer": ["public.brands"],
       "disposition": "ADAPT approved values; compatible changes only",
       "dependencySummary": "column consumers in catalog",
-      "sourceCandidates": ["supabase/migrations/20260625000001_add_ai_profile_draft.sql", "supabase/migrations/20260626000000_brand_intelligence_v2_foundation.sql", "supabase/migrations/20260909000000_ipi1093_brand_intel_approve_contract.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260625000001_add_ai_profile_draft.sql",
+        "supabase/migrations/20260626000000_brand_intelligence_v2_foundation.sql",
+        "supabase/migrations/20260909000000_ipi1093_brand_intel_approve_contract.sql"
+      ],
       "legacyTests": [],
       "requiredTests": "verify labels, valid/invalid values, reproducible replay"
     },
@@ -2342,12 +3782,16 @@
       "object": "public.user_role",
       "kind": "enum",
       "owner": "IPI-1513",
-      "consumer": [
-        "public.profiles"
-      ],
+      "consumer": ["public.profiles"],
       "disposition": "ADAPT approved values; compatible changes only",
       "dependencySummary": "column consumers in catalog",
-      "sourceCandidates": ["supabase/migrations/20251129061515_extensions_enums_20250127.sql", "supabase/migrations/20251129061543_create_profiles_20250127.sql", "supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql", "supabase/migrations/20260730032238_consolidate_multiple_permissive_policies_organizations.sql", "supabase/migrations/20260730032448_consolidate_multiple_permissive_policies_organizations_delete_insert.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20251129061515_extensions_enums_20250127.sql",
+        "supabase/migrations/20251129061543_create_profiles_20250127.sql",
+        "supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql",
+        "supabase/migrations/20260730032238_consolidate_multiple_permissive_policies_organizations.sql",
+        "supabase/migrations/20260730032448_consolidate_multiple_permissive_policies_organizations_delete_insert.sql"
+      ],
       "legacyTests": [],
       "requiredTests": "verify labels, valid/invalid values, reproducible replay"
     },
@@ -2362,7 +3806,29 @@
       ],
       "disposition": "ADAPT approved values; compatible changes only",
       "dependencySummary": "column consumers in catalog",
-      "sourceCandidates": ["supabase/migrations/20260622120000_shoot_core_schema.sql", "supabase/migrations/20260627180000_media_spec_tables.sql", "supabase/migrations/20260628105303_add_commit_shoot_draft_rpc.sql", "supabase/migrations/20260628105606_fix_commit_shoot_draft_channel_cast.sql", "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql", "supabase/migrations/20260701125400_notifications_table.sql", "supabase/migrations/20260702140000_talent_booking_review_fixes.sql", "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql", "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql", "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql", "supabase/migrations/20260709000000_planner_schema_rls.sql", "supabase/migrations/20260710081000_planner_realtime_auth_helper.sql", "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql", "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql", "supabase/migrations/20260720073657_ipi732_shoot_creation_editor_owner.sql", "supabase/migrations/20260810025951_cld_dna_001_single_source.sql", "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql", "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql", "supabase/migrations/20260915000000_ipi1119_media_approval.sql", "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql", "supabase/migrations/20260928055117_ipi_1117_planner_run_realtime_auth.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql",
+        "supabase/migrations/20260627180000_media_spec_tables.sql",
+        "supabase/migrations/20260628105303_add_commit_shoot_draft_rpc.sql",
+        "supabase/migrations/20260628105606_fix_commit_shoot_draft_channel_cast.sql",
+        "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql",
+        "supabase/migrations/20260701125400_notifications_table.sql",
+        "supabase/migrations/20260702140000_talent_booking_review_fixes.sql",
+        "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql",
+        "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql",
+        "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql",
+        "supabase/migrations/20260709000000_planner_schema_rls.sql",
+        "supabase/migrations/20260710081000_planner_realtime_auth_helper.sql",
+        "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+        "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql",
+        "supabase/migrations/20260720073657_ipi732_shoot_creation_editor_owner.sql",
+        "supabase/migrations/20260810025951_cld_dna_001_single_source.sql",
+        "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql",
+        "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql",
+        "supabase/migrations/20260915000000_ipi1119_media_approval.sql",
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql",
+        "supabase/migrations/20260928055117_ipi_1117_planner_run_realtime_auth.sql"
+      ],
       "legacyTests": [],
       "requiredTests": "verify labels, valid/invalid values, reproducible replay"
     },
@@ -2370,12 +3836,13 @@
       "object": "shoot.shoot_status",
       "kind": "enum",
       "owner": "IPI-1513",
-      "consumer": [
-        "shoot.shoots"
-      ],
+      "consumer": ["shoot.shoots"],
       "disposition": "ADAPT approved values; compatible changes only",
       "dependencySummary": "column consumers in catalog",
-      "sourceCandidates": ["supabase/migrations/20251129061515_extensions_enums_20250127.sql", "supabase/migrations/20260622120000_shoot_core_schema.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20251129061515_extensions_enums_20250127.sql",
+        "supabase/migrations/20260622120000_shoot_core_schema.sql"
+      ],
       "legacyTests": [],
       "requiredTests": "verify labels, valid/invalid values, reproducible replay"
     },
@@ -2383,12 +3850,15 @@
       "object": "shoot.shoot_type",
       "kind": "enum",
       "owner": "IPI-1513",
-      "consumer": [
-        "shoot.shoots"
-      ],
+      "consumer": ["shoot.shoots"],
       "disposition": "ADAPT approved values; compatible changes only",
       "dependencySummary": "column consumers in catalog",
-      "sourceCandidates": ["supabase/migrations/20251129061731_create_shoots_table_service_booking_fixed_20250128.sql", "supabase/migrations/20251129063303_create_updated_functions_20250128.sql", "supabase/migrations/20260622120000_shoot_core_schema.sql", "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20251129061731_create_shoots_table_service_booking_fixed_20250128.sql",
+        "supabase/migrations/20251129063303_create_updated_functions_20250128.sql",
+        "supabase/migrations/20260622120000_shoot_core_schema.sql",
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
+      ],
       "legacyTests": [],
       "requiredTests": "verify labels, valid/invalid values, reproducible replay"
     },
@@ -2396,12 +3866,12 @@
       "object": "shoot.shot_status",
       "kind": "enum",
       "owner": "IPI-1513",
-      "consumer": [
-        "shoot.shot_list"
-      ],
+      "consumer": ["shoot.shot_list"],
       "disposition": "ADAPT approved values; compatible changes only",
       "dependencySummary": "column consumers in catalog",
-      "sourceCandidates": ["supabase/migrations/20260622120000_shoot_core_schema.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260622120000_shoot_core_schema.sql"
+      ],
       "legacyTests": [],
       "requiredTests": "verify labels, valid/invalid values, reproducible replay"
     },
@@ -2412,7 +3882,12 @@
       "consumer": "organizations.id default",
       "dependencySummary": "extensions",
       "disposition": "ADAPT verified extension or approved equivalent default",
-      "sourceCandidates": ["supabase/migrations/20250125000000_extensions_and_enums.sql", "supabase/migrations/20251129061515_extensions_enums_20250127.sql", "supabase/migrations/20251129070448_create_fashion_show_enums.sql", "supabase/migrations/20260722111926_enable_pgtap.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20250125000000_extensions_and_enums.sql",
+        "supabase/migrations/20251129061515_extensions_enums_20250127.sql",
+        "supabase/migrations/20251129070448_create_fashion_show_enums.sql",
+        "supabase/migrations/20260722111926_enable_pgtap.sql"
+      ],
       "legacyTests": [],
       "requiredTests": "verify actual extension/schema and clean local replay"
     },
@@ -2423,7 +3898,11 @@
       "consumer": "approval hashes",
       "dependencySummary": "extensions",
       "disposition": "ADAPT verified extension or approved equivalent default",
-      "sourceCandidates": ["supabase/migrations/20260614000000_ipix_platform_mvp.sql", "supabase/migrations/20260722111926_enable_pgtap.sql", "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260614000000_ipix_platform_mvp.sql",
+        "supabase/migrations/20260722111926_enable_pgtap.sql",
+        "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql"
+      ],
       "legacyTests": [],
       "requiredTests": "verify actual extension/schema and clean local replay"
     },
@@ -2434,7 +3913,15 @@
       "consumer": "brands.embedding and HNSW",
       "dependencySummary": "public",
       "disposition": "DEFER if consumer deferred",
-      "sourceCandidates": ["supabase/migrations/20260621000000_context_engineering.sql", "supabase/migrations/20260625155519_brand_graph_tables_and_rpcs.sql", "supabase/migrations/20260701125300_talent_booking_core_schema.sql", "supabase/migrations/20260718140000_ipi665_fix_db_lint_errors.sql", "supabase/migrations/20260718150000_ipi665_search_brands_execute_grants.sql", "supabase/migrations/20260718191000_ipi679_revoke_definer_execute.sql", "supabase/migrations/20260806010000_ipi924_search_brands_org_scope.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260621000000_context_engineering.sql",
+        "supabase/migrations/20260625155519_brand_graph_tables_and_rpcs.sql",
+        "supabase/migrations/20260701125300_talent_booking_core_schema.sql",
+        "supabase/migrations/20260718140000_ipi665_fix_db_lint_errors.sql",
+        "supabase/migrations/20260718150000_ipi665_search_brands_execute_grants.sql",
+        "supabase/migrations/20260718191000_ipi679_revoke_definer_execute.sql",
+        "supabase/migrations/20260806010000_ipi924_search_brands_org_scope.sql"
+      ],
       "legacyTests": [],
       "requiredTests": "verify actual extension/schema and clean local replay"
     },
@@ -2445,10 +3932,10 @@
       "consumer": "Auth signup -> profiles",
       "dependencySummary": "native auth.users; public.handle_new_user",
       "disposition": "ADAPT approved safe bootstrap",
-      "sourceCandidates": ["supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql"],
-      "legacyTests": [
-        "supabase/tests/security/ipi1433-profile-role-acl.sql"
+      "sourceCandidates": [
+        "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql"
       ],
+      "legacyTests": ["supabase/tests/security/ipi1433-profile-role-acl.sql"],
       "requiredTests": "two real synthetic signups; role protected; bootstrap failure handled"
     },
     {
@@ -2458,7 +3945,14 @@
       "consumer": "IPI-1494 reference reads",
       "dependencySummary": "reference catalog, seed rights and required keys",
       "disposition": "BLOCKED pending rights/consumer approval",
-      "sourceCandidates": ["supabase/migrations/20260627200000_shot_type_references.sql", "supabase/migrations/20260701070100_fix_security_definer_views.sql", "supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql", "supabase/migrations/20260915130000_ipi644_reference_candidate_recording.sql", "supabase/migrations/20260915160000_ipi644_drop_reference_rights_fields.sql", "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"],
+      "sourceCandidates": [
+        "supabase/migrations/20260627200000_shot_type_references.sql",
+        "supabase/migrations/20260701070100_fix_security_definer_views.sql",
+        "supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql",
+        "supabase/migrations/20260915130000_ipi644_reference_candidate_recording.sql",
+        "supabase/migrations/20260915160000_ipi644_drop_reference_rights_fields.sql",
+        "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql"
+      ],
       "legacyTests": [],
       "requiredTests": "vetted seed provenance, repeatable seed and immutable keys"
     }
