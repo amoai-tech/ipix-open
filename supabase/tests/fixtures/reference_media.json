@@ -1,0 +1,178 @@
+[
+  {
+    "reference_key": "beauty_product_45_hero",
+    "cloudinary_asset_id": "00000000000000000000000000000001",
+    "public_id": "qa/reference/beauty_product_45_hero",
+    "version": 100,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  },
+  {
+    "reference_key": "beauty_product_cap_lid_close_up",
+    "cloudinary_asset_id": "00000000000000000000000000000002",
+    "public_id": "qa/reference/beauty_product_cap_lid_close_up",
+    "version": 101,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  },
+  {
+    "reference_key": "beauty_product_detail_texture",
+    "cloudinary_asset_id": "00000000000000000000000000000003",
+    "public_id": "qa/reference/beauty_product_detail_texture",
+    "version": 102,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  },
+  {
+    "reference_key": "beauty_product_group_range",
+    "cloudinary_asset_id": "00000000000000000000000000000004",
+    "public_id": "qa/reference/beauty_product_group_range",
+    "version": 103,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  },
+  {
+    "reference_key": "beauty_product_hero_overhead",
+    "cloudinary_asset_id": "00000000000000000000000000000005",
+    "public_id": "qa/reference/beauty_product_hero_overhead",
+    "version": 104,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  },
+  {
+    "reference_key": "beauty_product_lifestyle_styled",
+    "cloudinary_asset_id": "00000000000000000000000000000006",
+    "public_id": "qa/reference/beauty_product_lifestyle_styled",
+    "version": 105,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  },
+  {
+    "reference_key": "beauty_product_on_model_in_use",
+    "cloudinary_asset_id": "00000000000000000000000000000007",
+    "public_id": "qa/reference/beauty_product_on_model_in_use",
+    "version": 106,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  },
+  {
+    "reference_key": "beauty_product_splash_pour",
+    "cloudinary_asset_id": "00000000000000000000000000000008",
+    "public_id": "qa/reference/beauty_product_splash_pour",
+    "version": 107,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  },
+  {
+    "reference_key": "clothing_flat_lay_back_flat_lay",
+    "cloudinary_asset_id": "00000000000000000000000000000009",
+    "public_id": "qa/reference/clothing_flat_lay_back_flat_lay",
+    "version": 108,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  },
+  {
+    "reference_key": "clothing_flat_lay_detail_flat_lay",
+    "cloudinary_asset_id": "0000000000000000000000000000000a",
+    "public_id": "qa/reference/clothing_flat_lay_detail_flat_lay",
+    "version": 109,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  },
+  {
+    "reference_key": "clothing_flat_lay_front_flat_lay",
+    "cloudinary_asset_id": "0000000000000000000000000000000b",
+    "public_id": "qa/reference/clothing_flat_lay_front_flat_lay",
+    "version": 110,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  },
+  {
+    "reference_key": "clothing_flat_lay_knolling",
+    "cloudinary_asset_id": "0000000000000000000000000000000c",
+    "public_id": "qa/reference/clothing_flat_lay_knolling",
+    "version": 111,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  },
+  {
+    "reference_key": "clothing_flat_lay_styled_flat_lay",
+    "cloudinary_asset_id": "0000000000000000000000000000000d",
+    "public_id": "qa/reference/clothing_flat_lay_styled_flat_lay",
+    "version": 112,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  },
+  {
+    "reference_key": "clothing_ghost_ghost_front",
+    "cloudinary_asset_id": "0000000000000000000000000000000e",
+    "public_id": "qa/reference/clothing_ghost_ghost_front",
+    "version": 113,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  },
+  {
+    "reference_key": "clothing_model_full_body_front",
+    "cloudinary_asset_id": "0000000000000000000000000000000f",
+    "public_id": "qa/reference/clothing_model_full_body_front",
+    "version": 114,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  },
+  {
+    "reference_key": "home_goods_product_45_studio",
+    "cloudinary_asset_id": "00000000000000000000000000000010",
+    "public_id": "qa/reference/home_goods_product_45_studio",
+    "version": 115,
+    "format": "jpg",
+    "resource_type": "image",
+    "delivery_type": "authenticated",
+    "provenance_source": "Synthetic QA fixture; not a Cloudinary asset",
+    "source_approved_at": "2026-12-07T00:00:00Z"
+  }
+]

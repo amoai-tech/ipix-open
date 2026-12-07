@@ -5,7 +5,7 @@ declare
   r text;
   f text;
 begin
-  foreach t in array array['shoot_plan_approvals','shoots','shoot_deliverables','shot_type_references','shot_list','shot_deliverable_links'] loop
+  foreach t in array array['shoot_plan_approvals','shoots','shoot_deliverables','shot_type_references','shot_type_reference_media','shot_list','shot_deliverable_links'] loop
     if not exists (select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
       where n.nspname='shoot' and c.relname=t and c.relrowsecurity) then
       raise exception 'Missing shoot RLS: %',t;
@@ -24,7 +24,7 @@ begin
       raise exception 'Invalid server ACL %',f;
     end if;
   end loop;
-  foreach f in array array['decide_shoot_plan_revision(uuid,integer,text,text,text,text)','save_approved_shoot(uuid)','get_shoot_plan_approval(uuid)','get_saved_shoot(uuid)','list_shoot_references()'] loop
+  foreach f in array array['decide_shoot_plan_revision(uuid,integer,text,text,text,text)','save_approved_shoot(uuid)','get_shoot_plan_approval(uuid)','get_saved_shoot(uuid)','list_shoot_references()','list_shoot_reference_media()'] loop
     if not has_function_privilege('authenticated','public.'||f,'EXECUTE') or
       has_function_privilege('service_role','public.'||f,'EXECUTE') or has_function_privilege('anon','public.'||f,'EXECUTE') then
       raise exception 'Invalid operator ACL %',f;
@@ -244,7 +244,7 @@ do $$
 begin
   if (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
       where c.relkind='r' and n.nspname in ('public','shoot')
-      and obj_description(c.oid,'pg_class') is not null) <> 10 then
+      and obj_description(c.oid,'pg_class') is not null) <> 11 then
     raise exception 'Missing business table comments';
   end if;
   -- The existing constraint indexes supply the selective leading columns.
@@ -269,5 +269,34 @@ begin
   if (select count(*) from pg_policy
       where polrelid='public.org_members'::regclass and polpermissive and polcmd='d') <> 1 then
     raise exception 'Unexpected permissive membership delete policy count';
+  end if;
+end $$;
+
+-- A shared reference link can only refer to an existing reference and an
+-- authenticated image. These rollback-only checks never contact Cloudinary.
+do $$
+declare
+  r uuid;
+begin
+  select reference_id into strict r from shoot.shot_type_reference_media limit 1;
+  begin
+    update shoot.shot_type_reference_media set delivery_type='upload' where reference_id=r;
+    raise exception 'Public delivery accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update shoot.shot_type_reference_media set reference_id=gen_random_uuid() where reference_id=r;
+    raise exception 'Missing reference accepted';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    update shoot.shot_type_reference_media set version=0 where reference_id=r;
+    raise exception 'Invalid media version accepted';
+  exception when check_violation then null;
+  end;
+  if has_function_privilege('anon','ipix_private.list_shoot_reference_media()','EXECUTE')
+    or has_function_privilege('service_role','ipix_private.list_shoot_reference_media()','EXECUTE')
+    or not has_function_privilege('authenticated','ipix_private.list_shoot_reference_media()','EXECUTE') then
+    raise exception 'Unexpected private reference media helper grant';
   end if;
 end $$;

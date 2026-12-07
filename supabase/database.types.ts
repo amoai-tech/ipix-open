@@ -89,6 +89,9 @@ isOneToOne: false
 "get_shoot_plan_approval_proof":
 { Args: { "p_approval_id": string }; Returns: Json
                            },
+"list_shoot_reference_media":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "list_shoot_references":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },

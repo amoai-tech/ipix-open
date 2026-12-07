@@ -13,6 +13,7 @@ migration_checksums="$(cat <<'CHECKSUMS'
 83b0f51ec5e24f6ebb83b4be7a62f4d6c923d621d25634b3eef25f60d923a918  20261207111057_core_shoot.sql
 ebead4a6b0711850495a99de530a58c8197fa8b3ca8de87a724d764abaa53353  20261207135600_core_schema_quality.sql
 040ae4bd6b4c5635d41be839d94b0cf9a67ce1baa9e48069d1cb2ec29f99bb46  20261207165000_seed_shot_type_references.sql
+f260278665a6e4a9258a51471de6cc67cff65709fe872214d4d736cc1432194d  20261207180045_core_reference_media.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -160,7 +161,7 @@ local_psql() {
 expected_tables="$(printf '%s\n' \
   public.brands public.org_members public.organizations public.profiles \
   shoot.shoot_deliverables shoot.shoot_plan_approvals shoot.shoots \
-  shoot.shot_deliverable_links shoot.shot_list shoot.shot_type_references | LC_ALL=C sort)"
+  shoot.shot_deliverable_links shoot.shot_list shoot.shot_type_references shoot.shot_type_reference_media | LC_ALL=C sort)"
 tables="$(local_psql "select n.nspname || '.' || c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','ipix_private','planner','talent');" | LC_ALL=C sort)"
 if [[ "$tables" != "$expected_tables" ]]; then
   echo "Unexpected business table inventory (expected vs actual):" >&2
@@ -201,6 +202,22 @@ grep -Fq 'ERROR:  Photography reference seed differs from reviewed catalog' "$sc
 [[ "$(local_psql "$seed_snapshot_sql")" == "$seed_before" ]]
 echo "PASS: unexpected extra reference key independently rejected and rolled back."
 echo "PASS: 49 reference rows, repeat stable, both independent negative cases rolled back."
+# Use the same offline import renderer with synthetic metadata in CI.
+[[ "$(local_psql 'select count(*) from shoot.shot_type_reference_media;')" == 0 ]]
+python3 -I "$root/scripts/ipix-reference-media-import.py" "$root/supabase/tests/fixtures/reference_media.json" >"$scratch/reference-media.sql"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction <"$scratch/reference-media.sql"
+[[ "$(local_psql 'select count(*) from shoot.shot_type_reference_media;')" == 16 ]]
+media_snapshot_sql="select md5(jsonb_agg(to_jsonb(m) order by m.reference_id)::text) from shoot.shot_type_reference_media m;"
+media_before="$(local_psql "$media_snapshot_sql")"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction <"$scratch/reference-media.sql"
+[[ "$(local_psql "$media_snapshot_sql")" == "$media_before" ]]
+if { printf "%s\n" "update shoot.shot_type_reference_media set version=version+1;"; cat "$scratch/reference-media.sql"; } | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction >"$scratch/reference-media-conflict.log" 2>&1; then
+  echo "Unexpected conflicting media metadata accepted." >&2; exit 1
+fi
+grep -Fq 'ERROR:  Reference media import differs from reviewed catalog' "$scratch/reference-media-conflict.log"
+[[ "$(local_psql "$media_snapshot_sql")" == "$media_before" ]]
+echo "PASS: 16 media links, exact retry, changed version rejected atomically."
+
 docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity.sql"
 # Status contains local-only credentials; never print it and keep it in private scratch.
 cli status -o json >"$scratch/status.json" 2>"$scratch/status.log"
@@ -220,4 +237,4 @@ cli db lint --schema public,ipix_private,shoot --level warning --fail-on warning
 cli db advisors --type security --level warn --fail-on error
 cli gen types --schema public 2>"$scratch/types.log" | python3 -I "$root/supabase/tests/normalize_types.py" >"$scratch/database.types.ts"
 cmp "$scratch/database.types.ts" "$root/supabase/database.types.ts"
-echo "PASS: four local services, loopback only, ten business tables, exact migration ledger, strict declarative parity, lint and generated types."
+echo "PASS: four local services, loopback only, eleven business tables, exact migration ledger, strict declarative parity, lint and generated types."

@@ -78,3 +78,25 @@ The complete composite FK constraints, existing indexes and RPC behavior remain 
 ## Reference catalog (IPI-1534)
 
 The versioned data-only migration imports the 49 reviewed legacy text reference rows using stable reference keys and destination-generated UUIDs. No schema, grants, media, legacy identifiers or customer rows change. Existing different content or unexpected keys cause an atomic failure instead of overwriting. See docs/ipix/data/sample-data-manifest.md. Local replay tests prove repeat safety, conflict rollback, authorized catalog reads and independent two-tenant 24-shot save/readback using real local Auth. Production release requires IPI-1532 approval and recovery proof; native OpenBot actor and real human acceptance remain separate.
+
+## IPI-1520 shared reference-media package
+
+The additive migration creates one private `shoot.shot_type_reference_media`
+table. A reference links to an exact authenticated Cloudinary image version;
+the original text-only catalog and approval APIs are unchanged. A separate
+`list_shoot_reference_media()` invoker RPC checks the same current session and
+membership boundary as the text catalog. It returns locators, not delivery URLs
+or permission to sign them. The table has RLS enabled, no direct API-role table
+grants, and no public delivery mode.
+
+The public repository contains synthetic test metadata only. The actual
+16-image import manifest and rendered SQL must remain private in the controlled
+IPI-1532 release artifacts. Render offline with
+`python3 -I scripts/ipix-reference-media-import.py PRIVATE_JSON > PRIVATE_SQL`;
+inspect and checksum the output, verify exact asset versions and documented
+reuse rights, then execute only after the reviewed schema migration and explicit
+release authorization. The renderer resolves stable reference keys to destination
+UUIDs, rejects unknown or conflicting links and preserves an identical retry.
+Do not include real asset locators in Git or use the import as a browser API.
+Cloudinary media delivery/signing and native Planner/gallery integration remain
+separate acceptance gates; metadata existence is not proof of a visible image.

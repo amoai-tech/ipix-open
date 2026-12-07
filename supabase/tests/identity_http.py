@@ -159,6 +159,23 @@ def check_shoot_http(ta, tb, te, fixtures):
     assert shoot_rpc("list_shoot_references", tb, {}) == catalog
     assert shoot_rpc("list_shoot_references", te, {}) == []
     shoot_rpc("list_shoot_references", None, {}, (401, 403, 404))
+    # Existing text-only API is unchanged. A separate caller-bound reader
+    # returns metadata for the shared library, not a signed URL.
+    fixture = json.loads((Path(__file__).resolve().parent / "fixtures/reference_media.json").read_text())
+    media = shoot_rpc("list_shoot_reference_media", ta, {})
+    assert len(media) == 16
+    media_by_key = {row["reference_key"]: row for row in media}
+    assert len(media_by_key) == 16
+    for expected_media in fixture:
+        key = expected_media["reference_key"]
+        row = media_by_key[key]
+        assert set(row) == {"reference_id", "reference_key", "cloudinary_asset_id", "public_id",
+                            "version", "format", "resource_type", "delivery_type"}
+        assert row["reference_id"] == by_key[key]["id"]
+        assert all(row[field] == expected_media[field] for field in row if field != "reference_id")
+    assert shoot_rpc("list_shoot_reference_media", tb, {}) == media
+    assert shoot_rpc("list_shoot_reference_media", te, {}) == []
+    shoot_rpc("list_shoot_reference_media", None, {}, (401, 403, 404))
     reference_id = by_key["clothing_model_full_body_front"]["id"]
     assert all(shot["reference_id"] == reference_id for shot in detail["shots"])
     # Second real QA organization: approve/save through the same operator RPC,
@@ -181,6 +198,7 @@ def check_shoot_http(ta, tb, te, fixtures):
     assert shoot_rpc("get_shoot_plan_approval", ta, aid)["code"] == "UNAUTHENTICATED"
     assert shoot_rpc("get_saved_shoot", ta, sid)["code"] == "UNAUTHENTICATED"
     assert shoot_rpc("list_shoot_references", ta, {}) == []
+    assert shoot_rpc("list_shoot_reference_media", ta, {}) == []
     assert shoot_rpc("save_approved_shoot", ta, aid)["code"] == "UNAUTHENTICATED"
     assert shoot_rpc("decide_shoot_plan_revision", ta, decision(approved, "approved"))["code"] == "UNAUTHENTICATED"
     print(f"PASS: {checks} real shoot HTTP requests; exact approval, cross-tenant/revoked denial, concurrent save, rejection, invalid child rollback and readback.")
