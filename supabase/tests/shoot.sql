@@ -1,0 +1,219 @@
+-- Disposable local DB only; assert actual ACLs and exercise trusted stage plus user decisions.
+do $$
+declare
+  t text;
+  r text;
+  f text;
+begin
+  foreach t in array array['shoot_plan_approvals','shoots','shoot_deliverables','shot_type_references','shot_list','shot_deliverable_links'] loop
+    if not exists (select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+      where n.nspname='shoot' and c.relname=t and c.relrowsecurity) then
+      raise exception 'Missing shoot RLS: %',t;
+    end if;
+    foreach r in array array['anon','authenticated','service_role'] loop
+      if has_schema_privilege(r,'shoot','USAGE') or
+        has_table_privilege(r,'shoot.'||t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        or has_any_column_privilege(r,'shoot.'||t,'SELECT,INSERT,UPDATE,REFERENCES') then
+        raise exception 'Unexpected direct shoot privilege: % %',r,t;
+      end if;
+    end loop;
+  end loop;
+  foreach f in array array['stage_shoot_plan_revision(uuid,text,jsonb,uuid,text,timestamptz)','get_shoot_plan_approval_proof(uuid)'] loop
+    if not has_function_privilege('service_role','public.'||f,'EXECUTE') or
+      has_function_privilege('authenticated','public.'||f,'EXECUTE') or has_function_privilege('anon','public.'||f,'EXECUTE') then
+      raise exception 'Invalid server ACL %',f;
+    end if;
+  end loop;
+  foreach f in array array['decide_shoot_plan_revision(uuid,integer,text,text,text,text)','save_approved_shoot(uuid)','get_shoot_plan_approval(uuid)','get_saved_shoot(uuid)','list_shoot_references()'] loop
+    if not has_function_privilege('authenticated','public.'||f,'EXECUTE') or
+      has_function_privilege('service_role','public.'||f,'EXECUTE') or has_function_privilege('anon','public.'||f,'EXECUTE') then
+      raise exception 'Invalid operator ACL %',f;
+    end if;
+  end loop;
+end $$;
+
+begin;
+-- Select previously proven local Auth fixtures, not production accounts.
+do $$
+declare
+  a uuid;
+  b uuid;
+  ba uuid;
+  bb uuid;
+  sa uuid;
+  sb uuid;
+  plan jsonb;
+begin
+  select id into strict a from auth.users where email='ipi1516-owner-a@example.com';
+  select id into strict b from auth.users where email='ipi1516-owner-b@example.com';
+  select id into strict ba from public.brands where user_id=a;
+  select id into strict bb from public.brands where user_id=b;
+  select id into sa from auth.sessions where user_id=a order by created_at desc limit 1;
+  select id into sb from auth.sessions where user_id=b order by created_at desc limit 1;
+  if sa is null or sb is null then raise exception 'Missing real Auth sessions'; end if;
+  plan := jsonb_build_object(
+    'shootName',jsonb_build_object('status','confirmed','value','Synthetic six-look collection'),
+    'shootTypeResult',jsonb_build_object('shootType','ecommerce_pdp'),
+    'channels',jsonb_build_array('shopify'),
+    'budgetResult',jsonb_build_object('status','ok','total',2500,'currency','USD'),
+    'deliverablesResult',jsonb_build_object('deliverables',jsonb_build_array(
+      jsonb_build_object('channel','shopify','quantity',24,'format','4:5'))),
+    'shotListResult',jsonb_build_object('shots',(select jsonb_agg(
+      jsonb_build_object('shotNumber',n,'description','Synthetic shot '||n,'deliverableIds',jsonb_build_array('d-0')) order by n)
+      from generate_series(1,24) n)));
+  perform set_config('ipix.test_a',a::text,true);
+  perform set_config('ipix.test_b',b::text,true);
+  perform set_config('ipix.test_ba',ba::text,true);
+  perform set_config('ipix.test_bb',bb::text,true);
+  perform set_config('ipix.test_claim_a',jsonb_build_object('sub',a,'session_id',sa,'is_anonymous',false)::text,true);
+  perform set_config('ipix.test_claim_b',jsonb_build_object('sub',b,'session_id',sb,'is_anonymous',false)::text,true);
+  perform set_config('ipix.test_plan',plan::text,true);
+end $$;
+set local role service_role;
+do $$
+declare
+  a uuid := current_setting('ipix.test_a')::uuid;
+  b uuid := current_setting('ipix.test_b')::uuid;
+  ba uuid := current_setting('ipix.test_ba')::uuid;
+  bb uuid := current_setting('ipix.test_bb')::uuid;
+  plan jsonb := current_setting('ipix.test_plan')::jsonb;
+  staged jsonb;
+  proof jsonb;
+begin
+  if public.stage_shoot_plan_revision(ba,'local-run',plan,b)->>'code' is distinct from 'FORBIDDEN' then
+    raise exception 'Foreign stage accepted';
+  end if;
+  staged := public.stage_shoot_plan_revision(ba,'local-run',plan,a);
+  if staged->>'ok' is distinct from 'true' then raise exception 'Stage failed: %',staged->>'code'; end if;
+  if public.stage_shoot_plan_revision(bb,'local-run',plan,b)->>'code' is distinct from 'REVISION_CONFLICT' then
+    raise exception 'Cross-brand run reuse accepted';
+  end if;
+  proof := public.get_shoot_plan_approval_proof((staged->>'approvalId')::uuid);
+  if proof->>'hashMatches' is distinct from 'true' or proof ? 'plan' or proof ? 'decidedBy' then
+    raise exception 'Invalid bounded proof';
+  end if;
+  perform set_config('ipix.test_approval',staged::text,true);
+end $$;
+reset role;
+set local role authenticated;
+do $$
+declare
+  staged jsonb := current_setting('ipix.test_approval')::jsonb;
+  aid uuid := (staged->>'approvalId')::uuid;
+  rev integer := (staged->>'revision')::integer;
+  hash text := staged->>'planHash';
+  saved jsonb;
+  detail jsonb;
+begin
+  perform set_config('request.jwt.claims',current_setting('ipix.test_claim_b'),true);
+  if public.get_shoot_plan_approval(aid)->>'code' is distinct from 'FORBIDDEN'
+     or public.decide_shoot_plan_revision(aid,rev,hash,'approved','foreign')->>'code' is distinct from 'FORBIDDEN' then
+    raise exception 'Foreign decision/read accepted';
+  end if;
+  perform set_config('request.jwt.claims',current_setting('ipix.test_claim_a'),true);
+  if public.save_approved_shoot(aid)->>'code' is distinct from 'NOT_APPROVED' then raise exception 'Unapproved save accepted'; end if;
+  if public.decide_shoot_plan_revision(aid,rev,'wrong','approved','local')->>'code' is distinct from 'STALE_REVISION' then raise exception 'Wrong hash accepted'; end if;
+  if public.decide_shoot_plan_revision(aid,rev,hash,'approved','local')->>'ok' is distinct from 'true' then raise exception 'Decision failed'; end if;
+  saved := public.save_approved_shoot(aid);
+  if saved->>'ok' is distinct from 'true' then raise exception 'Save failed: %',saved->>'code'; end if;
+  if public.save_approved_shoot(aid)->>'shootId' is distinct from saved->>'shootId' then raise exception 'Replay mismatch'; end if;
+  detail := public.get_saved_shoot((saved->>'shootId')::uuid);
+  if jsonb_array_length(detail->'shots') is distinct from 24
+     or jsonb_array_length(detail->'links') is distinct from 24
+     or detail #>> '{shoot,estimated_budget}' is distinct from '2500.00' then
+    raise exception 'Readback mismatch';
+  end if;
+  perform set_config('request.jwt.claims',current_setting('ipix.test_claim_b'),true);
+  if public.get_saved_shoot((saved->>'shootId')::uuid)->>'code' is distinct from 'NOT_FOUND' then raise exception 'Foreign shoot visible'; end if;
+  perform set_config('ipix.test_saved',saved::text,true);
+end $$;
+reset role;
+set local role service_role;
+do $$
+declare
+  newer jsonb;
+begin
+  newer := public.stage_shoot_plan_revision(current_setting('ipix.test_ba')::uuid,
+    'local-run',current_setting('ipix.test_plan')::jsonb,current_setting('ipix.test_a')::uuid);
+  if newer->>'revision' is distinct from '2' then raise exception 'New revision failed'; end if;
+  perform set_config('ipix.test_newer',newer::text,true);
+end $$;
+reset role;
+set local role authenticated;
+do $$
+declare
+  staged jsonb := current_setting('ipix.test_approval')::jsonb;
+  newer jsonb := current_setting('ipix.test_newer')::jsonb;
+  aid uuid := (newer->>'approvalId')::uuid;
+begin
+  perform set_config('request.jwt.claims',current_setting('ipix.test_claim_a'),true);
+  if public.save_approved_shoot((staged->>'approvalId')::uuid)->>'shootId'
+    is distinct from current_setting('ipix.test_saved')::jsonb->>'shootId' then raise exception 'Replay after newer revision failed'; end if;
+  if public.decide_shoot_plan_revision(aid,2,newer->>'planHash','rejected','local-reject')->>'ok' is distinct from 'true' then raise exception 'Reject failed'; end if;
+  if public.save_approved_shoot(aid)->>'code' is distinct from 'NOT_APPROVED' then raise exception 'Rejected save accepted'; end if;
+end $$;
+reset role;
+do $$
+begin
+  if (select count(*) from shoot.shoots) is distinct from 1::bigint or (select count(*) from shoot.shot_list) is distinct from 24::bigint then
+    raise exception 'Unexpected durable row counts';
+  end if;
+end $$;
+rollback;
+
+begin;
+-- HTTP fixtures are tested in the next phase; independently prove the same-shoot
+-- and same-brand FK constraints at the database boundary using disposable rows.
+do $$
+declare
+  a uuid;
+  b uuid;
+  ba uuid;
+  bb uuid;
+  pa uuid;
+  pb uuid;
+  sa uuid;
+  sb uuid;
+  shot_a uuid;
+  deliverable_b uuid;
+begin
+  select id into strict a from auth.users where email='ipi1516-owner-a@example.com';
+  select id into strict b from auth.users where email='ipi1516-owner-b@example.com';
+  select id into strict ba from public.brands where user_id=a;
+  select id into strict bb from public.brands where user_id=b;
+  insert into shoot.shoot_plan_approvals(brand_id,workflow_run_id,revision,plan,plan_hash)
+    values(ba,'fk-a',1,'{}','synthetic-a') returning id into pa;
+  insert into shoot.shoot_plan_approvals(brand_id,workflow_run_id,revision,plan,plan_hash)
+    values(bb,'fk-b',1,'{}','synthetic-b') returning id into pb;
+  insert into shoot.shoots(brand_id,name,type,approval_id,approval_revision,approval_plan_hash,approved_plan,planned_shoot_type)
+    values(ba,'A','studio_ecommerce',pa,1,'synthetic-a','{}','ecommerce_pdp') returning id into sa;
+  insert into shoot.shoots(brand_id,name,type,approval_id,approval_revision,approval_plan_hash,approved_plan,planned_shoot_type)
+    values(bb,'B','studio_ecommerce',pb,1,'synthetic-b','{}','ecommerce_pdp') returning id into sb;
+  insert into shoot.shot_list(shoot_id,description) values(sa,'Synthetic shot') returning id into shot_a;
+  insert into shoot.shoot_deliverables(shoot_id,channel,quantity) values(sb,'shopify',1) returning id into deliverable_b;
+  begin
+    insert into shoot.shot_deliverable_links(shot_id,deliverable_id,shoot_id) values(shot_a,deliverable_b,sa);
+    raise exception 'Cross-shoot link accepted';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    update shoot.shoots set brand_id=bb where id=sa;
+    raise exception 'Saved brand reassignment accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update shoot.shoot_plan_approvals set plan='{"changed":true}' where id=pa;
+    raise exception 'Staged plan mutation accepted';
+  exception when check_violation then null;
+  end;
+  -- A brand mismatch must also fail for an approval not yet used by a shoot.
+  insert into shoot.shoot_plan_approvals(brand_id,workflow_run_id,revision,plan,plan_hash)
+    values(ba,'fk-unused',1,'{}','synthetic-unused') returning id into pa;
+  begin
+    insert into shoot.shoots(brand_id,name,type,approval_id,approval_revision,approval_plan_hash,approved_plan,planned_shoot_type)
+      values(bb,'Foreign','studio_ecommerce',pa,1,'synthetic-unused','{}','ecommerce_pdp');
+    raise exception 'Cross-brand approval accepted';
+  exception when foreign_key_violation then null;
+  end;
+end $$;
+rollback;
