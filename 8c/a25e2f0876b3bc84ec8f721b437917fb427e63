@@ -1,0 +1,32 @@
+.github/ci-budgets.json
+  h_d6ab5cbf015cfa 39
+.github/workflows/ci.yml
+  h_d6ab5cbf015cfa 1102-1104,1117-1118
+app/src/features/ipix-oauth/client.ts
+  h_d6ab5cbf015cfa 5-6,10,12-13
+app/src/features/ipix-oauth/environment.ts
+  h_d6ab5cbf015cfa 23-25,55-56,63-77
+app/src/features/ipix-oauth/oauth-consent.tsx
+  h_d6ab5cbf015cfa 4,65,122,173
+app/src/features/ipix-oauth/use-oauth-consent.ts
+  h_d6ab5cbf015cfa 10,36,54-56,65-68,81-87,95,106-112,119,125,130-134,175-180,184-187,194-197
+app/tests/ipix-oauth-consent.test.tsx
+  h_d6ab5cbf015cfa 62-64,77-79,107-109,121-123,275-325
+scripts/ci-changes.test.ts
+  h_d6ab5cbf015cfa 1170,1211-1214,1216-1218
+supabase/functions/mcp/qa.integration.deno.ts
+  h_d6ab5cbf015cfa 14-16,33-34,76-81,99-102,168-175,177-178
+supabase/tests/mcp-rls-qa.sql
+  h_d6ab5cbf015cfa 108-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8ca25e2f0876b3bc84ec8f721b437917fb427e63",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
