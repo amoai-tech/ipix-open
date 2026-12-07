@@ -1,0 +1,22 @@
+Dockerfile.railway
+  h_d6ab5cbf015cfa 1
+docs/ipix/upstream-automation.md
+  h_d6ab5cbf015cfa 46-48
+scripts/verify-ipix-release-pin.sh
+  h_d6ab5cbf015cfa 69
+tests/ipix-runtime-pin.test.ts
+  h_d6ab5cbf015cfa 15-39,49-80,82-92,107-116,122-136
+tests/ipix-upstream-check.test.ts
+  h_d6ab5cbf015cfa 302,309,312-315
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d9250b3fc4dee170b26a94d09dc77bf41c83925c",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
