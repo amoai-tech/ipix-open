@@ -37,8 +37,8 @@ function installCurlFixture(cwd: string) {
       "  output_ok=false; status_ok=false\n" +
       '  while [ "$#" -gt 0 ]; do\n' +
       '    case "$1" in\n' +
-      '      --output) [ "${2:-}" = /dev/null ] && output_ok=true; shift ;;\n' +
-      '      --write-out) [ "${2:-}" = "%{http_code}" ] && status_ok=true; shift ;;\n' +
+      '      --output) [ "$2" = /dev/null ] && output_ok=true; shift ;;\n' +
+      '      --write-out) [ "$2" = "%{http_code}" ] && status_ok=true; shift ;;\n' +
       "    esac\n" +
       "    shift\n" +
       "  done\n" +
