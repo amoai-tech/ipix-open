@@ -1,0 +1,14 @@
+tests/ipix-live-verifier.test.ts
+  h_d6ab5cbf015cfa 40-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b96aa9eee446e50c897abef0dd0233c9031c1c20",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
