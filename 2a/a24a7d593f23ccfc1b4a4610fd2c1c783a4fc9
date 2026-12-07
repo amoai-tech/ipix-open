@@ -1,0 +1,18 @@
+docs/ipix/local-supabase.md
+  h_d6ab5cbf015cfa 3,5
+scripts/ipix-local-db.sh
+  h_d6ab5cbf015cfa 19,24-25,65-70,72-82,84-86,89,106-113,120-128,136-144
+supabase/tests/qa_customers.py
+  h_d6ab5cbf015cfa 55,68,73-85,92-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2aa24a7d593f23ccfc1b4a4610fd2c1c783a4fc9",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
