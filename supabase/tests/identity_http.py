@@ -36,9 +36,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-def request(path, token=None, method="GET", data=None, expected=(200,)):
+def request(path, token=None, method="GET", data=None, expected=(200,), prefer="return=minimal"):
     global checks
-    headers = {"apikey": key, "Content-Type": "application/json", "Prefer": "return=minimal"}
+    headers = {"apikey": key, "Content-Type": "application/json", "Prefer": prefer}
     if token:
         headers["Authorization"] = "Bearer " + token
     req = urllib.request.Request(BASE + path, headers=headers, method=method,
@@ -88,6 +88,12 @@ assert eq("profiles",ta,a)[0]["full_name"] == "Producer A"
 patch("profiles",ta,{"role":"admin"},"?id=eq."+a,(403,))
 patch("profiles",ta,{"email":"fake@example.com"},"?id=eq."+a,(403,))
 patch("profiles",ta,{"onboarding_status":"complete"},"?id=eq."+a,(403,))
+# Documented creation contract: minimal insert, then authorized readback.
+# Representation checks RLS before AFTER INSERT establishes membership.
+request("/rest/v1/organizations", ta, "POST",
+        {"id":oa,"owner_id":a,"name":"Agency A","slug":"agency-"+oa,"type":"agency"},
+        (403,), prefer="return=representation")
+assert eq("organizations",ta,oa) == []
 for oid, uid, token, name in [(oa,a,ta,"Agency A"),(ob,b,tb,"Agency B")]:
     insert("organizations",token,{"id":oid,"owner_id":uid,"name":name,"slug":"agency-"+oid,"type":"agency"})
     assert rest("org_members",token,query="?org_id=eq."+oid)[0]["role"] == "owner"
