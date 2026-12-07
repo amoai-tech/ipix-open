@@ -1,0 +1,32 @@
+scripts/ipix-supabase-local-smoke.sh
+  h_d6ab5cbf015cfa 12,15-16,18,23,115,117,119,134-141,145
+supabase/README.md
+  h_d6ab5cbf015cfa 35-44
+supabase/database.types.ts
+  h_d6ab5cbf015cfa 79-101
+supabase/migrations/20261207111057_core_shoot.sql
+  h_d6ab5cbf015cfa 1-920
+supabase/schemas/04_shoot.sql
+  h_d6ab5cbf015cfa 1-167
+supabase/schemas/05_shoot_functions.sql
+  h_d6ab5cbf015cfa 1-628
+supabase/schemas/06_shoot_security.sql
+  h_d6ab5cbf015cfa 1-125
+supabase/tests/identity_http.py
+  h_d6ab5cbf015cfa 3,108-162,211-213
+supabase/tests/shoot.sql
+  h_d6ab5cbf015cfa 1-219
+supabase/tests/shoot_http_fixture.sql
+  h_d6ab5cbf015cfa 1-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a1d5b2d7a200c0c60a23b3f340155aef4580ffd",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
