@@ -1,0 +1,16 @@
+docs/ipix/upstream-automation.md
+  h_d6ab5cbf015cfa 13,20
+tests/ipix-live-verifier.test.ts
+  h_d6ab5cbf015cfa 1-168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "38966547257f76f92255dca028a56477a1aa2c03",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
