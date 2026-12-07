@@ -1,0 +1,24 @@
+docs/ipix/data/sample-data-manifest.md
+  h_d6ab5cbf015cfa 1-12
+scripts/ipix-supabase-local-smoke.sh
+  h_d6ab5cbf015cfa 15,183-196,209-211
+supabase/README.md
+  h_d6ab5cbf015cfa 56,76-80
+supabase/migrations/20261207165000_seed_shot_type_references.sql
+  h_d6ab5cbf015cfa 1-89
+supabase/tests/identity_http.py
+  h_d6ab5cbf015cfa 151-177,183
+supabase/tests/shoot_http_fixture.sql
+  h_d6ab5cbf015cfa 8-10,15-17,26,31-32,42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9a32ce819dc986b51fbc1b732f56be81dc8f94e3",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
