@@ -5,7 +5,7 @@
 
 ## 1. Product outcome and faster approach
 
-Keep OpenBot as the AI workplace. Use CopilotKit for native UI, Mastra for specialist fashion computation, Supabase for approved fashion facts and membership, Cloudinary for authorized media, Postiz for provider publishing and Railway for runtime. The legacy iPix code is a migration source only. Never duplicate generic auth, chat, approvals, agent transport, memory, scheduler, document editor, media delivery or business writes.
+Keep OpenBot as the AI workplace. Use CopilotKit for native UI, Mastra for specialist fashion computation, Supabase for approved fashion facts and membership, Cloudinary for authorized media, Postiz as the planned publishing-provider candidate under IPI-1525/195, subject to approved scope and verified provider contract and Railway for runtime. The legacy iPix code is a migration source only. Never duplicate generic auth, chat, approvals, agent transport, memory, scheduler, document editor, media delivery or business writes.
 
 Build one vertical slice: **sign in → choose brand → research authorized evidence → draft six looks, 24 images and budget → edit → approve exact revision → save once → read back after restart**. All quantities/prices in this document are illustrative until real data returns. The six looks and 24 photos are requested deliverables, not a claim that the current Planner produces them.
 
@@ -42,7 +42,7 @@ The official Mastra guide specifies @ag-ui/mastra 2.1.0+ guidance processor/auth
 1. Producer A signs in, selects Brand A and requests six looks, four images each, maximum budget USD 2,500.
 2. Native conversation and authorized data tools provide actual brand evidence; Planner computes a draft with line items and assumptions. Unknown studio/model prices are estimates, not bookings.
 3. Native cards show six looks and 24 deliverables; producer edits one shot or price; server stages a new revision. The review surface must identify that exact revision.
-4. Human approves. A single transaction checks authenticated current membership, approved revision and current draft atomically, validates all data and records the durable result once. Concurrent edit/rejection/retry/wrong-brand cases fail closed. A Stop is not rollback of a committed action.
+4. Human approves. A single transaction checks the verified human actor, current organization membership and role, and brand/resource ownership. Under consistent locking, replay an already-committed matching authorized request before testing whether the draft is latest; a valid retry returns the same canonical shoot with replayed=true, even after a newer draft. For a new save only, atomically check the approved revision/hash against the current draft, validate all data and write once. Reject stale/unapproved revisions, conflicting edits, mismatched retries, revoked access and wrong-brand requests without new writes. A Stop is not rollback of a committed action.
 5. Refresh and restart; same conversation and canonical shoot read back. Brand B is denied through UI, REST/RPC and asset path. No external sending/payment/publishing is authorized.
 
 ## 3. MVP — reusable fashion product surfaces (P1)
@@ -70,7 +70,7 @@ Reuse the official [v1.2.5 artifact contract](https://github.com/CopilotKit/Open
 | [IPI-1527](https://linear.app/amo100/issue/IPI-1527), [IPI-1510](https://linear.app/amo100/issue/IPI-1510) Deep intelligence/learning | Weekly competitor report, suggested research skill | Native routines/check-ins and reviewed learning, provider evidence; retain only required records, defer vector/graph until measured. |
 | [IPI-1528](https://linear.app/amo100/issue/IPI-1528), [IPI-1120](https://linear.app/amo100/issue/IPI-1120) Channel specs | Instagram 9:16 vs Shopify square | Reuse verified channel rules and Cloudinary transforms; do not duplicate provider spec catalog. |
 | [IPI-1524](https://linear.app/amo100/issue/IPI-1524), [IPI-882](https://linear.app/amo100/issue/IPI-882), [IPI-1096](https://linear.app/amo100/issue/IPI-1096) Commerce/booking | Link approved jacket images to actual product; deposit confirmation | Official provider/Stripe prebuilt flows after scope; no model-generated payment success, no autonomous pay. |
-| [IPI-1525](https://linear.app/amo100/issue/IPI-1525), [IPI-338](https://linear.app/amo100/issue/IPI-338), [IPI-195](https://linear.app/amo100/issue/IPI-195) Publishing | Approve exact Instagram post and see provider receipt | Native approval UI plus idempotent Postiz provider contract. No parallel publisher/scheduler, always review exact channel/copy/media/time. |
+| [IPI-1525](https://linear.app/amo100/issue/IPI-1525), [IPI-338](https://linear.app/amo100/issue/IPI-338), [IPI-195](https://linear.app/amo100/issue/IPI-195) Publishing | Approve exact Instagram post and see provider receipt | Native approval UI plus the proposed idempotent Postiz provider contract, subject to owner approval and provider verification. No parallel publisher/scheduler, always review exact channel/copy/media/time. |
 | [IPI-1526](https://linear.app/amo100/issue/IPI-1526), [IPI-1073](https://linear.app/amo100/issue/IPI-1073) Analytics | Compare campaign asset clicks and conversions | Provider-confirmed actual metrics, date and denominator; native charts/report artifacts, no fake ROI. |
 | [IPI-1510](https://linear.app/amo100/issue/IPI-1510) Multi-agent automation | Research Bot delegates to Brand Knowledge or specialist model | Native delegation, limited per-Bot grants and user confirmation; no autonomous publishing. Verify v1.2.11+ compatibility before use. |
 
@@ -114,7 +114,7 @@ After separately approved deployment, use the existing post-deploy verification 
 | Source and deployment | Exact head, signed manifest/image, CI, reviewed candidate, Railway fork SHA, health/release and bounded sanitized logs |
 | Isolation | Two real authorized QA accounts, negative direct API/RPC/Storage, expiry and revocation, no shared service token as actor |
 | Planner | Actual connected agent and tools, role/guidance once, six-look coverage, estimates vs provider facts |
-| Review | Edit exact revision, reject, stale revision, concurrent edit, approve and duplicate/retry; one durable record, no partial write |
+| Review | Edit exact revision, reject, stale revision, concurrent edit, approve and matching retry (including after a newer draft); revoke access or mismatch replay and verify denial; one durable record, no partial write |
 | Recovery | Reload, interruption, Stop, restart, licensed isolated backup restore; do not assume rollback-compatible schema |
 | UI | Accessible keyboard flow, mobile/desktop, component grant denial, loading/error/reconnect states; no second runtime |
 | Governance | Native deny controls plus server permission checks, no secrets in chat/logs, no unapproved external action |

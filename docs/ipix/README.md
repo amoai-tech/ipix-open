@@ -38,7 +38,7 @@ The Phase 2 document's proposed Planner service destination still requires owner
 | --- | --- |
 | [AGENTS.md](../../AGENTS.md) | Required agent instructions. |
 | [API and migration rules](../api-and-migrations.md) | Compatibility, reviewed migrations and recovery. |
-| [Native approvals](../approvals.md) | Native approval behavior; business save still needs exact-revision validation. |
+| [Native approvals](../approvals.md) | Native approval behavior; never substitutes for the distinct iPix business approval contract, verified identity and atomic exact-revision save. |
 | [Native architecture](../architecture.md) and [configuration](../configuration.md) | Services, tenant packages and runtime configuration. |
 | [Development](../development.md) and [deployment](../deployment.md) | Local setup, native quality checks and hosting requirements. |
 | [Agent frameworks](../agent-frameworks.md) | Native external agent patterns, verify installed version. |
@@ -63,7 +63,7 @@ Use [live Linear](https://linear.app/amo100/view/ipix-open-e511a4531c9d) for req
 
 ## 5. Maintain this index
 
-- Add new numbered planning docs to the next unused number, with purpose, status, owner, source snapshot and exact reference links. Maintain one canonical document per topic.
+- Add new numbered planning docs using the next unused navigation number (currently 11), with purpose, status, owner, source snapshot and exact reference links. Maintain one canonical document per topic.
 - Add or move links in the same PR; preserve compatibility paths and all external references. Numbered navigation is preferred over renaming a stable runbook.
 - Classify current policy, proposed plan, historical evidence and runtime status. Use current Linear and GitHub rather than duplicating stale task status. Refresh the feature catalog only when a release changes a relevant capability.
 - Validate tracked relative links, code fences and staged whitespace; preserve upstream docs, avoid publishing credentials/customer records or local-only notes. Root README onboarding remains owned by its existing PR.
