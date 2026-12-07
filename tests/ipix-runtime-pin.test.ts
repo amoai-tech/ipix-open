@@ -37,9 +37,17 @@ function copyFixture(cwd: string) {
 }
 
 function createFixture(cwd: string) {
+  const globalConfig = join(cwd, "fixture.gitconfig");
+  writeFileSync(globalConfig, "");
+  const env = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: globalConfig,
+    GIT_CONFIG_NOSYSTEM: "1",
+  };
   const git = (...args: string[]) => {
     const r = Bun.spawnSync(["git", ...args], {
       cwd,
+      env,
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -76,7 +84,7 @@ function createFixture(cwd: string) {
       {
         cwd,
         env: {
-          ...process.env,
+          ...env,
           PATH: join(cwd, "fixture-bin") + ":" + process.env.PATH,
         },
         stdout: "pipe",

@@ -33,7 +33,16 @@ function installCurlFixture(cwd: string) {
       'case "$url" in\n' +
       'https://ipix-open-pilot-production.up.railway.app/health) printf "%s" "$FIXTURE_HEALTH" ;;\n' +
       'https://ipix-open-pilot-production.up.railway.app/api/auth/get-session) printf "%s" "$FIXTURE_SESSION" ;;\n' +
-      'https://ipix-open-pilot-production.up.railway.app/api/v2/organizations/00000000-0000-0000-0000-000000000000/bots) printf "%s" "$FIXTURE_DENIAL" ;;\n' +
+      "https://ipix-open-pilot-production.up.railway.app/api/v2/organizations/00000000-0000-0000-0000-000000000000/bots)\n" +
+      "  output_ok=false; status_ok=false\n" +
+      '  while [ "$#" -gt 0 ]; do\n' +
+      '    case "$1" in\n' +
+      '      --output) [ "${2:-}" = /dev/null ] && output_ok=true; shift ;;\n' +
+      '      --write-out) [ "${2:-}" = "%{http_code}" ] && status_ok=true; shift ;;\n' +
+      "    esac\n" +
+      "    shift\n" +
+      "  done\n" +
+      '  [ "$output_ok" = true ] && [ "$status_ok" = true ] && printf "%s" "$FIXTURE_DENIAL" ;;\n' +
       "*) exit 99 ;;\nesac\n",
   );
   chmodSync(curl, 0o755);
