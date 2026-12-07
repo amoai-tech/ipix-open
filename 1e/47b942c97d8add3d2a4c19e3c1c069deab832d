@@ -1,0 +1,16 @@
+docs/ipix/data/sample-data-manifest.md
+  h_d6ab5cbf015cfa 3,7,11
+scripts/ipix-supabase-local-smoke.sh
+  h_d6ab5cbf015cfa 190-191,194,196-203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1e47b942c97d8add3d2a4c19e3c1c069deab832d",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
