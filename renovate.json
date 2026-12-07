@@ -31,5 +31,9 @@
       "automerge": false,
       "internalChecksFilter": "strict"
     }
-  ]
+  ],
+  "constraints": {
+    "bun": "1.4.3"
+  },
+  "prBodyTemplate": "{{{header}}}{{{table}}}{{{warnings}}}{{{notes}}}\n\n## Changelog\n\nnone\n\n## Upstream release notes\n\n{{{changelogs}}}{{{configDescription}}}{{{controls}}}{{{footer}}}"
 }

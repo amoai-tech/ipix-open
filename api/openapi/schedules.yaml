@@ -12,14 +12,18 @@ paths:
       operationId: listRoutines
       summary: List routines
       description: Return one page of the caller's own routines, newest first. A
-        routine that runs a goal names it in goalId. A missing cursor starts at
-        the first page and nextCursor null ends the list.
+        routine that runs a goal names it in goalId. With botId, only that
+        Bot's. A server from before botId answers every routine, so a client
+        keeps its own check on each routine's botId. A missing cursor starts at
+        the first page and nextCursor null ends the list. One routine by its id
+        is getRoutine.
       security:
         - webSession: []
         - appOAuth:
             - routines:read
         - apiKey: []
       parameters:
+        - $ref: "#/components/parameters/BotFilter"
         - $ref: ./common.yaml#/components/parameters/Limit
         - $ref: ./common.yaml#/components/parameters/Cursor
       responses:
@@ -212,6 +216,46 @@ paths:
     parameters:
       - $ref: ./common.yaml#/components/parameters/OrganizationId
       - $ref: "#/components/parameters/RoutineId"
+    get:
+      tags:
+        - Routines
+      operationId: getRoutine
+      summary: Get a routine
+      description: Return one of the caller's routines as it stands now, with its
+        newest run in lastRun. lastRun with a null status is a run still going,
+        so a screen that follows its runs reads them while one is and stops
+        when none is. One that does not exist, or is somebody else's, is not
+        found.
+      security:
+        - webSession: []
+        - appOAuth:
+            - routines:read
+        - apiKey: []
+      responses:
+        "200":
+          description: The routine.
+          headers: *a1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoutineResponse"
+              examples:
+                answer:
+                  $ref: "#/components/examples/RoutineResponseExample"
+        "400":
+          $ref: ./common.yaml#/components/responses/InvalidRequest
+        "401":
+          $ref: ./common.yaml#/components/responses/Unauthenticated
+        "403":
+          $ref: ./common.yaml#/components/responses/Forbidden
+        "404":
+          $ref: "#/components/responses/RoutineNotFound"
+        "429":
+          $ref: ./common.yaml#/components/responses/TooManyRequests
+        "500":
+          $ref: ./common.yaml#/components/responses/ServerError
+        default:
+          $ref: ./common.yaml#/components/responses/UnexpectedError
     patch:
       tags:
         - Routines
@@ -759,15 +803,18 @@ paths:
       summary: List what check-ins found
       description: "Return one page of the open items the caller's Bots raised in
         their check-ins, newest first: what each is, why it was raised and where
-        the Bot read it. Starting or hiding an item takes it off this list. A
-        missing cursor starts at the first page and nextCursor null ends the
-        list."
+        the Bot read it. Starting or hiding an item takes it off this list. With
+        botId, only the items that Bot raised. A server from before botId
+        answers every Bot's, so a client keeps its own check on each item's
+        botId. A missing cursor starts at the first page and nextCursor null
+        ends the list."
       security:
         - webSession: []
         - appOAuth:
             - check-ins:read
         - apiKey: []
       parameters:
+        - $ref: "#/components/parameters/BotFilter"
         - $ref: ./common.yaml#/components/parameters/Limit
         - $ref: ./common.yaml#/components/parameters/Cursor
       responses:
@@ -2075,6 +2122,15 @@ components:
         minLength: 1
         maxLength: 200
         pattern: \S
+    BotFilter:
+      name: botId
+      in: query
+      description: Only this Bot's. Every Bot's when absent.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+        pattern: \S
   schemas:
     Routine:
       type: object
@@ -3189,6 +3245,12 @@ components:
             - string
             - "null"
           description: What its newest run said, or null.
+        running:
+          type: boolean
+          description: Whether one of its runs is queued or running now. A screen that
+            follows its runs reads them while this is true and stops when it is
+            false. A run waiting on the person is not running. Absent from a
+            server that does not say, where a client reads the runs to know.
         subscriptions:
           type: array
           items:
@@ -3646,6 +3708,17 @@ components:
             - "null"
           description: The path on this server the sending service posts to, for webhook
             and provider kinds. Null for email and Slack.
+        url:
+          type:
+            - string
+            - "null"
+          format: uri
+          description: The whole address the sending service posts to, the one to show and
+            copy. It is `path` on the address this server gives programs, which can differ
+            from the one the app is open at (a deployment whose browser address checks for
+            bots gives programs one that doesn't). Null where `path` is, or where the server
+            doesn't know its own address. Absent from a server from before it. Where it is
+            null or absent, a client shows `path` on the address it reached this server at.
         address:
           type:
             - string
@@ -3771,6 +3844,16 @@ components:
           description: The path on this server to give the repository's webhook, with the
             source's secret. A client shows it on this server's own address and never
             builds it.
+        webhookUrl:
+          type:
+            - string
+            - "null"
+          format: uri
+          description: The whole address to give the repository's webhook, the one to show
+            and copy. It is `webhookPath` on the address this server gives programs, which
+            can differ from the one the app is open at. Null where the server doesn't know
+            its own address. Absent from a server from before it. Where it is null or
+            absent, a client shows `webhookPath` on the address it reached this server at.
     GithubEventSourcePage:
       type: object
       required:
@@ -4242,6 +4325,7 @@ components:
             hasSecret: true
             enabled: true
             path: /api/events/triggers/2b7e1c90-4d5f-4a6b-9c8d-7e6f5a4b3c2d
+            url: https://api.openbot.example.com/api/events/triggers/2b7e1c90-4d5f-4a6b-9c8d-7e6f5a4b3c2d
             address: null
             createdAt: 2026-11-12T10:20:00.000Z
             updatedAt: 2026-11-12T10:20:00.000Z
@@ -4268,6 +4352,7 @@ components:
             repository: acme/storefront
             createdAt: 2026-11-12T10:30:00.000Z
             webhookPath: /api/events/github/6c5d4e3f-2a1b-4c9d-8e7f-0a1b2c3d4e5f
+            webhookUrl: https://api.openbot.example.com/api/events/github/6c5d4e3f-2a1b-4c9d-8e7f-0a1b2c3d4e5f
         nextCursor: null
     GithubEventSourceResponseExample:
       summary: A GitHub event source, as it was connected.
@@ -4278,6 +4363,7 @@ components:
           repository: acme/storefront
           createdAt: 2026-11-12T10:30:00.000Z
           webhookPath: /api/events/github/6c5d4e3f-2a1b-4c9d-8e7f-0a1b2c3d4e5f
+          webhookUrl: https://api.openbot.example.com/api/events/github/6c5d4e3f-2a1b-4c9d-8e7f-0a1b2c3d4e5f
     FollowUpCancelledExample:
       summary: A follow-up, cancelled.
       value:
@@ -4377,6 +4463,7 @@ components:
           status: active
           progress: ""
           lastResult: null
+          running: false
           subscriptions: []
           recurring: true
           endsWhenMet: false

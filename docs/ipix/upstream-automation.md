@@ -12,6 +12,21 @@ This change hardens the existing OpenBot integration; it does not upgrade the so
 6. Before deployment, record actual running Railway fork SHA, native database starting schema, an independently verified backup, isolated migration/restore proof, and human approval. Use an approved logical PostgreSQL backup/restore procedure or eligible managed backup entitlement; do not expose credentials or run migrations against iPix business Supabase.
 7. Run the manual Verify live iPix release workflow from main after an approved deployment. It verifies public health, the signed vendor manifest build SHA (not the fork baseline) and anonymous access; it does not prove the Railway fork SHA, signed-in workflows, entitlement or isolation. Separately certify the exact Railway deployment, Google login, both fashion coworkers, refresh/restart persistence, approval and two-account isolation with isolated test identities. Never test destructive actions on real customers.
 
+## Owner-approved publishing exception (2026-12-07)
+
+The owner explicitly approved retaining administrator bypass **only** for the
+`ipix-upstream-publish` environment as an emergency exception. The normal
+path is approval by the configured human reviewer; record any emergency use
+and reason in the issue. No agent may use the bypass. Main branch ruleset
+bypass remains empty; the required `verify` check, strict branch freshness,
+pull requests, conversation resolution, no force pushes and no deletion remain
+mandatory. This exception does not waive independent PR review, architecture
+approval, scoped App verification, recovery, staging or exact-candidate
+deployment approval. Keep all upgrade automation flags off until those
+applicable gates pass. The owner separately authorized preparation of the
+v1.2.12 candidate under IPI-1490 while IPI-1489 remains in review; do not
+remove the dependency or merge/deploy on this basis.
+
 ## Verification
 
 - `bun test tests/ipix-upstream-check.test.ts tests/upstream-upgrade-checks.test.ts tests/upstream-upgrade-publish.test.ts scripts/ci-changes.test.ts scripts/ipix-ci-policy.test.ts tests/ipix-default-package.test.ts tests/ipix-tenant-package.test.ts`

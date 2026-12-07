@@ -3,7 +3,7 @@
  * uses, shows a settings change's before, after and who it reaches, and never offers "Always allow"
  * on a change the organization set to ask every time.
  *
- * FOUND IN THE PHONE APP (iOS simulator, local stack): an admin's organization change read
+ * FOUND IN OPENBOT MOBILE (iOS simulator, local stack): an admin's organization change read
  * "general-assistant asks to use openbot-settings/update_organization_settings" over
  * `{"settings": {"proactiveDailyRuns": 22}}`, with "Always allow this scope", which the server
  * refuses for it. The approval below is that one, as the API sent it.
@@ -11,6 +11,11 @@
  * The phone's copies are held to the web's originals (shared/tool-name.ts, shared/standing-rule.ts).
  */
 import { expect, test } from "bun:test";
+import {
+  DOCS_LAYOUT,
+  DOCS_PAGE_BREAK,
+  SHEETS_RULE,
+} from "../../app/tests/approval-edit-payloads";
 import { offersStandingRule as webOffersStandingRule } from "../../shared/standing-rule";
 import {
   approvalDetails as webApprovalDetails,
@@ -103,7 +108,12 @@ test("a change the organization set to ask every time offers only Allow once and
     ...organizationChange,
     policy: { source: "default", behaviour: "ask" },
   };
-  expect(approvalChoices(open)).toEqual(["allow_once", "allow_always", "deny"]);
+  expect(approvalChoices(open)).toEqual([
+    "allow_once",
+    "allow_conversation",
+    "allow_always",
+    "deny",
+  ]);
 });
 
 test("a change with no rows lists the values that differ", () => {
@@ -172,6 +182,21 @@ test("another action's arguments read as labelled lines, as on the web", () => {
     { recipientIds: ["a", "b"], url: "https://example.test", nested: { a: 1 } },
     null,
     ["not", "an", "object"],
+    // Google Docs and Sheets edits as the parity runs' cards were given them (PX-22, PX-28).
+    DOCS_LAYOUT,
+    DOCS_PAGE_BREAK,
+    SHEETS_RULE,
+    {
+      blocks: [{ type: "section", text: { type: "mrkdwn", text: "Thanks" } }],
+      requests: [
+        { insertText: { location: { index: 12 }, text: "3. Risks" } },
+        {
+          repeatCell: {
+            fields: "userEnteredFormat(backgroundColor,textFormat.bold)",
+          },
+        },
+      ],
+    },
   ];
   for (const each of args)
     expect(approvalDetails(each)).toEqual(webApprovalDetails(each));

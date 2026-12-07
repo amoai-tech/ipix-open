@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 const writes: { request: string; body: unknown }[] = [];
-function serving() {
+function serving(webhookUrl?: string) {
   writes.length = 0;
   global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const method = init?.method ?? "GET";
@@ -54,6 +54,8 @@ function serving() {
           createdAt: "2026-10-09T10:00:00Z",
           // The server's own address for it, which the screen shows rather than builds from the id.
           webhookPath: "/api/events/github/hook-g1",
+          // A server from before `webhookUrl` leaves it out.
+          ...(webhookUrl === undefined ? {} : { webhookUrl }),
         },
       ],
     });
@@ -71,13 +73,111 @@ function draw() {
   );
 }
 
-test("a connected repository shows the webhook address the server answers, to paste into GitHub", async () => {
+test("a connected repository copies the webhook address the server answers, to paste into GitHub", async () => {
   serving();
-  const view = draw();
-  expect(await view.findByText("acme/app")).toBeTruthy();
-  expect(
-    view.getByText(`${window.location.origin}/api/events/github/hook-g1`),
-  ).toBeTruthy();
+  const copied: string[] = [];
+  const clipboard = navigator.clipboard;
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: async (text: string) => {
+        copied.push(text);
+      },
+    },
+  });
+  try {
+    const view = draw();
+    expect(await view.findByText("acme/app")).toBeTruthy();
+    // The raw address isn't drawn on the row: one press copies it.
+    expect(
+      view.queryByText(`${window.location.origin}/api/events/github/hook-g1`),
+    ).toBeNull();
+    fireEvent.click(
+      view.getByRole("button", { name: "Copy webhook address for acme/app" }),
+    );
+    await waitFor(() =>
+      expect(copied).toEqual([
+        `${window.location.origin}/api/events/github/hook-g1`,
+      ]),
+    );
+    // Said on the button, and to a screen reader: the button's name is its words once copied.
+    expect(await view.findByRole("button", { name: "Copied" })).toBeTruthy();
+    expect(
+      view.container.querySelector("[aria-live=polite]")?.textContent,
+    ).toBe("Copied");
+    // The row is removed with Remove; Disconnect is the account's.
+    expect(view.getByRole("button", { name: "Remove acme/app" })).toBeTruthy();
+    expect(view.queryByRole("button", { name: "Disconnect" })).toBeNull();
+    // The steps are behind How to set up.
+    expect(view.getByRole("button", { name: "How to set up" })).toBeTruthy();
+  } finally {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: clipboard,
+    });
+  }
+});
+
+test("a webhook address that can't be copied is shown, to copy by hand", async () => {
+  serving();
+  const clipboard = navigator.clipboard;
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: undefined,
+  });
+  try {
+    const view = draw();
+    await view.findByText("acme/app");
+    fireEvent.click(
+      view.getByRole("button", { name: "Copy webhook address for acme/app" }),
+    );
+    // It says the copy failed, and shows the address on a line of its own, to select.
+    expect((await view.findByRole("alert")).textContent).toBe(
+      "Couldn't copy. Select the address and copy it yourself.",
+    );
+    const address = view.getByText(
+      `${window.location.origin}/api/events/github/hook-g1`,
+    );
+    expect(address.closest("[data-slot=item-footer]")).toBeTruthy();
+    expect(address.className).toContain("select-all");
+  } finally {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: clipboard,
+    });
+  }
+});
+
+test("the webhook address copied is the one the server gives programs, not the app's", async () => {
+  // OpenBot Cloud: the app's address checks for bots, so GitHub is given the programs' address.
+  serving("https://api.openbot.example.com/api/events/github/hook-g1");
+  const copied: string[] = [];
+  const clipboard = navigator.clipboard;
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: async (text: string) => {
+        copied.push(text);
+      },
+    },
+  });
+  try {
+    const view = draw();
+    await view.findByText("acme/app");
+    fireEvent.click(
+      view.getByRole("button", { name: "Copy webhook address for acme/app" }),
+    );
+    await waitFor(() =>
+      expect(copied).toEqual([
+        "https://api.openbot.example.com/api/events/github/hook-g1",
+      ]),
+    );
+  } finally {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: clipboard,
+    });
+  }
 });
 
 test("connecting a repository sends it with its secret", async () => {

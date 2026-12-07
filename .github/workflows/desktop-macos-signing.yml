@@ -40,9 +40,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-macos-signing-${{ github.ref }}
+  group: desktop-macos-signing-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   # A pull request's newer push replaces its dry run, freeing a macOS runner. Signing runs (tags,
-  # main, dispatch) never cancel.
+  # main, dispatch) never cancel, and every commit on main keeps its own run.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -323,6 +323,7 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          OPENBOT_CLOUDFLARE_MODEL_OAUTH_CLIENT_ID: ${{ vars.OPENBOT_CLOUDFLARE_MODEL_OAUTH_CLIENT_ID }}
         # Tauri staples the .app with xcrun, ignores a failure, and builds the disk image and the
         # updater archive from it straight after. The xcrun first on PATH here staples through
         # staple-with-retry.sh, so a dropped connection is tried again before either is built, and

@@ -174,7 +174,8 @@ test("a finished turn folds its steps and what it said on the way into one Worke
   const view = draw();
 
   await waitFor(() =>
-    expect(workedFor(view.container)?.textContent).toContain("Worked for 52s"),
+    // Its one app named first, and what was done carrying on from the name, in lower case.
+    expect(workedFor(view.container)?.textContent).toContain("worked for 52s"),
   );
   const row = workedFor(view.container);
   if (!row) throw new Error("No Worked for row.");
@@ -184,7 +185,6 @@ test("a finished turn folds its steps and what it said on the way into one Worke
   ).toBe(1);
   const fold = row.querySelector("details");
   expect(fold?.open).toBe(false);
-  expect(fold?.textContent).toContain(NARRATION);
   // The answer stands on its own, after the row.
   const answer = view.getByText(ANSWER);
   expect(row.contains(answer)).toBe(false);
@@ -192,9 +192,10 @@ test("a finished turn folds its steps and what it said on the way into one Worke
     row.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
 
-  // It opens to the steps.
-  await userEvent.click(view.getByText("Worked for 52s"));
+  // It opens to the steps and the line said on the way, drawn once it is opened.
+  await userEvent.click(view.getByText("worked for 52s"));
   expect(fold?.open).toBe(true);
+  await waitFor(() => expect(fold?.textContent).toContain(NARRATION));
 });
 
 test("a turn the server has not listed says how many steps it took", async () => {
@@ -202,7 +203,7 @@ test("a turn the server has not listed says how many steps it took", async () =>
   const view = draw();
   await waitFor(() =>
     expect(workedFor(view.container)?.textContent).toContain(
-      "Worked through 1 step",
+      "worked through 1 step",
     ),
   );
   expect(view.getByText(ANSWER)).toBeTruthy();

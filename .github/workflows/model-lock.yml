@@ -12,6 +12,7 @@ name: Model lock
 on:
   pull_request:
     paths:
+      - "agent-*/requirements.in"
       - "agent-*/requirements.txt"
       - "agent-*/Dockerfile"
       - "agent-*/package.json"
@@ -34,7 +35,7 @@ permissions: {}
 
 concurrency:
   group: model-lock-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changed:

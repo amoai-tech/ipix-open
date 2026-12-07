@@ -21,8 +21,8 @@ COPY config/ipix/ config/ipix/
 ENV TENANT_PACKAGE_DIR=/src/config/ipix
 RUN bun run --filter app build
 
-# OpenBot v1.2.7, verified against the attested official release manifest.
-FROM ghcr.io/copilotkit/openbot@sha256:4ce33fbb81b434b6de3d120a77e31c11dbede08a62029048e423c3dce74a9cdb
+# OpenBot v1.2.12, verified against the attested official release manifest.
+FROM ghcr.io/copilotkit/openbot@sha256:9946e965351b880feaf463dcfb60aba363e9be451062335a8d76c2333545a4d9
 RUN rm -rf /app/app/dist
 COPY --from=frontend /src/app/dist/ /app/app/dist/
 COPY --from=frontend /src/config/ipix/ /app/config/ipix/

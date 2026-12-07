@@ -30,6 +30,18 @@
 **Files to review:** [3–5 paths with what each reviewer should check.]
 
 **How to reproduce:** [Exact user steps, local command or environment URL.]
+<!--
+The release note. The release copies it into CHANGELOG.md; never edit CHANGELOG.md yourself, CI
+refuses a pull request that does. Write it for the person running OpenBot, deciding whether to
+upgrade: what a deployment does differently afterwards. Put each line under a bold heading on a line
+of its own, the way CHANGELOG.md does (**Before upgrading.**, **API.**, **OpenBot Desktop.**, or a
+heading of your own), and name anything you deprecate in backticks with its sunset under
+**Before upgrading.** Write none instead when nobody running OpenBot would notice.
+
+**API.**
+
+- **Added: what it is.** What a deployment does differently, and what to do about it.
+-->
 
 **Risks / out of scope:** [Important limitations or N/A.]
 

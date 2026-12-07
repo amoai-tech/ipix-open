@@ -8,7 +8,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { uploadHeldFiles } from "@/components/channels/composer/attachments";
 import { forgetSavedDraft } from "@/components/channels/composer/saved-draft";
 import { stashFirstMessage } from "@/components/channels/transcript-messages";
-import { defaultAgentProfile } from "@/lib/agents/default-agent";
+import { newConversationBot } from "@/lib/agents/default-agent";
 import type { AgentProfile } from "@/lib/agents/queries";
 import {
   createGroupMutationOptions,
@@ -25,6 +25,7 @@ import {
 import { pendingStartPath, settlePendingStart } from "./pending-start";
 import { channelKeys } from "./queries";
 import { CoworkerRoutingRefusedError, routeMessage } from "./route";
+import { noteStartedOpening } from "./started-openings";
 
 /**
  * Start a channel with a coworker the person chose themselves, and say so first.
@@ -53,17 +54,15 @@ export async function startWithChosen(input: {
 }
 
 /**
- * The Bot a message goes to when OpenBot picks: the default Bot, which a public one stands in for, or
- * the first on the roster. Undefined only when the person has no Bot at all. Shared by every
- * composer that lets OpenBot pick (home, and a new conversation with nobody in To:).
+ * The Bot a message goes to when OpenBot picks and the server could not: the Bot the person last
+ * talked to, else one of their own, and only then the organization's (`newConversationBot`).
+ * Undefined only when the person has no Bot at all. Shared by every composer that lets OpenBot pick
+ * (home, and a new conversation with nobody in To:).
  */
 export function fallbackBot(
   roster: readonly AgentProfile[] | undefined,
 ): AgentProfile | undefined {
-  return defaultAgentProfile(
-    roster,
-    roster?.find((agent) => agent.visibility === "public"),
-  );
+  return newConversationBot(roster);
 }
 
 /**
@@ -220,6 +219,8 @@ export function useStartChannel(
         // Kept with its conversation from here until the server has it (`kept-first-message.ts`),
         // so the box it was typed in lets it go.
         stashFirstMessage(channelId, text, attachments);
+        // Its row in the lists says these words until the server's own line for it arrives.
+        noteStartedOpening(channelId, text);
         if (sentFrom) forgetSavedDraft(sentFrom);
         if (pendingId !== undefined) {
           // Remembered whether or not they are looking, so coming back to the placeholder opens it.
