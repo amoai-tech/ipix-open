@@ -165,6 +165,24 @@ create index shots_shoot_idx on shoot.shot_list(shoot_id);
 create index shots_reference_idx on shoot.shot_list(reference_id);
 
 create index links_deliverable_idx on shoot.shot_deliverable_links(deliverable_id,shoot_id);
+
+-- Readback filters links by shoot, not by either child foreign key.
+create index links_shoot_idx on shoot.shot_deliverable_links(shoot_id);
+-- Caller-bound session check: compare the claim to a real session for the same user.
+create function ipix_private.has_current_shoot_session()
+returns boolean language sql stable security invoker set search_path = '' as $$
+  select (select ipix_private.is_permanent_user()) is true
+    and exists (select 1 from auth.sessions s
+      where s.user_id=(select auth.uid())
+        and s.id = case
+          when (auth.jwt()->>'session_id') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+          then (auth.jwt()->>'session_id')::uuid
+          else null
+        end
+        and (s.not_after is null or s.not_after > now()))
+$$;
+revoke all on function ipix_private.has_current_shoot_session() from public,anon,authenticated,service_role;
+
 -- ADAPT pinned IPI-1084 / IPI-1083 RPC bodies; private privileged implementation
 -- with an explicit invoker API. No direct table grants; the role check is
 -- inside the transaction and locks current membership before consequential writes.
@@ -282,9 +300,7 @@ declare
   v_row shoot.shoot_plan_approvals%rowtype;
   v_response jsonb;
 begin
-  if v_actor is null or ipix_private.is_permanent_user() is not true
-     or not exists (select 1 from auth.sessions s where s.user_id=v_actor
-       and s.id::text=auth.jwt()->>'session_id') then
+  if ipix_private.has_current_shoot_session() is not true then
     return jsonb_build_object('ok', false, 'code', 'UNAUTHENTICATED');
   end if;
   if p_approval_id is null or p_revision is null then
@@ -427,11 +443,10 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_actor uuid := (select auth.uid());
   v_row shoot.shoot_plan_approvals%rowtype;
   v_recomputed text;
 begin
-  if v_actor is null or ipix_private.is_permanent_user() is not true then
+  if ipix_private.has_current_shoot_session() is not true then
     return jsonb_build_object('ok', false, 'code', 'UNAUTHENTICATED');
   end if;
   if p_approval_id is null then
@@ -552,9 +567,7 @@ declare
   v_link text;
   v_link_index integer;
 begin
-  if v_actor is null or ipix_private.is_permanent_user() is not true
-     or not exists (select 1 from auth.sessions s where s.user_id=v_actor
-       and s.id::text=auth.jwt()->>'session_id') then
+  if ipix_private.has_current_shoot_session() is not true then
     return jsonb_build_object('ok', false, 'code', 'UNAUTHENTICATED');
   end if;
   if p_approval_id is null then
@@ -729,7 +742,9 @@ $$;
 -- Candidate narrow readback; deliberately not the legacy full-media RPC.
 create function ipix_private.get_saved_shoot(p_shoot_id uuid)
 returns jsonb language sql stable security definer set search_path = '' as $$
-  select coalesce((
+  select case when (select ipix_private.has_current_shoot_session()) is not true
+    then jsonb_build_object('ok',false,'code','UNAUTHENTICATED')
+    else coalesce((
     select jsonb_build_object('ok',true,'shoot',to_jsonb(s),
       'deliverables',coalesce((select jsonb_agg(to_jsonb(d) order by d.id)
         from shoot.shoot_deliverables d where d.shoot_id=s.id),'[]'::jsonb),
@@ -739,13 +754,13 @@ returns jsonb language sql stable security definer set search_path = '' as $$
         from shoot.shot_deliverable_links x where x.shoot_id=s.id),'[]'::jsonb))
     from shoot.shoots s join public.brands b on b.id=s.brand_id
     where s.id=p_shoot_id and ipix_private.membership_role(b.org_id) is not null
-  ),jsonb_build_object('ok',false,'code','NOT_FOUND'))
+  ),jsonb_build_object('ok',false,'code','NOT_FOUND')) end
 $$;
 
 -- Text-only Planner references; no media/preview claim. No production seed.
 create function ipix_private.list_shoot_references()
 returns jsonb language sql stable security definer set search_path = '' as $$
-  select case when (select ipix_private.is_permanent_user()) is true
+  select case when (select ipix_private.has_current_shoot_session()) is true
     and exists (select 1 from public.org_members m where m.user_id=auth.uid())
     then coalesce((select jsonb_agg(to_jsonb(r) order by r.category,r.subcategory,r.angle,r.id)
       from (select id,reference_key,category,subcategory,angle,description,channel_fit,model_type,background,tags

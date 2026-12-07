@@ -217,3 +217,23 @@ begin
   end;
 end $$;
 rollback;
+
+
+-- Index shape and private helper ACL are part of the approved boundary.
+do $$
+begin
+  if not exists (
+    select 1 from pg_index i
+    join pg_class c on c.oid=i.indrelid
+    join pg_namespace n on n.oid=c.relnamespace
+    join pg_attribute a on a.attrelid=c.oid and a.attnum=i.indkey[0]
+    where n.nspname='shoot' and c.relname='shot_deliverable_links'
+      and a.attname='shoot_id' and i.indisvalid and i.indisready
+      and i.indpred is null
+  ) then raise exception 'Missing shoot link readback index'; end if;
+  if has_function_privilege('anon','ipix_private.has_current_shoot_session()','EXECUTE')
+    or has_function_privilege('authenticated','ipix_private.has_current_shoot_session()','EXECUTE')
+    or has_function_privilege('service_role','ipix_private.has_current_shoot_session()','EXECUTE') then
+    raise exception 'Unexpected session helper grant';
+  end if;
+end $$;

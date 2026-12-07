@@ -149,6 +149,13 @@ def check_shoot_http(ta, tb, te, fixtures):
     assert shoot_rpc("decide_shoot_plan_revision", ta, decision(invalid, "approved"))["ok"]
     assert shoot_rpc("save_approved_shoot", ta, {"p_approval_id": invalid["id"]})["code"] == "INVALID_PLAN"
     assert shoot_rpc("list_shoot_references", ta, {}) == []
+    # Revoke the actual local Auth session, then reuse its signed access JWT.
+    # The account and membership still exist; only the session was removed.
+    request("/auth/v1/logout?scope=local", ta, "POST", expected=(204,))
+    assert shoot_rpc("get_shoot_plan_approval", ta, aid)["code"] == "UNAUTHENTICATED"
+    assert shoot_rpc("get_saved_shoot", ta, sid)["code"] == "UNAUTHENTICATED"
+    assert shoot_rpc("save_approved_shoot", ta, aid)["code"] == "UNAUTHENTICATED"
+    assert shoot_rpc("decide_shoot_plan_revision", ta, decision(approved, "approved"))["code"] == "UNAUTHENTICATED"
     print(f"PASS: {checks} real shoot HTTP requests; exact approval, cross-tenant/revoked denial, concurrent save, rejection, invalid child rollback and readback.")
 
 

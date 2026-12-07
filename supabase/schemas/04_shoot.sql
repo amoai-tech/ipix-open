@@ -165,3 +165,6 @@ create index shots_shoot_idx on shoot.shot_list(shoot_id);
 create index shots_reference_idx on shoot.shot_list(reference_id);
 
 create index links_deliverable_idx on shoot.shot_deliverable_links(deliverable_id,shoot_id);
+
+-- Readback filters links by shoot, not by either child foreign key.
+create index links_shoot_idx on shoot.shot_deliverable_links(shoot_id);
