@@ -1,5 +1,6 @@
 """Exercise real local GoTrue sessions and PostgREST RLS, never hosted."""
 import json
+from concurrent.futures import ThreadPoolExecutor
 import secrets
 import sys
 import urllib.error
@@ -104,6 +105,68 @@ if sys.argv[2] == "setup":
                                       oa, ob, ba, bb, checks]))
     sys.exit(0)
 
+def shoot_rpc(name, token, data, expected=(200,)):
+    return request("/rest/v1/rpc/" + name, token, "POST", data, expected=expected)
+
+
+def check_shoot_http(ta, tb, te, fixtures):
+    approved, rejected, invalid = (fixtures[k] for k in ("http-approve", "http-reject", "http-invalid"))
+
+    def decision(row, value):
+        return {"p_approval_id": row["id"], "p_revision": row["revision"],
+                "p_plan_hash": row["plan_hash"], "p_decision": value,
+                "p_idempotency_key": "http-decision"}
+
+    aid = {"p_approval_id": approved["id"]}
+    assert shoot_rpc("get_shoot_plan_approval", ta, aid)["ok"]
+    assert shoot_rpc("get_shoot_plan_approval", tb, aid)["code"] == "FORBIDDEN"
+    assert shoot_rpc("get_shoot_plan_approval", te, aid)["code"] == "FORBIDDEN"
+    shoot_rpc("get_shoot_plan_approval", None, aid, (401, 403, 404))
+    assert shoot_rpc("save_approved_shoot", ta, aid)["code"] == "NOT_APPROVED"
+    assert shoot_rpc("decide_shoot_plan_revision", tb, decision(approved, "approved"))["code"] == "FORBIDDEN"
+    assert shoot_rpc("decide_shoot_plan_revision", ta, decision(approved, "approved") |
+                     {"p_plan_hash": "wrong"})["code"] == "STALE_REVISION"
+    assert shoot_rpc("decide_shoot_plan_revision", ta, decision(approved, "approved"))["ok"]
+    assert shoot_rpc("decide_shoot_plan_revision", ta, decision(approved, "approved"))["replayed"]
+    assert shoot_rpc("save_approved_shoot", tb, aid)["code"] == "FORBIDDEN"
+
+    def save(_):
+        return shoot_rpc("save_approved_shoot", ta, aid)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        saves = list(pool.map(save, range(2)))
+    assert all(item["ok"] for item in saves)
+    assert saves[0]["shootId"] == saves[1]["shootId"]
+    assert {item["replayed"] for item in saves} == {True, False}
+    sid = {"p_shoot_id": saves[0]["shootId"]}
+    detail = shoot_rpc("get_saved_shoot", ta, sid)
+    assert detail["ok"] and len(detail["shots"]) == len(detail["links"]) == 24
+    assert detail["shoot"]["estimated_budget"] == 2500
+    assert sum(item["quantity"] for item in detail["deliverables"]) == 24
+    assert shoot_rpc("get_saved_shoot", tb, sid)["code"] == "NOT_FOUND"
+    assert shoot_rpc("decide_shoot_plan_revision", ta, decision(rejected, "rejected"))["ok"]
+    assert shoot_rpc("save_approved_shoot", ta, {"p_approval_id": rejected["id"]})["code"] == "NOT_APPROVED"
+    assert shoot_rpc("decide_shoot_plan_revision", ta, decision(invalid, "approved"))["ok"]
+    assert shoot_rpc("save_approved_shoot", ta, {"p_approval_id": invalid["id"]})["code"] == "INVALID_PLAN"
+    assert shoot_rpc("list_shoot_references", ta, {}) == []
+    # Revoke the actual local Auth session, then reuse its signed access JWT.
+    # The account and membership still exist; only the session was removed.
+    request("/auth/v1/logout?scope=local", ta, "POST", expected=(204,))
+    assert shoot_rpc("get_shoot_plan_approval", ta, aid)["code"] == "UNAUTHENTICATED"
+    assert shoot_rpc("get_saved_shoot", ta, sid)["code"] == "UNAUTHENTICATED"
+    assert shoot_rpc("save_approved_shoot", ta, aid)["code"] == "UNAUTHENTICATED"
+    assert shoot_rpc("decide_shoot_plan_revision", ta, decision(approved, "approved"))["code"] == "UNAUTHENTICATED"
+    print(f"PASS: {checks} real shoot HTTP requests; exact approval, cross-tenant/revoked denial, concurrent save, rejection, invalid child rollback and readback.")
+
+
+if sys.argv[2] == "shoot":
+    ta, tb, te = json.loads(state_path.read_text())
+    state_path.unlink()
+    fixtures = json.loads(Path(sys.argv[4]).read_text())
+    check_shoot_http(ta, tb, te, fixtures)
+    sys.exit(0)
+
+
 assert sys.argv[2] == "verify", "Unexpected test phase"
 a, ta, b, tb, editor, te, viewer, tv, oa, ob, ba, bb, checks = json.loads(state_path.read_text())
 state_path.unlink()
@@ -152,3 +215,6 @@ assert rest("organizations",te) == []
 for table in ["profiles","organizations","org_members","brands"]:
     rest(table,expected=(401,403))
 print(f"PASS: {checks} real Auth/PostgREST requests; profile, owner bootstrap, roles, tenant isolation, revoked access, protected fields and anonymous denial.")
+
+# Retain only the existing local sessions in private scratch for the next phase.
+state_path.write_text(json.dumps([ta, tb, te]))

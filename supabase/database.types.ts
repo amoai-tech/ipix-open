@@ -76,7 +76,29 @@ isOneToOne: false
                 }
           }
           Views: Record<never, never>
-          Functions: Record<never, never>
+          Functions: {
+            "decide_shoot_plan_revision":
+{ Args: { "p_approval_id": string,"p_decision": string,"p_idempotency_key": string,"p_note"?: string,"p_plan_hash": string,"p_revision": number }; Returns: Json
+                           },
+"get_saved_shoot":
+{ Args: { "p_shoot_id": string }; Returns: Json
+                           },
+"get_shoot_plan_approval":
+{ Args: { "p_approval_id": string }; Returns: Json
+                           },
+"get_shoot_plan_approval_proof":
+{ Args: { "p_approval_id": string }; Returns: Json
+                           },
+"list_shoot_references":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"save_approved_shoot":
+{ Args: { "p_approval_id": string }; Returns: Json
+                           },
+"stage_shoot_plan_revision":
+{ Args: { "p_agent_thread_id"?: string,"p_brand_id": string,"p_expires_at"?: string,"p_plan": Json,"p_staged_by": string,"p_workflow_run_id": string }; Returns: Json
+                           }
+          }
           Enums: {
             "brand_intake_status": "brand_created"|"crawl_running"|"crawl_complete"|"analysis_running"|"scores_complete"|"ready"|"failed"|"draft_ready","user_role": "designer"|"studio_admin"|"organizer"|"photographer"|"model"|"attendee"|"admin"
           }
