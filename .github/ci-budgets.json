@@ -35,6 +35,7 @@
       "component dockerfile (*)": 10,
       "iPix release image provenance": 3,
       "iPix Mastra Docker runtime": 5,
+      "iPix Supabase local replay": 10,
       "verify": 1
     }
   },
