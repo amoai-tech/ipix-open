@@ -45,10 +45,12 @@ function deps(options: {
   mentions?: Record<string, string[]>;
   files?: Record<string, string>;
   violations?: string[];
+  mergeBase?: string;
 }): Deps {
   return {
     ancestors: () => ["c3", "c2", "c1", "m0"],
     passed: (sha) => new Set(options.passed[sha] ?? []),
+    mergeBase: (base) => options.mergeBase ?? base,
     diff: (from): Change[] =>
       (options.changes[from] ?? []).map((path) => ({
         path,
@@ -528,6 +530,41 @@ describe("a pull request push", () => {
     expect(decision.run.partial).toBe(true);
     expect(decision.browserTests).toEqual([web]);
     expect(decision.webkitTests).toEqual([web]);
+  });
+
+  test("fallback selects only changes since the merge base", () => {
+    const web = "app/tests/new-fashion.browser.test.ts";
+    const unrelated = "app/tests/base-only.browser.test.ts";
+    for (const labels of [[], ["full-ci"]]) {
+      const decision = decide(
+        "ci",
+        { ...PR, labels },
+        deps({
+          passed: {},
+          mergeBase: "m0",
+          changes: { main: [web, unrelated], m0: [web] },
+        }),
+      );
+      expect(decision.browserTests).toEqual([web]);
+    }
+  });
+
+  test("unsafe fallback paths fail without reading or emitting candidates", () => {
+    const proof = deps({
+      passed: {},
+      changes: { main: ["app/tests/unsafe\n.browser.test.ts"] },
+    });
+    proof.mentions = () => {
+      throw new Error("unexpected mentions");
+    };
+    proof.read = () => {
+      throw new Error("unexpected read");
+    };
+    for (const labels of [[], ["full-ci"]]) {
+      expect(() => decide("ci", { ...PR, labels }, proof)).toThrow(
+        "Cannot safely select changed browser tests",
+      );
+    }
   });
 
   test("unknown agent implementations retain desktop setup coverage", () => {
@@ -1181,6 +1218,31 @@ describe("the rules name the jobs the workflows run", () => {
           parallel: true,
         });
       }
+    }
+  });
+
+  test("ci.yml: remaining WebKit steps run after failure but not cancellation", () => {
+    const parsed = Bun.YAML.parse(
+      readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"),
+    ) as {
+      jobs: Record<
+        string,
+        {
+          steps?: {
+            run?: string;
+            if?: string;
+            "continue-on-error"?: boolean;
+          }[];
+        }
+      >;
+    };
+    const steps = (parsed.jobs["app-browser-webkit"]?.steps ?? []).filter(
+      (step) => step.run?.includes("bun test"),
+    );
+    expect(steps).toHaveLength(3);
+    for (const step of steps.slice(1)) {
+      expect(step.if).toBe(expression("!cancelled()"));
+      expect(step["continue-on-error"]).toBeUndefined();
     }
   });
 

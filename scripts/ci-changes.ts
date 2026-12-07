@@ -334,6 +334,8 @@ export type Deps = {
   passed: (sha: string) => Set<string>;
   /** What changed between two commits. */
   diff: (from: string, to: string) => Change[];
+  /** Common ancestor of the PR base and head. */
+  mergeBase: (base: string, head: string) => string;
   /** The suite's test files that name any of these paths. */
   mentions: (paths: string[]) => string[];
   /** A file's text in the checkout, or undefined. */
@@ -518,6 +520,14 @@ export function decide(
   return decision;
 }
 
+class UnsafeBrowserSelection extends Error {
+  constructor() {
+    super(
+      "Cannot safely select changed browser tests; inspect PR paths and history.",
+    );
+  }
+}
+
 /** The suite, and the test files that run on their own when it does not. */
 function decideSuite(
   decision: Decision,
@@ -547,6 +557,9 @@ function decideSuite(
     include: (file: string) => boolean = () => true,
   ) => {
     if (!changes) return;
+    if (changes.some((change) => unusualPath(change.path))) {
+      throw new UnsafeBrowserSelection();
+    }
     const named = changes
       .filter((change) => !manualOnly(change.path))
       .map((change) => change.path);
@@ -557,6 +570,7 @@ function decideSuite(
       ...deps.mentions(named),
     ];
     for (const file of files) {
+      if (unusualPath(file)) throw new UnsafeBrowserSelection();
       if (
         isBunTest(file) &&
         isBrowserTest(file, deps) === browser &&
@@ -578,7 +592,13 @@ function decideSuite(
       CI_RULES.find((rule) => rule.output === output) as Rule,
     );
     if (changes) return changes;
-    prChanges ??= deps.diff(pr.base, pr.head);
+    if (!prChanges) {
+      try {
+        prChanges = deps.diff(deps.mergeBase(pr.base, pr.head), pr.head);
+      } catch {
+        throw new UnsafeBrowserSelection();
+      }
+    }
     return prChanges;
   };
   const appTest = (file: string) => !file.startsWith("desktop/");
@@ -824,6 +844,7 @@ function liveDeps(
       }
       return names;
     },
+    mergeBase: (base, head) => exec(["git", "merge-base", base, head]).trim(),
     diff: (from, to) => {
       const out = exec([
         "git",
@@ -995,6 +1016,7 @@ if (import.meta.main) {
       );
     }
   } catch (error) {
+    if (error instanceof UnsafeBrowserSelection) throw error;
     // Unable to decide is never a reason to skip: everything runs.
     decision = everything(
       rulesOf(workflow),
