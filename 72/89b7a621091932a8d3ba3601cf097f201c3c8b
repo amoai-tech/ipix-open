@@ -1,0 +1,32 @@
+scripts/ipix-supabase-local-smoke.sh
+  h_d6ab5cbf015cfa 127,131
+supabase/README.md
+  h_d6ab5cbf015cfa 27,29-30,32-33
+supabase/database.types.ts
+  h_d6ab5cbf015cfa 78-79,83,179
+supabase/migrations/20261207093706_core_identity.sql
+  h_d6ab5cbf015cfa 30,51,70,106-120,128-129,141-148,151,215-217,220-233,235,237-238,256-258
+supabase/schemas/01_identity.sql
+  h_d6ab5cbf015cfa 30,51,70
+supabase/schemas/02_identity_functions.sql
+  h_d6ab5cbf015cfa 1-15,23-24,36-43,46
+supabase/schemas/03_identity_security.sql
+  h_d6ab5cbf015cfa 7-9,12-25,27,29-30,48-50
+supabase/tests/identity.sql
+  h_d6ab5cbf015cfa 35-36,40-41
+supabase/tests/identity_http.py
+  h_d6ab5cbf015cfa 3-5,20-32,101,106-112,137-141,143-150,154-223
+supabase/tests/normalize_types.py
+  h_d6ab5cbf015cfa 1-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7289b7a621091932a8d3ba3601cf097f201c3c8b",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
