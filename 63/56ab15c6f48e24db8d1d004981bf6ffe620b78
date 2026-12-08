@@ -1,0 +1,32 @@
+scripts/ipix-supabase-local-smoke.sh
+  h_d6ab5cbf015cfa 17,163,241-247,259
+supabase/database.types.ts
+  h_d6ab5cbf015cfa 8-68,140-143,146-151,167-169,173-175
+supabase/migrations/20261208012527_core_brand_intelligence.sql
+  h_d6ab5cbf015cfa 1-617
+supabase/schemas/08_brand_intelligence.sql
+  h_d6ab5cbf015cfa 1-141
+supabase/schemas/09_brand_intelligence_functions.sql
+  h_d6ab5cbf015cfa 1-175
+supabase/tests/brand_intelligence_fixture.py
+  h_d6ab5cbf015cfa 1-13
+supabase/tests/brand_intelligence_fixture.sql
+  h_d6ab5cbf015cfa 1-114
+supabase/tests/fixtures/brand_intelligence.json
+  h_d6ab5cbf015cfa 1-517
+supabase/tests/identity_http.py
+  h_d6ab5cbf015cfa 204-208,212-285
+supabase/tests/shoot.sql
+  h_d6ab5cbf015cfa 245,247
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6356ab15c6f48e24db8d1d004981bf6ffe620b78",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
