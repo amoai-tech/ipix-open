@@ -26,12 +26,19 @@ For work on the iPix distribution, also follow [iPix engineering rules](docs/ipi
 
 ## Task Management
 
-Linear owns product scope, dependencies and completion. The git-native
-tasks-claims log owns execution claims; TASKS.md is a generated snapshot.
-Use the next-task skill for one task per session and the worktree conventions
-in docs/ipix/engineering-rules.md. Verify live Linear, GitHub and the shared
-claim before acting. If a dependency, claim, network or approval is missing,
-stop and report the exact unblock action.
-Authorized feature PR updates are allowed. Production writes and merges
-require the applicable human approval. Keep review-pending tasks blocked.
-See docs/ipix/tasks-queue.md for sync and rollout.
+Linear owns product scope, dependencies, ownership and completion. Tasks.md is
+an advisory coordination tool, not an additional authorization gate.
+Use one task per session and the worktree conventions in
+docs/ipix/engineering-rules.md. Check live Linear, existing PRs, worktrees and
+available shared claims before implementation.
+
+An explicit owner-authorized Linear task may proceed without a Tasks.md entry
+or claim during advisory rollout when no conflicting work is found. Record the
+authorization, scope and coordination checks in Linear. If queue availability
+prevents checking for conflicts, coordinate with the owner before proceeding.
+Stop on active conflicting ownership, unresolved technical dependencies or
+missing required approvals; do not override another worker's claim.
+
+Keep required tests, CI, security and review gates intact. Production writes
+and merges require the applicable human approval. See docs/ipix/tasks-queue.md
+for optional claim coordination and review handoff.

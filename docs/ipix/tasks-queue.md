@@ -1,23 +1,29 @@
 # iPix Open task queue
 
 Linear is authoritative for requirements, dependencies, ownership and Done.
-The tasks-claims ref is authoritative for fleet execution claims. TASKS.md
-is a generated convenience snapshot, not a second editable backlog.
+The tasks-claims ref records fleet execution claims when used. TASKS.md is a
+generated convenience snapshot, not a second editable backlog or permission gate.
 
-## Rollout (not yet approved)
+## Advisory rollout
 
-- Review and merge IPI-1515 / PR #28 only after exact-head checks and owner approval.
-- Review existing agent worktrees and PRs; require all participating agents to
-  use the same remote queue. Keep IPI-1512 blocked until its existing plan,
-  ownership, scope and dependencies are reconciled.
-- Verify the remote ref and configure a dedicated no-force-push/no-delete
-  ruleset on tasks-claims. Do not change existing main protection or enforce
-  claims for legacy in-flight PRs without a separate owner decision.
-- Only after rollout review may the coordinator unblock a reviewed entry.
-  The CLI is not an authorization boundary; a hook or advisory check is
-  bypassable. Signed actor identity is not guaranteed.
-- Install the reviewed lefthook config in a dedicated clone if needed; linked
-  worktrees share hooks, so do not install over existing shared hooks blindly.
+PR #28 was merged. Hard claim enforcement is not approved. An explicit
+owner-authorized Linear task may proceed without a queue entry or claim if live
+Linear, GitHub PRs, worktrees and available claims show no conflicting work.
+Record authorization, scope, checks and the issue-specific worktree in Linear.
+If the queue is unavailable and conflicts cannot be ruled out, coordinate
+with the owner; do not assume that an unavailable queue is an empty queue.
+Stop on active conflicting ownership, unresolved technical dependencies or
+missing required approvals. No worker may override another worker's claim.
+
+For workers choosing shared claims:
+
+- Reconcile existing worktrees, PRs and ownership before starting.
+- Keep IPI-1512 blocked until its existing plan, ownership, scope and
+  dependencies are reconciled.
+- Review remote protection against force pushes/deletion separately. Do not
+  enable required claim enforcement without an approved review/lease lifecycle.
+- The CLI is coordination, not an authorization boundary.
+- Install optional hooks only after review; worktrees share hooks.
 
 ## Linear synchronization
 
@@ -36,10 +42,11 @@ existing entry via native CLI. Expand the allowlist in a reviewed PR; use
 native create for new entries and record the mapping (the create CLI derives
 IDs from titles). Never rerun migrate on a populated log.
 
-## Claim lifecycle
+## Optional claim lifecycle
 
-Use pinned CLI 0.10.2 with DO_NOT_TRACK=1. Confirm origin is the canonical
-GitHub repo and that git ls-remote origin refs/heads/tasks-claims succeeds
+For workers using the shared queue, use pinned CLI 0.10.2 with DO_NOT_TRACK=1.
+Confirm origin is the canonical GitHub repo and that
+git ls-remote origin refs/heads/tasks-claims succeeds
 with a nonempty result. Offline mutation is not allowed; the native CLI
 also supports local-only logs and is not a network authorization gate.
 Use list --backend git-native --json to see claims. Use claim ID --as ACTOR
@@ -66,15 +73,17 @@ For expired claims verify the old worker stopped; preserve its worktree.
 
 ## CI and recovery
 
-The claim check is advisory until the owner approves the required-check
-rollout. A released review claim fails a later enforced check; before enabling
+The claim check is advisory during rollout. Missing claims do not prevent
+owner-authorized, non-conflicting work. Keep required CI and security gates
+unchanged; do not enable required claim enforcement without separate approval.
+A released review claim fails a later enforced check; before enabling
 hard enforcement, approve and test a review/merge lease lifecycle that keeps
 a valid claim through required checks. A check verifies a point-in-time log,
 not a permanent authorization. The snapshot workflow is manual/read-only, with no automatic
 compaction or forced ref changes. Render to a temporary file, lint, then
 submit a normal snapshot-only PR. Never edit the snapshot for state.
-No database, Railway or product runtime changes. To pause, keep all entries
-blocked and stop fleet sessions; preserve the log for audit.
+No database, Railway or product runtime changes. To pause queue participation,
+coordinate any active claims and preserve the log for audit.
 Do not delete the shared ref as rollback.
 
 References (ADAPT):

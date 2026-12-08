@@ -162,3 +162,24 @@ test("critical routing fixtures provide realistic positive and near-miss cases",
   for (const flags of bySkill.values())
     expect([...flags].sort()).toEqual([false, true]);
 });
+
+// Documentation contract only: this does not prove runtime agent behavior.
+test("task coordination is advisory without relaxing conflict and release gates", () => {
+  const agents = read("AGENTS.md");
+  const queue = read("docs/ipix/tasks-queue.md");
+  const skill = read(".claude/skills/next-task/SKILL.md");
+  expect(agents).toContain("may proceed without a Tasks.md entry");
+  expect(queue).toContain("may proceed without a queue entry or claim");
+  expect(skill).toContain("proceed without a queue entry or claim");
+  for (const source of [agents, queue, skill]) {
+    expect(source).toContain("conflicting ownership");
+    expect(source).toContain("unresolved technical dependencies");
+    expect(source).toContain("required approvals");
+  }
+  expect(agents).toContain("Production writes");
+  expect(skill).toContain("Never fabricate a Task-Claim trailer");
+  expect(skill).toContain("No automatic merge");
+  expect(queue).toContain(
+    "do not enable required claim enforcement without separate approval",
+  );
+});
