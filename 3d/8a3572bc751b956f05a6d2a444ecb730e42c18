@@ -1,0 +1,20 @@
+.claude/skills/next-task/SKILL.md
+  h_d6ab5cbf015cfa 3,18-50,52,54-55
+AGENTS.md
+  h_d6ab5cbf015cfa 29-44
+docs/ipix/tasks-queue.md
+  h_d6ab5cbf015cfa 4-26,45,47-49,76-79,85-86
+tests/ipix-skill-contract.test.ts
+  h_d6ab5cbf015cfa 165-185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d8a3572bc751b956f05a6d2a444ecb730e42c18",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
