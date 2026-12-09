@@ -204,7 +204,7 @@ declare
 begin
   select id into v_session from auth.sessions where user_id=actor order by created_at desc limit 1;
   if v_session is null then raise exception 'No verified session for incomplete approval test'; end if;
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated','session_id',v_session)::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated','session_id',v_session,'is_anonymous',false)::text,true);
 end $$;
 set local role authenticated;
 do $$
