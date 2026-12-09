@@ -36,6 +36,7 @@
       "iPix release image provenance": 3,
       "iPix Mastra Docker runtime": 5,
       "iPix Supabase local replay": 10,
+      "iPix MCP contract": 5,
       "verify": 1
     }
   },

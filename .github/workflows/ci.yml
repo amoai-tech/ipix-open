@@ -1121,12 +1121,35 @@ jobs:
       - if: failure()
         uses: $/.github/actions/stop-on-failure
 
+  # The custom MCP function runs on Deno, not Bun. Keep its frozen SDK contract
+  # in the required verify gate even on changes that the Bun classifier skips.
+  ipix-mcp:
+    name: iPix MCP contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: supabase/functions/mcp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: 2.9.8
+      - run: deno task check
+      - run: deno task test:contract
+      - if: failure()
+        uses: $/.github/actions/stop-on-failure
+
   verify:
     name: verify
     runs-on: ubuntu-latest
     timeout-minutes: 5 # usually seconds
     if: always()
-    needs: [changes, static, api, mobile, app-browser, app-browser-webkit, app-browser-desktop, test, test-total, changed-tests, startup, langgraph-ts, python-harness, python-harness-compose, build, component-list, component-dockerfiles, ipix-release-pin, ipix-mastra-docker, ipix-supabase-local]
+    needs: [changes, static, ipix-mcp, api, mobile, app-browser, app-browser-webkit, app-browser-desktop, test, test-total, changed-tests, startup, langgraph-ts, python-harness, python-harness-compose, build, component-list, component-dockerfiles, ipix-release-pin, ipix-mastra-docker, ipix-supabase-local]
     steps:
       - name: Require every check
         env:
@@ -1134,6 +1157,7 @@ jobs:
           RELEASE_PIN: ${{ needs.ipix-release-pin.result }}
           RELEASE_PIN_REQUIRED: ${{ github.event_name == 'merge_group' || github.event_name == 'pull_request' }}
           CHANGES: ${{ needs.changes.result }}
+          IPIX_MCP_RESULT: ${{ needs.ipix-mcp.result }}
           STATIC_PLAN: ${{ needs.changes.outputs.static }}
           STATIC_RESULT: ${{ needs.static.result }}
           API_PLAN: ${{ needs.changes.outputs.api }}
@@ -1173,6 +1197,10 @@ jobs:
         run: |
           set -euo pipefail
           echo "$RESULTS"
+          if [ "$IPIX_MCP_RESULT" != success ]; then
+            echo "::error::iPix MCP contract must pass."
+            exit 1
+          fi
           if [ "$RELEASE_PIN_REQUIRED" = true ] && [ "$RELEASE_PIN" != success ]; then
             echo "::error::iPix release provenance must pass."
             exit 1
