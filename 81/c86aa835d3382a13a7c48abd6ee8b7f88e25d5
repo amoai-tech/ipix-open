@@ -1,0 +1,22 @@
+config/ipix/README.md
+  h_d6ab5cbf015cfa 40-41
+config/ipix/deployment/nvidia-railway-variables.json
+  h_d6ab5cbf015cfa 1
+docs/ipix/README.md
+  h_d6ab5cbf015cfa 22
+docs/ipix/nvidia-inference.md
+  h_d6ab5cbf015cfa 1-90,94-120
+tests/ipix-nvidia-profile.test.ts
+  h_d6ab5cbf015cfa 13-22,27-30,51-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "81c86aa835d3382a13a7c48abd6ee8b7f88e25d5",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
