@@ -139,7 +139,7 @@ References — REFERENCE ONLY: [RLS](https://supabase.com/docs/guides/database/p
 
 ## 8. Implementation sequence and deliverables
 
-Use existing task owners; no new epics or parallel schema writer. This PR documents the approach only. Existing tasks-claims rollout must be honored; do not claim/unblock the queued inventory task through this documentation PR.
+Use existing task owners; no new epics or parallel schema writer. This PR documents the approach only. Follow [development collaboration](../development.md); respect actual dependencies and existing schema write ownership. This documentation PR does not authorize inventory or schema implementation.
 
 | Step | Existing task | Destination and result | PASS / STOP |
 | --- | --- | --- | --- |

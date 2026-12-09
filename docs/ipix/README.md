@@ -16,7 +16,7 @@ New iPix planning documents use a stable two-digit prefix and a descriptive keba
 | 05 | [Phase 2 — Upgradeable architecture](phase-2-upgradeable-architecture.md) | Proposed — service isolation, upgrade strategy and implementation sequence ([PR #30](https://github.com/amoai-tech/ipix-open/pull/30)). |
 | 06 | [Upstream upgrade automation](upstream-automation.md) | Operating runbook — protected paths, review, publication and recovery. |
 | 07 | [Managed Mastra upgrades](mastra-upgrades.md) | Operating runbook — Renovate, pins, CI and generic harness smoke; not Planner registration. |
-| 08 | [Task queue](tasks-queue.md) | Operating rules — Linear, execution claims, review handoffs and rollout safety. |
+| 08 | [Development workflow](development.md) | Operating rules — Linear, shared PRs, independent workstreams and safe integration. |
 | 09 | [OpenBot v1.2.7 upgrade](upgrade-v1.2.7.md) | Release evidence — recheck current pins and deployed revision. |
 | 10 | [Clean v1.2.2 foundation](clean-v122-foundation.md) | Historical foundation; not a current release instruction. |
 | 11 | [OpenAI + NVIDIA provider choice](nvidia-inference.md) | Operator runbook — opt-in personal AI settings, staging proof and rollback. |

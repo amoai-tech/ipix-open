@@ -7,7 +7,7 @@ description: "Use for independent, evidence-backed completion checks of OpenBot/
 
 **Source — ADAPT:** https://github.com/amoai-tech/ipixai/blob/13bf2af385ebbe68a78c652daf5cffa3db95df24/.agents/skills/task-verifier/SKILL.md
 
-Use [the current standalone ownership contract](../README-ipix.md#architecture-status-and-ownership), actual branch/installed types, live Linear acceptance criteria, and exact PR head. Reopen claims; a reviewer comment, screenshot, or prior chat is not proof by itself.
+Use [the current standalone ownership contract](../README-ipix.md#architecture-status-and-ownership), actual branch/installed types, live Linear acceptance criteria, and exact PR head. Recheck evidence; a reviewer comment, screenshot, or prior chat is not proof by itself.
 
 ## Quick before changes
 

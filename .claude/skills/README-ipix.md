@@ -4,12 +4,12 @@ These are **developer-time Claude Code instructions**, not runtime Bot tools, de
 
 ## Architecture status and ownership
 
-**Target direction, not deployed behavior:** [IPI-1489 architecture PR #3](https://github.com/amoai-tech/ipix-open/pull/3) directs a **standalone iPix application inside `ipix-open`**. At the 2026-11-23 review checkpoint PR #3 was unmerged; **recheck its current state and approved ADR before coding**, rather than assuming either that the migration exists or the PR is still pending. The old [`ipixai` repo](https://github.com/amoai-tech/ipixai) is a **COPY / ADAPT / REFERENCE ONLY migration source**, never a final runtime API or dependent service. Do not silently assume a proposed migration already exists.
+**Target direction, not deployed behavior:** [IPI-1489 architecture PR #3](https://github.com/amoai-tech/ipix-open/pull/3) directs a **standalone iPix application inside `ipix-open`**. PR #3 merged on 2026-11-24; **recheck its current state and approved ADR before coding**. A merged architecture plan is not proof of a deployed migration. The old [`ipixai` repo](https://github.com/amoai-tech/ipixai) is a **COPY / ADAPT / REFERENCE ONLY migration source**, never a final runtime API or dependent service. Do not silently assume a proposed migration already exists.
 
 | Responsibility | Target owner / guard |
 | --- | --- |
 | Browser, conversation, UI, developer skills | Existing OpenBot React/Vite + CopilotKit v2 entry points in `ipix-open` |
-| Bundled generic Mastra harness and migrated Production Planner | Both stay in `ipix-open`; **dedicated Planner service preferred** to isolate tenant tools/credentials from shared `agent-mastra/` (reconcile PR #3 candidate first) |
+| Bundled generic Mastra harness and migrated Production Planner | Both stay in `ipix-open`; approved dedicated `services/ipix-planner/` destination (IPI-1489) to isolate tenant tools/credentials from shared `agent-mastra/` |
 | Workspace conversations and infrastructure | OpenBot Postgres/Intelligence, **separate** from iPix business data |
 | Brands, shoots, assets, approvals, roles | Supabase Auth/Postgres with server authorization and RLS |
 | Images and transformations | Cloudinary; authorized iPix metadata and brand links live in Supabase |
@@ -19,7 +19,7 @@ These are **developer-time Claude Code instructions**, not runtime Bot tools, de
 
 **Approval STOP:** AI proposes → human edits/reviews exact revision → server verifies current actor, tenant, resource, version and permission → one idempotent write → durable readback. Reauthorize on resume/retry; do not trust browser org/user/thread/run IDs, model text, OpenBot session alone, or a shared service token as the iPix actor.
 
-**Source priority:** Current `ipix-open` main + installed package/types → live tests/runtime → pinned upstream documentation → owner-directed PR #3 (until merged) → legacy migration source. Record conflicts instead of quietly copying Next.js code.
+**Source priority:** Current `ipix-open` main + installed package/types → live tests/runtime → pinned upstream documentation → approved ADR and merged PR #3 → legacy migration source. Record conflicts instead of quietly copying Next.js code.
 
 ## Skills and boundaries
 
