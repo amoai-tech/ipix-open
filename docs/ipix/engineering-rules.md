@@ -13,7 +13,7 @@ On other developer machines, use the dedicated sibling `ipix-open-wt/` directory
 - Backups: `/home/sk/openbot-backups/` (never a worktree).
 - Check `git worktree list --porcelain` and existing branches before creating or moving a worktree. Preserve local changes; do not delete worktrees with uncommitted work.
 - If old paths are prunable, verify they are stale before `git worktree prune`. Never prune to conceal an active worktree.
-- Create new worktrees from a verified current `origin/main` without modifying the main checkout.
+- Create new worktrees from the verified current primary PR head or established integration branch; otherwise current `origin/main`. Multiple workstreams per issue are allowed. Do not modify the main checkout.
 
 ## Application boundaries
 
@@ -25,4 +25,4 @@ On other developer machines, use the dedicated sibling `ipix-open-wt/` directory
 
 ## Shipping
 
-Work in the issue-specific worktree. Follow the project's existing Bun/CI scripts, run focused tests and lint before broader checks, verify real user journeys, and retain exact-commit evidence. Do not merge PRs without explicit human approval. Stop if auth, isolation, persistence, legal entitlement, or backend deployment gates remain unproven.
+Work in a separate issue/workstream-specific worktree; follow [development collaboration](development.md). Follow the project's existing Bun/CI scripts, run focused tests and lint before broader checks, verify real user journeys, and retain exact-commit evidence. Do not merge PRs without explicit human approval of the current head and required CI; an approval of an earlier revision is not authorization to merge a changed head. Do not complete or release affected functionality if applicable auth, isolation, persistence, legal entitlement or backend deployment gates remain unproven. Continue authorized independent work with isolated fixtures; never use them as live acceptance evidence.
