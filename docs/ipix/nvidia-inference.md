@@ -23,7 +23,11 @@ No automatic fallback. Verify health and an authenticated synthetic OpenAI run.
 
 ## 2. Opt in on isolated staging
 
-The pinned v1.2.12 documentation supports OPENBOT_PERSONAL_AI=keys for a
+The signed runtime pin is v1.2.12 (release source 91145953e00c36cc91876de6c168b05c11f79d33);
+the checked-in upstream source baseline is v1.2.7. Do not infer runtime
+capabilities from that older source. The exact release documentation at
+https://github.com/CopilotKit/OpenBot/blob/91145953e00c36cc91876de6c168b05c11f79d33/docs/configuration.md#L157
+documents OPENBOT_PERSONAL_AI=keys for a
 person's own API key or OpenAI-compatible address. It preserves the deployment
 default for people without a personal connection. Personal connections may
 take precedence; do not assume shared OpenAI remains selectable afterward.
@@ -32,13 +36,26 @@ Verify the exact signed release, separate database and volume, valid licence,
 and working OpenAI default. Review user-configured endpoints and external
 data transfer risks. Require authorization for the test scope; restrict
 network access to approved destinations where supported. Use synthetic input.
-If policy cannot prevent unauthorized transfer, stop before enabling personal
-AI for customers.
+The variable applies to the entire deployment, not one test user. Use only
+a dedicated staging deployment with synthetic data and authorized QA users.
+Production personal AI is explicitly out of scope until a verified role or
+egress policy constrains connections to authorized users and approved hosts,
+and tenant-data transfer is approved. No such control is proven here. If
+production already has this flag, recommend restoring off/unset with separate
+operator approval.
 
 Merge only the one key in
 [nvidia-railway-variables.json](../../config/ipix/deployment/nvidia-railway-variables.json)
 into staging variables; do not replace the map. The profile does not set a
 global endpoint, model, router or credential.
+
+Before attempting a connection, verify the authenticated staging server
+reports personal AI available=true and Settings exposes the connection
+control. The release client checks this server capability at
+https://github.com/CopilotKit/OpenBot/blob/91145953e00c36cc91876de6c168b05c11f79d33/app/src/lib/ai-connection/can-connect.ts
+but the server implementation is not exposed in the inspected source.
+If false or unavailable, stop and record the exact release and response;
+do not assume the variable is honored.
 
 In Settings → AI providers, use Your AI / Connect another AI. Select
 Any OpenAI-compatible endpoint and enter:
@@ -83,8 +100,9 @@ separate scope; do not build one or a custom picker in this PR.
 v1.2.13 improves the picker; v1.2.14 is newer. Neither proves shared credentials
 work on self-hosted iPix. Handle upgrades separately with backup and migrations.
 
-Production requires separate approval of the exact patch, security review
-and successful staging evidence. Restore the previously recorded
+Production personal AI activation remains out of scope. A separate approved
+security implementation and verified endpoint/role controls are prerequisites;
+staging success and merge approval alone do not authorize activation. Restore the previously recorded
 OPENBOT_PERSONAL_AI setting to disable the opt-in if needed. Review persisted
 personal connection behavior on rollback; never delete credentials or
 customer data automatically. No image/database rollback for a model issue.
