@@ -1,0 +1,16 @@
+docs/ipix/nvidia-inference.md
+  h_d6ab5cbf015cfa 32-54,62,64-65,68,110-112,118-120
+tests/ipix-nvidia-profile.test.ts
+  h_d6ab5cbf015cfa 13-37,60-72,74-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f73e52bbc8f23edb0e577794660bbb643780745a",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
