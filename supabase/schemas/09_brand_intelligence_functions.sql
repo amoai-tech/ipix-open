@@ -115,6 +115,11 @@ begin
   if ipix_private.valid_brand_draft(v_draft.draft_profile,v_draft.draft_scores) is not true then
     return jsonb_build_object('ok',false,'code','INVALID_DRAFT');
   end if;
+  -- A human may reject an incomplete candidate. Approval requires every required claim.
+  if p_decision = 'approved'
+    and jsonb_array_length(coalesce(v_draft.draft_profile->'missingClaims','[]'::jsonb)) > 0 then
+    return jsonb_build_object('ok',false,'code','INCOMPLETE_DRAFT');
+  end if;
   insert into public.brand_profile_approvals(brand_id,draft_id,decision,decided_by)
     values(p_brand_id,v_draft.id,p_decision,v_actor) returning id into v_approval;
   if p_decision='approved' then
@@ -179,6 +184,8 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
   select ipix_private.get_approved_brand_intelligence(p_brand_id)
 $$;
 
+comment on function ipix_private.stage_brand_intelligence_draft(uuid,text,jsonb,jsonb,uuid) is 'Trusted server staging only. p_staged_by must be the verified actor; never accept it from a browser or model.';
+comment on function ipix_private.decide_brand_intelligence_draft(uuid,text,text) is 'Human approval or rejection only. Approval requires a complete draft; rejection may close an incomplete candidate.';
 revoke all on function ipix_private.stage_brand_intelligence_draft(uuid,text,jsonb,jsonb,uuid), public.stage_brand_intelligence_draft(uuid,text,jsonb,jsonb,uuid) from public,anon,authenticated,service_role;
 revoke all on function ipix_private.get_brand_draft_snapshot(uuid),public.get_brand_draft_snapshot(uuid),ipix_private.decide_brand_intelligence_draft(uuid,text,text),public.approve_brand_intelligence_draft(uuid,text),public.reject_brand_intelligence_draft(uuid,text),ipix_private.get_approved_brand_intelligence(uuid),public.get_approved_brand_intelligence(uuid) from public,anon,authenticated,service_role;
 grant execute on function ipix_private.stage_brand_intelligence_draft(uuid,text,jsonb,jsonb,uuid),public.stage_brand_intelligence_draft(uuid,text,jsonb,jsonb,uuid) to service_role;

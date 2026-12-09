@@ -82,6 +82,10 @@ declare
   metric text;
   row_data jsonb;
   seen text[] := array[]::text[];
+  missing_claims jsonb;
+  missing_item jsonb;
+  missing_keys text[] := array[]::text[];
+  required_claims text[] := array['tagline','category','targetAudience'];
   required_metrics text[] := array['visual','audience','consistency','commerce_readiness'];
   metrics text[] := required_metrics || array['brand_clarity','content_strength','social_presence','digital_experience','sustainability_signal','photography_readiness'];
 begin
@@ -100,13 +104,32 @@ begin
     or jsonb_typeof(p_profile->'scores') is distinct from 'object'
     or p_profile ?| array['_draft_scores','_lifecycle','_workflow_run_id']
   then return false; end if;
+  -- Explicit missing required claims are allowed at staging. Approval requires none.
+  missing_claims := coalesce(p_profile->'missingClaims','[]'::jsonb);
+  if jsonb_typeof(missing_claims) is distinct from 'array'
+    or jsonb_array_length(missing_claims) > cardinality(required_claims)
+  then return false; end if;
+  for missing_item in select value from jsonb_array_elements(missing_claims) loop
+    if jsonb_typeof(missing_item) is distinct from 'object'
+      or jsonb_typeof(missing_item->'claim') is distinct from 'string'
+      or coalesce(missing_item->>'claim','') not in ('tagline','category','targetAudience')
+      or missing_item->>'claim' = any(missing_keys)
+      or jsonb_typeof(missing_item->'reason') is distinct from 'string'
+      or length(btrim(coalesce(missing_item->>'reason',''))) not between 1 and 500
+    then return false; end if;
+    missing_keys := array_append(missing_keys, missing_item->>'claim');
+  end loop;
   if exists (select 1 from jsonb_array_elements(p_profile->'visualIdentity'->'colors') as c(value) where jsonb_typeof(c.value) <> 'string')
     or jsonb_array_length(p_scores) not between 4 and 10
   then return false; end if;
 
   foreach claim_key in array array['tagline','category','targetAudience','overview','brandVoice','mission','vision','uvp','positioning','brandPersonality'] loop
     claim := p_profile->claim_key;
-    if claim is null and claim_key not in ('tagline','category','targetAudience') then continue; end if;
+    if claim is null then
+      if claim_key = any(required_claims) and not (claim_key = any(missing_keys)) then return false; end if;
+      continue;
+    end if;
+    if claim_key = any(missing_keys) then return false; end if;
     if jsonb_typeof(claim) is distinct from 'object'
       or jsonb_typeof(claim->'value') is distinct from 'string'
       or length(btrim(coalesce(claim->>'value',''))) not between 1 and 2000
@@ -137,4 +160,5 @@ begin
   return true;
 end;
 $$;
+comment on function ipix_private.valid_brand_draft(jsonb,jsonb) is 'Allows explicit missing required claims at staging; approval requires missingClaims to be empty.';
 revoke all on function ipix_private.valid_brand_evidence(jsonb), ipix_private.valid_brand_draft(jsonb,jsonb) from public, anon, authenticated, service_role;

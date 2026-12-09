@@ -14,7 +14,7 @@ migration_checksums="$(cat <<'CHECKSUMS'
 ebead4a6b0711850495a99de530a58c8197fa8b3ca8de87a724d764abaa53353  20261207135600_core_schema_quality.sql
 040ae4bd6b4c5635d41be839d94b0cf9a67ce1baa9e48069d1cb2ec29f99bb46  20261207165000_seed_shot_type_references.sql
 70aa71ff7de55ff761178de6b38b5ccd51ddddcda945fb014534c60b1fed6ebb  20261207180045_core_reference_media.sql
-d4ea0fad178c6d8e90386bfafb52630fcb9524ceb4522eae6fd3328d86e83744  20261208012527_core_brand_intelligence.sql
+3c44363fb87c430197715383f8c3bfaac21a780fe900862a90da257655f6d755  20261208012527_core_brand_intelligence.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")

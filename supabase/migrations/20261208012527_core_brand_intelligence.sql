@@ -1,3 +1,5 @@
+-- Release ordering: apply after 20261207180045_core_reference_media.sql.
+-- Brand Intelligence is additive; it does not replace the media release.
 -- Bound migration lock waits on existing brands and Auth tables.
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
@@ -144,6 +146,11 @@ begin
   end if;
   if ipix_private.valid_brand_draft(v_draft.draft_profile,v_draft.draft_scores) is not true then
     return jsonb_build_object('ok',false,'code','INVALID_DRAFT');
+  end if;
+  -- A human may reject an incomplete candidate. Approval requires every required claim.
+  if p_decision = 'approved'
+    and jsonb_array_length(coalesce(v_draft.draft_profile->'missingClaims','[]'::jsonb)) > 0 then
+    return jsonb_build_object('ok',false,'code','INCOMPLETE_DRAFT');
   end if;
   insert into public.brand_profile_approvals(brand_id,draft_id,decision,decided_by)
     values(p_brand_id,v_draft.id,p_decision,v_actor) returning id into v_approval;
@@ -298,6 +305,10 @@ declare
   metric text;
   row_data jsonb;
   seen text[] := array[]::text[];
+  missing_claims jsonb;
+  missing_item jsonb;
+  missing_keys text[] := array[]::text[];
+  required_claims text[] := array['tagline','category','targetAudience'];
   required_metrics text[] := array['visual','audience','consistency','commerce_readiness'];
   metrics text[] := required_metrics || array['brand_clarity','content_strength','social_presence','digital_experience','sustainability_signal','photography_readiness'];
 begin
@@ -316,13 +327,32 @@ begin
     or jsonb_typeof(p_profile->'scores') is distinct from 'object'
     or p_profile ?| array['_draft_scores','_lifecycle','_workflow_run_id']
   then return false; end if;
+  -- Explicit missing required claims are allowed at staging. Approval requires none.
+  missing_claims := coalesce(p_profile->'missingClaims','[]'::jsonb);
+  if jsonb_typeof(missing_claims) is distinct from 'array'
+    or jsonb_array_length(missing_claims) > cardinality(required_claims)
+  then return false; end if;
+  for missing_item in select value from jsonb_array_elements(missing_claims) loop
+    if jsonb_typeof(missing_item) is distinct from 'object'
+      or jsonb_typeof(missing_item->'claim') is distinct from 'string'
+      or coalesce(missing_item->>'claim','') not in ('tagline','category','targetAudience')
+      or missing_item->>'claim' = any(missing_keys)
+      or jsonb_typeof(missing_item->'reason') is distinct from 'string'
+      or length(btrim(coalesce(missing_item->>'reason',''))) not between 1 and 500
+    then return false; end if;
+    missing_keys := array_append(missing_keys, missing_item->>'claim');
+  end loop;
   if exists (select 1 from jsonb_array_elements(p_profile->'visualIdentity'->'colors') as c(value) where jsonb_typeof(c.value) <> 'string')
     or jsonb_array_length(p_scores) not between 4 and 10
   then return false; end if;
 
   foreach claim_key in array array['tagline','category','targetAudience','overview','brandVoice','mission','vision','uvp','positioning','brandPersonality'] loop
     claim := p_profile->claim_key;
-    if claim is null and claim_key not in ('tagline','category','targetAudience') then continue; end if;
+    if claim is null then
+      if claim_key = any(required_claims) and not (claim_key = any(missing_keys)) then return false; end if;
+      continue;
+    end if;
+    if claim_key = any(missing_keys) then return false; end if;
     if jsonb_typeof(claim) is distinct from 'object'
       or jsonb_typeof(claim->'value') is distinct from 'string'
       or length(btrim(coalesce(claim->>'value',''))) not between 1 and 2000
@@ -619,6 +649,10 @@ revoke all on table "public"."brand_scores" from "postgres";
 grant delete, insert, maintain, references, select, trigger, truncate, update
   on table "public"."brand_scores"
   to "postgres";
+
+comment on function ipix_private.valid_brand_draft(jsonb,jsonb) is 'Allows explicit missing required claims at staging; approval requires missingClaims to be empty.';
+comment on function ipix_private.stage_brand_intelligence_draft(uuid,text,jsonb,jsonb,uuid) is 'Trusted server staging only. p_staged_by must be the verified actor; never accept it from a browser or model.';
+comment on function ipix_private.decide_brand_intelligence_draft(uuid,text,text) is 'Human approval or rejection only. Approval requires a complete draft; rejection may close an incomplete candidate.';
 
 -- Explicit ACL contract also holds under different target default privileges.
 revoke all on table public.brand_intake_drafts, public.brand_profile_approvals, public.brand_scores from public, anon, authenticated, service_role;

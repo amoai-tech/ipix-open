@@ -153,4 +153,77 @@ begin
   end loop;
 end $$;
 reset role;
+-- Explicit missing claims: staging is allowed; approval is blocked; rejection is allowed.
+savepoint missing_claims;
+do $$
+declare
+  items jsonb := current_setting('ipix.brand_qa')::jsonb->'fixtures';
+  profile jsonb;
+  scores jsonb;
+  invalid jsonb;
+begin
+  profile := (items->0->'profile') - 'tagline'
+    || '{"missingClaims":[{"claim":"tagline","reason":"Website does not publish a tagline."}]}'::jsonb;
+  scores := items->0->'score_rows';
+  if ipix_private.valid_brand_draft(profile,scores) is not true then
+    raise exception 'Explicit missing claim rejected';
+  end if;
+  foreach invalid in array array[
+    profile || '{"missingClaims":[{"claim":"overview","reason":"optional claim"}]}'::jsonb,
+    profile || '{"missingClaims":[{"claim":"tagline","reason":""}]}'::jsonb,
+    profile || '{"missingClaims":[{"claim":"tagline","reason":"x"},{"claim":"tagline","reason":"y"}]}'::jsonb,
+    profile || '{"missingClaims":[{"claim":"tagline","reason":"x"}]}'::jsonb || jsonb_build_object('tagline',items->0->'profile'->'tagline'),
+    profile - 'missingClaims'
+  ] loop
+    if ipix_private.valid_brand_draft(invalid,scores) is distinct from false then
+      raise exception 'Invalid missing-claims contract accepted';
+    end if;
+  end loop;
+  perform set_config('ipix.missing_profile',profile::text,true);
+  perform set_config('ipix.missing_scores',scores::text,true);
+end $$;
+set local role service_role;
+do $$
+declare
+  result jsonb;
+  actor uuid := current_setting('ipix.actor_a')::uuid;
+  brand uuid := current_setting('ipix.brand_a')::uuid;
+begin
+  result := public.stage_brand_intelligence_draft(brand,'brand-qa-missing',
+    current_setting('ipix.missing_profile')::jsonb,current_setting('ipix.missing_scores')::jsonb,actor);
+  if result->>'code' is distinct from 'STAGED' then
+    raise exception 'Incomplete draft was not staged: %',result;
+  end if;
+  perform set_config('ipix.missing_hash',result->>'draftHash',true);
+end $$;
+reset role;
+do $$
+declare
+  actor uuid := current_setting('ipix.actor_a')::uuid;
+  v_session uuid;
+begin
+  select id into v_session from auth.sessions where user_id=actor order by created_at desc limit 1;
+  if v_session is null then raise exception 'No verified session for incomplete approval test'; end if;
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated','session_id',v_session)::text,true);
+end $$;
+set local role authenticated;
+do $$
+declare
+  result jsonb;
+  brand uuid := current_setting('ipix.brand_a')::uuid;
+  v_hash text := current_setting('ipix.missing_hash');
+begin
+  result := public.approve_brand_intelligence_draft(brand,v_hash);
+  if result->>'code' is distinct from 'INCOMPLETE_DRAFT' then
+    raise exception 'Incomplete draft approval was not blocked: %',result;
+  end if;
+  result := public.reject_brand_intelligence_draft(brand,v_hash);
+  if result->>'code' is distinct from 'REJECTED' then
+    raise exception 'Incomplete draft rejection failed: %',result;
+  end if;
+end $$;
+reset role;
+rollback to savepoint missing_claims;
+release savepoint missing_claims;
+
 commit;
