@@ -1,0 +1,14 @@
+docs/ipix/nvidia-inference.md
+  h_d6ab5cbf015cfa 26-30,39-45,52-59,103-105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8bffbae00b8ab2b738adea2dfa1c6b5342abf0c4",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
