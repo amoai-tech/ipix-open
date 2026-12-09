@@ -37,10 +37,7 @@
           ]
         },
         "visualIdentity": {
-          "colors": [
-            "#E5D8C2",
-            "#25352D"
-          ],
+          "colors": ["#E5D8C2", "#25352D"],
           "mood": "warm minimal studio"
         },
         "scores": {
@@ -165,10 +162,7 @@
           ]
         },
         "visualIdentity": {
-          "colors": [
-            "#F1EFE4",
-            "#52745F"
-          ],
+          "colors": ["#F1EFE4", "#52745F"],
           "mood": "clean botanical still life"
         },
         "scores": {
@@ -293,10 +287,7 @@
           ]
         },
         "visualIdentity": {
-          "colors": [
-            "#D9D9D9",
-            "#232323"
-          ],
+          "colors": ["#D9D9D9", "#232323"],
           "mood": "neutral luxury detail"
         },
         "scores": {
@@ -421,10 +412,7 @@
           ]
         },
         "visualIdentity": {
-          "colors": [
-            "#C9B69D",
-            "#EEE7DC"
-          ],
+          "colors": ["#C9B69D", "#EEE7DC"],
           "mood": "soft natural interiors"
         },
         "scores": {

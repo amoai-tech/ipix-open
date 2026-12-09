@@ -132,9 +132,8 @@ begin
     seen := array_append(seen, metric);
   end loop;
   if not (required_metrics <@ seen) then return false; end if;
-  foreach metric in array metrics loop
-    if (p_profile->'scores') ? metric and not (metric = any(seen)) then return false; end if;
-  end loop;
+  if exists (select 1 from jsonb_object_keys(p_profile->'scores') as k(key)
+      where not (k.key = any(seen))) then return false; end if;
   return true;
 end;
 $$;

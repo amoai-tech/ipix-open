@@ -209,6 +209,22 @@ def check_shoot_http(ta, tb, te, fixtures):
     print(f"PASS: {checks} real shoot HTTP requests; exact approval, cross-tenant/revoked denial, concurrent save, rejection, invalid child rollback and readback.")
 
 
+def brand_args(row):
+    return {"p_brand_id": row["brand_id"]}
+
+
+def decide_args(row):
+    return brand_args(row) | {"p_expected_draft_hash": row["hash"]}
+
+
+def brand_read(row, token):
+    return shoot_rpc("get_approved_brand_intelligence", token, brand_args(row))
+
+
+def brand_snapshot(row, token):
+    return shoot_rpc("get_brand_draft_snapshot", token, brand_args(row))
+
+
 def check_brand_http(ta, tb, te, fixtures):
     old_a, old_b, current_a, current_b = (
         fixtures["brand-qa-" + k] for k in ("fashion", "beauty", "jewelry", "home")
@@ -216,26 +232,14 @@ def check_brand_http(ta, tb, te, fixtures):
     source = json.loads((Path(__file__).parent / "fixtures/brand_intelligence.json").read_text())
     synthetic = {f["fixture_key"]: f for f in source["fixtures"]}
 
-    def brand_args(row):
-        return {"p_brand_id": row["brand_id"]}
-
-    def decide_args(row):
-        return brand_args(row) | {"p_expected_draft_hash": row["hash"]}
-
-    def read(row, token):
-        return shoot_rpc("get_approved_brand_intelligence", token, brand_args(row))
-
-    def snapshot(row, token):
-        return shoot_rpc("get_brand_draft_snapshot", token, brand_args(row))
-
-    assert snapshot(current_a, ta)["hash"] == current_a["hash"]
-    assert snapshot(current_b, tb)["hash"] == current_b["hash"]
-    assert snapshot(current_a, ta)["draft"]["name"] == synthetic["jewelry"]["profile"]["name"]
-    assert snapshot(current_b, ta)["code"] == "NOT_FOUND"
-    assert snapshot(current_a, te)["code"] == "NOT_FOUND"
-    assert read(current_a, tb)["code"] == "NOT_FOUND"
-    assert read(current_a, ta)["profile"] is None
-    assert read(current_b, tb)["scores"] == []
+    assert brand_snapshot(current_a, ta)["hash"] == current_a["hash"]
+    assert brand_snapshot(current_b, tb)["hash"] == current_b["hash"]
+    assert brand_snapshot(current_a, ta)["draft"]["name"] == synthetic["jewelry"]["profile"]["name"]
+    assert brand_snapshot(current_b, ta)["code"] == "NOT_FOUND"
+    assert brand_snapshot(current_a, te)["code"] == "NOT_FOUND"
+    assert brand_read(current_a, tb)["code"] == "NOT_FOUND"
+    assert brand_read(current_a, ta)["profile"] is None
+    assert brand_read(current_b, tb)["scores"] == []
     for name in ("get_brand_draft_snapshot", "get_approved_brand_intelligence"):
         shoot_rpc(name, None, brand_args(current_a), (401, 403, 404))
     stage = brand_args(current_a) | {
@@ -256,14 +260,20 @@ def check_brand_http(ta, tb, te, fixtures):
     assert shoot_rpc(approve, ta, decide_args(old_a))["code"] == "STALE_DRAFT"
     assert shoot_rpc(reject, tb, decide_args(old_b))["code"] == "STALE_DRAFT"
     assert shoot_rpc(approve, ta, brand_args(current_a) | {"p_expected_draft_hash": "0"*64})["code"] == "STALE_DRAFT"
+    check_brand_decisions(ta, tb, current_a, current_b, synthetic)
+
+
+def check_brand_decisions(ta, tb, current_a, current_b, synthetic):
+    approve = "approve_brand_intelligence_draft"
+    reject = "reject_brand_intelligence_draft"
     # Two genuine HTTP decisions race on the same exact revision; only one final record.
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda _: shoot_rpc(approve, ta, decide_args(current_a)), range(2)))
     assert {r["code"] for r in results} == {"APPROVED", "ALREADY_APPROVED"}
     assert results[0]["approvalId"] == results[1]["approvalId"]
     assert shoot_rpc(reject, ta, decide_args(current_a))["code"] == "DECISION_FINALIZED"
-    assert snapshot(current_a, ta)["draft"] is None
-    saved = read(current_a, ta)
+    assert brand_snapshot(current_a, ta)["draft"] is None
+    saved = brand_read(current_a, ta)
     assert saved["profile"] == synthetic["jewelry"]["profile"]
     assert saved["hash"] == current_a["hash"] and saved["revision"] == current_a["revision"]
     assert sorted(saved["scores"], key=lambda r: r["score_type"]) == sorted(
@@ -272,8 +282,8 @@ def check_brand_http(ta, tb, te, fixtures):
     assert shoot_rpc(reject, tb, decide_args(current_b))["code"] == "REJECTED"
     assert shoot_rpc(reject, tb, decide_args(current_b))["code"] == "ALREADY_REJECTED"
     assert shoot_rpc(approve, tb, decide_args(current_b))["code"] == "DECISION_FINALIZED"
-    assert snapshot(current_b, tb)["draft"] is None
-    assert read(current_b, tb)["profile"] is None and read(current_b, tb)["scores"] == []
+    assert brand_snapshot(current_b, tb)["draft"] is None
+    assert brand_read(current_b, tb)["profile"] is None and brand_read(current_b, tb)["scores"] == []
     print(f"PASS: {checks} real Brand DNA HTTP requests; exact hash, tenant isolation, stale revision, concurrent approval, replay, rejection and readback.")
 
 

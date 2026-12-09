@@ -14,7 +14,7 @@ migration_checksums="$(cat <<'CHECKSUMS'
 ebead4a6b0711850495a99de530a58c8197fa8b3ca8de87a724d764abaa53353  20261207135600_core_schema_quality.sql
 040ae4bd6b4c5635d41be839d94b0cf9a67ce1baa9e48069d1cb2ec29f99bb46  20261207165000_seed_shot_type_references.sql
 70aa71ff7de55ff761178de6b38b5ccd51ddddcda945fb014534c60b1fed6ebb  20261207180045_core_reference_media.sql
-5dda7d4d84986e3bd1aca8606dd03f2993412faa3bd664051ac8daaf0f37d1e5  20261208012527_core_brand_intelligence.sql
+08fb048e63f71fd6122f04f2665f82ba4852c95aeadfafe5f3577fe48018f82c  20261208012527_core_brand_intelligence.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -241,6 +241,8 @@ docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_E
 python3 -I "$root/supabase/tests/brand_intelligence_fixture.py" | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
 local_psql "select jsonb_object_agg(workflow_run_id,jsonb_build_object('brand_id',brand_id,'revision',revision,'hash',draft_hash)) from public.brand_intake_drafts where workflow_run_id like 'brand-qa-%';" >"$scratch/brand-fixtures.json"
 python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" brand "$scratch/identity-session.json" "$scratch/brand-fixtures.json"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/brand_intelligence_finalized.sql"
+echo "PASS: superseded same/cross-run and finalized stage replays rejected."
 [[ "$(local_psql 'select count(*) from public.brand_intake_drafts;')" == 4 ]]
 [[ "$(local_psql 'select count(*) from public.brand_profile_approvals;')" == 2 ]]
 [[ "$(local_psql 'select count(*) from public.brand_scores;')" == 5 ]]

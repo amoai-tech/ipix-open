@@ -64,6 +64,8 @@ begin
     end loop;
     foreach invalid in array array[
       jsonb_set(profile,'{scores,visual}','101'::jsonb),
+      jsonb_set(profile,'{scores,unknown_score}','9999'::jsonb),
+      jsonb_set(profile,'{scores,foo}','"bar"'::jsonb),
       jsonb_set(profile,'{sourceUrl}','"javascript:alert(1)"'::jsonb),
       jsonb_set(profile,'{tagline,evidence}','[]'::jsonb),
       profile-'category',
@@ -73,6 +75,36 @@ begin
     end loop;
   end loop;
 end $$;
+-- Same-run X -> Y -> X replay: rollback the test-only revisions before normal QA.
+savepoint same_run_replay;
+set local role service_role;
+do $$
+declare
+  items jsonb := current_setting('ipix.brand_qa')::jsonb->'fixtures';
+  brand uuid := current_setting('ipix.brand_a')::uuid;
+  actor uuid := current_setting('ipix.actor_a')::uuid;
+  x jsonb := items->0;
+  y jsonb := items->2;
+  result jsonb;
+begin
+  result := public.stage_brand_intelligence_draft(brand,'brand-qa-same-run',
+    jsonb_set(x->'profile','{scores,unknown_score}','9999'::jsonb),x->'score_rows',actor);
+  if result->>'code' is distinct from 'INVALID_DRAFT' then
+    raise exception 'Unknown score accepted by stage RPC';
+  end if;
+  result := public.stage_brand_intelligence_draft(brand,'brand-qa-same-run',x->'profile',x->'score_rows',actor);
+  if result->>'code' is distinct from 'STAGED' then raise exception 'Same-run X stage failed'; end if;
+  result := public.stage_brand_intelligence_draft(brand,'brand-qa-same-run',y->'profile',y->'score_rows',actor);
+  if result->>'code' is distinct from 'STAGED' or result->>'revision' is distinct from '2' then
+    raise exception 'Same-run Y stage failed';
+  end if;
+  result := public.stage_brand_intelligence_draft(brand,'brand-qa-same-run',x->'profile',x->'score_rows',actor);
+  if result is distinct from '{"ok":false,"code":"STALE_DRAFT"}'::jsonb then
+    raise exception 'Superseded same-run replay incorrectly accepted';
+  end if;
+end $$;
+rollback to savepoint same_run_replay;
+release savepoint same_run_replay;
 set local role service_role;
 do $$
 declare
@@ -107,6 +139,16 @@ begin
     if public.stage_brand_intelligence_draft(case when actor=a then bb else ba end,run_id,item->'profile',item->'score_rows',
       case when actor=a then b else a end)->>'code' is distinct from 'REVISION_CONFLICT' then
       raise exception 'Run reused by another brand';
+    end if;
+  end loop;
+  for item in select value from jsonb_array_elements(current_setting('ipix.brand_qa')::jsonb->'fixtures')
+      where value->>'fixture_key' in ('fashion','beauty') loop
+    actor := case when item->>'fixture_key'='fashion' then a else b end;
+    brand := case when actor=a then ba else bb end;
+    replay := public.stage_brand_intelligence_draft(brand,'brand-qa-' || (item->>'fixture_key'),
+      item->'profile',item->'score_rows',actor);
+    if replay is distinct from '{"ok":false,"code":"STALE_DRAFT"}'::jsonb then
+      raise exception 'Superseded cross-run replay incorrectly accepted';
     end if;
   end loop;
 end $$;

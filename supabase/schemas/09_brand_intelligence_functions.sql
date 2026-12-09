@@ -9,6 +9,7 @@ declare
   v_revision integer;
   v_id uuid;
   v_existing public.brand_intake_drafts%rowtype;
+  v_decision text;
 begin
   if p_brand_id is null or p_staged_by is null
     or length(btrim(coalesce(p_workflow_run_id,''))) not between 1 and 256
@@ -32,6 +33,15 @@ begin
   v_hash := encode(extensions.digest(jsonb_build_object('profile',p_profile,'scores',p_scores,'workflowRunId',p_workflow_run_id)::text,'sha256'),'hex');
   select * into v_existing from public.brand_intake_drafts where brand_id=p_brand_id and draft_hash=v_hash;
   if found then
+    -- An idempotent retry is pending only if it is still the latest undecided draft.
+    if exists (select 1 from public.brand_intake_drafts
+        where brand_id=p_brand_id and revision>v_existing.revision) then
+      return jsonb_build_object('ok',false,'code','STALE_DRAFT');
+    end if;
+    select decision into v_decision from public.brand_profile_approvals where draft_id=v_existing.id;
+    if found then
+      return jsonb_build_object('ok',false,'code','DECISION_FINALIZED','decision',v_decision);
+    end if;
     return jsonb_build_object('ok',true,'code','ALREADY_STAGED','draftId',v_existing.id,'revision',v_existing.revision,'draftHash',v_hash);
   end if;
   select coalesce(max(revision),0)+1 into v_revision from public.brand_intake_drafts where brand_id=p_brand_id;
