@@ -37,8 +37,8 @@ Fintech example. Upstream examples remain unchanged for upgrades and comparison.
 - The model and built-in skill instructions retain the upstream supported
   schema; verify the configured credential can access the model at runtime.
 - The opt-in [NVIDIA Railway settings](deployment/nvidia-railway-variables.json)
-  restore inference through native OpenBot configuration only after operator
-  review. See the [cutover and rollback runbook](../../docs/ipix/nvidia-inference.md).
+  enable native personal AI connections without replacing the shared OpenAI
+  default, only after operator security review. See the [connection and rollback runbook](../../docs/ipix/nvidia-inference.md).
 - Rollback: restore the previous TENANT_PACKAGE_DIR and rebuild/restart the
   frontend and server. Use the verified backup for state restoration only if
   necessary; never delete existing volumes to switch packages.

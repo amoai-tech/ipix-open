@@ -10,11 +10,24 @@ const profile = JSON.parse(
 ) as Record<string, string>;
 const model = "nvidia/nemotron-3.5-lightning-30b-a3b";
 
+const forbiddenGlobalOverrides = {
+  OPENAI_BASE_URL: "https://integrate.api.nvidia.com/v1",
+  // Railway reference syntax is literal, not a JavaScript interpolation.
+  OPENAI_API_KEY: `\${{ NVIDIA_API_KEY }}`,
+  COPILOTKIT_OPENAI_API: "chat",
+  BOT_PROVIDER: "openai",
+  BOT_MODEL: model,
+  ROUTER_MODEL: model,
+};
+
 // Conservative guard for the tracked templates, not a general shell parser.
 function activeRoutingDefaults(dockerfile: string, env: string): string[] {
   const found = new Set<string>();
   const declarations = dockerfile.replace(/\\\r?\n/g, " ");
-  for (const [name, value] of Object.entries(profile)) {
+  for (const [name, value] of Object.entries({
+    ...forbiddenGlobalOverrides,
+    ...profile,
+  })) {
     for (const line of declarations.split("\n")) {
       if (
         /^\s*(ENV|ARG)\s/i.test(line) &&
@@ -35,17 +48,9 @@ function activeRoutingDefaults(dockerfile: string, env: string): string[] {
   return [...found];
 }
 
-describe("opt-in iPix NVIDIA deployment profile", () => {
-  test("uses the documented native Chat Completions route for Bots and router", () => {
-    expect(profile).toEqual({
-      OPENAI_BASE_URL: "https://integrate.api.nvidia.com/v1",
-      // Railway reference syntax is literal, not a JavaScript interpolation.
-      OPENAI_API_KEY: `\${{ NVIDIA_API_KEY }}`,
-      COPILOTKIT_OPENAI_API: "chat",
-      BOT_PROVIDER: "openai",
-      BOT_MODEL: model,
-      ROUTER_MODEL: model,
-    });
+describe("opt-in iPix personal AI connection profile", () => {
+  test("opts into native personal keys without replacing the shared provider", () => {
+    expect(profile).toEqual({ OPENBOT_PERSONAL_AI: "keys" });
   });
 
   test("keeps the shared package default and credential reference unchanged", () => {
