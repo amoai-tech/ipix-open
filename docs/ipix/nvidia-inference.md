@@ -29,7 +29,29 @@ embeddings and the future private Planner are separate; do not redirect them.
    allowlist and the deployment revision. If rollback credentials cannot be
    restored, stop. Do not use the OpenAI key against NVIDIA, or the NVIDIA key
    against OpenAI.
-3. In Railway, merge only the six settings in
+3. Before staging any changes, inspect the credential dependency graph in the
+   Railway dashboard and the deployed release's configuration. Identify all
+   direct and transitive references to `OPENAI_API_KEY`, including
+   `VOICE_API_KEY`, transcription, image, embeddings and any other non-chat
+   consumers. For each enabled non-chat consumer, pin its supported independent
+   credential to the preserved OpenAI reference (or retain its existing
+   independent provider). Do not copy the literal key into the PR or a log.
+   If any consumer cannot be isolated, or its credential source cannot be
+   verified, stop before applying the NVIDIA profile. Record the reviewed
+   reference changes and their previous values securely for rollback.
+4. **Hard stop before cutover:** use the exact deployed release's native
+   model/credential resolution to verify every affected built-in Bot, router,
+   startup model probe and fallback resolves the NVIDIA model and NVIDIA key
+   reference, including the tenant package's `default_model` and
+   `credential_secret_ref` and any persisted admin, Bot or conversation
+   selections. Verify with source inspection or isolated synthetic runtime
+   using non-sensitive fixtures and redacted diagnostics, not by sending the
+   old key to NVIDIA. If the shared package default `gpt-5.6-terra` or stored
+   OpenAI credential can win on any path, do not apply this fragment. First
+   submit a reviewed environment-specific package/credential override using
+   the native loader, and repeat the gate. Unknown precedence is a failure
+   of this gate, not permission to try production.
+5. In Railway, merge only the six settings in
    [nvidia-railway-variables.json](../../config/ipix/deployment/nvidia-railway-variables.json)
    into the existing service variables. Use individual variable edits or merge
    into the existing Raw Editor document; never replace the complete variable
@@ -37,12 +59,13 @@ embeddings and the future private Planner are separate; do not redirect them.
    not the literal secret. Confirm the reference resolves in the intended service
    without displaying the resolved key. If sealed variables prevent a safe
    reference or backup, stop and ask the credential owner.
-4. Review the staged patch before applying it. The only intended variables are
+6. Review the staged patch before applying it. The intended routing variables are
    `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `COPILOTKIT_OPENAI_API`,
-   `BOT_PROVIDER`, `BOT_MODEL` and `ROUTER_MODEL`. No unrelated secret, auth,
+   `BOT_PROVIDER`, `BOT_MODEL` and `ROUTER_MODEL`, plus only the explicitly
+   reviewed independent credential references from step 3. No unrelated secret, auth,
    database, volume, domain or deploy setting should change. Apply only to
    authorized staging.
-5. The native `BOT_MODEL` is the operator default for built-in Bots while the
+7. The native `BOT_MODEL` is the operator default for built-in Bots while the
    model is listed. The router is explicitly the same NVIDIA model. Keep
    `config/ipix/model.yaml` unchanged so ordinary builds cannot switch provider
    unexpectedly. In Admin → AI providers inspect the allowed models, the actual
@@ -84,13 +107,17 @@ embeddings and the future private Planner are separate; do not redirect them.
 Production is a separate explicit approval, after successful staging tests,
 security/data-transfer entitlement review, and independent release verification.
 A GitHub merge does not authorize changing Railway variables. Stage the same
-six settings on the intended pilot service and review the patch before approval.
+six settings on the intended pilot service only after repeating the pre-cutover
+credential and model gates, and review any independent credential reference
+changes before approval.
 Verify the approved production revision and authenticated synthetic user journey
 after deployment; do not reuse a staging session or customer data.
 
 If the new configuration fails, stop affected inference. Restore the prior
 credential/reference and all five routing settings together (remove keys
-that were absent), and the previous native model allowlist if changed.
+that were absent), the independent credential references changed during cutover,
+and the previous native model allowlist if changed. Restore together, not in
+separate deploys.
 Confirm the endpoint and credential match before deploying any rollback.
 An exhausted OpenAI account is not a working fallback: obtain separate
 approval before restoring billable OpenAI inference. Do not automatically
