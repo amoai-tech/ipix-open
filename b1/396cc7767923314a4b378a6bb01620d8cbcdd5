@@ -1,0 +1,16 @@
+scripts/ipix-supabase-local-smoke.sh
+  h_d6ab5cbf015cfa 17
+supabase/migrations/20261208012527_core_brand_intelligence.sql
+  h_d6ab5cbf015cfa 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b1396cc7767923314a4b378a6bb01620d8cbcdd5",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
