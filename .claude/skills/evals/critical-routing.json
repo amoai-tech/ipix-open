@@ -85,6 +85,20 @@
       "shouldTrigger": false,
       "prompt": "Read the existing OpenBot UI copy and correct a one-word spelling error. No architecture or library choice is involved.",
       "expected": "Should not load Ponytail for an ordinary one-word copy fix."
+    },
+    {
+      "id": "tasks-shared-pr",
+      "skill": "tasks",
+      "shouldTrigger": true,
+      "prompt": "Two authorized agents independently prepare Mastra and QA slices for the same iPix Linear issue, before a primary PR exists. One sees a concurrent branch creation conflict. Deliver both contributions without a task reservation or competing PR.",
+      "expected": "Post scope and check competing work before edits with offline fallback; start locally without remote refs; reuse the established primary or one ipi-NNNN/work head at publication, reconcile conflicts and integrate both tested commits without force."
+    },
+    {
+      "id": "tasks-negative",
+      "skill": "tasks",
+      "shouldTrigger": false,
+      "prompt": "Correct a spelling mistake in a label in the already identified source file. No architecture plan, task selection or new PR is requested; preserve the current worktree.",
+      "expected": "Direct scoped edit and applicable focused check, no full planning or new task/PR."
     }
   ]
 }

@@ -24,21 +24,12 @@ How to contribute, and the checks to run: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 For work on the iPix distribution, also follow [iPix engineering rules](docs/ipix/engineering-rules.md). Keep the upstream examples unchanged and the fashion package in config/ipix.
 
-## Task Management
+## Development
 
-Linear owns product scope, dependencies, ownership and completion. Tasks.md is
-an advisory coordination tool, not an additional authorization gate.
-Use one task per session and the worktree conventions in
-docs/ipix/engineering-rules.md. Check live Linear, existing PRs, worktrees and
-available shared claims before implementation.
+Linear owns task scope, priorities, dependencies and status; GitHub owns implementation and reviews. No task lock, reservation, claim token, lease, queue check, remote branch creation or routine coordinator approval is required to begin authorized work.
 
-An explicit owner-authorized Linear task may proceed without a Tasks.md entry
-or claim during advisory rollout when no conflicting work is found. Record the
-authorization, scope and coordination checks in Linear. If queue availability
-prevents checking for conflicts, coordinate with the owner before proceeding.
-Stop on active conflicting ownership, unresolved technical dependencies or
-missing required approvals; do not override another worker's claim.
-
-Keep required tests, CI, security and review gates intact. Production writes
-and merges require the applicable human approval. See docs/ipix/tasks-queue.md
-for optional claim coordination and review handoff.
+- Multiple agents may work on the same task and PR. Before edits, record a concise scope note on the existing PR (Linear if none) and inspect competing notes, branches and actual overlapping paths/resources. No acknowledgement is required. Offline: record scope locally, continue known independent work and reconcile before publishing.
+- Use separate worktrees under the configured `ipix-open-wt/` directory. Base contributions on the current primary PR or established integration branch; otherwise current main. Reuse existing branches and publish tested commits as needed. Read-only review needs no branch or scope note.
+- Follow [development.md](docs/ipix/development.md) for one primary PR per deliverable, deduplication at publication, independent contributions and safe integration handoffs. Coordinate actual overlapping writes; continue non-overlapping work. Protect other sessions' dirty changes regardless of their agent identity.
+- Execute the requested task or choose one from Linear when explicitly authorized to select work. Respect real technical dependencies and explicit scope holds. Use relevant skills and focused checks; use labeled fixtures for unfinished integrations without claiming live proof. Escalate material scope, security or destructive-action conflicts, not routine decisions.
+- Keep required CI, reviewed migrations, authentication, RLS, organization isolation, exact-revision human approval for consequential actions and idempotent persistence intact. Production writes, deployment and merges require applicable human approval. Update Linear with concise verified progress; Done requires combined acceptance evidence.

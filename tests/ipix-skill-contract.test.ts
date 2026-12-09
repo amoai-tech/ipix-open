@@ -135,7 +135,7 @@ test("critical routing fixtures provide realistic positive and near-miss cases",
     }[];
   };
   expect(fixtures.version).toBe(1);
-  expect(fixtures.cases.length).toBe(12);
+  expect(fixtures.cases.length).toBe(14);
   const ids = new Set<string>();
   const bySkill = new Map<string, Set<boolean>>();
   for (const fixture of fixtures.cases) {
@@ -158,28 +158,57 @@ test("critical routing fixtures provide realistic positive and near-miss cases",
   );
   expect(planner?.expected).toContain("isolated iPix Planner service");
   expect(planner?.expected).toContain("REFERENCE ONLY");
-  expect(bySkill.size).toBe(6);
+  expect(bySkill.size).toBe(7);
   for (const flags of bySkill.values())
     expect([...flags].sort()).toEqual([false, true]);
 });
 
 // Documentation contract only: this does not prove runtime agent behavior.
-test("task coordination is advisory without relaxing conflict and release gates", () => {
-  const agents = read("AGENTS.md");
-  const queue = read("docs/ipix/tasks-queue.md");
-  const skill = read(".claude/skills/next-task/SKILL.md");
-  expect(agents).toContain("may proceed without a Tasks.md entry");
-  expect(queue).toContain("may proceed without a queue entry or claim");
-  expect(skill).toContain("proceed without a queue entry or claim");
-  for (const source of [agents, queue, skill]) {
-    expect(source).toContain("conflicting ownership");
-    expect(source).toContain("unresolved technical dependencies");
-    expect(source).toContain("required approvals");
+test("retired queue cannot gate shared task development", async () => {
+  for (const path of [
+    "TASKS.md",
+    ".tasksmd.json",
+    "docs/ipix/tasks-queue.md",
+    ".github/workflows/tasks-claim-check.yml",
+    ".github/workflows/tasks-snapshot.yml",
+    "scripts/ipix-tasks-sync.sh",
+    "lefthook.yml",
+    ".claude/skills/lint-tasks/SKILL.md",
+  ]) {
+    expect(await Bun.file(join(root, path)).exists()).toBe(false);
   }
-  expect(agents).toContain("Production writes");
-  expect(skill).toContain("Never fabricate a Task-Claim trailer");
+  const agents = await Bun.file(join(root, "AGENTS.md")).text();
+  const guide = await Bun.file(join(root, "docs/ipix/development.md")).text();
+  const skill = await Bun.file(
+    join(root, ".claude/skills/next-task/SKILL.md"),
+  ).text();
+  const tasks = await Bun.file(
+    join(root, ".claude/skills/tasks/SKILL.md"),
+  ).text();
+  for (const source of [agents, guide, skill, tasks]) {
+    expect(source).not.toContain("@tasks-md/");
+    expect(source).not.toContain("Task-Claim");
+    expect(source).not.toContain("coordinator-owned");
+    expect(source).toContain("primary PR");
+  }
+  expect(agents).toContain("No task lock, reservation");
+  expect(agents).toContain("No acknowledgement is required");
+  expect(agents).toContain("exact-revision human approval");
+  expect(agents).toContain("organization isolation");
+  expect(agents).toContain("idempotent persistence");
+  expect(guide).toContain("No remote branch is required before edits or tests");
+  expect(guide).toContain("At publication (not before coding)");
+  expect(guide).toContain("ipi-NNNN/work");
+  expect(guide).toContain("create only, never overwrite an existing ref");
+  expect(guide).toContain("same head/base");
+  expect(guide).toContain("before edits");
+  expect(guide).toContain("earlier sessions of the same agent");
+  expect(guide).toContain("Never force-push");
+  expect(guide).toContain("contributors continue independent work");
+  expect(skill).toContain("explicit authorization to select work");
   expect(skill).toContain("No automatic merge");
-  expect(queue).toContain(
-    "do not enable required claim enforcement without separate approval",
+  expect(skill).toContain(
+    "Review-pending status does not block authorized independent contributions",
   );
+  expect(tasks).toContain("Done only after combined acceptance");
 });
