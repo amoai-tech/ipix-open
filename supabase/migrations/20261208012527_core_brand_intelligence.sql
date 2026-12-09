@@ -1,3 +1,6 @@
+-- Bound migration lock waits on existing brands and Auth tables.
+set local lock_timeout = '5s';
+set local statement_timeout = '60s';
 set local check_function_bodies = off;
 
 create table "public"."brand_intake_drafts" (
