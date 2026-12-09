@@ -14,6 +14,7 @@ migration_checksums="$(cat <<'CHECKSUMS'
 ebead4a6b0711850495a99de530a58c8197fa8b3ca8de87a724d764abaa53353  20261207135600_core_schema_quality.sql
 040ae4bd6b4c5635d41be839d94b0cf9a67ce1baa9e48069d1cb2ec29f99bb46  20261207165000_seed_shot_type_references.sql
 70aa71ff7de55ff761178de6b38b5ccd51ddddcda945fb014534c60b1fed6ebb  20261207180045_core_reference_media.sql
+e02198ce5ea912e2abd8f323b5816ea654509ff0c4f19d5c3fa8715e895ff9a7  20261208012527_core_brand_intelligence.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -159,7 +160,7 @@ local_psql() {
 }
 # Enforce the approved exact inventory, including schema names; never ignore extras.
 expected_tables="$(printf '%s\n' \
-  public.brands public.org_members public.organizations public.profiles \
+  public.brands public.org_members public.organizations public.profiles public.brand_intake_drafts public.brand_profile_approvals public.brand_scores \
   shoot.shoot_deliverables shoot.shoot_plan_approvals shoot.shoots \
   shoot.shot_deliverable_links shoot.shot_list shoot.shot_type_references shoot.shot_type_reference_media | LC_ALL=C sort)"
 tables="$(local_psql "select n.nspname || '.' || c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','ipix_private','planner','talent');" | LC_ALL=C sort)"
@@ -237,6 +238,15 @@ docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v O
 python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" verify "$scratch/identity-session.json"
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity_claim_email.sql"
 docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity.sql"
+python3 -I "$root/supabase/tests/brand_intelligence_fixture.py" | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
+local_psql "select jsonb_object_agg(workflow_run_id,jsonb_build_object('brand_id',brand_id,'revision',revision,'hash',draft_hash)) from public.brand_intake_drafts where workflow_run_id like 'brand-qa-%';" >"$scratch/brand-fixtures.json"
+python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" brand "$scratch/identity-session.json" "$scratch/brand-fixtures.json"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/brand_intelligence_finalized.sql"
+echo "PASS: superseded same/cross-run and finalized stage replays rejected."
+[[ "$(local_psql 'select count(*) from public.brand_intake_drafts;')" == 4 ]]
+[[ "$(local_psql 'select count(*) from public.brand_profile_approvals;')" == 2 ]]
+[[ "$(local_psql 'select count(*) from public.brand_scores;')" == 5 ]]
+echo "PASS: four synthetic revisions, two final decisions, five approved score rows."
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/shoot.sql"
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/shoot_http_fixture.sql"
 local_psql "select jsonb_object_agg(workflow_run_id,jsonb_build_object('id',id,'revision',revision,'plan_hash',plan_hash)) from shoot.shoot_plan_approvals where workflow_run_id like 'http-%';" >"$scratch/shoot-fixtures.json"
@@ -248,4 +258,4 @@ cli db lint --schema public,ipix_private,shoot --level warning --fail-on warning
 cli db advisors --type security --level warn --fail-on error
 cli gen types --schema public 2>"$scratch/types.log" | python3 -I "$root/supabase/tests/normalize_types.py" >"$scratch/database.types.ts"
 cmp "$scratch/database.types.ts" "$root/supabase/database.types.ts"
-echo "PASS: four local services, loopback only, eleven business tables, exact migration ledger, strict declarative parity, lint and generated types."
+echo "PASS: four local services, loopback only, fourteen business tables, exact migration ledger, strict declarative parity, lint and generated types."
