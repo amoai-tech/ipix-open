@@ -62,10 +62,10 @@ begin
   for item in select value from jsonb_array_elements(p_evidence) loop
     if jsonb_typeof(item) is distinct from 'object'
       or jsonb_typeof(item->'sourceUrl') is distinct from 'string'
-      or coalesce(item->>'sourceUrl','') !~ '^https?://[^[:space:]/?#]+[^[:space:]]*$'
+      or coalesce(item->>'sourceUrl','') !~ '^https?://(\[[0-9a-fA-F:]+\]|[^[:space:]/?#:]+)(:[0-9]{1,5})?[^[:space:]]*$'
       or length(item->>'sourceUrl') > 2048
       or jsonb_typeof(item->'quote') is distinct from 'string'
-      or length(btrim(coalesce(item->>'quote',''))) not between 1 and 500
+      or length(coalesce(item->>'quote','')) not between 1 and 500 or coalesce(item->>'quote','') !~ '[^[:space:]]'
     then return false; end if;
   end loop;
   return true;
@@ -94,9 +94,9 @@ begin
     or octet_length(p_profile::text) > 262144 or octet_length(p_scores::text) > 65536
     or p_profile->'schemaVersion' is distinct from '2'::jsonb
     or jsonb_typeof(p_profile->'name') is distinct from 'string'
-    or length(btrim(coalesce(p_profile->>'name',''))) not between 1 and 255
+    or length(coalesce(p_profile->>'name','')) not between 1 and 255 or coalesce(p_profile->>'name','') !~ '[^[:space:]]'
     or jsonb_typeof(p_profile->'sourceUrl') is distinct from 'string'
-    or coalesce(p_profile->>'sourceUrl','') !~ '^https?://[^[:space:]/?#]+[^[:space:]]*$'
+    or coalesce(p_profile->>'sourceUrl','') !~ '^https?://(\[[0-9a-fA-F:]+\]|[^[:space:]/?#:]+)(:[0-9]{1,5})?[^[:space:]]*$'
     or length(p_profile->>'sourceUrl') > 2048
     or jsonb_typeof(p_profile->'visualIdentity') is distinct from 'object'
     or jsonb_typeof(p_profile->'visualIdentity'->'colors') is distinct from 'array'
@@ -115,7 +115,7 @@ begin
       or coalesce(missing_item->>'claim','') not in ('tagline','category','targetAudience')
       or missing_item->>'claim' = any(missing_keys)
       or jsonb_typeof(missing_item->'reason') is distinct from 'string'
-      or length(btrim(coalesce(missing_item->>'reason',''))) not between 1 and 500
+      or length(coalesce(missing_item->>'reason','')) not between 1 and 500 or coalesce(missing_item->>'reason','') !~ '[^[:space:]]'
     then return false; end if;
     missing_keys := array_append(missing_keys, missing_item->>'claim');
   end loop;
@@ -132,7 +132,7 @@ begin
     if claim_key = any(missing_keys) then return false; end if;
     if jsonb_typeof(claim) is distinct from 'object'
       or jsonb_typeof(claim->'value') is distinct from 'string'
-      or length(btrim(coalesce(claim->>'value',''))) not between 1 and 2000
+      or length(coalesce(claim->>'value','')) not between 1 and 2000 or coalesce(claim->>'value','') !~ '[^[:space:]]'
       or ipix_private.valid_brand_evidence(claim->'evidence') is not true
     then return false; end if;
   end loop;

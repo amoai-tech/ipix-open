@@ -62,11 +62,27 @@ begin
       'null'::jsonb,'{}'::jsonb] loop
       if ipix_private.valid_brand_draft(profile,invalid) is distinct from false then raise exception 'Invalid scores accepted'; end if;
     end loop;
+    -- Score bounds must be tested with both the row and profile score changed,
+    -- so the check cannot pass merely because the two values disagree.
+    if ipix_private.valid_brand_draft(
+      jsonb_set(profile,'{scores,visual}','101'::jsonb),
+      jsonb_set(rows,'{0,score}','101'::jsonb)) is distinct from false then
+      raise exception 'Out-of-range score accepted';
+    end if;
+    if ipix_private.valid_brand_draft(
+      jsonb_set(profile,'{scores,visual}','-1'::jsonb),
+      jsonb_set(rows,'{0,score}','-1'::jsonb)) is distinct from false then
+      raise exception 'Negative score accepted';
+    end if;
     foreach invalid in array array[
       jsonb_set(profile,'{scores,visual}','101'::jsonb),
       jsonb_set(profile,'{scores,unknown_score}','9999'::jsonb),
       jsonb_set(profile,'{scores,foo}','"bar"'::jsonb),
       jsonb_set(profile,'{sourceUrl}','"javascript:alert(1)"'::jsonb),
+      jsonb_set(profile,'{sourceUrl}','"https://:443"'::jsonb),
+      jsonb_set(profile,'{tagline,evidence,0,sourceUrl}','"https://:443"'::jsonb),
+      jsonb_set(profile,'{tagline,value}',to_jsonb(E'\t')),
+      jsonb_set(profile,'{tagline,evidence,0,quote}',to_jsonb(E'\t')),
       jsonb_set(profile,'{tagline,evidence}','[]'::jsonb),
       profile-'category',
       profile || '{"_workflow_run_id":"forged"}'::jsonb,

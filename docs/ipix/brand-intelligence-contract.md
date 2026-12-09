@@ -29,7 +29,7 @@ All three tables have RLS enabled and no direct table grants for `anon`, `authen
 
 `stage_brand_intelligence_draft` is executable only by `service_role`. The trusted server must:
 
-1. Verify the customer session (Supabase JWT) and current organization membership.
+1. Verify the customer session (Supabase JWT), current organization membership, and that the actor is an owner or editor of the brand's organization.
 2. Derive `p_staged_by` from that verified identity.
 3. Pass only the exact research payload and score rows.
 
@@ -89,6 +89,7 @@ The timestamps already order them; the release coordinator must apply the media 
 
 1. OpenBot/native UI reads the draft snapshot and shows the exact claims, missing claims, scores and evidence.
 2. A genuine human decision calls `approve` or `reject` with the exact `draft_hash`.
+2a. After a decision retry, call `get_approved_brand_intelligence` and compare the returned `revision` and `hash` with the requested draft before treating the retry as current. An older approved revision can return `ALREADY_APPROVED` while a newer revision is current.
 3. OpenBot may stage new research only through a trusted server that derives `p_staged_by` from the verified session.
 4. Mastra may research and propose a draft, but it must not:
    - hold a customer JWT;
@@ -96,6 +97,10 @@ The timestamps already order them; the release coordinator must apply the media 
    - choose the acting customer;
    - call `approve` or `reject`.
 5. The approved truth is `brands.ai_profile` plus `brand_scores`; conversation memory is not approved Brand DNA.
+
+## Restart readback
+
+Pre-restart readback is covered by this PR's local smoke. Post-restart readback of approved Brand DNA is owned by IPI-1529/1532 (native integration and hosted release) and must be run there; do not treat the pre-restart test as restart proof.
 
 ## Verification
 

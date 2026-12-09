@@ -12,7 +12,7 @@ declare
   v_decision text;
 begin
   if p_brand_id is null or p_staged_by is null
-    or length(btrim(coalesce(p_workflow_run_id,''))) not between 1 and 256
+    or length(coalesce(p_workflow_run_id,'')) not between 1 and 256 or coalesce(p_workflow_run_id,'') !~ '[^[:space:]]'
     or length(p_workflow_run_id) > 256
   then return jsonb_build_object('ok',false,'code','INVALID_INPUT'); end if;
   if ipix_private.valid_brand_draft(p_profile,p_scores) is not true then
@@ -85,6 +85,19 @@ declare
   v_approval uuid;
 begin
   if ipix_private.has_current_shoot_session() is not true then
+    return jsonb_build_object('ok',false,'code','UNAUTHENTICATED');
+  end if;
+  -- Hold the session row so a concurrent revocation cannot commit between the check and the decision.
+  perform 1 from auth.sessions s
+    where s.user_id = v_actor
+      and s.id = case
+        when (auth.jwt()->>'session_id') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        then (auth.jwt()->>'session_id')::uuid
+        else null
+      end
+      and (s.not_after is null or s.not_after > now())
+    for share;
+  if not found then
     return jsonb_build_object('ok',false,'code','UNAUTHENTICATED');
   end if;
   if p_decision is null or p_decision not in ('approved','rejected')
