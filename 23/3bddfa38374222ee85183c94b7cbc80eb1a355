@@ -1,0 +1,42 @@
+.claude/skills/README-ipix.md
+  h_d6ab5cbf015cfa 7,12,22
+.claude/skills/cloudinary/SKILL.md
+  h_d6ab5cbf015cfa 11
+.claude/skills/domain-modeling/SKILL.md
+  h_d6ab5cbf015cfa 11
+.claude/skills/evals/critical-routing.json
+  h_d6ab5cbf015cfa 88-101
+.claude/skills/fashion-production/SKILL.md
+  h_d6ab5cbf015cfa 11
+.claude/skills/next-task/SKILL.md
+  h_d6ab5cbf015cfa 3,10,12-16
+.claude/skills/qa-review/SKILL.md
+  h_d6ab5cbf015cfa 11
+.claude/skills/task-verifier/SKILL.md
+  h_d6ab5cbf015cfa 10
+.claude/skills/tasks/SKILL.md
+  h_d6ab5cbf015cfa 11,15-20
+AGENTS.md
+  h_d6ab5cbf015cfa 27-35
+docs/ipix/README.md
+  h_d6ab5cbf015cfa 19
+docs/ipix/development.md
+  h_d6ab5cbf015cfa 1-28
+docs/ipix/engineering-rules.md
+  h_d6ab5cbf015cfa 16,28
+docs/ipix/supa/03-Supabase-business-schema-plan.md
+  h_d6ab5cbf015cfa 142
+tests/ipix-skill-contract.test.ts
+  h_d6ab5cbf015cfa 138,161,167-192,194-208,210-211,213
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "233bddfa38374222ee85183c94b7cbc80eb1a355",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
