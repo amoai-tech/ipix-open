@@ -24,14 +24,12 @@ How to contribute, and the checks to run: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 For work on the iPix distribution, also follow [iPix engineering rules](docs/ipix/engineering-rules.md). Keep the upstream examples unchanged and the fashion package in config/ipix.
 
-## Task Management
+## Development
 
-Linear owns product scope, dependencies and completion. The git-native
-tasks-claims log owns execution claims; TASKS.md is a generated snapshot.
-Use the next-task skill for one task per session and the worktree conventions
-in docs/ipix/engineering-rules.md. Verify live Linear, GitHub and the shared
-claim before acting. If a dependency, claim, network or approval is missing,
-stop and report the exact unblock action.
-Authorized feature PR updates are allowed. Production writes and merges
-require the applicable human approval. Keep review-pending tasks blocked.
-See docs/ipix/tasks-queue.md for sync and rollout.
+Linear owns task scope, priorities, dependencies and status; GitHub owns implementation and reviews. No task lock, reservation, claim token, lease, queue check, remote branch creation or routine coordinator approval is required to begin authorized work.
+
+- Multiple agents may work on the same task and PR. Before edits, record a concise scope note on the existing PR (Linear if none) and inspect competing notes, branches and actual overlapping paths/resources. No acknowledgement is required. Offline: record scope locally, continue known independent work and reconcile before publishing.
+- Use separate worktrees under the configured `ipix-open-wt/` directory. Base contributions on the current primary PR or established integration branch; otherwise current main. Reuse existing branches and publish tested commits as needed. Read-only review needs no branch or scope note.
+- Follow [development.md](docs/ipix/development.md) for one primary PR per deliverable, deduplication at publication, independent contributions and safe integration handoffs. Coordinate actual overlapping writes; continue non-overlapping work. Protect other sessions' dirty changes regardless of their agent identity.
+- Execute the task named in the user request. Select an unspecified or additional Linear task only on a direct user instruction to select work, such as “pick the next task”. Respect real technical dependencies and explicit scope holds. Use relevant skills and focused checks; use labeled fixtures for unfinished integrations without claiming live proof. Escalate material scope, security or destructive-action conflicts, not routine decisions.
+- Keep required CI, reviewed migrations, authentication, RLS, organization isolation, exact-revision human approval for consequential actions and idempotent persistence intact. Production writes and deployment require applicable human approval. Merges require explicit human approval of the current PR head. After an approved head changes, request fresh review and rerun required CI; earlier approval does not authorize the new head. Update Linear with concise verified progress; Done requires combined acceptance evidence.
