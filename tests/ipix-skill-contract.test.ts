@@ -177,31 +177,29 @@ test("retired queue cannot gate shared task development", async () => {
   ]) {
     expect(await Bun.file(join(root, path)).exists()).toBe(false);
   }
-  const agents = await Bun.file(join(root, "AGENTS.md")).text();
-  const guide = await Bun.file(join(root, "docs/ipix/development.md")).text();
-  const skill = await Bun.file(
-    join(root, ".claude/skills/next-task/SKILL.md"),
-  ).text();
-  const tasks = await Bun.file(
-    join(root, ".claude/skills/tasks/SKILL.md"),
-  ).text();
-  for (const source of [agents, guide, skill, tasks]) {
+  for (const path of [
+    "AGENTS.md",
+    "docs/ipix/development.md",
+    ".claude/skills/next-task/SKILL.md",
+    ".claude/skills/tasks/SKILL.md",
+  ]) {
+    const source = await Bun.file(join(root, path)).text();
     expect(source).not.toContain("@tasks-md/");
     expect(source).not.toContain("Task-Claim");
     expect(source).not.toContain("coordinator-owned");
     expect(source).toContain("primary PR");
   }
+});
+
+test("independent workstreams share one primary PR without reservations", async () => {
+  const agents = await Bun.file(join(root, "AGENTS.md")).text();
+  const guide = await Bun.file(join(root, "docs/ipix/development.md")).text();
+  const skill = await Bun.file(
+    join(root, ".claude/skills/next-task/SKILL.md"),
+  ).text();
   expect(agents).toContain("No task lock, reservation");
   expect(agents).toContain("No acknowledgement is required");
-  expect(agents).toContain("exact-revision human approval");
-  expect(agents).toContain("organization isolation");
-  expect(agents).toContain("idempotent persistence");
-  expect(agents).toContain("explicit human approval of the current PR head");
-  expect(guide).toContain("Prior approval never authorizes the changed head");
-  expect(guide).toContain(
-    "If review state cannot be verified, publish only the contribution branch",
-  );
-  expect(skill).toContain("fresh exact-head approval and CI");
+  expect(agents).toContain("only on a direct user instruction to select work");
   expect(guide).toContain("No remote branch is required before edits or tests");
   expect(guide).toContain("At publication (not before coding)");
   expect(guide).toContain("ipi-NNNN/work");
@@ -212,9 +210,29 @@ test("retired queue cannot gate shared task development", async () => {
   expect(guide).toContain("Never force-push");
   expect(guide).toContain("contributors continue independent work");
   expect(skill).toContain("explicit authorization to select work");
-  expect(skill).toContain("No automatic merge");
   expect(skill).toContain(
     "Review-pending status does not block authorized independent contributions",
   );
+});
+
+test("shared PR changes retain exact-head approval and security safeguards", async () => {
+  const agents = await Bun.file(join(root, "AGENTS.md")).text();
+  const guide = await Bun.file(join(root, "docs/ipix/development.md")).text();
+  const skill = await Bun.file(
+    join(root, ".claude/skills/next-task/SKILL.md"),
+  ).text();
+  const tasks = await Bun.file(
+    join(root, ".claude/skills/tasks/SKILL.md"),
+  ).text();
+  expect(agents).toContain("exact-revision human approval");
+  expect(agents).toContain("organization isolation");
+  expect(agents).toContain("idempotent persistence");
+  expect(agents).toContain("explicit human approval of the current PR head");
+  expect(guide).toContain("Prior approval never authorizes the changed head");
+  expect(guide).toContain(
+    "If review state cannot be verified, publish only the contribution branch",
+  );
+  expect(skill).toContain("fresh exact-head approval and CI");
+  expect(skill).toContain("No automatic merge");
   expect(tasks).toContain("Done only after combined acceptance");
 });
