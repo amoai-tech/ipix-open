@@ -196,6 +196,12 @@ test("retired queue cannot gate shared task development", async () => {
   expect(agents).toContain("exact-revision human approval");
   expect(agents).toContain("organization isolation");
   expect(agents).toContain("idempotent persistence");
+  expect(agents).toContain("explicit human approval of the current PR head");
+  expect(guide).toContain("Prior approval never authorizes the changed head");
+  expect(guide).toContain(
+    "If review state cannot be verified, publish only the contribution branch",
+  );
+  expect(skill).toContain("fresh exact-head approval and CI");
   expect(guide).toContain("No remote branch is required before edits or tests");
   expect(guide).toContain("At publication (not before coding)");
   expect(guide).toContain("ipi-NNNN/work");

@@ -90,8 +90,8 @@
       "id": "tasks-shared-pr",
       "skill": "tasks",
       "shouldTrigger": true,
-      "prompt": "Two authorized agents independently prepare Mastra and QA slices for the same iPix Linear issue, before a primary PR exists. One sees a concurrent branch creation conflict. Deliver both contributions without a task reservation or competing PR.",
-      "expected": "Post scope and check competing work before edits with offline fallback; start locally without remote refs; reuse the established primary or one ipi-NNNN/work head at publication, reconcile conflicts and integrate both tested commits without force."
+      "prompt": "Two authorized agents independently prepare Mastra and QA slices for the same iPix Linear issue, before a primary PR exists. One sees a concurrent branch creation conflict. Deliver both contributions without a task reservation or competing PR. The primary PR later receives human approval, but a contributor has another fix.",
+      "expected": "Post scope and check competing work before edits with offline fallback; start locally without remote refs; reuse the established primary or one ipi-NNNN/work head at publication, reconcile conflicts and integrate both tested commits without force. Keep the additional contribution separate until review is reopened; require fresh approval and CI for the changed head."
     },
     {
       "id": "tasks-negative",
