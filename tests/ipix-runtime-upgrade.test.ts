@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   generatorFixture,
@@ -61,7 +62,10 @@ test("normal detector dispatches only the signed runtime action", () => {
 test("runtime preparation is read only; publication independently recomputes the tested tree", () => {
   expect(workflow.permissions).toEqual({ contents: "read" });
   expect(prepare.permissions).toEqual({ contents: "read" });
-  expect(publish.permissions).toEqual({ contents: "read" });
+  expect(publish.permissions).toEqual({
+    contents: "read",
+    "pull-requests": "read",
+  });
   expect(JSON.stringify(prepare)).not.toContain("secrets.");
   expect(publish.needs).toBe("prepare");
   expect(publish.environment).toBe("ipix-upstream-publish");
@@ -136,7 +140,7 @@ test("generator rejects malformed arguments before any network or candidate chan
       const result = Bun.spawnSync(
         ["/bin/bash", "scripts/prepare-ipix-runtime.sh", ...args],
         {
-          cwd: new URL("..", import.meta.url).pathname,
+          cwd: fileURLToPath(new URL("..", import.meta.url)),
           env: {
             ...process.env,
             PATH: `${cwd}:${process.env.PATH}`,
@@ -313,6 +317,23 @@ test("generator preserves every tracked input on download, signature, image, fin
     expect(failed.exitCode).not.toBe(0);
     expect(failed.stderr.toString()).toContain("Unexpected Dockerfile input");
     expect(snapshot()).toEqual(badDockerfile);
+  });
+});
+
+test("generator restores all originals if promotion fails after the first copy", () => {
+  withFixture("ipix-runtime-promotion-", (cwd, env) => {
+    const { snapshot, run } = generatorFixture(cwd, env);
+    const before = snapshot();
+    const cp = join(cwd, "bin/cp");
+    writeFileSync(
+      cp,
+      '#!/bin/bash\nif [[ "$*" == *"/candidate/Dockerfile.railway Dockerfile.railway" ]]; then echo "fixture promotion failure" >&2; exit 77; fi\nexec /bin/cp "$@"\n',
+    );
+    chmodSync(cp, 0o755);
+    const failed = run();
+    expect(failed.exitCode).not.toBe(0);
+    expect(failed.stderr.toString()).toContain("fixture promotion failure");
+    expect(snapshot()).toEqual(before);
   });
 });
 

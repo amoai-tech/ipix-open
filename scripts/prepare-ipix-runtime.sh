@@ -14,7 +14,25 @@ old_migration="$(jq -er .migrationTo "$pin")"
 [[ "$tag" != "$old_version" ]]
 test "$(printf '%s\n' "$old_version" "$tag" | sort -V | tail -1)" = "$tag"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+# Keep original bytes and modes until all five tracked files are promoted.
+promoting=false
+cleanup() {
+  local status=$? restored=true path
+  if [[ "$promoting" == true ]]; then
+    for path in "${inputs[@]}"; do
+      cp -p -- "$tmp/original/$path" "$path" || restored=false
+    done
+    if [[ "$restored" == false ]]; then
+      printf 'ERROR: restore incomplete; originals retained in %s/original\n' "$tmp" >&2
+      return 1
+    fi
+  fi
+  rm -rf "$tmp"
+  return "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 get() {
   curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --max-time 120 "$@"
 }
@@ -108,7 +126,14 @@ cp "$manifest" "$candidate/$assets/release-manifest.json.signed"
 cp "$bundle" "$candidate/$assets/release-provenance.sigstore.json.signed"
 cp "$tmp/mastra-bundle.jsonl" "$candidate/$assets/managed-mastra-provenance.jsonl.signed"
 IPIX_RUNTIME_BASE_SHA="$(git rev-parse HEAD)" bash scripts/verify-ipix-release-pin.sh --candidate-dir "$candidate" --print-build-commit >/dev/null
-cp "$candidate/$pin" "$pin"
-cp "$candidate/Dockerfile.railway" Dockerfile.railway
-cp "$candidate/$assets/"*.signed "$assets/"
+inputs=("$pin" Dockerfile.railway "$assets/release-manifest.json.signed" "$assets/release-provenance.sigstore.json.signed" "$assets/managed-mastra-provenance.jsonl.signed")
+mkdir -p "$tmp/original/$assets"
+for path in "${inputs[@]}"; do
+  cp -p -- "$path" "$tmp/original/$path"
+done
+promoting=true
+for path in "${inputs[@]}"; do
+  cp -- "$candidate/$path" "$path"
+done
+promoting=false
 printf 'PASS: prepared signed runtime %s -> %s (%s)\n' "$old_version" "$tag" "$build_commit"

@@ -36,7 +36,7 @@ function copyFixture(cwd: string) {
   }
 }
 
-function createFixture(cwd: string) {
+function createFixture(cwd: string, legacyBase = false) {
   const globalConfig = join(cwd, "fixture.gitconfig");
   writeFileSync(globalConfig, "");
   const env = {
@@ -61,10 +61,13 @@ function createFixture(cwd: string) {
   git("config", "user.name", "CI fixture");
   git("config", "user.email", "ci@example.invalid");
   git("config", "commit.gpgsign", "false");
+  const pinPath = join(cwd, "config/openbot-runtime.json");
+  const originalPin = readFileSync(pinPath, "utf8");
+  if (legacyBase) rmSync(pinPath);
   git("add", ".");
   git("commit", "-qm", "fixture baseline");
+  if (legacyBase) writeFileSync(pinPath, originalPin);
   const base = git("rev-parse", "HEAD");
-  const pinPath = join(cwd, "config/openbot-runtime.json");
   const pin = JSON.parse(readFileSync(pinPath, "utf8"));
   pin.sourceBaseline.commit = base;
   writeFileSync(pinPath, JSON.stringify(pin));
@@ -235,6 +238,22 @@ test("runtime transition must match the actual PR base, not an older source base
     expect(run(base).exitCode).toBe(0);
     rmSync(pinPath);
     expect(run(base).exitCode).not.toBe(0);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("runtime verifier rejects an unrelated base but accepts an ancestor without a legacy pin", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-base-"));
+  try {
+    const { pin, run, git } = createFixture(cwd, true);
+    const base = git("rev-parse", "HEAD");
+    const good = run(base);
+    expect(good.exitCode).toBe(0);
+    expect(good.stdout.toString().trim()).toBe(pin.imageBuildCommit);
+    const unrelated = git("commit-tree", "HEAD^{tree}", "-m", "unrelated root");
+    expect(unrelated).not.toBe(base);
+    expect(run(unrelated).exitCode).not.toBe(0);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

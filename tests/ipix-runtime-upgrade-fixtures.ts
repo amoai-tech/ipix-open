@@ -287,12 +287,17 @@ function installVerifier(cwd: string) {
   executable(
     join(cwd, "scripts/verify-ipix-release-pin.sh"),
     `
-if [[ "$1" == --candidate-dir ]]; then
+if [[ "$#" == 1 && "$1" == --print-build-commit ]]; then
+  exit 0
+elif [[ "$#" == 3 && "$1" == --candidate-dir && "$3" == --print-build-commit ]]; then
   test -s "$2/config/openbot-runtime.json"
   test -s "$2/Dockerfile.railway"
   test "$(jq -r .version config/openbot-runtime.json)" = v1.2.12
   test "$(jq -r .version "$2/config/openbot-runtime.json")" = v1.2.14
   test "${"$"}{FIXTURE_FAIL_FINAL:-0}" != 1
+else
+  echo "Unexpected verifier arguments" >&2
+  exit 99
 fi
 `,
   );

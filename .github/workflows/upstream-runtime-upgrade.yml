@@ -87,6 +87,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      pull-requests: read
     env:
       UPSTREAM_TAG: ${{ inputs.tag }}
       UPSTREAM_COMMIT: ${{ inputs.commit }}

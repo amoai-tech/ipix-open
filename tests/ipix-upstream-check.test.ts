@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import * as detector from "../scripts/ipix-upstream-check";
 import { resolveUpstreamRepository } from "../scripts/ipix-upstream-repository";
 
@@ -16,7 +17,7 @@ function readFixtureRuntime(cwd: string) {
     [
       process.execPath,
       "-e",
-      `import { readRuntimeVersion } from ${JSON.stringify(new URL("../scripts/ipix-upstream-check.ts", import.meta.url).pathname)}; console.log(readRuntimeVersion());`,
+      `import { readRuntimeVersion } from ${JSON.stringify(fileURLToPath(new URL("../scripts/ipix-upstream-check.ts", import.meta.url)))}; console.log(readRuntimeVersion());`,
     ],
     { cwd, stdout: "pipe", stderr: "pipe" },
   );
@@ -63,7 +64,9 @@ test("missing or invalid runtime pins fail closed", () => {
   try {
     mkdirSync(join(cwd, "config"));
     const pin = join(cwd, "config/openbot-runtime.json");
-    expect(readFixtureRuntime(cwd).exitCode).not.toBe(0);
+    const missing = readFixtureRuntime(cwd);
+    expect(missing.exitCode).not.toBe(0);
+    expect(missing.stderr.toString()).toContain("ENOENT");
     for (const invalid of [
       null,
       {},
@@ -72,10 +75,16 @@ test("missing or invalid runtime pins fail closed", () => {
       { version: 12 },
     ]) {
       writeFileSync(pin, JSON.stringify(invalid));
-      expect(readFixtureRuntime(cwd).exitCode).not.toBe(0);
+      const result = readFixtureRuntime(cwd);
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr.toString()).toContain(
+        "Expected a stable OpenBot runtime pin",
+      );
     }
     writeFileSync(pin, "{");
-    expect(readFixtureRuntime(cwd).exitCode).not.toBe(0);
+    const malformed = readFixtureRuntime(cwd);
+    expect(malformed.exitCode).not.toBe(0);
+    expect(malformed.stderr.toString()).toContain("SyntaxError");
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
@@ -283,6 +292,20 @@ test("a canceled queued candidate can retry, but a started integration counts", 
       },
     ]),
   ).toBe(true);
+  // Staging is the deliberate retry boundary, even when it fails.
+  expect(
+    detector.integrationStarted([
+      {
+        steps: [
+          {
+            name: "Stage the permitted runtime inputs",
+            conclusion: "failure",
+            started_at: "2026-01-01",
+          },
+        ],
+      },
+    ]),
+  ).toBe(true);
   expect(
     detector.upgradeDecision(
       "1.2.7",
@@ -305,7 +328,7 @@ test("detector entrypoint rejects a mismatched repository before calling the API
   const run = Bun.spawnSync(
     [process.execPath, "scripts/ipix-upstream-check.ts"],
     {
-      cwd: new URL("..", import.meta.url).pathname,
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
       env: {
         ...process.env,
         GITHUB_REPOSITORY: "amoai-tech/ipix-open",
