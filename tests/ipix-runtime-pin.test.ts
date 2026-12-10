@@ -36,7 +36,7 @@ function copyFixture(cwd: string) {
   }
 }
 
-function createFixture(cwd: string) {
+function createFixture(cwd: string, legacyBase = false) {
   const globalConfig = join(cwd, "fixture.gitconfig");
   writeFileSync(globalConfig, "");
   const env = {
@@ -61,10 +61,13 @@ function createFixture(cwd: string) {
   git("config", "user.name", "CI fixture");
   git("config", "user.email", "ci@example.invalid");
   git("config", "commit.gpgsign", "false");
+  const pinPath = join(cwd, "config/openbot-runtime.json");
+  const originalPin = readFileSync(pinPath, "utf8");
+  if (legacyBase) rmSync(pinPath);
   git("add", ".");
   git("commit", "-qm", "fixture baseline");
+  if (legacyBase) writeFileSync(pinPath, originalPin);
   const base = git("rev-parse", "HEAD");
-  const pinPath = join(cwd, "config/openbot-runtime.json");
   const pin = JSON.parse(readFileSync(pinPath, "utf8"));
   pin.sourceBaseline.commit = base;
   writeFileSync(pinPath, JSON.stringify(pin));
@@ -78,20 +81,21 @@ function createFixture(cwd: string) {
   // This fixture isolates the policy checks after a successful signature verification.
   writeFileSync(gh, "#!/bin/sh\nexit 0\n");
   chmodSync(gh, 0o755);
-  const run = () =>
+  const run = (baseSha?: string) =>
     Bun.spawnSync(
       ["bash", "scripts/verify-ipix-release-pin.sh", "--print-build-commit"],
       {
         cwd,
         env: {
           ...env,
-          PATH: join(cwd, "fixture-bin") + ":" + process.env.PATH,
+          IPIX_RUNTIME_BASE_SHA: baseSha ?? "",
+          PATH: `${join(cwd, "fixture-bin")}:${process.env.PATH}`,
         },
         stdout: "pipe",
         stderr: "pipe",
       },
     );
-  return { pin, pinPath, run };
+  return { pin, pinPath, run, git };
 }
 
 test("artifact release verifier rejects changed signed pins", () => {
@@ -140,7 +144,7 @@ test("artifact release verifier rejects a floating build frontend and unsigned o
     expect(run().exitCode).toBe(0);
     const dockerfile = join(cwd, "Dockerfile.railway");
     const original = readFileSync(dockerfile, "utf8");
-    writeFileSync(dockerfile, original + "\nENV OPENBOT_BUILD_COMMIT=fake\n");
+    writeFileSync(dockerfile, `${original}\nENV OPENBOT_BUILD_COMMIT=fake\n`);
     expect(run().exitCode).not.toBe(0);
     writeFileSync(dockerfile, original);
     writeFileSync(
@@ -163,6 +167,93 @@ test("artifact release verifier rejects omitted local source changes", () => {
     writeFileSync(join(cwd, "app/src/fixture.ts"), "export const x = 1;\n");
     writeFileSync(join(cwd, "shared/model-lock.json"), "{}");
     expect(run().exitCode).not.toBe(0);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+function addAlternativePredecessors(
+  cwd: string,
+  pin: ReturnType<typeof createFixture>["pin"],
+  run: ReturnType<typeof createFixture>["run"],
+  base: string,
+) {
+  // Only this mocked-signature fixture declares alternative supported inputs.
+  // Production manifests and their signatures are never modified.
+  const manifestPath = join(
+    cwd,
+    "config/openbot-release/release-manifest.json.signed",
+  );
+  const signed = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const otherVersion =
+    pin.previousRuntimeVersion === "v0.0.1" ? "v0.0.0" : "v0.0.1";
+  const otherMigration = "0000_fixture_alternative";
+  signed.upgrade.fromVersions = [pin.previousRuntimeVersion];
+  signed.compatibility.database.from = [pin.migrationFrom];
+  writeFileSync(manifestPath, JSON.stringify(signed));
+  expect(run(base).exitCode).toBe(0);
+  signed.upgrade.fromVersions = [pin.previousRuntimeVersion, otherVersion];
+  signed.compatibility.database.from = [pin.migrationFrom, otherMigration];
+  writeFileSync(manifestPath, JSON.stringify(signed));
+  expect(run(base).exitCode).toBe(0);
+  return { otherVersion, otherMigration };
+}
+
+test("runtime transition must match the actual PR base, not an older source baseline", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-transition-"));
+  try {
+    const { pin, pinPath, run, git } = createFixture(cwd);
+    const previous = {
+      ...pin,
+      version: pin.previousRuntimeVersion,
+      migrationTo: pin.migrationFrom,
+    };
+    writeFileSync(pinPath, JSON.stringify(previous));
+    git("add", "config/openbot-runtime.json");
+    git("commit", "-qm", "previous runtime");
+    const base = git("rev-parse", "HEAD");
+    writeFileSync(pinPath, JSON.stringify(pin));
+    expect(run(base).exitCode).toBe(0);
+    const { otherVersion, otherMigration } = addAlternativePredecessors(
+      cwd,
+      pin,
+      run,
+      base,
+    );
+    writeFileSync(
+      pinPath,
+      JSON.stringify({ ...pin, previousRuntimeVersion: otherVersion }),
+    );
+    expect(run(base).exitCode).not.toBe(0);
+    writeFileSync(
+      pinPath,
+      JSON.stringify({ ...pin, migrationFrom: otherMigration }),
+    );
+    expect(run(base).exitCode).not.toBe(0);
+    const missingPrevious = { ...pin };
+    delete missingPrevious.previousRuntimeVersion;
+    writeFileSync(pinPath, JSON.stringify(missingPrevious));
+    expect(run(base).exitCode).not.toBe(0);
+    writeFileSync(pinPath, JSON.stringify(pin));
+    expect(run(base).exitCode).toBe(0);
+    rmSync(pinPath);
+    expect(run(base).exitCode).not.toBe(0);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("runtime verifier rejects an unrelated base but accepts an ancestor without a legacy pin", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-base-"));
+  try {
+    const { pin, run, git } = createFixture(cwd, true);
+    const base = git("rev-parse", "HEAD");
+    const good = run(base);
+    expect(good.exitCode).toBe(0);
+    expect(good.stdout.toString().trim()).toBe(pin.imageBuildCommit);
+    const unrelated = git("commit-tree", "HEAD^{tree}", "-m", "unrelated root");
+    expect(unrelated).not.toBe(base);
+    expect(run(unrelated).exitCode).not.toBe(0);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

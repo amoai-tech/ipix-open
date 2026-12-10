@@ -1034,6 +1034,8 @@ jobs:
           fi
       - name: Verify version, migration target and attested image
         if: steps.select.outputs.required == 'true'
+        env:
+          IPIX_RUNTIME_BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
         run: bash scripts/verify-ipix-release-pin.sh
       - name: Retry the cosign installer's downloads on any error
         if: steps.select.outputs.required == 'true'

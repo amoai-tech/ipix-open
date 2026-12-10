@@ -3,7 +3,7 @@
 # CI verifies the publisher signature and binds this archive hash to the immutable image.
 FROM oven/bun@sha256:14a223fa35747ec728bce300ef85888bc5f7958164d15bbba6a54b22b52a3288 AS release-source
 WORKDIR /src
-ADD --checksum=sha256:a414db496221a6dc48fd6b918a1cdfb007dee6c15be6a145df4518fb1bbedab7 https://github.com/CopilotKit/OpenBot/releases/download/v1.2.12/openbot-source.tar.gz /tmp/openbot-source.tar.gz
+ADD --checksum=sha256:ecede75639060621b0bd8a912cc27e5eab31f1158883ce62240fbf998055b1ff https://github.com/CopilotKit/OpenBot/releases/download/v1.2.14/openbot-source.tar.gz /tmp/openbot-source.tar.gz
 RUN tar -xzf /tmp/openbot-source.tar.gz --strip-components=1 -C /src && rm /tmp/openbot-source.tar.gz
 # Explicitly copy the lockfile from the checksum-pinned release, not from the old fork.
 FROM oven/bun@sha256:14a223fa35747ec728bce300ef85888bc5f7958164d15bbba6a54b22b52a3288 AS frontend
@@ -15,8 +15,8 @@ COPY config/ipix/ config/ipix/
 ENV TENANT_PACKAGE_DIR=/src/config/ipix
 RUN bun run --filter app build
 
-# OpenBot v1.2.12, verified against the attested official release manifest.
-FROM ghcr.io/copilotkit/openbot@sha256:9946e965351b880feaf463dcfb60aba363e9be451062335a8d76c2333545a4d9
+# OpenBot v1.2.14, verified against the attested official release manifest.
+FROM ghcr.io/copilotkit/openbot@sha256:708b648d6c233b20306bfd0dbc08f573efe18d367a1a8dcec14686e599ecbae7
 RUN rm -rf /app/app/dist
 COPY --from=frontend /src/app/dist/ /app/app/dist/
 COPY --from=frontend /src/config/ipix/ /app/config/ipix/

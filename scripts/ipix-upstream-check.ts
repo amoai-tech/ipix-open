@@ -24,6 +24,27 @@ function compareStable(a: string, b: string) {
   );
 }
 
+// The deployed runtime pin advances independently of the integrated source.
+function parseRuntimeVersion(raw: string) {
+  const pin: unknown = JSON.parse(raw);
+  if (
+    !pin ||
+    typeof pin !== "object" ||
+    !("version" in pin) ||
+    typeof pin.version !== "string" ||
+    !/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(pin.version)
+  ) {
+    throw new Error("Expected a stable OpenBot runtime pin");
+  }
+  return pin.version.slice(1);
+}
+
+export function readRuntimeVersion() {
+  return parseRuntimeVersion(
+    readFileSync("config/openbot-runtime.json", "utf8"),
+  );
+}
+
 export function greatestStableRelease(releases: PublishedRelease[]) {
   return releases
     .filter(
@@ -51,8 +72,9 @@ export function integrationStarted(
   return jobs.some((job) =>
     job.steps?.some(
       (step) =>
-        step.name ===
-          "Integrate in isolated clone and run fork regression commands" &&
+        (step.name === "Stage the permitted runtime inputs" ||
+          step.name ===
+            "Integrate in isolated clone and run fork regression commands") &&
         Boolean(step.started_at) &&
         step.conclusion !== "skipped",
     ),
@@ -129,8 +151,8 @@ if (import.meta.main) {
     process.env.UPSTREAM_REPOSITORY ?? "",
     recorded.upstreamRepository,
   );
-  const workflow = "upstream-upgrade.yml";
-  const current = JSON.parse(readFileSync("package.json", "utf8")).version;
+  const workflow = "upstream-runtime-upgrade.yml";
+  const current = readRuntimeVersion();
   // Public upstream reads do not need the fork's workflow token. Keep gh for
   // this repository's PR, workflow-history and dispatch operations only.
   const releases = publicReleasePages((page) =>
