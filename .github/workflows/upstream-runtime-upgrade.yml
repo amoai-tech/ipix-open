@@ -162,7 +162,7 @@ jobs:
           [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]
           branch="upgrade/upstream-runtime-$UPSTREAM_TAG-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           git -c user.name="iPix OpenBot Updater" -c user.email="ipix-openbot-updater@users.noreply.github.com" -c commit.gpgsign=false commit -m "Upgrade OpenBot runtime to $UPSTREAM_TAG"
-          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
           git push origin "HEAD:refs/heads/$branch"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$BASE_SHA"
           existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,title,url --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"

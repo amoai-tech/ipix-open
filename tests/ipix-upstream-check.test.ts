@@ -11,6 +11,17 @@ import { join } from "node:path";
 import * as detector from "../scripts/ipix-upstream-check";
 import { resolveUpstreamRepository } from "../scripts/ipix-upstream-repository";
 
+function readFixtureRuntime(cwd: string) {
+  return Bun.spawnSync(
+    [
+      process.execPath,
+      "-e",
+      `import { readRuntimeVersion } from ${JSON.stringify(new URL("../scripts/ipix-upstream-check.ts", import.meta.url).pathname)}; console.log(readRuntimeVersion());`,
+    ],
+    { cwd, stdout: "pipe", stderr: "pipe" },
+  );
+}
+
 const latest = { tag_name: "v1.2.11", draft: false, prerelease: false };
 test("compares numeric stable versions, not strings", () => {
   expect(detector.upgradeDecision("1.2.7", latest, [], [])).toBe("dispatch");
@@ -20,7 +31,8 @@ test("compares numeric stable versions, not strings", () => {
 test("reads the runtime pin, not the older integrated source version", () => {
   const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-version-"));
   try {
-    const pin = join(cwd, "openbot-runtime.json");
+    mkdirSync(join(cwd, "config"));
+    const pin = join(cwd, "config/openbot-runtime.json");
     writeFileSync(
       pin,
       JSON.stringify({
@@ -28,7 +40,9 @@ test("reads the runtime pin, not the older integrated source version", () => {
         sourceBaseline: { version: "v1.2.7" },
       }),
     );
-    const current = detector.readRuntimeVersion(pin);
+    const result = readFixtureRuntime(cwd);
+    expect(result.exitCode).toBe(0);
+    const current = result.stdout.toString().trim();
     expect(current).toBe("1.2.12");
     expect(detector.upgradeDecision(current, latest, [], [])).toBe("current");
     expect(
@@ -47,8 +61,9 @@ test("reads the runtime pin, not the older integrated source version", () => {
 test("missing or invalid runtime pins fail closed", () => {
   const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-invalid-"));
   try {
-    const pin = join(cwd, "openbot-runtime.json");
-    expect(() => detector.readRuntimeVersion(pin)).toThrow();
+    mkdirSync(join(cwd, "config"));
+    const pin = join(cwd, "config/openbot-runtime.json");
+    expect(readFixtureRuntime(cwd).exitCode).not.toBe(0);
     for (const invalid of [
       null,
       {},
@@ -57,10 +72,10 @@ test("missing or invalid runtime pins fail closed", () => {
       { version: 12 },
     ]) {
       writeFileSync(pin, JSON.stringify(invalid));
-      expect(() => detector.readRuntimeVersion(pin)).toThrow();
+      expect(readFixtureRuntime(cwd).exitCode).not.toBe(0);
     }
     writeFileSync(pin, "{");
-    expect(() => detector.readRuntimeVersion(pin)).toThrow();
+    expect(readFixtureRuntime(cwd).exitCode).not.toBe(0);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

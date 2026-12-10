@@ -169,6 +169,33 @@ test("artifact release verifier rejects omitted local source changes", () => {
   }
 });
 
+function addAlternativePredecessors(
+  cwd: string,
+  pin: ReturnType<typeof createFixture>["pin"],
+  run: ReturnType<typeof createFixture>["run"],
+  base: string,
+) {
+  // Only this mocked-signature fixture declares alternative supported inputs.
+  // Production manifests and their signatures are never modified.
+  const manifestPath = join(
+    cwd,
+    "config/openbot-release/release-manifest.json.signed",
+  );
+  const signed = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const otherVersion =
+    pin.previousRuntimeVersion === "v0.0.1" ? "v0.0.0" : "v0.0.1";
+  const otherMigration = "0000_fixture_alternative";
+  signed.upgrade.fromVersions = [pin.previousRuntimeVersion];
+  signed.compatibility.database.from = [pin.migrationFrom];
+  writeFileSync(manifestPath, JSON.stringify(signed));
+  expect(run(base).exitCode).toBe(0);
+  signed.upgrade.fromVersions = [pin.previousRuntimeVersion, otherVersion];
+  signed.compatibility.database.from = [pin.migrationFrom, otherMigration];
+  writeFileSync(manifestPath, JSON.stringify(signed));
+  expect(run(base).exitCode).toBe(0);
+  return { otherVersion, otherMigration };
+}
+
 test("runtime transition must match the actual PR base, not an older source baseline", () => {
   const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-transition-"));
   try {
@@ -184,24 +211,12 @@ test("runtime transition must match the actual PR base, not an older source base
     const base = git("rev-parse", "HEAD");
     writeFileSync(pinPath, JSON.stringify(pin));
     expect(run(base).exitCode).toBe(0);
-    // Only this mocked-signature fixture declares alternative supported inputs.
-    // Production manifests and their signatures are never modified.
-    const manifestPath = join(
+    const { otherVersion, otherMigration } = addAlternativePredecessors(
       cwd,
-      "config/openbot-release/release-manifest.json.signed",
+      pin,
+      run,
+      base,
     );
-    const signed = JSON.parse(readFileSync(manifestPath, "utf8"));
-    const otherVersion =
-      pin.previousRuntimeVersion === "v0.0.1" ? "v0.0.0" : "v0.0.1";
-    const otherMigration = "0000_fixture_alternative";
-    signed.upgrade.fromVersions = [pin.previousRuntimeVersion];
-    signed.compatibility.database.from = [pin.migrationFrom];
-    writeFileSync(manifestPath, JSON.stringify(signed));
-    expect(run(base).exitCode).toBe(0);
-    signed.upgrade.fromVersions = [pin.previousRuntimeVersion, otherVersion];
-    signed.compatibility.database.from = [pin.migrationFrom, otherMigration];
-    writeFileSync(manifestPath, JSON.stringify(signed));
-    expect(run(base).exitCode).toBe(0);
     writeFileSync(
       pinPath,
       JSON.stringify({ ...pin, previousRuntimeVersion: otherVersion }),

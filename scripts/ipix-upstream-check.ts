@@ -25,8 +25,8 @@ function compareStable(a: string, b: string) {
 }
 
 // The deployed runtime pin advances independently of the integrated source.
-export function readRuntimeVersion(path = "config/openbot-runtime.json") {
-  const pin: unknown = JSON.parse(readFileSync(path, "utf8"));
+function parseRuntimeVersion(raw: string) {
+  const pin: unknown = JSON.parse(raw);
   if (
     !pin ||
     typeof pin !== "object" ||
@@ -37,6 +37,12 @@ export function readRuntimeVersion(path = "config/openbot-runtime.json") {
     throw new Error("Expected a stable OpenBot runtime pin");
   }
   return pin.version.slice(1);
+}
+
+export function readRuntimeVersion() {
+  return parseRuntimeVersion(
+    readFileSync("config/openbot-runtime.json", "utf8"),
+  );
 }
 
 export function greatestStableRelease(releases: PublishedRelease[]) {
