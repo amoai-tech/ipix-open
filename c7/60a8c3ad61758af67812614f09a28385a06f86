@@ -1,0 +1,14 @@
+docs/ipix/11-openbot-postgres-supabase-mastra-plan.md
+  h_d6ab5cbf015cfa 65-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c760a8c3ad61758af67812614f09a28385a06f86",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
