@@ -305,7 +305,9 @@ test("generator preserves every tracked input on download, signature, image, fin
       { FIXTURE_FAIL_DOCKER: "1" },
       { FIXTURE_FAIL_FINAL: "1" },
     ]) {
-      expect(run(override).exitCode).not.toBe(0);
+      const failed = run(override);
+      expect(failed.exitCode).not.toBe(0);
+      expect(failed.stderr.toString()).not.toContain("unbound variable");
       expect(snapshot()).toEqual(before);
     }
     writeFileSync(
@@ -331,7 +333,8 @@ test("generator restores all originals if promotion fails after the first copy",
     );
     chmodSync(cp, 0o755);
     const failed = run();
-    expect(failed.exitCode).not.toBe(0);
+    expect(failed.exitCode).toBe(77);
+    expect(failed.stderr.toString()).not.toContain("unbound variable");
     expect(failed.stderr.toString()).toContain("fixture promotion failure");
     expect(snapshot()).toEqual(before);
   });
