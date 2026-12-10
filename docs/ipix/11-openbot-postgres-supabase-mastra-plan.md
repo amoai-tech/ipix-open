@@ -62,7 +62,12 @@ Do not point OpenBot `DATABASE_URL` at the business Supabase database; do not co
 | [PR #48](https://github.com/amoai-tech/ipix-open/pull/48) / IPI-1535 | AI provider restoration/choice candidate; authenticated stream not certified here |
 | Prior Dec 9 audit (not independently rerun) | Reported 4/5 hosted migrations, 49 references, 0/16 media, embed disabled, administrative MCP broad grants, AI credit error; verify before acting |
 
-Reviewed local untracked drafts under `/home/sk/ipix-open/docs/ipix/supa/` (01–07) and tracked [03 database plan](supa/03-Supabase-business-schema-plan.md). Keep the tracked plan and [migration manifest](data/migration-manifest.md) for schema scope, ACL and source mapping. Local drafts are working notes, not release instructions: early 0/10 and 0/4 counts are historical; the earlier queue/claim blocker is retired; the newest draft's shared organization, generic-harness deployment, mandatory token vault and beta SDK are not accepted requirements. Do not commit unrelated local drafts or overwrite their author's work. Use live Linear and exact GitHub/runtime evidence rather than copied status tables.
+Untracked local working notes are not repository sources or release evidence. Use the tracked [03 database plan](supa/03-Supabase-business-schema-plan.md), [migration manifest](data/migration-manifest.md), [ADR 001](adr/001-migrate-ipix-into-openbot.md), [engineering rules](engineering-rules.md) and [development workflow](development.md) to verify the decisions below.
+
+- Retain the accepted isolated single-customer pilot and dedicated private Planner; keep the generic harness reference-only (ADR 001 and IPI-1489).
+- Do not require a token vault or beta Server SDK without a demonstrated integration gap; these are proposed implementation constraints in sections 5–7, not new accepted architecture decisions.
+- Historical database counts are not current proof. Reconcile the tracked migration ledger with the actual target under IPI-1532; do not infer hosted state from drafts.
+- The task queue/claim prerequisite is retired under the tracked development workflow. Use live Linear and exact GitHub/runtime evidence instead.
 
 ## 4. Phase 0 — secure foundation and release parity (P0)
 
