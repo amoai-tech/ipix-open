@@ -17,6 +17,55 @@ test("compares numeric stable versions, not strings", () => {
   expect(detector.upgradeDecision("1.2.11", latest, [], [])).toBe("current");
   expect(detector.upgradeDecision("1.3.0", latest, [], [])).toBe("current");
 });
+test("reads the runtime pin, not the older integrated source version", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-version-"));
+  try {
+    const pin = join(cwd, "openbot-runtime.json");
+    writeFileSync(
+      pin,
+      JSON.stringify({
+        version: "v1.2.12",
+        sourceBaseline: { version: "v1.2.7" },
+      }),
+    );
+    const current = detector.readRuntimeVersion(pin);
+    expect(current).toBe("1.2.12");
+    expect(detector.upgradeDecision(current, latest, [], [])).toBe("current");
+    expect(
+      detector.upgradeDecision(
+        current,
+        { ...latest, tag_name: "v1.2.14" },
+        [],
+        [],
+      ),
+    ).toBe("dispatch");
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("missing or invalid runtime pins fail closed", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-invalid-"));
+  try {
+    const pin = join(cwd, "openbot-runtime.json");
+    expect(() => detector.readRuntimeVersion(pin)).toThrow();
+    for (const invalid of [
+      null,
+      {},
+      { version: "1.2.12" },
+      { version: "v1.2.14-rc.1" },
+      { version: 12 },
+    ]) {
+      writeFileSync(pin, JSON.stringify(invalid));
+      expect(() => detector.readRuntimeVersion(pin)).toThrow();
+    }
+    writeFileSync(pin, "{");
+    expect(() => detector.readRuntimeVersion(pin)).toThrow();
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("never selects a draft, prerelease or malformed tag", () => {
   expect(
     detector.upgradeDecision("1.2.7", { ...latest, draft: true }, [], []),
@@ -191,6 +240,19 @@ test("a canceled queued candidate can retry, but a started integration counts", 
   expect(
     detector.integrationStarted([
       { steps: [{ name, conclusion: "cancelled", started_at: "2026-01-01" }] },
+    ]),
+  ).toBe(true);
+  expect(
+    detector.integrationStarted([
+      {
+        steps: [
+          {
+            name: "Prepare signed runtime candidate",
+            conclusion: "failure",
+            started_at: "2026-01-01",
+          },
+        ],
+      },
     ]),
   ).toBe(true);
   expect(

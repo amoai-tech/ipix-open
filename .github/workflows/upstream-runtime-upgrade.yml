@@ -1,0 +1,162 @@
+name: Propose signed OpenBot runtime upgrade
+run-name: OpenBot upgrade ${{ inputs.tag }}
+
+# Only reviewed main can prepare or publish. Never merge or deploy.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Exact published stable release tag
+        required: true
+        type: string
+      commit:
+        description: Independently verified release tag commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Serialize with the exceptional/manual full-source path.
+concurrency:
+  group: openbot-upstream-upgrade
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: vars.OPENBOT_UPSTREAM_UPGRADES == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      tree: ${{ steps.candidate.outputs.tree }}
+    env:
+      UPSTREAM_TAG: ${{ inputs.tag }}
+      UPSTREAM_COMMIT: ${{ inputs.commit }}
+      UPSTREAM_REPOSITORY: ${{ vars.OPENBOT_UPSTREAM_REPOSITORY || 'CopilotKit/openbot' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v2.6.5
+      - name: Prepare signed runtime candidate
+        run: |
+          set -euo pipefail
+          bun scripts/ipix-upstream-repository.ts
+          bash scripts/prepare-ipix-runtime.sh "$UPSTREAM_TAG" "$UPSTREAM_COMMIT"
+      - name: Stage the permitted runtime inputs
+        run: |
+          set -euo pipefail
+          git add -- Dockerfile.railway config/openbot-runtime.json config/openbot-release/release-manifest.json.signed config/openbot-release/release-provenance.sigstore.json.signed config/openbot-release/managed-mastra-provenance.jsonl.signed
+          git diff --quiet
+          echo "PREPARED_TREE=$(git write-tree)" >> "$GITHUB_ENV"
+      - name: Run focused regression tests without publishing credentials
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          bun test tests/ipix-runtime-upgrade.test.ts tests/ipix-runtime-pin.test.ts tests/ipix-upstream-check.test.ts tests/ipix-live-verifier.test.ts tests/upstream-upgrade-checks.test.ts tests/upstream-upgrade-publish.test.ts
+      - id: candidate
+        name: Record exact prepared tree
+        run: |
+          set -euo pipefail
+          git add -- Dockerfile.railway config/openbot-runtime.json config/openbot-release/release-manifest.json.signed config/openbot-release/release-provenance.sigstore.json.signed config/openbot-release/managed-mastra-provenance.jsonl.signed
+          git diff --quiet
+          test -z "$(git ls-files --others --exclude-standard)"
+          test "$(git write-tree)" = "$PREPARED_TREE"
+          echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: prepare
+    if: needs.prepare.result == 'success' && vars.OPENBOT_UPGRADE_PUBLISH_ISOLATED == 'true' && github.ref == 'refs/heads/main'
+    environment: ipix-upstream-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      UPSTREAM_TAG: ${{ inputs.tag }}
+      UPSTREAM_COMMIT: ${{ inputs.commit }}
+      UPSTREAM_REPOSITORY: ${{ vars.OPENBOT_UPSTREAM_REPOSITORY || 'CopilotKit/openbot' }}
+      EXPECTED_TREE: ${{ needs.prepare.outputs.tree }}
+      BASE_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v2.6.5
+      # No candidate checkout, arbitrary patch, build, test, install or execution.
+      # Recompute the permitted files from trusted main and signed upstream inputs.
+      - name: Independently regenerate and verify the prepared tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_TREE" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$BASE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$BASE_SHA"
+          bun scripts/ipix-upstream-repository.ts
+          bash scripts/prepare-ipix-runtime.sh "$UPSTREAM_TAG" "$UPSTREAM_COMMIT"
+          git add -- Dockerfile.railway config/openbot-runtime.json config/openbot-release/release-manifest.json.signed config/openbot-release/release-provenance.sigstore.json.signed config/openbot-release/managed-mastra-provenance.jsonl.signed
+          git diff --quiet
+          test -z "$(git ls-files --others --exclude-standard)"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+      - name: Require configured scoped App
+        env:
+          APP_CLIENT_ID: ${{ vars.OPENBOT_UPGRADE_APP_CLIENT_ID }}
+        run: test -n "$APP_CLIENT_ID"
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.OPENBOT_UPGRADE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.OPENBOT_UPGRADE_ENV_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Publish exactly one reviewed-input PR
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GIT_CONFIG_COUNT: "3"
+          GIT_CONFIG_KEY_0: credential.helper
+          GIT_CONFIG_VALUE_0: ""
+          GIT_CONFIG_KEY_1: credential.helper
+          GIT_CONFIG_VALUE_1: "!gh auth git-credential"
+          GIT_CONFIG_KEY_2: core.hooksPath
+          GIT_CONFIG_VALUE_2: /dev/null
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$BASE_SHA"
+          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,title,url --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"
+          test -z "$existing" || { echo "An upgrade PR already exists; stop."; exit 1; }
+          branch="upgrade/upstream-runtime-$UPSTREAM_TAG"
+          git -c user.name="iPix OpenBot Updater" -c user.email="ipix-openbot-updater@users.noreply.github.com" -c commit.gpgsign=false commit -m "Upgrade OpenBot runtime to $UPSTREAM_TAG"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          git push origin "HEAD:refs/heads/$branch"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$BASE_SHA"
+          {
+            echo "Signed runtime-only upgrade to $UPSTREAM_TAG."
+            echo
+            echo "Release: https://github.com/CopilotKit/OpenBot/releases/tag/$UPSTREAM_TAG"
+            echo "Preparation and independent publication verification: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            jq -r '"Previous: "+.previousRuntimeVersion+"; migration: "+.migrationFrom+" -> "+.migrationTo+"; recovery: "+.recovery' config/openbot-runtime.json
+            echo
+            echo "Required: exact-head CI including actual Docker build and managed Mastra smoke, human review, isolated migration/restore, fresh backup and separate production authorization."
+            echo "No automatic merge or deployment."
+          } > "$RUNNER_TEMP/runtime-pr.md"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --title "Upgrade iPix OpenBot runtime to $UPSTREAM_TAG" --body-file "$RUNNER_TEMP/runtime-pr.md"

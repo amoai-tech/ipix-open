@@ -78,20 +78,21 @@ function createFixture(cwd: string) {
   // This fixture isolates the policy checks after a successful signature verification.
   writeFileSync(gh, "#!/bin/sh\nexit 0\n");
   chmodSync(gh, 0o755);
-  const run = () =>
+  const run = (baseSha?: string) =>
     Bun.spawnSync(
       ["bash", "scripts/verify-ipix-release-pin.sh", "--print-build-commit"],
       {
         cwd,
         env: {
           ...env,
+          IPIX_RUNTIME_BASE_SHA: baseSha ?? "",
           PATH: join(cwd, "fixture-bin") + ":" + process.env.PATH,
         },
         stdout: "pipe",
         stderr: "pipe",
       },
     );
-  return { pin, pinPath, run };
+  return { pin, pinPath, run, git };
 }
 
 test("artifact release verifier rejects changed signed pins", () => {
@@ -163,6 +164,54 @@ test("artifact release verifier rejects omitted local source changes", () => {
     writeFileSync(join(cwd, "app/src/fixture.ts"), "export const x = 1;\n");
     writeFileSync(join(cwd, "shared/model-lock.json"), "{}");
     expect(run().exitCode).not.toBe(0);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("runtime transition must match the actual PR base, not an older source baseline", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-transition-"));
+  try {
+    const { pin, pinPath, run, git } = createFixture(cwd);
+    const previous = {
+      ...pin,
+      version: pin.previousRuntimeVersion,
+      migrationTo: pin.migrationFrom,
+    };
+    writeFileSync(pinPath, JSON.stringify(previous));
+    git("add", "config/openbot-runtime.json");
+    git("commit", "-qm", "previous runtime");
+    const base = git("rev-parse", "HEAD");
+    writeFileSync(pinPath, JSON.stringify(pin));
+    expect(run(base).exitCode).toBe(0);
+    // A different supported prior release cannot be substituted for the actual base.
+    const signed = JSON.parse(
+      readFileSync(
+        join(cwd, "config/openbot-release/release-manifest.json.signed"),
+        "utf8",
+      ),
+    );
+    const otherVersion = signed.upgrade.fromVersions.find(
+      (v: string) =>
+        v !== pin.previousRuntimeVersion && /^v\d+\.\d+\.\d+$/.test(v),
+    );
+    expect(otherVersion).toBeDefined();
+    writeFileSync(
+      pinPath,
+      JSON.stringify({ ...pin, previousRuntimeVersion: otherVersion }),
+    );
+    expect(run(base).exitCode).not.toBe(0);
+    const otherMigration = signed.compatibility.database.from.find(
+      (m: string) => m !== pin.migrationFrom,
+    );
+    expect(otherMigration).toBeDefined();
+    writeFileSync(
+      pinPath,
+      JSON.stringify({ ...pin, migrationFrom: otherMigration }),
+    );
+    expect(run(base).exitCode).not.toBe(0);
+    rmSync(pinPath);
+    expect(run(base).exitCode).not.toBe(0);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

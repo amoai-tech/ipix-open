@@ -4,6 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 # Runtime-only releases have their own pin. The integrated source baseline is not advanced.
 # The checked-in signed files are exact vendor bytes, not a new trust root.
+if [[ -n "${IPIX_RUNTIME_BASE_SHA:-}" ]]; then
+  [[ "$IPIX_RUNTIME_BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+  git merge-base --is-ancestor "$IPIX_RUNTIME_BASE_SHA" HEAD
+  if git cat-file -e "$IPIX_RUNTIME_BASE_SHA:config/openbot-runtime.json" 2>/dev/null; then
+    test -f config/openbot-runtime.json
+  fi
+fi
 if [[ -f config/openbot-runtime.json ]]; then
   pin=config/openbot-runtime.json
   assets=config/openbot-release
@@ -41,11 +48,35 @@ if [[ -f config/openbot-runtime.json ]]; then
     .artifacts.images["agent-mastra"].reference == $p.managedMastraImage and
     .compatibility.database.to == $p.migrationTo and
     (.compatibility.database.from | index($p.migrationFrom)) != null and
-    (.upgrade.fromVersions | index($p.sourceBaseline.version)) != null and
+    (.upgrade.fromVersions | index($p.previousRuntimeVersion // $p.sourceBaseline.version)) != null and
     .compatibility.database.rollbackCompatible == $p.rollbackCompatible and
     .upgrade.recovery == $p.recovery
   ' "$tmp/release-manifest.json" >/dev/null
-  test "$(jq -er .migrationFrom "$pin")" = "$(jq -er .compatibility.database.to release-policy.json)"
+  # Legacy pins recorded the integrated source baseline; new pins record the
+  # immediate runtime transition. The PR/merge-group base binds that transition.
+  if jq -e 'has("previousRuntimeVersion")' "$pin" >/dev/null; then
+    previous_version="$(jq -er .previousRuntimeVersion "$pin")"
+    [[ "$previous_version" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+    [[ "$previous_version" != "$version" ]]
+    test "$(printf '%s\n' "$previous_version" "$version" | sort -V | tail -1)" = "$version"
+  else
+    test "$(jq -er .migrationFrom "$pin")" = "$(jq -er .compatibility.database.to release-policy.json)"
+  fi
+  if [[ -n "${IPIX_RUNTIME_BASE_SHA:-}" ]]; then
+    [[ "$IPIX_RUNTIME_BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+    git merge-base --is-ancestor "$IPIX_RUNTIME_BASE_SHA" HEAD
+    if git cat-file -e "$IPIX_RUNTIME_BASE_SHA:config/openbot-runtime.json" 2>/dev/null; then
+      git show "$IPIX_RUNTIME_BASE_SHA:config/openbot-runtime.json" > "$tmp/base-pin.json"
+      old_version="$(jq -er .version "$tmp/base-pin.json")"
+      if [[ "$version" != "$old_version" ]]; then
+        test "$(jq -er .previousRuntimeVersion "$pin")" = "$old_version"
+        test "$(jq -er .migrationFrom "$pin")" = "$(jq -er .migrationTo "$tmp/base-pin.json")"
+      else
+        test "$(jq -er '.previousRuntimeVersion // .sourceBaseline.version' "$pin")" = "$(jq -er '.previousRuntimeVersion // .sourceBaseline.version' "$tmp/base-pin.json")"
+        test "$(jq -er .migrationFrom "$pin")" = "$(jq -er .migrationFrom "$tmp/base-pin.json")"
+      fi
+    fi
+  fi
   # Do not silently discard fork UI/build changes when using the official source.
   # These four reviewed files are deliberate local-development-only deltas.
   baseline="$(jq -er .sourceBaseline.commit "$pin")"
