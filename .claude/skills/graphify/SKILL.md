@@ -31,7 +31,7 @@ bash scripts/graphify-local.sh refresh
 bash scripts/graphify-local.sh check
 ```
 
-The wrapper runs native `graphify extract . --code-only`, rejects sparse/dirty source, and records the exact commit, CLI version and graph content hash only after a successful build. It needs no model or API key. Reuse a passing index; refresh on a new commit, not on every read. No automatic hooks/watchers, production DB connections, cloud uploads or semantic model calls. Keep `graphify-out/` local. A failed check means use direct source or refresh a complete clean worktree.
+The wrapper runs native `graphify extract . --code-only` followed by `graphify cluster-only . --no-label` for the report and visualization, rejects sparse/dirty source, and records the exact commit, CLI version and graph content hash only after a successful build. It needs no model or API key. Reuse a passing index; refresh on a new commit, not on every read. No automatic hooks/watchers, production DB connections, cloud uploads or semantic model calls. Keep `graphify-out/` local. A passing check proves revision/content freshness, not complete parser coverage. Read extraction warnings and inspect any missing or unsupported sources directly. A failed check means use direct source or refresh a complete clean worktree.
 
 ## Query and verify
 

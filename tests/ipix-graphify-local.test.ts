@@ -38,7 +38,7 @@ test("local Graphify rejects missing, stale, dirty, sparse and failed indexes", 
     const mock = join(bin, "graphify");
     writeFileSync(
       mock,
-      '#!/bin/bash\nset -eu\nif [[ "$1" == "--version" ]]; then echo "graphify 0.9.129"; exit; fi\n[[ "$*" == "extract . --code-only --max-workers 4" ]]\n[[ "$GRAPHIFY_NO_AUTO_REFRESH" == 1 ]]\nmkdir -p graphify-out\nprintf "{}" > graphify-out/graph.json\nprintf report > graphify-out/GRAPH_REPORT.md\n',
+      '#!/bin/bash\nset -eu\nif [[ "$1" == "--version" ]]; then echo "graphify 0.9.129"; exit; fi\n[[ "$GRAPHIFY_NO_AUTO_REFRESH" == 1 ]]\nif [[ "$*" == "extract . --code-only --max-workers 4" ]]; then\n mkdir -p graphify-out\n printf "{}" > graphify-out/graph.json\nelif [[ "$*" == "cluster-only . --no-label" ]]; then\n printf report > graphify-out/GRAPH_REPORT.md\nelse exit 9; fi\n',
       { mode: 0o755 },
     );
     copyFileSync(

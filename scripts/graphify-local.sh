@@ -37,6 +37,9 @@ if [[ "$mode" == refresh ]]; then
   rm -f "$stamp"
   # Native incremental extraction. No models, live DB, cloud or Git hooks.
   graphify extract . --code-only --max-workers 4
+  [[ -s "$out/graph.json" ]] || die "native extraction did not produce graph"
+  # v0.9.129 extract writes JSON; native clustering generates the report and HTML.
+  graphify cluster-only . --no-label
   [[ -s "$out/graph.json" && -s "$out/GRAPH_REPORT.md" ]] ||
     die "native extraction did not produce graph and report"
   [[ "$(git rev-parse HEAD)" == "$revision" && -z "$(git status --porcelain)" ]] ||
