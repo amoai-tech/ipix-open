@@ -1,0 +1,18 @@
+.claude/skills/graphify/SKILL.md
+  h_d6ab5cbf015cfa 34
+scripts/graphify-local.sh
+  h_d6ab5cbf015cfa 40-42
+tests/ipix-graphify-local.test.ts
+  h_d6ab5cbf015cfa 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f50791f1227017d982141ff4ff0851e1e8557fb5",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
