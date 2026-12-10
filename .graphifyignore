@@ -1,0 +1,45 @@
+# Local iPix engineering graph: retain app, shared, config/ipix, agent-mastra,
+# Supabase schemas/migrations/tests, docs and regression tests.
+# Exclude unrelated upstream reference harnesses and client platforms.
+# Do not use this focused graph to assess those excluded paths.
+/agent-adk/
+/agent-ag2/
+/agent-agno/
+/agent-antigravity/
+/agent-claude-sdk/
+/agent-crewai/
+/agent-langgraph-agui/
+/agent-langgraph-ts/
+/agent-langroid/
+/agent-llamaindex/
+/agent-microsoft/
+/agent-openai-agents/
+/agent-pydantic-ai/
+/agent-strands/
+/desktop/
+/mobile/
+/extension/
+/examples/
+/assets/
+/graphify-out/
+# Explicitly exclude ignored local worktrees and generated/scratch output,
+# even if native Git-ignore handling is disabled in a manual Graphify run.
+.worktrees/
+/.claude/worktrees/
+.superpowers/
+/docs/superpowers/
+/docs/specs/
+/docs/plans/
+**/dist/
+/app/dist-artifacts-kit/
+/app/src/lib/generated/
+/app/.tanstack/
+# Never scan local credentials, caches or dependency trees.
+**/.env
+**/.env.*
+**/egress.env
+**/.openbot/
+**/node_modules/
+**/.venv*/
+**/*.pem
+**/*.key
