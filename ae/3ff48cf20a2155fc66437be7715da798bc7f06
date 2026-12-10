@@ -1,0 +1,16 @@
+docs/upstream-upgrades.md
+  h_d6ab5cbf015cfa 86,95
+tests/ipix-runtime-upgrade.test.ts
+  h_d6ab5cbf015cfa 308-310,336-337
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ae3ff48cf20a2155fc66437be7715da798bc7f06",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
