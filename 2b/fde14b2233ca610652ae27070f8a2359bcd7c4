@@ -1,0 +1,28 @@
+.github/workflows/upstream-runtime-upgrade.yml
+  h_d6ab5cbf015cfa 90
+docs/ipix/upstream-automation.md
+  h_d6ab5cbf015cfa 57
+docs/upstream-upgrades.md
+  h_d6ab5cbf015cfa 86,88
+scripts/prepare-ipix-runtime.sh
+  h_d6ab5cbf015cfa 17-35,129-138
+tests/ipix-runtime-pin.test.ts
+  h_d6ab5cbf015cfa 39,64-66,69,245-260
+tests/ipix-runtime-upgrade-fixtures.ts
+  h_d6ab5cbf015cfa 290-292,298-300
+tests/ipix-runtime-upgrade.test.ts
+  h_d6ab5cbf015cfa 12,65-68,143,323-339
+tests/ipix-upstream-check.test.ts
+  h_d6ab5cbf015cfa 11,20,67-69,78-82,85-87,295-308,331
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2bfde14b2233ca610652ae27070f8a2359bcd7c4",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
