@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,7 +39,7 @@ test("local Graphify rejects missing, stale, dirty, sparse and failed indexes", 
     const mock = join(bin, "graphify");
     writeFileSync(
       mock,
-      '#!/bin/bash\nset -eu\nif [[ "$1" == "--version" ]]; then echo "graphify 0.9.129"; exit; fi\n[[ "$GRAPHIFY_NO_AUTO_REFRESH" == 1 ]]\nif [[ "$*" == "extract . --code-only --max-workers 4" ]]; then\n mkdir -p graphify-out\n printf "{}" > graphify-out/graph.json\nelif [[ "$*" == "cluster-only . --no-label" ]]; then\n printf report > graphify-out/GRAPH_REPORT.md\nelse exit 9; fi\n',
+      '#!/bin/bash\nset -eu\nif [[ "$1" == "--version" ]]; then echo "graphify 0.9.129"; exit; fi\n[[ "$GRAPHIFY_NO_AUTO_REFRESH" == 1 ]]\nif [[ "$*" == "extract . --code-only --max-workers 4" ]]; then\n mkdir -p graphify-out\n printf "{}" > graphify-out/graph.json\nelif [[ "$*" == "cluster-only . --no-label" ]]; then\n printf report > graphify-out/GRAPH_REPORT.md\n printf html > graphify-out/graph.html\nelse exit 9; fi\n',
       { mode: 0o755 },
     );
     copyFileSync(
@@ -60,9 +61,50 @@ test("local Graphify rejects missing, stale, dirty, sparse and failed indexes", 
       readFileSync(join(repo, "graphify-out/ipix-revision"), "utf8"),
     ).toContain(git("rev-parse", "HEAD"));
     expect(git("status", "--porcelain")).toBe("");
-    writeFileSync(join(repo, "graphify-out/graph.json"), "replaced graph");
-    failed("check", "stale graph");
+    for (const file of ["graph.json", "GRAPH_REPORT.md", "graph.html"]) {
+      const artifact = join(repo, "graphify-out", file);
+      writeFileSync(artifact, "replaced artifact");
+      failed("check", "stale graph");
+      expect(wrapper("refresh").status).toBe(0);
+      rmSync(artifact);
+      failed("check", "missing or empty");
+      expect(wrapper("refresh").status).toBe(0);
+      writeFileSync(artifact, "");
+      failed("check", "missing or empty");
+      expect(wrapper("refresh").status).toBe(0);
+    }
+
+    const html = join(repo, "graphify-out", "graph.html");
+    rmSync(html);
+    symlinkSync(join(repo, "graphify-out", "graph.json"), html);
+    failed("check", "unexpected symlink");
+    failed("refresh", "unexpected symlink");
+    rmSync(html);
     expect(wrapper("refresh").status).toBe(0);
+
+    const buildConfig = join(repo, "graphify-out", ".graphify_build.json");
+    writeFileSync(buildConfig, '{"gitignore": false}');
+    failed("check", "native Git-ignore handling disabled");
+    failed("refresh", "native Git-ignore handling disabled");
+    writeFileSync(buildConfig, '{"gitignore": true}');
+    expect(wrapper("check").status).toBe(0);
+    rmSync(buildConfig);
+
+    // A failed or incomplete native clustering run cannot certify old outputs.
+    const workingMock = readFileSync(mock, "utf8");
+    for (const replacement of ["exit 9", "exit 0"]) {
+      writeFileSync(
+        mock,
+        workingMock.replace(
+          "printf report > graphify-out/GRAPH_REPORT.md\n printf html > graphify-out/graph.html",
+          replacement,
+        ),
+      );
+      expect(wrapper("refresh").status).not.toBe(0);
+      failed("check", "no verified graph");
+      writeFileSync(mock, workingMock);
+      expect(wrapper("refresh").status).toBe(0);
+    }
 
     writeFileSync(join(repo, "new.ts"), "export const revision = 2;\n");
     failed("check", "checkout has changes");
@@ -98,6 +140,16 @@ test("Graphify output is local and the focused scope retains iPix sources", () =
   const exclusions = readFileSync(join(root, ".graphifyignore"), "utf8").split(
     "\n",
   );
+  for (const path of [
+    ".worktrees/",
+    "/.claude/worktrees/",
+    "/docs/specs/",
+    "/docs/plans/",
+    "**/dist/",
+    "/app/src/lib/generated/",
+  ]) {
+    expect(exclusions).toContain(path);
+  }
   for (const path of [
     "/app/",
     "/agent-mastra/",

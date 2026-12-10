@@ -25,11 +25,41 @@ version="$(graphify --version)"
 revision="$(git rev-parse HEAD)"
 out=graphify-out
 stamp="$out/ipix-revision"
-[[ ! -L "$out" && ! -L "$stamp" && ! -L "$out/graph.json" && ! -L "$out/GRAPH_REPORT.md" ]] ||
-  die "unexpected symlink in graph output"
+artifacts=("$out/graph.json" "$out/GRAPH_REPORT.md" "$out/graph.html")
+check_output_paths() {
+  local path
+  for path in "$out" "$stamp" "${artifacts[@]}" "$out/.graphify_build.json"; do
+    [[ ! -L "$path" ]] || die "unexpected symlink in graph output"
+  done
+}
+
+check_output_paths
+# v0.9.129 remembers --no-gitignore across manual and incremental runs.
+# Refuse that cache rather than certify an index that can contain ignored files.
+if [[ -e "$out/.graphify_build.json" ]]; then
+  python3 - "$out/.graphify_build.json" <<'PYCONFIG' ||
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as f:
+    config = json.load(f)
+sys.exit(0 if isinstance(config, dict) and config.get("gitignore", True) is True else 1)
+PYCONFIG
+    die "native Git-ignore handling disabled or invalid; use a fresh graph worktree"
+fi
+
+require_artifacts() {
+  local path
+  check_output_paths
+  for path in "${artifacts[@]}"; do
+    [[ -f "$path" && -s "$path" ]] ||
+      die "no verified graph; missing or empty $path; run bash scripts/graphify-local.sh refresh"
+  done
+}
 
 graph_stamp() {
-  printf '%s\n%s\n%s\n' "$revision" "$version" "$(git hash-object --no-filters "$out/graph.json")"
+  printf '%s\n%s\n' "$revision" "$version"
+  git hash-object --no-filters "${artifacts[@]}"
 }
 
 if [[ "$mode" == refresh ]]; then
@@ -39,16 +69,21 @@ if [[ "$mode" == refresh ]]; then
   graphify extract . --code-only --max-workers 4
   [[ -s "$out/graph.json" ]] || die "native extraction did not produce graph"
   # v0.9.129 extract writes JSON; native clustering generates the report and HTML.
+  check_output_paths
+  # Require new report and visualization, not leftovers from a previous run.
+  rm -f "$out/GRAPH_REPORT.md" "$out/graph.html"
   graphify cluster-only . --no-label
-  [[ -s "$out/graph.json" && -s "$out/GRAPH_REPORT.md" ]] ||
-    die "native extraction did not produce graph and report"
+  require_artifacts
   [[ "$(git rev-parse HEAD)" == "$revision" && -z "$(git status --porcelain)" ]] ||
     die "source changed during extraction; refresh again"
-  graph_stamp > "$stamp"
+  content="$(graph_stamp)" || die "cannot hash graph artifacts"
+  printf '%s\n' "$content" > "$stamp"
 fi
 
-[[ -s "$out/graph.json" && -s "$out/GRAPH_REPORT.md" && -f "$stamp" ]] ||
+require_artifacts
+[[ -f "$stamp" ]] ||
   die "no verified graph; run bash scripts/graphify-local.sh refresh"
-[[ "$(cat "$stamp")" == "$(graph_stamp)" ]] ||
+content="$(graph_stamp)" || die "cannot hash graph artifacts"
+[[ "$(cat "$stamp")" == "$content" ]] ||
   die "stale graph or replaced graph; run bash scripts/graphify-local.sh refresh"
 printf 'PASS: local Graphify index matches %s (%s)\n' "$revision" "$version"
