@@ -66,7 +66,7 @@ export function integrationStarted(
   return jobs.some((job) =>
     job.steps?.some(
       (step) =>
-        (step.name === "Prepare signed runtime candidate" ||
+        (step.name === "Stage the permitted runtime inputs" ||
           step.name ===
             "Integrate in isolated clone and run fork regression commands") &&
         Boolean(step.started_at) &&

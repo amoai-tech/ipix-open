@@ -44,7 +44,13 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.3
+      - name: Retry the cosign installer's downloads on any error
+        run: |
+          mkdir -p "$RUNNER_TEMP/cosign-curl"
+          printf '%s\n' retry-all-errors 'retry-delay = 10' 'retry-max-time = 120' > "$RUNNER_TEMP/cosign-curl/.curlrc"
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        env:
+          CURL_HOME: ${{ runner.temp }}/cosign-curl
         with:
           cosign-release: v2.6.5
       - name: Prepare signed runtime candidate
@@ -96,7 +102,13 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.3
+      - name: Retry the cosign installer's downloads on any error
+        run: |
+          mkdir -p "$RUNNER_TEMP/cosign-curl"
+          printf '%s\n' retry-all-errors 'retry-delay = 10' 'retry-max-time = 120' > "$RUNNER_TEMP/cosign-curl/.curlrc"
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        env:
+          CURL_HOME: ${{ runner.temp }}/cosign-curl
         with:
           cosign-release: v2.6.5
       # No candidate checkout, arbitrary patch, build, test, install or execution.
@@ -115,6 +127,8 @@ jobs:
           git diff --quiet
           test -z "$(git ls-files --others --exclude-standard)"
           test "$(git write-tree)" = "$EXPECTED_TREE"
+          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,title,url --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"
+          test -z "$existing" || { echo "An upgrade PR already exists; stop."; exit 1; }
       - name: Require configured scoped App
         env:
           APP_CLIENT_ID: ${{ vars.OPENBOT_UPGRADE_APP_CLIENT_ID }}
@@ -143,11 +157,16 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$BASE_SHA"
           existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,title,url --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"
           test -z "$existing" || { echo "An upgrade PR already exists; stop."; exit 1; }
-          branch="upgrade/upstream-runtime-$UPSTREAM_TAG"
+          # A push may succeed before PR creation fails. Never force-push or
+          # overwrite an orphaned attempt; a rerun gets its own branch.
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]
+          branch="upgrade/upstream-runtime-$UPSTREAM_TAG-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           git -c user.name="iPix OpenBot Updater" -c user.email="ipix-openbot-updater@users.noreply.github.com" -c commit.gpgsign=false commit -m "Upgrade OpenBot runtime to $UPSTREAM_TAG"
           test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
           git push origin "HEAD:refs/heads/$branch"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$BASE_SHA"
+          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,title,url --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"
+          test -z "$existing" || { echo "An upgrade PR already exists; stop."; exit 1; }
           {
             echo "Signed runtime-only upgrade to $UPSTREAM_TAG."
             echo

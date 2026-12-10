@@ -86,7 +86,7 @@ function createFixture(cwd: string) {
         env: {
           ...env,
           IPIX_RUNTIME_BASE_SHA: baseSha ?? "",
-          PATH: join(cwd, "fixture-bin") + ":" + process.env.PATH,
+          PATH: `${join(cwd, "fixture-bin")}:${process.env.PATH}`,
         },
         stdout: "pipe",
         stderr: "pipe",
@@ -141,7 +141,7 @@ test("artifact release verifier rejects a floating build frontend and unsigned o
     expect(run().exitCode).toBe(0);
     const dockerfile = join(cwd, "Dockerfile.railway");
     const original = readFileSync(dockerfile, "utf8");
-    writeFileSync(dockerfile, original + "\nENV OPENBOT_BUILD_COMMIT=fake\n");
+    writeFileSync(dockerfile, `${original}\nENV OPENBOT_BUILD_COMMIT=fake\n`);
     expect(run().exitCode).not.toBe(0);
     writeFileSync(dockerfile, original);
     writeFileSync(
@@ -184,32 +184,40 @@ test("runtime transition must match the actual PR base, not an older source base
     const base = git("rev-parse", "HEAD");
     writeFileSync(pinPath, JSON.stringify(pin));
     expect(run(base).exitCode).toBe(0);
-    // A different supported prior release cannot be substituted for the actual base.
-    const signed = JSON.parse(
-      readFileSync(
-        join(cwd, "config/openbot-release/release-manifest.json.signed"),
-        "utf8",
-      ),
+    // Only this mocked-signature fixture declares alternative supported inputs.
+    // Production manifests and their signatures are never modified.
+    const manifestPath = join(
+      cwd,
+      "config/openbot-release/release-manifest.json.signed",
     );
-    const otherVersion = signed.upgrade.fromVersions.find(
-      (v: string) =>
-        v !== pin.previousRuntimeVersion && /^v\d+\.\d+\.\d+$/.test(v),
-    );
-    expect(otherVersion).toBeDefined();
+    const signed = JSON.parse(readFileSync(manifestPath, "utf8"));
+    const otherVersion =
+      pin.previousRuntimeVersion === "v0.0.1" ? "v0.0.0" : "v0.0.1";
+    const otherMigration = "0000_fixture_alternative";
+    signed.upgrade.fromVersions = [pin.previousRuntimeVersion];
+    signed.compatibility.database.from = [pin.migrationFrom];
+    writeFileSync(manifestPath, JSON.stringify(signed));
+    expect(run(base).exitCode).toBe(0);
+    signed.upgrade.fromVersions = [pin.previousRuntimeVersion, otherVersion];
+    signed.compatibility.database.from = [pin.migrationFrom, otherMigration];
+    writeFileSync(manifestPath, JSON.stringify(signed));
+    expect(run(base).exitCode).toBe(0);
     writeFileSync(
       pinPath,
       JSON.stringify({ ...pin, previousRuntimeVersion: otherVersion }),
     );
     expect(run(base).exitCode).not.toBe(0);
-    const otherMigration = signed.compatibility.database.from.find(
-      (m: string) => m !== pin.migrationFrom,
-    );
-    expect(otherMigration).toBeDefined();
     writeFileSync(
       pinPath,
       JSON.stringify({ ...pin, migrationFrom: otherMigration }),
     );
     expect(run(base).exitCode).not.toBe(0);
+    const missingPrevious = { ...pin };
+    delete missingPrevious.previousRuntimeVersion;
+    writeFileSync(pinPath, JSON.stringify(missingPrevious));
+    expect(run(base).exitCode).not.toBe(0);
+    writeFileSync(pinPath, JSON.stringify(pin));
+    expect(run(base).exitCode).toBe(0);
     rmSync(pinPath);
     expect(run(base).exitCode).not.toBe(0);
   } finally {

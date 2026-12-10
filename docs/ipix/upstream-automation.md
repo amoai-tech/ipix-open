@@ -23,6 +23,12 @@ integrator. The configured pin is not proof of the running Railway release.
   Git tree, and checks main again. It never executes a candidate or consumes an
   arbitrary patch. Only the final publishing step uses the existing scoped App
   token, requesting contents and pull-requests write, not workflows write.
+- Repository validation, artifact download and signature failures before staging
+  do not count as upgrade attempts. Once **Stage the permitted runtime inputs**
+  starts, failed candidates require deliberate operator retry. Publication checks
+  for duplicate PRs before minting the App token and again around the push. Each
+  run/attempt has its own branch, so an orphaned push does not prevent a manual
+  retry; never force-push or delete an orphan automatically.
 - The existing required release CI builds and verifies the exact Railway image,
   and checks the managed Mastra runtime. The PR/merge-group base is used to bind
   previous runtime version and migration target to the proposed transition.

@@ -45,7 +45,8 @@ jq -e --arg tag "$tag" --arg commit "$commit" --arg base "$base" --arg old "$old
   (.upgrade.fromVersions|index($old))!=null and (.compatibility.database.from|index($migration))!=null and
   (.compatibility.database.to|test("^[0-9]{4}_[a-z0-9_]+$")) and
   (.compatibility.database.rollbackCompatible|type=="boolean") and
-  (.upgrade.recovery=="restore-backup" or .upgrade.recovery=="previous-image")
+  (.upgrade.recovery=="restore-backup" or
+   (.upgrade.recovery=="restart-previous" and .compatibility.database.rollbackCompatible==true))
 ' "$manifest" >/dev/null
 image="$(jq -er .artifacts.images.openbot.reference "$manifest")"
 mastra="$(jq -er '.artifacts.images["agent-mastra"].reference' "$manifest")"
@@ -98,10 +99,16 @@ for before, after in [(archive(old), archive(new)), (f'FROM {old["image"]}\n', f
     text = text.replace(before, after)
 pathlib.Path(sys.argv[4]).write_text(text)
 PY
-cp "$tmp/runtime.json" "$pin"
-cp "$tmp/Dockerfile" Dockerfile.railway
-cp "$manifest" "$assets/release-manifest.json.signed"
-cp "$bundle" "$assets/release-provenance.sigstore.json.signed"
-cp "$tmp/mastra-bundle.jsonl" "$assets/managed-mastra-provenance.jsonl.signed"
-IPIX_RUNTIME_BASE_SHA="$(git rev-parse HEAD)" bash scripts/verify-ipix-release-pin.sh --print-build-commit >/dev/null
+# Validate the complete prospective candidate before changing any tracked file.
+candidate="$tmp/candidate"
+mkdir -p "$candidate/$assets"
+cp "$tmp/runtime.json" "$candidate/$pin"
+cp "$tmp/Dockerfile" "$candidate/Dockerfile.railway"
+cp "$manifest" "$candidate/$assets/release-manifest.json.signed"
+cp "$bundle" "$candidate/$assets/release-provenance.sigstore.json.signed"
+cp "$tmp/mastra-bundle.jsonl" "$candidate/$assets/managed-mastra-provenance.jsonl.signed"
+IPIX_RUNTIME_BASE_SHA="$(git rev-parse HEAD)" bash scripts/verify-ipix-release-pin.sh --candidate-dir "$candidate" --print-build-commit >/dev/null
+cp "$candidate/$pin" "$pin"
+cp "$candidate/Dockerfile.railway" Dockerfile.railway
+cp "$candidate/$assets/"*.signed "$assets/"
 printf 'PASS: prepared signed runtime %s -> %s (%s)\n' "$old_version" "$tag" "$build_commit"

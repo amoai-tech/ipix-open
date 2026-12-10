@@ -254,6 +254,19 @@ test("a canceled queued candidate can retry, but a started integration counts", 
         ],
       },
     ]),
+  ).toBe(false);
+  expect(
+    detector.integrationStarted([
+      {
+        steps: [
+          {
+            name: "Stage the permitted runtime inputs",
+            conclusion: "success",
+            started_at: "2026-01-01",
+          },
+        ],
+      },
+    ]),
   ).toBe(true);
   expect(
     detector.upgradeDecision(

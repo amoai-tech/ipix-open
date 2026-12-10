@@ -2,18 +2,28 @@
 # Read-only release certification: never starts a server or applies a migration.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Candidate mode is only for read-only preparation; ordinary CI verifies the checkout.
+runtime_dir=.
+if [[ "${1:-}" == --candidate-dir ]]; then
+  runtime_dir="${2:?Candidate directory required}"
+  shift 2
+  [[ "$#" == 1 && "$1" == --print-build-commit ]]
+  test -f "$runtime_dir/config/openbot-runtime.json"
+fi
+runtime_pin="$runtime_dir/config/openbot-runtime.json"
+runtime_dockerfile="$runtime_dir/Dockerfile.railway"
 # Runtime-only releases have their own pin. The integrated source baseline is not advanced.
 # The checked-in signed files are exact vendor bytes, not a new trust root.
 if [[ -n "${IPIX_RUNTIME_BASE_SHA:-}" ]]; then
   [[ "$IPIX_RUNTIME_BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
   git merge-base --is-ancestor "$IPIX_RUNTIME_BASE_SHA" HEAD
   if git cat-file -e "$IPIX_RUNTIME_BASE_SHA:config/openbot-runtime.json" 2>/dev/null; then
-    test -f config/openbot-runtime.json
+    test -f "$runtime_pin"
   fi
 fi
-if [[ -f config/openbot-runtime.json ]]; then
-  pin=config/openbot-runtime.json
-  assets=config/openbot-release
+if [[ -f "$runtime_pin" ]]; then
+  pin="$runtime_pin"
+  assets="$runtime_dir/config/openbot-release"
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   version="$(jq -er .version "$pin")"
@@ -97,12 +107,12 @@ if [[ -f config/openbot-runtime.json ]]; then
   done
   test "$(sha256 docs/cosign.pub)" = f8893375408700e1be6a5276ec15f1f770bc682d7b801c72ac9d420c0977aca9
 
-  test "$(head -n 1 Dockerfile.railway)" = "# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183"
-  test "$(awk 'toupper($1) == "FROM" {image=$2; if (image ~ /^--platform=/) image=$3} END {print image}' Dockerfile.railway)" = "$image"
-  grep -Fx "ADD --checksum=sha256:$archive_hash $url /tmp/openbot-source.tar.gz" Dockerfile.railway >/dev/null
+  test "$(head -n 1 "$runtime_dockerfile")" = "# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183"
+  test "$(awk 'toupper($1) == "FROM" {image=$2; if (image ~ /^--platform=/) image=$3} END {print image}' "$runtime_dockerfile")" = "$image"
+  grep -Fx "ADD --checksum=sha256:$archive_hash $url /tmp/openbot-source.tar.gz" "$runtime_dockerfile" >/dev/null
   # A distinct baked commit is permitted only for this reviewed immutable image.
   # The actual OCI config is inspected after pull/build; do not set OPENBOT_BUILD_* at runtime.
-  if grep -E '^[[:space:]]*(ENV|ARG)[[:space:]].*OPENBOT_BUILD_' Dockerfile.railway; then
+  if grep -E '^[[:space:]]*(ENV|ARG)[[:space:]].*OPENBOT_BUILD_' "$runtime_dockerfile"; then
     echo "Do not override vendor build identity" >&2
     exit 1
   fi
