@@ -104,11 +104,21 @@ replaced by the same explicit TENANT_PACKAGE_DIR, harness localInstall flags
 apply to local orchestration only, and the local model lock corresponds to the
 independently pinned local Mastra source. Do not copy that lock into the vendor
 frontend/backend or claim the vendor managed harness uses the newer local
-Mastra version. Both v1.2.7 and v1.2.12 vendor source locks use core 1.82.0;
-local agent-mastra retains its 1.87.0 pin. The authenticated vendor component
-contains CLI 1.38.0 and Bun 1.4.5 (the native Dockerfile uses Bun 1.4-alpine);
-these are independently checked without relaxing the local Bun 1.4.3 check. Confirm actual native managed
-harness compatibility at staging. Any new local runtime-affecting source
+Mastra version. Read the signed release's managed Mastra pins separately
+from the standalone harness dependency pins, from the exact candidate checkout:
+
+```sh
+jq '{version, managedMastraCore, managedMastraCli, managedMastraBun}' config/openbot-runtime.json
+jq '{core: .dependencies["@mastra/core"], cli: .dependencies.mastra}' agent-mastra/package.json
+```
+
+These commands report configured versions, not deployed runtime evidence. The
+signed v1.2.22 release pins vendor Core 1.82.0 and CLI 1.38.0; the standalone
+harness can advance independently through Renovate. Verify its frozen lock,
+actual installed versions, native Docker smoke and model compatibility before
+approval. A successful local harness upgrade does not activate it in Railway
+or certify durable approvals and tenant isolation. Confirm actual native
+managed harness compatibility at staging. Any new local runtime-affecting source
 difference must be explicitly integrated into the build or reviewed; the
 release verifier refuses unknown differences rather than silently dropping
 them. A later source integration must reconcile the runtime pin explicitly.
