@@ -202,6 +202,48 @@ test("Graphify rejects dirty, sparse, hidden and stale source", () => {
   });
 });
 
+test("Graphify detects untracked source even when Git hides it", () => {
+  withFixture(({ repo, git, wrapper, failed }) => {
+    git("config", "status.showUntrackedFiles", "no");
+    expect(wrapper("refresh").status).toBe(0);
+    const source = join(repo, "hidden.ts");
+    writeFileSync(source, "export const hidden = true;\n");
+    expect(git("status", "--porcelain")).toBe("");
+    expect(git("status", "--porcelain", "--untracked-files=normal")).toContain(
+      "?? hidden.ts",
+    );
+    failed("check", "checkout has changes");
+    failed("refresh", "checkout has changes");
+    rmSync(source);
+    expect(wrapper("check").status).toBe(0);
+  });
+});
+
+test("Graphify rejects untracked source created during extraction", () => {
+  withFixture(({ repo, git, mock, wrapper, failed }) => {
+    git("config", "status.showUntrackedFiles", "no");
+    expect(wrapper("refresh").status).toBe(0);
+    const workingMock = readFileSync(mock, "utf8");
+    writeFileSync(
+      mock,
+      workingMock.replace(
+        'printf "{}" > graphify-out/graph.json',
+        'printf "{}" > graphify-out/graph.json\n printf "export const late = true;" > late.ts',
+      ),
+    );
+    failed("refresh", "source changed during extraction");
+    expect(git("status", "--porcelain")).toBe("");
+    expect(git("status", "--porcelain", "--untracked-files=normal")).toContain(
+      "?? late.ts",
+    );
+    rmSync(join(repo, "late.ts"));
+    failed("check", "no verified graph");
+    writeFileSync(mock, workingMock);
+    expect(wrapper("refresh").status).toBe(0);
+    expect(wrapper("check").status).toBe(0);
+  });
+});
+
 test("Graphify rejects failed extraction and the wrong CLI version", () => {
   withFixture(({ mock, wrapper, failed }) => {
     expect(wrapper("refresh").status).toBe(0);

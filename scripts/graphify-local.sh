@@ -18,7 +18,7 @@ fi
 if grep '^[a-z] ' >/dev/null <<< "$index_flags"; then
   die "assume-unchanged files; use a complete worktree"
 fi
-[[ -z "$(git status --porcelain)" ]] ||
+[[ -z "$(git status --porcelain --untracked-files=normal)" ]] ||
   die "checkout has changes; use source inspection or a clean worktree"
 command -v graphify >/dev/null || die "install graphifyy[sql]==0.9.129 with uv"
 command -v python3 >/dev/null || die "install python3 for graph validation"
@@ -103,7 +103,7 @@ if [[ "$mode" == refresh ]]; then
   rm -f "$out/GRAPH_REPORT.md" "$out/graph.html"
   graphify cluster-only . --no-label
   require_artifacts
-  [[ "$(git rev-parse HEAD)" == "$revision" && -z "$(git status --porcelain)" ]] ||
+  [[ "$(git rev-parse HEAD)" == "$revision" && -z "$(git status --porcelain --untracked-files=normal)" ]] ||
     die "source changed during extraction; refresh again"
   content="$(graph_stamp)" || die "cannot hash graph artifacts"
   printf '%s\n' "$content" > "$stamp"
