@@ -287,6 +287,20 @@ function rejectInvalidDockerfileIdentity(
   }
 }
 
+function adaptManifestIdentity(
+  base: string,
+  image: string,
+  version: string,
+  sourceCommit: string,
+) {
+  const identity = `ENV OPENBOT_BUILD_VERSION=${version} OPENBOT_BUILD_COMMIT=${sourceCommit}`;
+  const adapted = base.replace(
+    `FROM ${image}\n`,
+    `FROM ${image}\n${identity}\n`,
+  );
+  return { identity, adapted };
+}
+
 test("manifest-based identity accepts only the authenticated version and public commit", () => {
   const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-manifest-identity-"));
   try {
@@ -299,14 +313,11 @@ test("manifest-based identity accepts only the authenticated version and public 
       releaseIdentityMode: "manifest",
       imageBuildCommit: null,
     };
-    const identity =
-      "ENV OPENBOT_BUILD_VERSION=" +
-      pin.version +
-      " OPENBOT_BUILD_COMMIT=" +
-      pin.releaseSourceCommit;
-    const adapted = base.replace(
-      `FROM ${pin.image}\n`,
-      `FROM ${pin.image}\n${identity}\n`,
+    const { identity, adapted } = adaptManifestIdentity(
+      base,
+      pin.image,
+      pin.version,
+      pin.releaseSourceCommit,
     );
     writeFileSync(pinPath, JSON.stringify(manifestPin));
     writeFileSync(dockerfile, adapted);
