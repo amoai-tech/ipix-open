@@ -486,6 +486,35 @@ function createImageIdentityFixture(cwd: string) {
   return { pinPath, vendor, commit };
 }
 
+function invalidManifestImageEnvironments(
+  neutral: string[],
+  final: string[],
+  commit: string,
+): [string[], string[]][] {
+  return [
+    [final, final],
+    [neutral, neutral],
+    [
+      neutral,
+      [
+        ...neutral,
+        "OPENBOT_BUILD_VERSION=v0.0.0",
+        `OPENBOT_BUILD_COMMIT=${commit}`,
+      ],
+    ],
+    [
+      neutral,
+      [
+        ...neutral,
+        `OPENBOT_BUILD_VERSION=${tag}`,
+        `OPENBOT_BUILD_COMMIT=${"a".repeat(40)}`,
+      ],
+    ],
+    [neutral, [...final, `OPENBOT_BUILD_COMMIT=${"a".repeat(40)}`]],
+    [neutral, [...final, "OPENBOT_BUILD_CHANNEL=other"]],
+  ];
+}
+
 test("image smoke independently validates original and branded image identity", () => {
   withFixture("ipix-image-identity-", (cwd, env) => {
     const { pinPath, vendor, commit } = createImageIdentityFixture(cwd);
@@ -518,29 +547,12 @@ test("image smoke independently validates original and branded image identity", 
     );
     save(neutral, final);
     expect(run().exitCode).toBe(0);
-    for (const [original, derivative] of [
-      [final, final],
-      [neutral, neutral],
-      [
-        neutral,
-        [
-          ...neutral,
-          "OPENBOT_BUILD_VERSION=v0.0.0",
-          `OPENBOT_BUILD_COMMIT=${commit}`,
-        ],
-      ],
-      [
-        neutral,
-        [
-          ...neutral,
-          `OPENBOT_BUILD_VERSION=${tag}`,
-          `OPENBOT_BUILD_COMMIT=${"a".repeat(40)}`,
-        ],
-      ],
-      [neutral, [...final, `OPENBOT_BUILD_COMMIT=${"a".repeat(40)}`]],
-      [neutral, [...final, "OPENBOT_BUILD_CHANNEL=other"]],
-    ]) {
-      save(original!, derivative!);
+    for (const [original, derivative] of invalidManifestImageEnvironments(
+      neutral,
+      final,
+      commit,
+    )) {
+      save(original, derivative);
       expect(run().exitCode).not.toBe(0);
     }
     writeFileSync(

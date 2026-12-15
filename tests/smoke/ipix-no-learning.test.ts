@@ -14,7 +14,13 @@ const key = process.env.OPENBOT_API_KEY_STAGING;
 async function request<T>(path: string, body?: object): Promise<T> {
   if (!cookie && !key)
     throw new Error("Authorized staging credential required");
-  const response = await fetch(staging + organization + path, {
+  // A conversation id changes only the path, never the credential destination.
+  const url = new URL(staging);
+  url.pathname = `${organization}${path}`;
+  if (url.origin !== staging || !url.pathname.startsWith(`${organization}/`)) {
+    throw new Error("Invalid staging QA request path");
+  }
+  const response = await fetch(url, {
     method: body ? "POST" : "GET",
     headers: {
       ...(cookie ? { cookie } : { authorization: `Bearer ${key}` }),
@@ -68,8 +74,8 @@ async function turn(
     }
     const reply = replies.find((m) => m.status === "completed");
     if (reply) {
-      expect(reply.text).not.toMatch(/learning container was not found/i);
-      expect(reply.text).toContain(expected);
+      expect(/learning container was not found/i.test(reply.text)).toBe(false);
+      expect(reply.text.includes(expected)).toBe(true);
       expect(history.filter((m) => m.id === id)).toHaveLength(1);
       return reply.id;
     }
