@@ -1,0 +1,188 @@
+.claude/skills/README-ipix.md
+  h_d6ab5cbf015cfa 7,12,22
+.claude/skills/cloudinary/SKILL.md
+  h_d6ab5cbf015cfa 11
+.claude/skills/domain-modeling/SKILL.md
+  h_d6ab5cbf015cfa 11
+.claude/skills/evals/critical-routing.json
+  h_d6ab5cbf015cfa 88-101
+.claude/skills/fashion-production/SKILL.md
+  h_d6ab5cbf015cfa 11
+.claude/skills/graphify/SKILL.md
+  h_d6ab5cbf015cfa 3,6,8,10,12,14,16-19,21,23,25-46
+.claude/skills/mastra/SKILL.md
+  h_d6ab5cbf015cfa 10,21
+.claude/skills/mastra/references/planner-migration.md
+  h_d6ab5cbf015cfa 3,8,16
+.claude/skills/next-task/SKILL.md
+  h_d6ab5cbf015cfa 3,10,12-16
+.claude/skills/qa-review/SKILL.md
+  h_d6ab5cbf015cfa 11
+.claude/skills/task-verifier/SKILL.md
+  h_d6ab5cbf015cfa 10
+.claude/skills/tasks/SKILL.md
+  h_d6ab5cbf015cfa 11,15-20
+.github/workflows/ci.yml
+  h_d6ab5cbf015cfa 1006-1007,1009,1016-1034,1036,1038-1052,1055-1062,1160
+.github/workflows/desktop-build.yml
+  h_d6ab5cbf015cfa 86
+.github/workflows/desktop-macos-signing.yml
+  h_d6ab5cbf015cfa 283
+.github/workflows/desktop-shell-updates.yml
+  h_d6ab5cbf015cfa 72
+.github/workflows/desktop-signing.yml
+  h_d6ab5cbf015cfa 126
+.github/workflows/desktop-upgrade.yml
+  h_d6ab5cbf015cfa 118
+.github/workflows/desktop.yml
+  h_d6ab5cbf015cfa 79,137
+.github/workflows/post-deploy-verify.yml
+  h_d6ab5cbf015cfa 1,17-18
+.github/workflows/publish-release.yml
+  h_d6ab5cbf015cfa 666
+.github/workflows/upstream-runtime-upgrade.yml
+  h_d6ab5cbf015cfa 1-4,7-16,19-24,26-27,29-37,39,41,44,46-144,146-153,155-182
+.github/workflows/upstream-upgrade.yml
+  h_d6ab5cbf015cfa 1,34
+.gitignore
+  h_d6ab5cbf015cfa 68-70
+.graphifyignore
+  h_d6ab5cbf015cfa 1-45
+AGENTS.md
+  h_d6ab5cbf015cfa 27-35
+Dockerfile.railway
+  h_d6ab5cbf015cfa 1-8,11-13,18-20
+Dockerfile.railway.dockerignore
+  h_d6ab5cbf015cfa 1
+agent-mastra/bun.lock
+  h_d6ab5cbf015cfa 10-11,38,40,42,44-48,52,56,72,74,78,80,90-92,94,96,100-109,114-131,194-195,210-212,214-220,224-256,258-264,356-361,370-377,384-385,392,396-397,402-403,406-407,410-413,418-419,422-423,428-429,432-433,456-457,466-467,470-473,476-477,480-481,488-489,502-503,506-509,512-513,530-533,538-543,546-553,558-559,562-563,568-571,576-577,582-583,586-587,592-593,598-599,606-607,622-623,626,630-637,646-647,650-651,656-659,662-665,674-677,680-681,690-691,694-695,702-703,732-741,744-745,748-767,772-775,780-782,806-809,876-877,882-885,892-895,900-901,910-911,914-915,918-919,922-923,930-931,948-949,952-955,966-969,972-975,978-979,984-985,994-995,1004-1005,1012-1013,1020-1021,1026-1027,1032-1033,1036-1041,1046-1053,1062-1063,1074-1075,1086-1091,1094-1099,1104-1105,1120-1121,1126-1127,1134-1135,1142-1145,1174-1215,1218-1233,1236-1263,1272-1273,1276-1277,1282-1291,1294-1411,1418-1455
+agent-mastra/package.json
+  h_d6ab5cbf015cfa 8-9
+agent-mastra/src/mastra/index.test.ts
+  h_d6ab5cbf015cfa 814-825,831-841,915-924,933,947-953
+config/openbot-release/managed-mastra-provenance.jsonl.signed
+  h_d6ab5cbf015cfa 1-2
+config/openbot-release/release-manifest.json.signed
+  h_d6ab5cbf015cfa 1-183
+config/openbot-release/release-provenance.sigstore.json.signed
+  h_d6ab5cbf015cfa 1
+config/openbot-runtime.json
+  h_d6ab5cbf015cfa 1-27
+docs/ipix/02-openbot-implementation-roadmap.md
+  h_d6ab5cbf015cfa 38
+docs/ipix/README.md
+  h_d6ab5cbf015cfa 19,23
+docs/ipix/adr/001-migrate-ipix-into-openbot.md
+  h_d6ab5cbf015cfa 3,10-15,40,46,70
+docs/ipix/data/sample-data-manifest.md
+  h_d6ab5cbf015cfa 1-12
+docs/ipix/development.md
+  h_d6ab5cbf015cfa 1-29
+docs/ipix/engineering-rules.md
+  h_d6ab5cbf015cfa 16,21,28
+docs/ipix/local-supabase.md
+  h_d6ab5cbf015cfa 1-7
+docs/ipix/phase-2-upgradeable-architecture.md
+  h_d6ab5cbf015cfa 55,64,109
+docs/ipix/supa/03-Supabase-business-schema-plan.md
+  h_d6ab5cbf015cfa 142
+docs/ipix/upstream-automation.md
+  h_d6ab5cbf015cfa 5-53,57,61,68,81-190
+docs/upstream-upgrades.md
+  h_d6ab5cbf015cfa 86,88,95
+scripts/check-ipix-railway-image.sh
+  h_d6ab5cbf015cfa 7-22,34-55
+scripts/graphify-local.sh
+  h_d6ab5cbf015cfa 1-118
+scripts/ipix-local-db.sh
+  h_d6ab5cbf015cfa 1-149
+scripts/ipix-mastra-docker-smoke.sh
+  h_d6ab5cbf015cfa 11-24,47,64
+scripts/ipix-reference-media-import.py
+  h_d6ab5cbf015cfa 1-132
+scripts/ipix-supabase-local-smoke.sh
+  h_d6ab5cbf015cfa 9-19,22-28,33-36,105-130,133-140,160-170,172-175,177,184-231,240-247,251
+scripts/ipix-upstream-check.ts
+  h_d6ab5cbf015cfa 27-47,75-77,154-155
+scripts/prepare-ipix-runtime.sh
+  h_d6ab5cbf015cfa 1-159
+scripts/verify-ipix-live.sh
+  h_d6ab5cbf015cfa 2,6-10,16-31
+scripts/verify-ipix-release-pin.sh
+  h_d6ab5cbf015cfa 5-156,169-170
+shared/model-lock.json
+  h_d6ab5cbf015cfa 2,836,914,919,924-925
+supabase/README.md
+  h_d6ab5cbf015cfa 1,3,13,17-30,47,49-108
+supabase/config.toml
+  h_d6ab5cbf015cfa 411,417
+supabase/database.types.ts
+  h_d6ab5cbf015cfa 79-104
+supabase/functions/mcp/handler.ts
+  h_d6ab5cbf015cfa 29-31
+supabase/migrations/20261207111057_core_shoot.sql
+  h_d6ab5cbf015cfa 1-935
+supabase/migrations/20261207135600_core_schema_quality.sql
+  h_d6ab5cbf015cfa 1-31
+supabase/migrations/20261207165000_seed_shot_type_references.sql
+  h_d6ab5cbf015cfa 1-89
+supabase/migrations/20261207180045_core_reference_media.sql
+  h_d6ab5cbf015cfa 1-98
+supabase/schemas/01_identity.sql
+  h_d6ab5cbf015cfa 106-111
+supabase/schemas/03_identity_security.sql
+  h_d6ab5cbf015cfa 45-54
+supabase/schemas/04_shoot.sql
+  h_d6ab5cbf015cfa 1-181
+supabase/schemas/05_shoot_functions.sql
+  h_d6ab5cbf015cfa 1-640
+supabase/schemas/06_shoot_security.sql
+  h_d6ab5cbf015cfa 1-125
+supabase/schemas/07_reference_media.sql
+  h_d6ab5cbf015cfa 1-45
+supabase/tests/fixtures/reference_media.json
+  h_d6ab5cbf015cfa 1-178
+supabase/tests/identity_http.py
+  h_d6ab5cbf015cfa 3,108-214,249-253,268-270
+supabase/tests/qa_customers.py
+  h_d6ab5cbf015cfa 1-101
+supabase/tests/reference_media_acl_assert.sql
+  h_d6ab5cbf015cfa 1-17
+supabase/tests/reference_media_acl_setup.sql
+  h_d6ab5cbf015cfa 1-8
+supabase/tests/reference_media_import_test.py
+  h_d6ab5cbf015cfa 1-40
+supabase/tests/shoot.sql
+  h_d6ab5cbf015cfa 1-302
+supabase/tests/shoot_http_fixture.sql
+  h_d6ab5cbf015cfa 1-49
+tests/ipix-graphify-local.test.ts
+  h_d6ab5cbf015cfa 1-321
+tests/ipix-live-verifier.test.ts
+  h_d6ab5cbf015cfa 1-177
+tests/ipix-runtime-pin.test.ts
+  h_d6ab5cbf015cfa 1-365
+tests/ipix-runtime-upgrade-fixtures.ts
+  h_d6ab5cbf015cfa 1-363
+tests/ipix-runtime-upgrade.test.ts
+  h_d6ab5cbf015cfa 1-571
+tests/ipix-skill-contract.test.ts
+  h_d6ab5cbf015cfa 138,161,165-248
+tests/ipix-upstream-check.test.ts
+  h_d6ab5cbf015cfa 11,15-25,32-92,269-308,331,348,357-360,363-365,367-370,372-374,376-387,392,415,421-423,425-429,444,448-451,455-457,461-492
+tests/smoke/ipix-no-learning.test.ts
+  h_d6ab5cbf015cfa 1-255
+tests/upstream-upgrade-publish.test.ts
+  h_d6ab5cbf015cfa 1,24-38,40-45,176-184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f210d3d1e320b64d6dfb31d18b14710e7799f82b",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
