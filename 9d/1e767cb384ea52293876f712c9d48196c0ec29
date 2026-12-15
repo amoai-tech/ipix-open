@@ -1,0 +1,16 @@
+tests/ipix-runtime-pin.test.ts
+  h_d6ab5cbf015cfa 270-289,316-317,319-323
+tests/ipix-runtime-upgrade.test.ts
+  h_d6ab5cbf015cfa 6,454-488,491
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9d1e767cb384ea52293876f712c9d48196c0ec29",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
