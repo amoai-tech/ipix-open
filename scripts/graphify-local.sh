@@ -11,12 +11,17 @@ cd "$root"
 # A sparse checkout silently omits tracked files, including Supabase in iPix.
 [[ "$(git config --bool core.sparseCheckout || true)" != true ]] ||
   die "sparse checkout; use a separate complete worktree (see the Graphify skill)"
-if git ls-files -t | grep '^S ' >/dev/null; then
+index_flags="$(git ls-files -v)" || die "cannot inspect tracked files"
+if grep '^S ' >/dev/null <<< "$index_flags"; then
   die "skip-worktree files; use a complete worktree"
+fi
+if grep '^[a-z] ' >/dev/null <<< "$index_flags"; then
+  die "assume-unchanged files; use a complete worktree"
 fi
 [[ -z "$(git status --porcelain)" ]] ||
   die "checkout has changes; use source inspection or a clean worktree"
 command -v graphify >/dev/null || die "install graphifyy[sql]==0.9.129 with uv"
+command -v python3 >/dev/null || die "install python3 for graph validation"
 # Keep the canonical project skill under Git control; no implicit skill refresh.
 export GRAPHIFY_NO_AUTO_REFRESH=1
 version="$(graphify --version)"
@@ -34,8 +39,8 @@ check_output_paths() {
 }
 
 check_output_paths
-# v0.9.129 remembers --no-gitignore across manual and incremental runs.
-# Refuse that cache rather than certify an index that can contain ignored files.
+# v0.9.129 remembers --no-gitignore and --exclude across manual runs.
+# Refuse a cache that can change the committed scan scope.
 if [[ -e "$out/.graphify_build.json" ]]; then
   python3 - "$out/.graphify_build.json" <<'PYCONFIG' ||
 import json
@@ -43,9 +48,14 @@ import sys
 
 with open(sys.argv[1], encoding="utf-8") as f:
     config = json.load(f)
-sys.exit(0 if isinstance(config, dict) and config.get("gitignore", True) is True else 1)
+valid = (
+    isinstance(config, dict)
+    and config.get("gitignore", True) is True
+    and config.get("excludes", []) == []
+)
+sys.exit(0 if valid else 1)
 PYCONFIG
-    die "native Git-ignore handling disabled or invalid; use a fresh graph worktree"
+    die "native Git-ignore handling disabled, additional exclusions configured or invalid; use a fresh graph worktree"
 fi
 
 require_artifacts() {
@@ -62,14 +72,33 @@ graph_stamp() {
   git hash-object --no-filters "${artifacts[@]}"
 }
 
+# Native extraction uses the existing graph as its incremental baseline and
+# atomically replaces it on success. A no-op must not certify the old artifact.
+graph_identity() {
+  python3 - "$out/graph.json" <<'PYIDENTITY'
+import os
+import sys
+
+try:
+    graph = os.stat(sys.argv[1])
+except FileNotFoundError:
+    sys.exit(0)
+print(graph.st_dev, graph.st_ino, graph.st_mtime_ns, graph.st_ctime_ns)
+PYIDENTITY
+}
+
 if [[ "$mode" == refresh ]]; then
   mkdir -p "$out"
   rm -f "$stamp"
   # Native incremental extraction. No models, live DB, cloud or Git hooks.
+  previous_graph="$(graph_identity)" || die "cannot inspect previous graph"
   graphify extract . --code-only --max-workers 4
-  [[ -s "$out/graph.json" ]] || die "native extraction did not produce graph"
-  # v0.9.129 extract writes JSON; native clustering generates the report and HTML.
   check_output_paths
+  [[ -f "$out/graph.json" && -s "$out/graph.json" ]] || die "native extraction did not produce graph"
+  current_graph="$(graph_identity)" || die "cannot inspect extracted graph"
+  [[ "$current_graph" != "$previous_graph" ]] ||
+    die "native extraction did not replace graph; use a fresh graph worktree"
+  # v0.9.129 extract writes JSON; native clustering generates the report and HTML.
   # Require new report and visualization, not leftovers from a previous run.
   rm -f "$out/GRAPH_REPORT.md" "$out/graph.html"
   graphify cluster-only . --no-label
