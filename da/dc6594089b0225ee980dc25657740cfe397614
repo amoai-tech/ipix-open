@@ -1,0 +1,24 @@
+services/ipix-planner/src/compose-shoot-plan.test.ts
+  h_d6ab5cbf015cfa 2-5,7,19,24-32,42-44,64,77-85,98-106,170,172,174,176,187,189,191,193,243-373
+services/ipix-planner/src/compose-shoot-plan.ts
+  h_d6ab5cbf015cfa 112-116,233-234,312-313
+services/ipix-planner/src/plan-schema.ts
+  h_d6ab5cbf015cfa 10,92-99,101-107,109-128,130-197
+services/ipix-planner/src/planning.ts
+  h_d6ab5cbf015cfa 105-126,153,159,163-168,171-172,177,182,185,190,196,202,212,215-237,298-299
+services/ipix-planner/src/product-ref.ts
+  h_d6ab5cbf015cfa 17-25,28-30
+services/ipix-planner/src/shot-list-from-references.ts
+  h_d6ab5cbf015cfa 237,261
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dadc6594089b0225ee980dc25657740cfe397614",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
