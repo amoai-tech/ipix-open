@@ -1,0 +1,18 @@
+.github/workflows/post-deploy-verify.yml
+  h_d6ab5cbf015cfa 4-12,27-29
+scripts/verify-ipix-live.sh
+  h_d6ab5cbf015cfa 5-19,23,31,45
+tests/ipix-live-verifier.test.ts
+  h_d6ab5cbf015cfa 34-36,178-232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e31e9fffbff67549f295398a7aa5fade2620df0",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
