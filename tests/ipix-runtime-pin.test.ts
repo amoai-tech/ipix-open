@@ -278,6 +278,18 @@ function rejectInvalidDockerfileIdentity(
   for (const bad of [
     base,
     adapted.replace(identity, identity.replace(sourceCommit, "a".repeat(40))),
+    adapted.replace(
+      identity,
+      identity.replace(
+        /OPENBOT_BUILD_VERSION=\S+/,
+        "OPENBOT_BUILD_VERSION=v0.0.0",
+      ),
+    ),
+    adapted.replace(identity, identity.replace(/ OPENBOT_BUILD_COMMIT=.*/, "")),
+    adapted.replace(
+      identity,
+      identity.replace(/OPENBOT_BUILD_VERSION=\S+ /, ""),
+    ),
     `${adapted}\n${identity}\n`,
     `${adapted}\nENV OPENBOT_BUILD_CHANNEL=other\n`,
     `${adapted.replace(identity, "")}\n${identity}\n`,

@@ -521,6 +521,22 @@ test("image smoke independently validates original and branded image identity", 
     for (const [original, derivative] of [
       [final, final],
       [neutral, neutral],
+      [
+        neutral,
+        [
+          ...neutral,
+          "OPENBOT_BUILD_VERSION=v0.0.0",
+          `OPENBOT_BUILD_COMMIT=${commit}`,
+        ],
+      ],
+      [
+        neutral,
+        [
+          ...neutral,
+          `OPENBOT_BUILD_VERSION=${tag}`,
+          `OPENBOT_BUILD_COMMIT=${"a".repeat(40)}`,
+        ],
+      ],
       [neutral, [...final, `OPENBOT_BUILD_COMMIT=${"a".repeat(40)}`]],
       [neutral, [...final, "OPENBOT_BUILD_CHANNEL=other"]],
     ]) {

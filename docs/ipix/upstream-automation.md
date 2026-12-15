@@ -91,7 +91,9 @@ do not reformat them. Verify with the existing release-pin script, official
 portable bundles and vendor Cosign key. The managed Mastra component uses
 GitHub keyless provenance from images.yml, not the backend key. Dockerfile.railway downloads only the
 authenticated archive hash and compiles its native frontend with config/ipix;
-no old server rebuild, floating image tag or build-identity override. The
+no old server rebuild or floating image tag. Legacy baked images prohibit
+build-identity overrides; version-neutral images use only the signed
+manifest-bound identity described below. The
 Dockerfile BuildKit frontend is pinned to the exact previously tested digest,
 and the release verifier requires that directive.
 
