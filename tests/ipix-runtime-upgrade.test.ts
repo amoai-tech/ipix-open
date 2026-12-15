@@ -3,6 +3,7 @@ import {
   chmodSync,
   existsSync,
   mkdtempSync,
+  mkdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -366,3 +367,168 @@ test.each([
     });
   },
 );
+
+test("generator supports version-neutral vendor images but refuses partial and duplicate identity", () => {
+  withFixture("ipix-runtime-neutral-", (cwd, env) => {
+    const { snapshot, run } = generatorFixture(cwd, env);
+    const before = snapshot();
+    const imagePath = join(cwd, "target/image.json");
+    const image = JSON.parse(readFileSync(imagePath, "utf8"));
+    const baked: string[] = image.config.Env;
+    const neutral = baked.filter(
+      (v) =>
+        !v.startsWith("OPENBOT_BUILD_VERSION=") &&
+        !v.startsWith("OPENBOT_BUILD_COMMIT="),
+    );
+    for (const values of [
+      [...neutral, `OPENBOT_BUILD_VERSION=${tag}`],
+      [...neutral, `OPENBOT_BUILD_COMMIT=${wrongSha}`],
+      [...baked, `OPENBOT_BUILD_COMMIT=${wrongSha}`],
+      [...neutral, "OPENBOT_BUILD_CHANNEL=other"],
+    ]) {
+      image.config.Env = values;
+      writeFileSync(imagePath, JSON.stringify(image));
+      expect(run().exitCode).not.toBe(0);
+      expect(snapshot()).toEqual(before);
+    }
+    image.config.Env = neutral;
+    writeFileSync(imagePath, JSON.stringify(image));
+    const result = run();
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+    const after = snapshot();
+    const pin = JSON.parse(after[0]!);
+    expect(pin.releaseIdentityMode).toBe("manifest");
+    expect(pin.imageBuildCommit).toBeNull();
+    expect(after[1]).toContain(
+      "ENV OPENBOT_BUILD_VERSION=" +
+        tag +
+        " OPENBOT_BUILD_COMMIT=" +
+        pin.releaseSourceCommit,
+    );
+  });
+});
+
+test("subsequent upgrades replace the prior manifest identity rather than accumulating overrides", () => {
+  withFixture("ipix-runtime-neutral-predecessor-", (cwd, env) => {
+    const { snapshot, run } = generatorFixture(cwd, env);
+    const before = snapshot();
+    const pin = JSON.parse(before[0]!);
+    pin.releaseIdentityMode = "manifest";
+    pin.imageBuildCommit = null;
+    pin.releaseSourceCommit = wrongSha;
+    writeFileSync(
+      join(cwd, "config/openbot-runtime.json"),
+      JSON.stringify(pin),
+    );
+    const previousIdentity =
+      "ENV OPENBOT_BUILD_VERSION=" +
+      priorTag +
+      " OPENBOT_BUILD_COMMIT=" +
+      wrongSha;
+    writeFileSync(
+      join(cwd, "Dockerfile.railway"),
+      `${before[1]! + previousIdentity}\n`,
+    );
+    const imagePath = join(cwd, "target/image.json");
+    const image = JSON.parse(readFileSync(imagePath, "utf8"));
+    image.config.Env = image.config.Env.filter(
+      (v: string) =>
+        !v.startsWith("OPENBOT_BUILD_VERSION=") &&
+        !v.startsWith("OPENBOT_BUILD_COMMIT="),
+    );
+    writeFileSync(imagePath, JSON.stringify(image));
+    const result = run();
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+    const after = snapshot();
+    const candidate = JSON.parse(after[0]!);
+    expect(after[1]!.match(/^ENV OPENBOT_BUILD_VERSION=.*$/gm)).toEqual([
+      "ENV OPENBOT_BUILD_VERSION=" +
+        tag +
+        " OPENBOT_BUILD_COMMIT=" +
+        candidate.releaseSourceCommit,
+    ]);
+    expect(after[1]).not.toContain(previousIdentity);
+  });
+});
+
+test("image smoke independently validates original and branded image identity", () => {
+  withFixture("ipix-image-identity-", (cwd, env) => {
+    mkdirSync(join(cwd, "config"));
+    const pinPath = join(cwd, "config/openbot-runtime.json");
+    const vendor = `ghcr.io/copilotkit/openbot@sha256:${"a".repeat(64)}`;
+    const commit = wrongSha;
+    writeFileSync(
+      join(cwd, "Dockerfile.railway"),
+      `# OpenBot ${tag}, fixture\nFROM ${vendor}\n`,
+    );
+    // Fixture isolates the OCI checks. The actual build/run remains a separate CI gate.
+    const imageSmoke = join(cwd, "scripts/check-ipix-railway-image.sh");
+    writeFileSync(imageSmoke, read("scripts/check-ipix-railway-image.sh"));
+    const docker = join(cwd, "bin/docker");
+    writeFileSync(
+      docker,
+      [
+        "#!/bin/bash",
+        "set -euo pipefail",
+        'case "$*" in',
+        '  "pull "*|"build "*|"run "*) ;;',
+        '  "image inspect "*".Config.Entrypoint"*) echo \'["/init"]\' ;;',
+        '  "image inspect "*".Config.Env"*)',
+        '    if [[ "$3" == ipix-railway-check:local ]]; then cat "$FIXTURE_DIR/final.json"; else cat "$FIXTURE_DIR/vendor.json"; fi ;;',
+        "  *) exit 99 ;;",
+        "esac",
+      ].join("\n"),
+    );
+    chmodSync(docker, 0o755);
+    const neutral = [
+      "OPENBOT_BUILD_DISTRIBUTION_ID=CopilotKit/OpenBot",
+      "OPENBOT_BUILD_REPOSITORY=CopilotKit/OpenBot",
+      "OPENBOT_BUILD_CHANNEL=stable",
+    ];
+    const final = [
+      ...neutral,
+      `OPENBOT_BUILD_VERSION=${tag}`,
+      `OPENBOT_BUILD_COMMIT=${commit}`,
+    ];
+    // The generator fixture is not needed: this fixture only checks OCI metadata.
+    const save = (original: string[], derivative: string[]) => {
+      writeFileSync(join(cwd, "vendor.json"), JSON.stringify(original));
+      writeFileSync(join(cwd, "final.json"), JSON.stringify(derivative));
+    };
+    const run = () =>
+      runShell(cwd, env, "bash scripts/check-ipix-railway-image.sh");
+    writeFileSync(
+      pinPath,
+      JSON.stringify({
+        version: tag,
+        image: vendor,
+        releaseIdentityMode: "manifest",
+        imageBuildCommit: null,
+        releaseSourceCommit: commit,
+      }),
+    );
+    save(neutral, final);
+    expect(run().exitCode).toBe(0);
+    for (const [original, derivative] of [
+      [final, final],
+      [neutral, neutral],
+      [neutral, [...final, `OPENBOT_BUILD_COMMIT=${"a".repeat(40)}`]],
+      [neutral, [...final, "OPENBOT_BUILD_CHANNEL=other"]],
+    ]) {
+      save(original!, derivative!);
+      expect(run().exitCode).not.toBe(0);
+    }
+    writeFileSync(
+      pinPath,
+      JSON.stringify({
+        version: tag,
+        image: vendor,
+        imageBuildCommit: commit,
+      }),
+    );
+    save(final, final);
+    expect(run().exitCode).toBe(0);
+    save(neutral, final);
+    expect(run().exitCode).not.toBe(0);
+  });
+});

@@ -105,7 +105,11 @@ test("artifact release verifier rejects changed signed pins", () => {
     const good = run();
     expect(good.stderr.toString()).not.toContain("Review local source delta");
     expect(good.exitCode).toBe(0);
-    expect(good.stdout.toString().trim()).toBe(pin.imageBuildCommit);
+    expect(good.stdout.toString().trim()).toBe(
+      pin.releaseIdentityMode === "manifest"
+        ? pin.releaseSourceCommit
+        : pin.imageBuildCommit,
+    );
     // Preserve syntax so the signed-value checks, not only input validation, reject the pin.
     const flipLastHex = (value: string) =>
       value.slice(0, -1) + (value.endsWith("0") ? "1" : "0");
@@ -250,10 +254,73 @@ test("runtime verifier rejects an unrelated base but accepts an ancestor without
     const base = git("rev-parse", "HEAD");
     const good = run(base);
     expect(good.exitCode).toBe(0);
-    expect(good.stdout.toString().trim()).toBe(pin.imageBuildCommit);
+    expect(good.stdout.toString().trim()).toBe(
+      pin.releaseIdentityMode === "manifest"
+        ? pin.releaseSourceCommit
+        : pin.imageBuildCommit,
+    );
     const unrelated = git("commit-tree", "HEAD^{tree}", "-m", "unrelated root");
     expect(unrelated).not.toBe(base);
     expect(run(unrelated).exitCode).not.toBe(0);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("manifest-based identity accepts only the authenticated version and public commit", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-manifest-identity-"));
+  try {
+    const { pin, pinPath, run } = createFixture(cwd);
+    const dockerfile = join(cwd, "Dockerfile.railway");
+    const original = readFileSync(dockerfile, "utf8");
+    const base = original.replace(/^ENV OPENBOT_BUILD_VERSION=.*\n/gm, "");
+    const manifestPin = {
+      ...pin,
+      releaseIdentityMode: "manifest",
+      imageBuildCommit: null,
+    };
+    const identity =
+      "ENV OPENBOT_BUILD_VERSION=" +
+      pin.version +
+      " OPENBOT_BUILD_COMMIT=" +
+      pin.releaseSourceCommit;
+    const adapted = base.replace(
+      `FROM ${pin.image}\n`,
+      `FROM ${pin.image}\n${identity}\n`,
+    );
+    writeFileSync(pinPath, JSON.stringify(manifestPin));
+    writeFileSync(dockerfile, adapted);
+    const good = run();
+    expect(good.exitCode).toBe(0);
+    expect(good.stdout.toString().trim()).toBe(pin.releaseSourceCommit);
+    for (const bad of [
+      base,
+      adapted.replace(
+        identity,
+        identity.replace(pin.releaseSourceCommit, "a".repeat(40)),
+      ),
+      `${adapted}\n${identity}\n`,
+      `${adapted}\nENV OPENBOT_BUILD_CHANNEL=other\n`,
+      `${adapted.replace(identity, "")}\n${identity}\n`,
+    ]) {
+      writeFileSync(dockerfile, bad);
+      expect(run().exitCode).not.toBe(0);
+    }
+    writeFileSync(dockerfile, adapted);
+    for (const bad of [
+      { ...manifestPin, imageBuildCommit: "a".repeat(40) },
+      { ...manifestPin, releaseIdentityMode: "unknown" },
+      {
+        ...manifestPin,
+        releaseIdentityMode: "baked",
+        imageBuildCommit: pin.releaseSourceCommit,
+      },
+    ]) {
+      writeFileSync(pinPath, JSON.stringify(bad));
+      expect(run().exitCode).not.toBe(0);
+    }
+    writeFileSync(pinPath, JSON.stringify(manifestPin));
+    expect(run().exitCode).toBe(0);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

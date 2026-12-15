@@ -126,3 +126,26 @@ from the exact reviewed revision. Independently bind that evidence to the
 actual deployed fork SHA, immutable image, and authenticated journeys. Never
 override OPENBOT_BUILD_* to hide mismatches or publish /release publicly.
 Retain all staging, human review, entitlement, backup and restore gates.
+
+### Version-neutral vendor images (OpenBot v1.2.22)
+
+[Official host-adapter contract](https://github.com/CopilotKit/OpenBot/blob/v1.2.22/docs/upstream-upgrades.md):
+version-neutral images retain baked distribution, repository and channel; their
+release version and public source commit come from the authenticated release
+candidate. The existing updater distinguishes legacy baked images from
+version-neutral images by immutable OCI metadata after signature verification.
+Partial or duplicate metadata fails closed.
+
+For a neutral image the runtime pin records releaseIdentityMode as manifest
+and imageBuildCommit as null (the original build commit is not established).
+The final Dockerfile sets only OPENBOT_BUILD_VERSION and OPENBOT_BUILD_COMMIT
+from the signed release version/source commit immediately after the pinned
+vendor FROM. The release verifier rejects any other identity declaration;
+image smoke verifies both original vendor and final branded image, including
+absence of the two fields on the original neutral image. For legacy baked
+releases no identity override is allowed. The historical --print-build-commit
+option returns the expected internal /release commit in both modes; the
+reported public commit is not proof of the original OCI image build commit.
+Retain separate signed source/image digest, actual Railway deployment SHA,
+internal release identity and authenticated acceptance evidence. Never use a
+Railway environment variable to override these reviewed values.
