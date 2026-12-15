@@ -19,6 +19,7 @@ New iPix planning documents use a stable two-digit prefix and a descriptive keba
 | 08 | [Development workflow](development.md) | Operating rules — Linear, shared PRs, independent workstreams and safe integration. |
 | 09 | [OpenBot v1.2.7 upgrade](upgrade-v1.2.7.md) | Release evidence — recheck current pins and deployed revision. |
 | 10 | [Clean v1.2.2 foundation](clean-v122-foundation.md) | Historical foundation; not a current release instruction. |
+| 11 | [Chief of Staff and fashion AI team](11-chief-of-staff-agent-plan.md) | Proposed — agent roles, shot/content planning, stakeholder journeys, native features, approvals and phased verification ([IPI-1541](https://linear.app/amo100/issue/IPI-1541)). |
 
 The owner accepted the dedicated Planner destination `services/ipix-planner/` on 2026-12-07 (IPI-1489). The ADR, engineering rules and Mastra skill record the same decision; implementation, independent review, identity, memory and tool isolation remain separate gates. Keep config/ipix/ canonical and upstream examples unchanged. OpenBot owns its operational database; Supabase owns business records and membership. No approved schema, customer-data transfer or hosted migration is implied by a merged plan.
 
