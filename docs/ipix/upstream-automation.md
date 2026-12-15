@@ -91,7 +91,9 @@ do not reformat them. Verify with the existing release-pin script, official
 portable bundles and vendor Cosign key. The managed Mastra component uses
 GitHub keyless provenance from images.yml, not the backend key. Dockerfile.railway downloads only the
 authenticated archive hash and compiles its native frontend with config/ipix;
-no old server rebuild, floating image tag or build-identity override. The
+no old server rebuild or floating image tag. Legacy baked images prohibit
+build-identity overrides; version-neutral images use only the signed
+manifest-bound identity described below. The
 Dockerfile BuildKit frontend is pinned to the exact previously tested digest,
 and the release verifier requires that directive.
 
@@ -102,11 +104,21 @@ replaced by the same explicit TENANT_PACKAGE_DIR, harness localInstall flags
 apply to local orchestration only, and the local model lock corresponds to the
 independently pinned local Mastra source. Do not copy that lock into the vendor
 frontend/backend or claim the vendor managed harness uses the newer local
-Mastra version. Both v1.2.7 and v1.2.12 vendor source locks use core 1.82.0;
-local agent-mastra retains its 1.87.0 pin. The authenticated vendor component
-contains CLI 1.38.0 and Bun 1.4.5 (the native Dockerfile uses Bun 1.4-alpine);
-these are independently checked without relaxing the local Bun 1.4.3 check. Confirm actual native managed
-harness compatibility at staging. Any new local runtime-affecting source
+Mastra version. Read the signed release's managed Mastra pins separately
+from the standalone harness dependency pins, from the exact candidate checkout:
+
+```sh
+jq '{version, managedMastraCore, managedMastraCli, managedMastraBun}' config/openbot-runtime.json
+jq '{core: .dependencies["@mastra/core"], cli: .dependencies.mastra}' agent-mastra/package.json
+```
+
+These commands report configured versions, not deployed runtime evidence. The
+signed v1.2.22 release pins vendor Core 1.82.0 and CLI 1.38.0; the standalone
+harness can advance independently through Renovate. Verify its frozen lock,
+actual installed versions, native Docker smoke and model compatibility before
+approval. A successful local harness upgrade does not activate it in Railway
+or certify durable approvals and tenant isolation. Confirm actual native
+managed harness compatibility at staging. Any new local runtime-affecting source
 difference must be explicitly integrated into the build or reviewed; the
 release verifier refuses unknown differences rather than silently dropping
 them. A later source integration must reconcile the runtime pin explicitly.
@@ -126,3 +138,53 @@ from the exact reviewed revision. Independently bind that evidence to the
 actual deployed fork SHA, immutable image, and authenticated journeys. Never
 override OPENBOT_BUILD_* to hide mismatches or publish /release publicly.
 Retain all staging, human review, entitlement, backup and restore gates.
+
+### Version-neutral vendor images (OpenBot v1.2.22)
+
+[Official host-adapter contract](https://github.com/CopilotKit/OpenBot/blob/v1.2.22/docs/upstream-upgrades.md):
+version-neutral images retain baked distribution, repository and channel; their
+release version and public source commit come from the authenticated release
+candidate. The existing updater distinguishes legacy baked images from
+version-neutral images by immutable OCI metadata after signature verification.
+Partial or duplicate metadata fails closed.
+
+For a neutral image the runtime pin records releaseIdentityMode as manifest
+and imageBuildCommit as null (the original build commit is not established).
+The final Dockerfile sets only OPENBOT_BUILD_VERSION and OPENBOT_BUILD_COMMIT
+from the signed release version/source commit immediately after the pinned
+vendor FROM. The release verifier rejects any other identity declaration;
+image smoke verifies both original vendor and final branded image, including
+absence of the two fields on the original neutral image. For legacy baked
+releases no identity override is allowed. The historical --print-build-commit
+option returns the expected internal /release commit in both modes; the
+reported public commit is not proof of the original OCI image build commit.
+Retain separate signed source/image digest, actual Railway deployment SHA,
+internal release identity and authenticated acceptance evidence. Never use a
+Railway environment variable to override these reviewed values.
+
+### Deployments without Automatic Learning (IPI-1540)
+
+For an installation without Learning entitlement, retain
+`OPENBOT_LEARNING_AUTO_ASSIGN=false`. This prevents new automatic assignments,
+but does not by itself save an explicit off setting. On v1.2.22 staging, chat
+failed with "The learning container was not found" until the authorized
+administrator saved `enabled: false` and `defaultTarget: null` via
+`PATCH /api/v2/organizations/default/settings/learning` (HTTP 200, using the
+native session and idempotency header). Read the settings back via GET on the
+same endpoint; require both values. Do not modify the database, create a
+Learning container, or bypass entitlement/authorization. See the signed
+release's [Learning API](https://github.com/CopilotKit/OpenBot/blob/v1.2.22/api/openapi/learning.yaml)
+and [operator guide](https://github.com/CopilotKit/OpenBot/blob/v1.2.22/docs/automatic-learning.md).
+
+After each staging upgrade, use the existing authorized QA identity and run
+`OPENBOT_LIVE_IPIX_NO_LEARNING=1 bun test tests/smoke/ipix-no-learning.test.ts`.
+The test is intentionally staging-only and requires an administrator session
+in the existing `OPENBOT_SMOKE_COOKIE` environment variable; never log or
+commit credentials. A restricted `OPENBOT_API_KEY_STAGING` can run just the
+conversation checks using `--test-name-pattern 'completes two turns'`, but
+does not replace administrator settings readback. Verify the Production,
+Brand Knowledge and Chief of Staff Bots complete two turns and retain both
+messages. A timeout, refusal, missing Bot or missing settings is a failure,
+not success. New synthetic QA conversations are created; no external action
+is requested. Separately verify browser streaming, refresh/restart, approvals
+and tenant isolation; API history polling is not proof of those gates.
