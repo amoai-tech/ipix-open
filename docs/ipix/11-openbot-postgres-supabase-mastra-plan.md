@@ -329,12 +329,18 @@ flowchart TD
     R --> OB[Brand B isolated OpenBot]
     OA --> PA[(A native PostgreSQL)]
     OB --> PB[(B native PostgreSQL)]
-    OA --> MA[A private Planner boundary]
-    OB --> MB[B private Planner boundary]
-    MA --> D[(Supabase business DB with RLS)]
-    MB --> D
-    MA --> C[Authorized Cloudinary media]
-    MB --> C
+    OA --> MA[A private Planner - proposal only]
+    OB --> MB[B private Planner - proposal only]
+    OA --> TA[A trusted business tools]
+    OB --> TB[B trusted business tools]
+    TA -->|Authorized input| MA
+    TB -->|Authorized input| MB
+    TA -->|Verified actor and RLS| D[(Supabase business DB)]
+    TB -->|Verified actor and RLS| D
+    TA -->|Authorized media| C[Cloudinary]
+    TB -->|Authorized media| C
+    MA -->|Proposal only| OA
+    MB -->|Proposal only| OB
 ```
 
 Per-customer isolation means a separately verified deployment/network, native database/volume, unique deployment identity, Intelligence scope, cookie origin, credentials, browser/files/artifacts and agent memory. Separate Railway environments alone are not proof; check public routing, private egress, cross-environment references and no shared privileged credentials. Use separate projects if the required boundary cannot be demonstrated in environments. A shared Supabase business project is acceptable only with verified membership, RLS and actor-scoped tools; stronger dedicated database isolation may be chosen for enterprise needs. A shared Planner process is not the default and needs its own approved isolation proof.
@@ -356,6 +362,42 @@ Shared deployment alternative: pinned configuration documents local authority as
 Prefer staging-first, approved exact commit, path-aware release selection and existing post-deploy verification; extend existing workflow instead of a second pipeline. Verify GitHub/Railway source settings and effective deployment SHA, not a stale source field. Separate readiness/health from continuous monitoring. Capture trace/run/parent-child IDs in restricted logs, model/latency/token usage, denied actions and recovery outcome without raw prompts, customer data or credentials. Use provider and Railway dashboards, native activity and observability before adding infrastructure. Establish measurable baseline and alert thresholds after real load tests; no invented SLA. PostgreSQL pools, TLS verification, least-privileged roles, connection limits, disk headroom and restore exercises apply to each store separately. Use native PostgreSQL migrations only for OpenBot, Supabase reviewed migrations for business schemas; do not copy platform tables into Supabase. No public database/admin MCP ports.
 
 Read https://supabase.com/docs/guides/security/production-checklist, https://supabase.com/docs/guides/deployment/going-into-prod, https://supabase.com/docs/guides/database/postgres/testing-row-level-security, https://supabase.com/docs/guides/deployment/database-migrations and https://supabase.com/changelog.md. Use explicit grants in addition to RLS, current membership checks for updates and replay, least-privileged RPCs, narrow search_path for necessary privileged functions, verified session/issuer/audience and security-invoker views where appropriate. No service-role key in browser or agent. Review the existing event-trigger advisor warnings before any grant change, and password protection applicability. Dec 11 Realtime Replay and Dec 14 unchanged Edge Function deployment improvements are research candidates, not reasons to replace AG-UI history or existing release automation.
+
+### PostgreSQL operating playbook (P0 baseline, P1 tuning)
+
+The three stores serve different purposes. Apply each control to the actual owner, not to a convenient shared database. No configuration changes are authorized by this guide.
+
+| Store / workload | Reuse and safe default | Evidence and STOP condition |
+| --- | --- | --- |
+| Native OpenBot PostgreSQL | Keep the native persistent volume and migration owner; use the version's native request/system pools and request limits | Measure active/idle connections, disk growth, backup/restore and startup ledger; STOP if the volume or connection budget is insufficient |
+| Supabase business API | Existing user-JWT client and scoped RPCs; explicit grants plus RLS on exposed tables; current membership checked on reads, writes and retries | Inspect actual grants, policies, foreign keys and execution roles; prove own-tenant allow and foreign-tenant deny; STOP on a bypass role or missing policy |
+| Private Mastra state (only if required) | Separate restricted persistence, version-compatible storage adapter; no business DB credential in the Planner | Restart suspended run, revalidate actor at resume, verify no cross-thread reads; STOP if state leaks or a snapshot can authorize a write |
+| Persistent direct SQL service, if approved | Use a bounded application pool with TLS certificate verification; use direct or session pooling when session semantics are needed | Verify driver compatibility, certificate chain and total connection ceiling; STOP if session state can leak between actors |
+| Short-lived SQL workload, if needed | Supavisor transaction pool only when driver and query semantics support it; disable incompatible prepared statements; no session-dependent LISTEN or locks | Test the real driver in staging, connection reuse and concurrent failure recovery; STOP on unsupported session semantics |
+
+**Version matters.** The pinned v1.2.22 configuration documents request/system pool defaults of 10 and 4, with two additional connections per server (16 per server in the documented steady-state model). These are not observed iPix settings. Newer upstream main describes different pool defaults and an additional lock-pool/rolling-upgrade formula; do not transplant them to the signed release. Measure effective connections and reserve headroom for startup, old/new overlap where supported, backup and administration. For a single embedded instance, do not introduce an external pooler just to meet a hypothetical scale target. Keep native request limits enabled; measure real workloads before tuning.
+
+**Database access and performance checklist:** In the existing schema task, inspect composite tenant/resource foreign keys, membership and foreign-key indexes, scoped queries and grants. Benchmark realistic filtered reads with EXPLAIN in a safe staging copy; monitor slow queries, lock waits, idle transactions, connection exhaustion and storage growth. Add indexes only for verified query patterns. Keep approval transactions short and use a unique idempotency constraint with atomic commit; do not hold database locks across model, human or provider waits. Prefer cursor pagination for large galleries only when needed. Test invoker views, narrowly granted RPCs and both USING/WITH CHECK where applicable. Do not add pgvector, Realtime, queues, a new migration or a second pool without a demonstrated consumer.
+
+**Fresh read-only observation (2026-12-15):** Supabase MCP list_tables on the target public schema returned profiles, org_members, organizations and brands, all reporting RLS enabled. This is a four-table public-schema check, not a full schema, grant, policy, ledger or tenant-isolation audit. The earlier broader audit remains historical; IPI-1532 owns reconciliation.
+
+**Sources → use:** [pinned OpenBot configuration](https://github.com/CopilotKit/OpenBot/blob/73e904cee35dc2b8fe6c3a24f1500d073848ba38/docs/configuration.md) — REFERENCE ONLY, actual deployed pool settings and native limits under IPI-1491/1540; [Supabase connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres) and [pooling limits](https://supabase.com/docs/guides/database/connecting-to-postgres/pooling-and-limits) — ADAPT only if a direct SQL client is actually required; [RLS guide](https://supabase.com/docs/guides/database/postgres/row-level-security) and [RLS tests](https://supabase.com/docs/guides/database/postgres/testing-row-level-security) — ADAPT to actual schema/RPCs and existing tests in IPI-1494/1495/1532; [PostgreSQL EXPLAIN](https://www.postgresql.org/docs/current/using-explain.html) — REFERENCE ONLY for measured staging optimization.
+
+### Workflow acceptance matrix — test the customer outcome, not the chat answer
+
+All rows are proposed tests. Use existing QA actors, native activity, browser tests and domain readback; do not add another test harness or claim production proof from fixtures.
+
+| Phase / journey | Native UI and agent path | Business acceptance / negative test | Existing owner |
+| --- | --- | --- | --- |
+| Core: sign in and ask about brand | Native embed → Chief of Staff → Brand Knowledge; typed read | Authorized brand facts and sources; wrong org, revoked member and direct tool calls denied | IPI-1504 / 1492 / 1494 |
+| Core: six-look shoot | Native handoff → private Planner → editable breakdown, shot list and missing-input form | User edits budget, approves exact revision; one persisted shoot; reject, stale draft and double-click cannot create another record | IPI-1493 / 1508 / 1495 |
+| Core: reconnect and stop | Native chat/activity and existing recovery path | Stream completion agrees with durable readback; refresh/restart preserves authorized review; Stop and retry do not duplicate effects | IPI-1496 / 1538 |
+| MVP: campaign and creative brief | Native artifact/canvas; Campaign Planner uses approved brand context | One approved brief can reference several shoots; changing source revision requires review; schema and roles first | Future approved campaign work |
+| MVP: asset review | Native gallery and typed media tool | Only authorized image versions displayed; expired/foreign delivery denied; human approval before promotion | Existing media work / future asset review |
+| Advanced: publishing / commerce | Native proposal card → scoped provider tool after human review | Exact channel/account/content/time or product selection; provider receipt verified; replay cannot double-publish or charge | Future approved provider work |
+| Advanced: analytics and trends | Native read-only routine / report, sourced metrics | Date range, currency and attribution explicit; missing data shown rather than invented; scheduled report never publishes or spends | Future approved intelligence work |
+
+Use [Mastra snapshots](https://mastra.ai/docs/workflows/snapshots) as REFERENCE ONLY for persisted suspend/resume behavior, not as business approval authority. Use [CopilotKit Mastra integration](https://docs.copilotkit.ai/integrations/mastra) as ADAPT guidance for interactive state/interrupts if the signed native renderer supports it. Do not install latest libraries or copy a second CopilotKit runtime; the actual adapter and installed exports are the compatibility gate. Use existing test commands discovered from package scripts and the owning PR; prove runtime with real authenticated actors before marking any row complete.
 
 ### Next execution order
 
