@@ -1,0 +1,58 @@
+.claude/skills/graphify/SKILL.md
+  h_d6ab5cbf015cfa 3,6,8,10,12,14,16-19,21,23,25-46
+.gitignore
+  h_d6ab5cbf015cfa 65-67
+.graphifyignore
+  h_d6ab5cbf015cfa 1-45
+Dockerfile.railway
+  h_d6ab5cbf015cfa 6,18-20
+agent-mastra/bun.lock
+  h_d6ab5cbf015cfa 10-11,38,40,42,44-48,52,56,72,74,78,80,90-92,94,96,100-109,114-131,194-195,210-212,214-220,224-256,258-264,356-361,370-377,384-385,392,396-397,402-403,406-407,410-413,418-419,422-423,428-429,432-433,456-457,466-467,470-473,476-477,480-481,488-489,502-503,506-509,512-513,530-533,538-543,546-553,558-559,562-563,568-571,576-577,582-583,586-587,592-593,598-599,606-607,622-623,626,630-637,646-647,650-651,656-659,662-665,674-677,680-681,690-691,694-695,702-703,732-741,744-745,748-767,772-775,780-782,806-809,876-877,882-885,892-895,900-901,910-911,914-915,918-919,922-923,930-931,948-949,952-955,966-969,972-975,978-979,984-985,994-995,1004-1005,1012-1013,1020-1021,1026-1027,1032-1033,1036-1041,1046-1053,1062-1063,1074-1075,1086-1091,1094-1099,1104-1105,1120-1121,1126-1127,1134-1135,1142-1145,1174-1215,1218-1233,1236-1263,1272-1273,1276-1277,1282-1291,1294-1411,1418-1455
+agent-mastra/package.json
+  h_d6ab5cbf015cfa 8-9
+agent-mastra/src/mastra/index.test.ts
+  h_d6ab5cbf015cfa 814-825,831-841,915-924,933,947-953
+config/openbot-release/managed-mastra-provenance.jsonl.signed
+  h_d6ab5cbf015cfa 1-2
+config/openbot-release/release-manifest.json.signed
+  h_d6ab5cbf015cfa 8,10,12,17-18,22,25,28,31,34,37,40,43,46,49,52,55,58,61,64,67,70,73,76,79,82,85,89-91,100-104,130,137-144
+config/openbot-release/release-provenance.sigstore.json.signed
+  h_d6ab5cbf015cfa 1
+config/openbot-runtime.json
+  h_d6ab5cbf015cfa 2,7-13,20,25-26
+docs/ipix/11-openbot-postgres-supabase-mastra-plan.md
+  h_d6ab5cbf015cfa 4,6,14,51,57,60-61,63-66,85,87,89-93,95,132,139,149,155,157,181-182,189,196,205,222,225-386
+docs/ipix/README.md
+  h_d6ab5cbf015cfa 22,67
+docs/ipix/upstream-automation.md
+  h_d6ab5cbf015cfa 94-96,107-121,141-190
+scripts/check-ipix-railway-image.sh
+  h_d6ab5cbf015cfa 9-18,35-36,40-52
+scripts/graphify-local.sh
+  h_d6ab5cbf015cfa 1-118
+scripts/prepare-ipix-runtime.sh
+  h_d6ab5cbf015cfa 10,91,93-95,97-112,114,116-117,129-134,159
+scripts/verify-ipix-release-pin.sh
+  h_d6ab5cbf015cfa 31-42,124-136
+shared/model-lock.json
+  h_d6ab5cbf015cfa 2,836,914,919,924-925
+tests/ipix-graphify-local.test.ts
+  h_d6ab5cbf015cfa 1-321
+tests/ipix-runtime-pin.test.ts
+  h_d6ab5cbf015cfa 108-112,257-261,269-365
+tests/ipix-runtime-upgrade.test.ts
+  h_d6ab5cbf015cfa 5,370-571
+tests/smoke/ipix-no-learning.test.ts
+  h_d6ab5cbf015cfa 1-255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "53a46ccfc023fc07798a33d2caec5fb50b7de579",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
