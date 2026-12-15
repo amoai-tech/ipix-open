@@ -11,7 +11,11 @@ const enabled = process.env.OPENBOT_LIVE_IPIX_NO_LEARNING === "1";
 const cookie = process.env.OPENBOT_SMOKE_COOKIE;
 const key = process.env.OPENBOT_API_KEY_STAGING;
 
-async function request<T>(path: string, body?: object): Promise<T> {
+async function request<T>(
+  path: string,
+  body?: object,
+  query?: URLSearchParams,
+): Promise<T> {
   if (!cookie && !key)
     throw new Error("Authorized staging credential required");
   // A conversation id changes only the path, never the credential destination.
@@ -20,6 +24,7 @@ async function request<T>(path: string, body?: object): Promise<T> {
   if (url.origin !== staging || !url.pathname.startsWith(`${organization}/`)) {
     throw new Error("Invalid staging QA request path");
   }
+  if (query) url.search = query.toString();
   const response = await fetch(url, {
     method: body ? "POST" : "GET",
     headers: {
@@ -49,9 +54,14 @@ type Message = {
   status: string;
 };
 
-async function messages(conversation: string) {
-  return (await request<{ messages: Message[] }>(`${conversation}/messages`))
-    .messages;
+async function messages(conversation: string, botId: string) {
+  return (
+    await request<{ messages: Message[] }>(
+      `${conversation}/messages`,
+      undefined,
+      new URLSearchParams({ botId }),
+    )
+  ).messages;
 }
 
 async function turn(
@@ -60,28 +70,45 @@ async function turn(
   prompt: string,
   expected: string,
 ) {
-  const previous = new Set((await messages(conversation)).map((m) => m.id));
+  const previous = new Set(
+    (await messages(conversation, botId)).map((m) => m.id),
+  );
   const id = crypto.randomUUID();
   await request(`${conversation}/messages`, { id, botId, text: prompt });
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
-    const history = await messages(conversation);
+    const history = await messages(conversation, botId);
     const replies = history.filter(
       (m) => m.role === "bot" && m.botId === botId && !previous.has(m.id),
     );
     if (replies.some((m) => m.status === "failed")) {
       throw new Error("Bot run failed");
     }
-    const reply = replies.find((m) => m.status === "completed");
+    const reply = replies.find(
+      (m) => m.status === "completed" && m.text.trim(),
+    );
     if (reply) {
-      expect(/learning container was not found/i.test(reply.text)).toBe(false);
-      expect(reply.text.includes(expected)).toBe(true);
+      // Diagnostic flags and length identify the failure without logging live reply text.
+      expect({
+        learningContainerMissing: /learning container was not found/i.test(
+          reply.text,
+        ),
+        echoedExpectedMarker: reply.text.includes(expected),
+        replyLength: reply.text.length,
+      }).toMatchObject({
+        learningContainerMissing: false,
+        echoedExpectedMarker: true,
+      });
       expect(history.filter((m) => m.id === id)).toHaveLength(1);
       return reply.id;
     }
     const refused = await request<{
       refusedTurns: { code: string; message: { id: string } }[];
-    }>(`${conversation}/refused-turns`);
+    }>(
+      `${conversation}/refused-turns`,
+      undefined,
+      new URLSearchParams({ botId }),
+    );
     const refusal = refused.refusedTurns.find((r) => r.message.id === id);
     if (refusal) throw new Error(`Bot refused: ${refusal.code}`);
     await Bun.sleep(2_000);
@@ -116,20 +143,20 @@ describe.skipIf(!enabled)("iPix staging without Learning", () => {
       const conversationId = created.conversation?.id ?? created.id;
       if (!conversationId) throw new Error("No conversation id");
       const conversation = `/conversations/${encodeURIComponent(conversationId)}`;
-      const marker = `IPIX-QA-${crypto.randomUUID()}`;
+      const marker = `IPIX-QA-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
       const first = await turn(
         conversation,
         bot.id,
-        `Remember this synthetic marker and reply with it: ${marker}. Do not call tools or take actions.`,
+        `This is a synthetic QA test. Remember this marker for the next message and reply only with the marker: ${marker}. No tools or actions.`,
         marker,
       );
       const second = await turn(
         conversation,
         bot.id,
-        "Repeat the synthetic marker from my previous message. Do not call tools or take actions.",
+        "Reply only with the synthetic marker from my previous message. No tools or actions.",
         marker,
       );
-      const history = await messages(conversation);
+      const history = await messages(conversation, bot.id);
       expect(history.some((m) => m.id === first)).toBe(true);
       expect(history.some((m) => m.id === second)).toBe(true);
     }, 180_000);
