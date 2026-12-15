@@ -1,0 +1,34 @@
+Dockerfile.railway
+  h_d6ab5cbf015cfa 6,18-20
+config/openbot-release/managed-mastra-provenance.jsonl.signed
+  h_d6ab5cbf015cfa 1-2
+config/openbot-release/release-manifest.json.signed
+  h_d6ab5cbf015cfa 8,10,12,17-18,22,25,28,31,34,37,40,43,46,49,52,55,58,61,64,67,70,73,76,79,82,85,89-91,100-104,130,137-144
+config/openbot-release/release-provenance.sigstore.json.signed
+  h_d6ab5cbf015cfa 1
+config/openbot-runtime.json
+  h_d6ab5cbf015cfa 2,7-13,25-26
+docs/ipix/upstream-automation.md
+  h_d6ab5cbf015cfa 129-151
+scripts/check-ipix-railway-image.sh
+  h_d6ab5cbf015cfa 9-18,35-36,40-52
+scripts/prepare-ipix-runtime.sh
+  h_d6ab5cbf015cfa 10,91,93-95,97-112,114,116-117,129-134,159
+scripts/verify-ipix-release-pin.sh
+  h_d6ab5cbf015cfa 31-42,124-136
+tests/ipix-runtime-pin.test.ts
+  h_d6ab5cbf015cfa 108-112,257-261,269-327
+tests/ipix-runtime-upgrade.test.ts
+  h_d6ab5cbf015cfa 6,370-534
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7bf07933370291f06200a90ff06f487f8d424693",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
