@@ -1,0 +1,14 @@
+docs/ipix/11-chief-of-staff-agent-plan.md
+  h_d6ab5cbf015cfa 5,8-11,22-23,96-133,145-177,207-211,257-258,261-262,266-300,327-340,372-386,401-402,409-411,417-418,426-436,442-443,446-449,452,464-473,476,480-494,507,538-553,568,571-595,602-619
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "afe86b6957a30e117ed8f4b2f672f20f4439d223",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
