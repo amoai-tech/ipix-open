@@ -1,0 +1,18 @@
+docs/ipix/upstream-automation.md
+  h_d6ab5cbf015cfa 94-96
+tests/ipix-runtime-pin.test.ts
+  h_d6ab5cbf015cfa 281-292
+tests/ipix-runtime-upgrade.test.ts
+  h_d6ab5cbf015cfa 524-539
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "df61a7375222159f233ec6aebdf69ecc166a20ee",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
