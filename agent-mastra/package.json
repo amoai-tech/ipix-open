@@ -5,8 +5,8 @@
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.97",
     "@ai-sdk/openai": "4.0.109",
-    "@mastra/core": "1.87.0",
-    "mastra": "1.41.0"
+    "@mastra/core": "1.89.0",
+    "mastra": "1.43.0"
   },
   "packageManager": "bun@1.4.3"
 }
