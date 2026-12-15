@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
-  mkdtempSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -451,35 +451,44 @@ test("subsequent upgrades replace the prior manifest identity rather than accumu
   });
 });
 
+function installImageIdentityDockerFixture(cwd: string) {
+  const docker = join(cwd, "bin/docker");
+  writeFileSync(
+    docker,
+    [
+      "#!/bin/bash",
+      "set -euo pipefail",
+      'case "$*" in',
+      '  "pull "*|"build "*|"run "*) ;;',
+      '  "image inspect "*".Config.Entrypoint"*) echo \'["/init"]\' ;;',
+      '  "image inspect "*".Config.Env"*)',
+      '    if [[ "$3" == ipix-railway-check:local ]]; then cat "$FIXTURE_DIR/final.json"; else cat "$FIXTURE_DIR/vendor.json"; fi ;;',
+      "  *) exit 99 ;;",
+      "esac",
+    ].join("\n"),
+  );
+  chmodSync(docker, 0o755);
+}
+
+function createImageIdentityFixture(cwd: string) {
+  mkdirSync(join(cwd, "config"));
+  const pinPath = join(cwd, "config/openbot-runtime.json");
+  const vendor = `ghcr.io/copilotkit/openbot@sha256:${"a".repeat(64)}`;
+  const commit = wrongSha;
+  writeFileSync(
+    join(cwd, "Dockerfile.railway"),
+    `# OpenBot ${tag}, fixture\nFROM ${vendor}\n`,
+  );
+  // Fixture isolates the OCI checks. The actual build/run remains a separate CI gate.
+  const imageSmoke = join(cwd, "scripts/check-ipix-railway-image.sh");
+  writeFileSync(imageSmoke, read("scripts/check-ipix-railway-image.sh"));
+  installImageIdentityDockerFixture(cwd);
+  return { pinPath, vendor, commit };
+}
+
 test("image smoke independently validates original and branded image identity", () => {
   withFixture("ipix-image-identity-", (cwd, env) => {
-    mkdirSync(join(cwd, "config"));
-    const pinPath = join(cwd, "config/openbot-runtime.json");
-    const vendor = `ghcr.io/copilotkit/openbot@sha256:${"a".repeat(64)}`;
-    const commit = wrongSha;
-    writeFileSync(
-      join(cwd, "Dockerfile.railway"),
-      `# OpenBot ${tag}, fixture\nFROM ${vendor}\n`,
-    );
-    // Fixture isolates the OCI checks. The actual build/run remains a separate CI gate.
-    const imageSmoke = join(cwd, "scripts/check-ipix-railway-image.sh");
-    writeFileSync(imageSmoke, read("scripts/check-ipix-railway-image.sh"));
-    const docker = join(cwd, "bin/docker");
-    writeFileSync(
-      docker,
-      [
-        "#!/bin/bash",
-        "set -euo pipefail",
-        'case "$*" in',
-        '  "pull "*|"build "*|"run "*) ;;',
-        '  "image inspect "*".Config.Entrypoint"*) echo \'["/init"]\' ;;',
-        '  "image inspect "*".Config.Env"*)',
-        '    if [[ "$3" == ipix-railway-check:local ]]; then cat "$FIXTURE_DIR/final.json"; else cat "$FIXTURE_DIR/vendor.json"; fi ;;',
-        "  *) exit 99 ;;",
-        "esac",
-      ].join("\n"),
-    );
-    chmodSync(docker, 0o755);
+    const { pinPath, vendor, commit } = createImageIdentityFixture(cwd);
     const neutral = [
       "OPENBOT_BUILD_DISTRIBUTION_ID=CopilotKit/OpenBot",
       "OPENBOT_BUILD_REPOSITORY=CopilotKit/OpenBot",

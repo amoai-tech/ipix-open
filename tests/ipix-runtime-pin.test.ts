@@ -267,6 +267,26 @@ test("runtime verifier rejects an unrelated base but accepts an ancestor without
   }
 });
 
+function rejectInvalidDockerfileIdentity(
+  dockerfile: string,
+  base: string,
+  adapted: string,
+  identity: string,
+  sourceCommit: string,
+  run: () => { exitCode: number | null },
+) {
+  for (const bad of [
+    base,
+    adapted.replace(identity, identity.replace(sourceCommit, "a".repeat(40))),
+    `${adapted}\n${identity}\n`,
+    `${adapted}\nENV OPENBOT_BUILD_CHANNEL=other\n`,
+    `${adapted.replace(identity, "")}\n${identity}\n`,
+  ]) {
+    writeFileSync(dockerfile, bad);
+    expect(run().exitCode).not.toBe(0);
+  }
+}
+
 test("manifest-based identity accepts only the authenticated version and public commit", () => {
   const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-manifest-identity-"));
   try {
@@ -293,19 +313,14 @@ test("manifest-based identity accepts only the authenticated version and public 
     const good = run();
     expect(good.exitCode).toBe(0);
     expect(good.stdout.toString().trim()).toBe(pin.releaseSourceCommit);
-    for (const bad of [
+    rejectInvalidDockerfileIdentity(
+      dockerfile,
       base,
-      adapted.replace(
-        identity,
-        identity.replace(pin.releaseSourceCommit, "a".repeat(40)),
-      ),
-      `${adapted}\n${identity}\n`,
-      `${adapted}\nENV OPENBOT_BUILD_CHANNEL=other\n`,
-      `${adapted.replace(identity, "")}\n${identity}\n`,
-    ]) {
-      writeFileSync(dockerfile, bad);
-      expect(run().exitCode).not.toBe(0);
-    }
+      adapted,
+      identity,
+      pin.releaseSourceCommit,
+      run,
+    );
     writeFileSync(dockerfile, adapted);
     for (const bad of [
       { ...manifestPin, imageBuildCommit: "a".repeat(40) },
