@@ -1,0 +1,14 @@
+docs/ipix/upstream-automation.md
+  h_d6ab5cbf015cfa 107-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "567b926288aa9b0a4793b99a5b271001ed814885",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
