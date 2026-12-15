@@ -61,9 +61,16 @@ export function needsInputField<T>(): PlanField<T> {
   return { status: "needs_input" };
 }
 
+// PostgreSQL date columns need real calendar dates, not free-form labels.
+export const ScheduleDateSchema = z.iso
+  .date()
+  .refine((date) => !date.startsWith("0000-"), {
+    message: "Schedule year must be positive",
+  });
+
 const ScheduleSchema = z.object({
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
+  startDate: ScheduleDateSchema.optional(),
+  endDate: ScheduleDateSchema.optional(),
   notes: z.string().max(MAX_TEXT_LENGTH).optional(),
 });
 
@@ -74,8 +81,11 @@ const ScheduleSchema = z.object({
 // constructs a confirmed schedule without both dates) — so the invariant
 // holds even if a schedule is ever constructed a different way in future.
 const ConfirmedScheduleSchema = ScheduleSchema.refine(
-  (schedule) => Boolean(schedule.startDate && schedule.endDate),
-  { message: "A confirmed schedule requires both startDate and endDate" },
+  (schedule) =>
+    schedule.startDate !== undefined &&
+    schedule.endDate !== undefined &&
+    schedule.startDate <= schedule.endDate,
+  { message: "A confirmed schedule requires ordered startDate and endDate" },
 );
 
 export const ShootPlanSchema = z.object({

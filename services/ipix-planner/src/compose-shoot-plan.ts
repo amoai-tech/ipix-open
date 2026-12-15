@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   confirmedField,
   needsInputField,
+  ScheduleDateSchema,
   type ShootPlan,
   ShootPlanSchema,
 } from "./plan-schema";
@@ -35,42 +36,53 @@ import type {
  * function; neither model inputs nor these reader types establish identity.
  * No persistence, model call, approval, booking or external action here.
  */
-const ComposeShootPlanInputSchema = z.object({
-  channels: z.array(ChannelSchema).min(1).max(MAX_CHANNELS_INPUT),
-  objective: z.string().max(MAX_TEXT_LENGTH).optional(),
-  shootName: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
-  brief: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
-  productCategory: z.string().max(MAX_TEXT_LENGTH).optional(),
-  brandDnaSummary: z.string().max(MAX_TEXT_LENGTH).optional(),
-  styleKeywords: z.array(z.string().max(100)).max(50).optional(),
-  // Talent/model class used only to rank trusted references by compatibility
-  // (e.g. "human", "product", "flat"). Deliberately separate from `talent`
-  // below, which is free-text production detail, not a comparable class.
-  modelType: z.string().max(MAX_TEXT_LENGTH).optional(),
-  productNames: z
-    .array(z.string().trim().min(1).max(MAX_TEXT_LENGTH))
-    .max(MAX_PRODUCT_NAMES)
-    .optional(),
-  productRefs: z.array(ProductRefSchema).max(MAX_PRODUCT_REFS).optional(),
-  shootType: ShootTypeSchema.optional(),
-  mediaType: z.enum(["photo", "video", "both"]).optional(),
-  crewCount: z.number().int().min(1).max(200).optional(),
-  studioType: z.enum(["rental", "owned", "location", "outdoor"]).optional(),
-  shootDays: z.number().int().min(1).max(365).optional(),
-  currency: CurrencySchema.optional(),
-  location: z.string().max(MAX_TEXT_LENGTH).optional(),
-  lighting: z.string().max(MAX_TEXT_LENGTH).optional(),
-  setBackground: z.string().max(MAX_TEXT_LENGTH).optional(),
-  talent: z.string().max(MAX_TEXT_LENGTH).optional(),
-  crew: z.string().max(MAX_TEXT_LENGTH).optional(),
-  studio: z.string().max(MAX_TEXT_LENGTH).optional(),
-  equipment: z.string().max(MAX_TEXT_LENGTH).optional(),
-  scheduleStartDate: z.string().max(MAX_TEXT_LENGTH).optional(),
-  scheduleEndDate: z.string().max(MAX_TEXT_LENGTH).optional(),
-  scheduleNotes: z.string().max(MAX_TEXT_LENGTH).optional(),
-  campaignContext: z.string().max(MAX_TEXT_LENGTH).optional(),
-  risks: z.array(z.string().max(MAX_TEXT_LENGTH)).max(50).optional(),
-});
+const ComposeShootPlanInputSchema = z
+  .object({
+    channels: z.array(ChannelSchema).min(1).max(MAX_CHANNELS_INPUT),
+    objective: z.string().max(MAX_TEXT_LENGTH).optional(),
+    shootName: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
+    brief: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
+    productCategory: z.string().max(MAX_TEXT_LENGTH).optional(),
+    brandDnaSummary: z.string().max(MAX_TEXT_LENGTH).optional(),
+    styleKeywords: z.array(z.string().max(100)).max(50).optional(),
+    // Talent/model class used only to rank trusted references by compatibility
+    // (e.g. "human", "product", "flat"). Deliberately separate from `talent`
+    // below, which is free-text production detail, not a comparable class.
+    modelType: z.string().max(MAX_TEXT_LENGTH).optional(),
+    productNames: z
+      .array(z.string().trim().min(1).max(MAX_TEXT_LENGTH))
+      .max(MAX_PRODUCT_NAMES)
+      .optional(),
+    productRefs: z.array(ProductRefSchema).max(MAX_PRODUCT_REFS).optional(),
+    shootType: ShootTypeSchema.optional(),
+    mediaType: z.enum(["photo", "video", "both"]).optional(),
+    crewCount: z.number().int().min(1).max(200).optional(),
+    studioType: z.enum(["rental", "owned", "location", "outdoor"]).optional(),
+    shootDays: z.number().int().min(1).max(365).optional(),
+    currency: CurrencySchema.optional(),
+    location: z.string().max(MAX_TEXT_LENGTH).optional(),
+    lighting: z.string().max(MAX_TEXT_LENGTH).optional(),
+    setBackground: z.string().max(MAX_TEXT_LENGTH).optional(),
+    talent: z.string().max(MAX_TEXT_LENGTH).optional(),
+    crew: z.string().max(MAX_TEXT_LENGTH).optional(),
+    studio: z.string().max(MAX_TEXT_LENGTH).optional(),
+    equipment: z.string().max(MAX_TEXT_LENGTH).optional(),
+    scheduleStartDate: ScheduleDateSchema.optional(),
+    scheduleEndDate: ScheduleDateSchema.optional(),
+    scheduleNotes: z.string().max(MAX_TEXT_LENGTH).optional(),
+    campaignContext: z.string().max(MAX_TEXT_LENGTH).optional(),
+    risks: z.array(z.string().max(MAX_TEXT_LENGTH)).max(50).optional(),
+  })
+  .refine(
+    ({ scheduleStartDate, scheduleEndDate }) =>
+      !scheduleStartDate ||
+      !scheduleEndDate ||
+      scheduleStartDate <= scheduleEndDate,
+    {
+      path: ["scheduleEndDate"],
+      message: "Schedule end date cannot precede start date",
+    },
+  );
 export type ComposeShootPlanInput = z.infer<typeof ComposeShootPlanInputSchema>;
 // Exported for tests: createTool wraps inputSchema as a StandardSchemaWithJSON
 // (no .safeParse()) — the raw Zod schema is what test-level bounds checks

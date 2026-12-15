@@ -171,3 +171,63 @@ test("blank look names fail validation before readers run", async () => {
   ).rejects.toThrow();
   expect(reads).toBe(0);
 });
+
+test("rejects invalid or reversed schedule dates before reference reads", async () => {
+  let reads = 0;
+  const readers = {
+    loadChannelSpecs: async () => {
+      reads++;
+      return new Map();
+    },
+    loadTrustedShotReferences: async () => {
+      reads++;
+      return [];
+    },
+  };
+  for (const [start, end] of [
+    ["tomorrow", "2027-01-10"],
+    ["2027-02-30", "2027-03-01"],
+    ["0000-01-01", "2027-03-01"],
+    ["2027-01-11", "2027-01-10"],
+  ]) {
+    await expect(
+      composeShootPlan(
+        { ...input, scheduleStartDate: start, scheduleEndDate: end },
+        readers,
+      ),
+    ).rejects.toThrow();
+  }
+  expect(reads).toBe(0);
+});
+
+test("valid dates are confirmed and a partial schedule stays a gap", async () => {
+  const plan = await composeShootPlan(
+    {
+      ...input,
+      scheduleStartDate: "2027-01-10",
+      scheduleEndDate: "2027-01-10",
+    },
+    fixtureReaders,
+  );
+  expect(plan.schedule).toEqual({
+    status: "confirmed",
+    value: { startDate: "2027-01-10", endDate: "2027-01-10", notes: undefined },
+    source: "operator",
+  });
+  expect(
+    ShootPlanSchema.safeParse({
+      ...plan,
+      schedule: {
+        status: "confirmed",
+        value: { startDate: "2027-01-11", endDate: "2027-01-10" },
+        source: "operator",
+      },
+    }).success,
+  ).toBe(false);
+  const partial = await composeShootPlan(
+    { ...input, scheduleStartDate: "2027-01-10" },
+    fixtureReaders,
+  );
+  expect(partial.schedule).toEqual({ status: "needs_input" });
+  expect(partial.missingInputs).toContain("schedule");
+});
