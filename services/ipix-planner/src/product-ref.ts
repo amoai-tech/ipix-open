@@ -14,16 +14,20 @@ export const MAX_PRODUCT_REF_TEXT_LENGTH = 2000;
  * The remaining fields are display snapshots only and must never replace
  * stable provider identifiers when those identifiers are available.
  */
+// Do not rewrite provider identifiers; only reject whitespace-only identity.
+const ProductIdentitySchema = z
+  .string()
+  .min(1)
+  .max(MAX_PRODUCT_REF_TEXT_LENGTH)
+  .refine((value) => value.trim().length > 0, {
+    message: "Product identity must not be blank",
+  });
+
 export const ProductRefSchema = z
   .object({
-    provider: z.string().min(1).max(MAX_PRODUCT_REF_TEXT_LENGTH),
-    providerProductId: z.string().min(1).max(MAX_PRODUCT_REF_TEXT_LENGTH),
-    providerVariantId: z
-      .string()
-      .min(1)
-      .max(MAX_PRODUCT_REF_TEXT_LENGTH)
-      .nullable()
-      .optional(),
+    provider: ProductIdentitySchema,
+    providerProductId: ProductIdentitySchema,
+    providerVariantId: ProductIdentitySchema.nullable().optional(),
     title: z.string().min(1).max(MAX_PRODUCT_REF_TEXT_LENGTH),
     variantTitle: z
       .string()

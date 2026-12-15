@@ -109,6 +109,11 @@ export type ShootPlanReaders = {
   loadTrustedShotReferences: () => Promise<TrustedReferenceShotType[]>;
 };
 
+// Zero means no priced work yet, not a valid positive budget input.
+function positiveCount(count: number | undefined): number | undefined {
+  return count !== undefined && count > 0 ? count : undefined;
+}
+
 export async function composeShootPlan(
   rawInput: ComposeShootPlanInput,
   readers: ShootPlanReaders,
@@ -225,8 +230,8 @@ export async function composeShootPlan(
       {
         crewCount: input.crewCount,
         studioType: input.studioType,
-        shotCount: shotListResult?.totalShots || undefined,
-        totalAssets: deliverablesResult.totalAssets || undefined,
+        shotCount: positiveCount(shotListResult?.totalShots),
+        totalAssets: positiveCount(deliverablesResult.totalAssets),
         shootDays: input.shootDays,
         currency: input.currency,
       },
@@ -290,7 +295,6 @@ export async function composeShootPlan(
   const localMissingInputs = (
     [
       ["shootName", shootName],
-      ["brief", brief],
       ["objective", objective],
       ["mediaType", mediaType],
       ["location", location],
@@ -305,10 +309,8 @@ export async function composeShootPlan(
   )
     .filter(([, field]) => field.status === "needs_input")
     .map(([name]) => name);
-  // campaignContext is optional context (approved campaign/creative-direction
-  // info "when already available") — its absence is not a plan gap, so it's
-  // excluded from missingInputs/completeness even though it's still a
-  // typed needs_input PlanField like everything else above.
+  // Brief and campaign context are optional; absence is not a required gap.
+  // Both remain typed PlanFields rather than invented confirmed facts.
 
   const missingInputs = [
     ...shootTypeResult.missingInputs,

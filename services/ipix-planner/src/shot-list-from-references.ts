@@ -234,8 +234,7 @@ export function buildShotListFromReferences(
   const uncoveredDeliverableWarnings: string[] = [];
   const coveredProductPositions = new Set<number>();
 
-  for (let di = 0; di < selectedDeliverables.length; di++) {
-    const deliverable = selectedDeliverables[di];
+  for (const [di, deliverable] of selectedDeliverables.entries()) {
     const deliverableId = deliverable.id ?? `deliverable-${di}`;
     const shotCount = Math.max(1, Math.ceil(deliverable.quantity / 3));
     const refs = pickReferencesForDeliverable(
@@ -259,7 +258,7 @@ export function buildShotListFromReferences(
       const productName =
         productPosition === undefined
           ? undefined
-          : productNames[productPosition];
+          : productNames.at(productPosition);
       if (productPosition !== undefined && productName?.trim()) {
         coveredProductPositions.add(productPosition);
       }

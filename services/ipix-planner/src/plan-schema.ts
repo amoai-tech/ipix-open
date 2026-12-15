@@ -7,6 +7,7 @@ import {
   MAX_TEXT_LENGTH,
   PlanDeliverablesOutputSchema,
   RecommendShootTypeOutputSchema,
+  ShootTypeSchema,
 } from "./planning";
 import { AssumptionSchema } from "./planning-types";
 import { MAX_PRODUCT_REFS, ProductRefSchema } from "./product-ref";
@@ -88,46 +89,110 @@ const ConfirmedScheduleSchema = ScheduleSchema.refine(
   { message: "A confirmed schedule requires ordered startDate and endDate" },
 );
 
-export const ShootPlanSchema = z.object({
-  // Verified, always-known inputs to the plan (required to call
-  // composeShootPlan at all — never a fabrication risk).
-  channels: z.array(ChannelSchema).min(1).max(MAX_CHANNELS_INPUT),
-  // Older persisted Planner history predates PRODUCTS-001. Normalize that
-  // legacy absence to [] so adding ProductRef never invalidates saved plans.
-  productRefs: z.array(ProductRefSchema).max(MAX_PRODUCT_REFS).default([]),
+export const ShootPlanSchema = z
+  .object({
+    // Verified, always-known inputs to the plan (required to call
+    // composeShootPlan at all — never a fabrication risk).
+    channels: z.array(ChannelSchema).min(1).max(MAX_CHANNELS_INPUT),
+    // Older persisted Planner history predates PRODUCTS-001. Normalize that
+    // legacy absence to [] so adding ProductRef never invalidates saved plans.
+    productRefs: z.array(ProductRefSchema).max(MAX_PRODUCT_REFS).default([]),
 
-  // Sections owned by IPI-1049 · TOOL-001 — embedded whole, unmodified.
-  shootTypeResult: RecommendShootTypeOutputSchema,
-  deliverablesResult: PlanDeliverablesOutputSchema,
-  // null only when there was no trusted reference / no deliverable to build
-  // shots from yet — an explicit reference gap, never a fabricated shot list.
-  shotListResult: GenerateShotListDraftOutputSchema.nullable(),
-  budgetResult: EstimateShootBudgetOutputSchema,
+    // Sections owned by IPI-1049 · TOOL-001 — embedded whole, unmodified.
+    shootTypeResult: RecommendShootTypeOutputSchema,
+    deliverablesResult: PlanDeliverablesOutputSchema,
+    // null only when there was no trusted reference / no deliverable to build
+    // shots from yet — an explicit reference gap, never a fabricated shot list.
+    shotListResult: GenerateShotListDraftOutputSchema.nullable(),
+    budgetResult: EstimateShootBudgetOutputSchema,
 
-  // Sections no TOOL-001 tool computes. Each is confirmed only when the
-  // operator's own request explicitly supplied it (via composeShootPlan's
-  // input schema) — otherwise needs_input. Never assumed/invented.
-  shootName: planField(z.string().trim().min(1).max(MAX_TEXT_LENGTH)),
-  brief: planField(z.string().trim().min(1).max(MAX_TEXT_LENGTH)),
-  objective: planField(z.string().max(MAX_TEXT_LENGTH)),
-  mediaType: planField(z.enum(["photo", "video", "both"])),
-  location: planField(z.string().max(MAX_TEXT_LENGTH)),
-  lighting: planField(z.string().max(MAX_TEXT_LENGTH)),
-  setBackground: planField(z.string().max(MAX_TEXT_LENGTH)),
-  talent: planField(z.string().max(MAX_TEXT_LENGTH)),
-  crew: planField(z.string().max(MAX_TEXT_LENGTH)),
-  studio: planField(z.string().max(MAX_TEXT_LENGTH)),
-  equipment: planField(z.string().max(MAX_TEXT_LENGTH)),
-  schedule: planField(ConfirmedScheduleSchema),
-  campaignContext: planField(z.string().max(MAX_TEXT_LENGTH)),
+    // Sections no TOOL-001 tool computes. Each is confirmed only when the
+    // operator's own request explicitly supplied it (via composeShootPlan's
+    // input schema) — otherwise needs_input. Never assumed/invented.
+    shootName: planField(z.string().trim().min(1).max(MAX_TEXT_LENGTH)).default(
+      { status: "needs_input" },
+    ),
+    brief: planField(z.string().trim().min(1).max(MAX_TEXT_LENGTH)).default({
+      status: "needs_input",
+    }),
+    objective: planField(z.string().max(MAX_TEXT_LENGTH)),
+    mediaType: planField(z.enum(["photo", "video", "both"])),
+    location: planField(z.string().max(MAX_TEXT_LENGTH)),
+    lighting: planField(z.string().max(MAX_TEXT_LENGTH)),
+    setBackground: planField(z.string().max(MAX_TEXT_LENGTH)),
+    talent: planField(z.string().max(MAX_TEXT_LENGTH)),
+    crew: planField(z.string().max(MAX_TEXT_LENGTH)),
+    studio: planField(z.string().max(MAX_TEXT_LENGTH)),
+    equipment: planField(z.string().max(MAX_TEXT_LENGTH)),
+    schedule: planField(ConfirmedScheduleSchema),
+    campaignContext: planField(z.string().max(MAX_TEXT_LENGTH)),
 
-  // Roll-ups across every section above — one place to check "is this plan
-  // actually complete", instead of a caller re-deriving it from five sources.
-  risks: z.array(z.string()),
-  assumptions: z.array(AssumptionSchema),
-  missingInputs: z.array(z.string()),
-  warnings: z.array(z.string()),
-  referencesUsed: z.array(z.object({ id: z.string(), angle: z.string() })),
-  status: z.enum(["complete", "needs_input"]),
-});
+    // Roll-ups across every section above — one place to check "is this plan
+    // actually complete", instead of a caller re-deriving it from five sources.
+    risks: z.array(z.string()),
+    assumptions: z.array(AssumptionSchema),
+    missingInputs: z.array(z.string()),
+    warnings: z.array(z.string()),
+    referencesUsed: z.array(z.object({ id: z.string(), angle: z.string() })),
+    status: z.enum(["complete", "needs_input"]),
+  })
+  .overwrite((plan) => {
+    // Legacy history did not contain a name. Never upgrade a proposed or
+    // absent name to a confirmed value or a save-ready plan.
+    if (plan.shootName.status === "confirmed") return plan;
+    return {
+      ...plan,
+      status: "needs_input",
+      missingInputs: plan.missingInputs.includes("shootName")
+        ? plan.missingInputs
+        : [...plan.missingInputs, "shootName"],
+    };
+  })
+  .superRefine((plan, ctx) => {
+    // Match the existing save_approved_shoot SQL contract without writing.
+    if (
+      plan.shootTypeResult.shootType !== undefined &&
+      !ShootTypeSchema.safeParse(plan.shootTypeResult.shootType).success
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["shootTypeResult", "shootType"],
+        message: "Unrecognized shoot type",
+      });
+    }
+    for (const [
+      index,
+      deliverable,
+    ] of plan.deliverablesResult.deliverables.entries()) {
+      if (!ChannelSchema.safeParse(deliverable.channel).success) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["deliverablesResult", "deliverables", index, "channel"],
+          message: "Unrecognized deliverable channel",
+        });
+      }
+    }
+    const availableLinks = new Set(
+      plan.deliverablesResult.deliverables.map((_, index) => `d-${index}`),
+    );
+    for (const [index, shot] of (plan.shotListResult?.shots ?? []).entries()) {
+      if (!z.guid().safeParse(shot.referenceId).success) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["shotListResult", "shots", index, "referenceId"],
+          message: "Reference ID must be a UUID",
+        });
+      }
+      if (
+        shot.deliverableIds.length === 0 ||
+        shot.deliverableIds.some((id) => !availableLinks.has(id))
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["shotListResult", "shots", index, "deliverableIds"],
+          message: "Shot must link to an existing deliverable",
+        });
+      }
+    }
+  });
 export type ShootPlan = z.infer<typeof ShootPlanSchema>;

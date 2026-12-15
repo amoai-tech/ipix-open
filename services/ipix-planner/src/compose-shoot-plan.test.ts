@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
-import { composeShootPlan } from "./compose-shoot-plan";
+import {
+  ComposeShootPlanInputSchema,
+  composeShootPlan,
+} from "./compose-shoot-plan";
 import { ShootPlanSchema } from "./plan-schema";
+import { MAX_PRODUCT_REFS, ProductRefSchema } from "./product-ref";
 
 const input = {
   channels: ["shopify" as const],
@@ -12,19 +16,20 @@ const input = {
   shootDays: 1,
   currency: "USD" as const,
 };
-const loadChannelSpecs = async () => new Map();
+const loadChannelSpecs = () => Promise.resolve(new Map());
 
 test("six-look draft reuses sourced shots, estimated budget and explicit gaps", async () => {
   const plan = await composeShootPlan(input, {
     loadChannelSpecs,
-    loadTrustedShotReferences: async () => [
-      {
-        id: "synthetic-front-reference",
-        angle: "Front",
-        description: "Full outfit",
-        channelFit: ["shopify_pdp"],
-      },
-    ],
+    loadTrustedShotReferences: () =>
+      Promise.resolve([
+        {
+          id: "00000000-0000-4000-8000-000000000001",
+          angle: "Front",
+          description: "Full outfit",
+          channelFit: ["shopify_pdp"],
+        },
+      ]),
   });
   expect(ShootPlanSchema.safeParse(plan).success).toBe(true);
   expect(plan.deliverablesResult.totalAssets).toBeGreaterThan(0);
@@ -34,7 +39,9 @@ test("six-look draft reuses sourced shots, estimated budget and explicit gaps", 
     "Requested look 6 (Look 6) has no sourced shot",
   );
   expect(
-    plan.referencesUsed.every((ref) => ref.id === "synthetic-front-reference"),
+    plan.referencesUsed.every(
+      (ref) => ref.id === "00000000-0000-4000-8000-000000000001",
+    ),
   ).toBe(true);
   expect(plan.budgetResult.total).toBeGreaterThan(0);
   expect(plan.status).toBe("needs_input");
@@ -54,7 +61,7 @@ test("six-look draft reuses sourced shots, estimated budget and explicit gaps", 
 test("missing trusted references produce no fabricated shots or complete budget", async () => {
   const plan = await composeShootPlan(input, {
     loadChannelSpecs,
-    loadTrustedShotReferences: async () => [],
+    loadTrustedShotReferences: () => Promise.resolve([]),
   });
   expect(plan.status).toBe("needs_input");
   expect(plan.shotListResult).toBeNull();
@@ -67,14 +74,15 @@ test("one named look with compatible sourced shots does not report a look gap", 
     { ...input, productNames: ["Look 1"] },
     {
       loadChannelSpecs,
-      loadTrustedShotReferences: async () => [
-        {
-          id: "synthetic-front-reference",
-          angle: "Front",
-          description: "Full outfit",
-          channelFit: ["shopify_pdp"],
-        },
-      ],
+      loadTrustedShotReferences: () =>
+        Promise.resolve([
+          {
+            id: "00000000-0000-4000-8000-000000000001",
+            angle: "Front",
+            description: "Full outfit",
+            channelFit: ["shopify_pdp"],
+          },
+        ]),
     },
   );
   expect(plan.shotListResult?.status).toBe("ok");
@@ -87,14 +95,15 @@ test("one named look with compatible sourced shots does not report a look gap", 
 
 const fixtureReaders = {
   loadChannelSpecs,
-  loadTrustedShotReferences: async () => [
-    {
-      id: "synthetic-front-reference",
-      angle: "Front",
-      description: "Full outfit",
-      channelFit: ["shopify_pdp"],
-    },
-  ],
+  loadTrustedShotReferences: () =>
+    Promise.resolve([
+      {
+        id: "00000000-0000-4000-8000-000000000001",
+        angle: "Front",
+        description: "Full outfit",
+        channelFit: ["shopify_pdp"],
+      },
+    ]),
 };
 
 test("preserves the explicit name and brief required by the existing save contract", async () => {
@@ -158,13 +167,13 @@ test("blank look names fail validation before readers run", async () => {
     composeShootPlan(
       { ...input, productNames: [" "] },
       {
-        loadChannelSpecs: async () => {
+        loadChannelSpecs: () => {
           reads++;
-          return new Map();
+          return Promise.resolve(new Map());
         },
-        loadTrustedShotReferences: async () => {
+        loadTrustedShotReferences: () => {
           reads++;
-          return [];
+          return Promise.resolve([]);
         },
       },
     ),
@@ -175,13 +184,13 @@ test("blank look names fail validation before readers run", async () => {
 test("rejects invalid or reversed schedule dates before reference reads", async () => {
   let reads = 0;
   const readers = {
-    loadChannelSpecs: async () => {
+    loadChannelSpecs: () => {
       reads++;
-      return new Map();
+      return Promise.resolve(new Map());
     },
-    loadTrustedShotReferences: async () => {
+    loadTrustedShotReferences: () => {
       reads++;
-      return [];
+      return Promise.resolve([]);
     },
   };
   for (const [start, end] of [
@@ -230,4 +239,135 @@ test("valid dates are confirmed and a partial schedule stays a gap", async () =>
   );
   expect(partial.schedule).toEqual({ status: "needs_input" });
   expect(partial.missingInputs).toContain("schedule");
+});
+
+test("legacy drafts missing name and brief normalize without pretending to be complete", async () => {
+  const plan = await composeShootPlan(input, fixtureReaders);
+  const { shootName: _name, brief: _brief, ...legacy } = plan;
+  const restored = ShootPlanSchema.parse({
+    ...legacy,
+    status: "complete",
+    missingInputs: [],
+  });
+  expect(restored.shootName).toEqual({ status: "needs_input" });
+  expect(restored.brief).toEqual({ status: "needs_input" });
+  expect(restored.status).toBe("needs_input");
+  expect(restored.missingInputs).toContain("shootName");
+});
+
+test("a missing optional brief does not add a required input", async () => {
+  const plan = await composeShootPlan(
+    { ...input, shootName: "Summer denim" },
+    fixtureReaders,
+  );
+  expect(plan.brief).toEqual({ status: "needs_input" });
+  expect(plan.missingInputs).not.toContain("brief");
+});
+
+test("product identities remain strict and bounded independently of names", () => {
+  const ref = {
+    provider: "shopify",
+    providerProductId: "product-123",
+    providerVariantId: "variant-456",
+    title: "Denim jacket",
+    imageUrl: "https://example.com/jacket.jpg",
+  };
+  expect(ProductRefSchema.parse(ref)).toEqual(ref);
+  for (const invalid of [
+    { ...ref, provider: "" },
+    { ...ref, providerProductId: " " },
+    { ...ref, providerVariantId: " " },
+    { ...ref, providerProductId: undefined },
+    { ...ref, imageUrl: "not-a-url" },
+    { ...ref, unexpected: "metadata" },
+  ]) {
+    expect(ProductRefSchema.safeParse(invalid).success).toBe(false);
+  }
+  expect(
+    ComposeShootPlanInputSchema.safeParse({
+      ...input,
+      productRefs: Array(MAX_PRODUCT_REFS).fill(ref),
+    }).success,
+  ).toBe(true);
+  expect(
+    ComposeShootPlanInputSchema.safeParse({
+      ...input,
+      productRefs: Array(MAX_PRODUCT_REFS + 1).fill(ref),
+    }).success,
+  ).toBe(false);
+});
+
+test("the plan rejects invalid storage references and deliverable links", async () => {
+  const plan = await composeShootPlan(input, fixtureReaders);
+  if (!plan.shotListResult) throw new Error("fixture must have shots");
+  const [first, ...rest] = plan.shotListResult.shots;
+  if (!first) throw new Error("fixture must have a first shot");
+  for (const shot of [
+    { ...first, referenceId: "not-a-uuid" },
+    { ...first, deliverableIds: ["wrong-id"] },
+    { ...first, deliverableIds: ["d-999"] },
+  ]) {
+    expect(
+      ShootPlanSchema.safeParse({
+        ...plan,
+        shotListResult: { ...plan.shotListResult, shots: [shot, ...rest] },
+      }).success,
+    ).toBe(false);
+  }
+});
+
+test("shoot type ties and reference-based channel formats remain deterministic", async () => {
+  const tied = await composeShootPlan(
+    { ...input, shootType: undefined },
+    fixtureReaders,
+  );
+  expect(tied.shootTypeResult.status).toBe("needs_input");
+  expect(tied.shootTypeResult.candidates).toEqual([
+    "ecommerce_pdp",
+    "packshot",
+  ]);
+  const withSpec = await composeShootPlan(
+    { ...input, shootType: undefined, brief: "product detail" },
+    {
+      ...fixtureReaders,
+      loadChannelSpecs: () =>
+        Promise.resolve(
+          new Map([
+            [
+              "shopify",
+              {
+                aspectRatioLabel: "4:5",
+                acceptedFormat: "JPG",
+                backgroundRequired: "pure_white",
+              },
+            ],
+          ]),
+        ),
+    },
+  );
+  expect(withSpec.shootTypeResult.shootType).toBe("ecommerce_pdp");
+  expect(withSpec.deliverablesResult.deliverables[0]?.format).toBe(
+    "4:5 JPG white-bg",
+  );
+  expect(withSpec.deliverablesResult.totalAssets).toBe(12);
+  expect(
+    ShootPlanSchema.safeParse({
+      ...withSpec,
+      shootTypeResult: { ...withSpec.shootTypeResult, shootType: "unknown" },
+    }).success,
+  ).toBe(false);
+  expect(
+    ShootPlanSchema.safeParse({
+      ...withSpec,
+      deliverablesResult: {
+        ...withSpec.deliverablesResult,
+        deliverables: [
+          {
+            ...withSpec.deliverablesResult.deliverables[0],
+            channel: "unknown",
+          },
+        ],
+      },
+    }).success,
+  ).toBe(false);
 });

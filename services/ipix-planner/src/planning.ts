@@ -102,26 +102,28 @@ const SHOOT_TYPE_CHANNEL_AFFINITY: Record<string, string[]> = {
   packshot: ["shopify", "amazon"],
 };
 
-const SHOOT_TYPE_BRIEF_BOOSTERS: Record<string, string[]> = {
-  ecommerce_pdp: [
-    "pdp",
-    "product detail",
-    "listing",
-    "ecommerce",
-    "e-commerce",
-  ],
-  editorial: ["editorial", "story", "magazine", "fashion", "lifestyle"],
-  ugc_style: ["ugc", "user generated", "authentic", "organic", "creator"],
-  lookbook: ["lookbook", "collection", "seasonal", "catalog"],
-  campaign: ["campaign", "brand awareness", "hero", "launch"],
-  packshot: [
-    "packshot",
-    "pack shot",
-    "packaging",
-    "white background",
-    "white bg",
-  ],
-};
+const SHOOT_TYPE_BRIEF_BOOSTERS = new Map(
+  Object.entries({
+    ecommerce_pdp: [
+      "pdp",
+      "product detail",
+      "listing",
+      "ecommerce",
+      "e-commerce",
+    ],
+    editorial: ["editorial", "story", "magazine", "fashion", "lifestyle"],
+    ugc_style: ["ugc", "user generated", "authentic", "organic", "creator"],
+    lookbook: ["lookbook", "collection", "seasonal", "catalog"],
+    campaign: ["campaign", "brand awareness", "hero", "launch"],
+    packshot: [
+      "packshot",
+      "pack shot",
+      "packaging",
+      "white background",
+      "white bg",
+    ],
+  }),
+);
 
 export const RecommendShootTypeInputSchema = z.object({
   channels: z.array(ChannelSchema).min(1).max(MAX_CHANNELS_INPUT),
@@ -148,53 +150,56 @@ export const recommendShootType = createTool({
     "— never silently defaults to ecommerce.",
   inputSchema: RecommendShootTypeInputSchema,
   outputSchema: RecommendShootTypeOutputSchema,
-  execute: async (input) => {
+  execute: (input) => {
     const { brief = "", productCategory = "", brandDnaSummary = "" } = input;
     const channels = dedupeChannels(input.channels);
     const contextText =
       `${brief} ${productCategory} ${brandDnaSummary}`.toLowerCase();
 
-    const scores: Record<string, number> = {};
+    const scores = new Map<string, number>();
     for (const [type, matchChannels] of Object.entries(
       SHOOT_TYPE_CHANNEL_AFFINITY,
     )) {
-      scores[type] = channels.filter((c) => matchChannels.includes(c)).length;
-      const boosters = SHOOT_TYPE_BRIEF_BOOSTERS[type] ?? [];
-      if (boosters.some((kw) => contextText.includes(kw))) scores[type] += 1;
+      const affinity = channels.filter((c) => matchChannels.includes(c)).length;
+      const boosters = SHOOT_TYPE_BRIEF_BOOSTERS.get(type) ?? [];
+      scores.set(
+        type,
+        affinity + (boosters.some((kw) => contextText.includes(kw)) ? 1 : 0),
+      );
     }
 
-    const maxScore = Math.max(...Object.values(scores));
-    const topTypes = Object.entries(scores)
+    const maxScore = Math.max(...scores.values());
+    const topTypes = [...scores.entries()]
       .filter(([, score]) => score === maxScore)
       .map(([type]) => type);
 
     if (maxScore === 0) {
-      return {
+      return Promise.resolve({
         ...emptyResult("needs_input", [
           "No channel or brief/brand signal matched any shoot type — provide channels or a brief describing the shoot's purpose (e.g. ecommerce, editorial, campaign).",
         ]),
         candidates: Object.keys(SHOOT_TYPE_CHANNEL_AFFINITY),
-      };
+      });
     }
     if (topTypes.length > 1) {
-      return {
+      return Promise.resolve({
         ...emptyResult("needs_input", [
           `Tied signal between ${topTypes.join(", ")} — provide a brief or narrow the channel list to disambiguate.`,
         ]),
         candidates: topTypes,
-      };
+      });
     }
 
     const shootType = topTypes[0];
     const confidence: "high" | "medium" | "low" =
       maxScore >= 2 ? "high" : "medium";
-    return {
+    return Promise.resolve({
       ...emptyResult("ok"),
       shootType,
       candidates: [shootType],
       confidence,
       rationale: `Best match for channels [${channels.join(", ")}]${brief ? " and brief context" : ""} based on channel-type affinity and brand context.`,
-    };
+    });
   },
 });
 
@@ -204,30 +209,32 @@ export const recommendShootType = createTool({
 
 // ipix_default_v1 — see file header; not yet reconciled with the live
 // platforms/image_specs/image_type_defs reference tables.
-const CHANNEL_DELIVERABLE_DEFAULTS: Record<
+const CHANNEL_DELIVERABLE_DEFAULTS = new Map<
   string,
   { format: string; quantity: number }[]
-> = {
-  instagram_feed: [{ format: "1:1 JPG", quantity: 10 }],
-  instagram_story: [{ format: "9:16 JPG", quantity: 8 }],
-  instagram_reel: [{ format: "9:16 MP4 :15s", quantity: 5 }],
-  tiktok: [{ format: "9:16 MP4 :30s", quantity: 5 }],
-  pinterest: [{ format: "2:3 JPG", quantity: 6 }],
-  amazon: [
-    { format: "1:1 JPG white-bg", quantity: 8 },
-    { format: "lifestyle JPG", quantity: 4 },
-  ],
-  shopify: [
-    { format: "1:1 JPG white-bg", quantity: 6 },
-    { format: "lifestyle JPG", quantity: 4 },
-  ],
-  facebook: [{ format: "4:5 JPG", quantity: 5 }],
-  youtube: [{ format: "16:9 MP4 :60s", quantity: 2 }],
-  website: [
-    { format: "16:9 JPG hero", quantity: 3 },
-    { format: "1:1 JPG card", quantity: 6 },
-  ],
-};
+>(
+  Object.entries({
+    instagram_feed: [{ format: "1:1 JPG", quantity: 10 }],
+    instagram_story: [{ format: "9:16 JPG", quantity: 8 }],
+    instagram_reel: [{ format: "9:16 MP4 :15s", quantity: 5 }],
+    tiktok: [{ format: "9:16 MP4 :30s", quantity: 5 }],
+    pinterest: [{ format: "2:3 JPG", quantity: 6 }],
+    amazon: [
+      { format: "1:1 JPG white-bg", quantity: 8 },
+      { format: "lifestyle JPG", quantity: 4 },
+    ],
+    shopify: [
+      { format: "1:1 JPG white-bg", quantity: 6 },
+      { format: "lifestyle JPG", quantity: 4 },
+    ],
+    facebook: [{ format: "4:5 JPG", quantity: 5 }],
+    youtube: [{ format: "16:9 MP4 :60s", quantity: 2 }],
+    website: [
+      { format: "16:9 JPG hero", quantity: 3 },
+      { format: "1:1 JPG card", quantity: 6 },
+    ],
+  }),
+);
 
 const DeliverableSchema = z.object({
   channel: z.string(),
@@ -288,7 +295,8 @@ export const createPlanDeliverables = (loadChannelSpecs: LoadChannelSpecs) =>
       const channelSpecs = await loadChannelSpecs(channels);
 
       const deliverables = channels.flatMap((channel) => {
-        const defaults = CHANNEL_DELIVERABLE_DEFAULTS[channel];
+        const defaults = CHANNEL_DELIVERABLE_DEFAULTS.get(channel);
+        if (!defaults) throw new Error("No defaults for validated channel");
         const spec = channelSpecs.get(channel);
         return defaults.map((d, lineIndex) => {
           // Supabase's image_specs covers one canonical image type per
