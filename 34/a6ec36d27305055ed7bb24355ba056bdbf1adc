@@ -1,0 +1,16 @@
+scripts/graphify-local.sh
+  h_d6ab5cbf015cfa 21,106
+tests/ipix-graphify-local.test.ts
+  h_d6ab5cbf015cfa 205-246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "34a6ec36d27305055ed7bb24355ba056bdbf1adc",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
