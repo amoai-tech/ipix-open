@@ -9,17 +9,18 @@ This first migration slice runs the existing deterministic iPix shoot planner wi
 - ADAPT: https://github.com/amoai-tech/ipixai/blob/13bf2af385ebbe68a78c652daf5cffa3db95df24/src/mastra/tools/planning.ts — four existing tools; replace Next.js request-cookie reader with mandatory server-side reader injection.
 - ADAPT: https://github.com/amoai-tech/ipixai/blob/13bf2af385ebbe68a78c652daf5cffa3db95df24/src/mastra/tools/compose-shoot-plan.ts — same composition engine; explicitly pass trusted reference readers, validate input, fail when required tools are unavailable. Do not copy the old Next.js authorization client or register tools with browser-supplied reference authority.
 
-Destination: agent-mastra/src/mastra/ipix/. Current merged Mastra Core 1.87.0, CLI 1.41.0, Bun 1.4.3 and locked Zod 4.6.7 are used. No model, memory, remote transport or live application registration is added.
+Destination: `services/ipix-planner/src/` (ADR 001). The private compute package has its own frozen lockfile with Core 1.89.0 and Zod 4.6.7; the generic harness and its CLI pins are unchanged. No model, memory, remote transport or live agent registration is added. The compute function accepts readers for each invocation; the former unused tool factory is not exposed until a trusted server authenticates the actor and authorizes the readers.
 
 ## Verification
 
-Run from agent-mastra:
+Run from the repository root:
 ```bash
-bun install --frozen-lockfile --ignore-scripts
-bun test src/mastra/ipix/compose-shoot-plan.test.ts
+bun install --frozen-lockfile
+bun install --cwd services/ipix-planner --frozen-lockfile
+bun test services/ipix-planner/src/compose-shoot-plan.test.ts
 ```
 
-Synthetic six-look Shopify request produces 12 proposed assets, 5 draft shots from a single synthetic reference, and a USD 4,365 estimated budget. It is intentionally incomplete: the shots do not establish complete six-look coverage, and missing production fields stay needs_input. Empty references produce no shots or complete budget. The draft explicitly reports each uncovered named look and remains needs_input; no invented shots or coverage claims. No live references or market pricing were asserted.
+Synthetic six-look Shopify request produces 12 proposed assets, 5 draft shots from a single synthetic reference, and a USD 4,230 estimated budget. It is intentionally incomplete: the shots do not establish complete six-look coverage, and missing production fields stay needs_input. Empty references produce no shots or complete budget. The draft explicitly reports each uncovered named look and remains needs_input; no invented shots or coverage claims. No live references or market pricing were asserted. Post-production uses all 12 proposed assets (12 × USD 45 = USD 540) instead of the earlier 15-asset heuristic. The five sourced shots cover five different named looks. Explicit shoot type clears recommender gaps; blank names fail validation before reads. The plan preserves confirmed shootName and brief as required by the existing save contract; missing values stay needs_input. This is compute evidence, not authenticated approval/save proof.
 
 ## Next product slice
 

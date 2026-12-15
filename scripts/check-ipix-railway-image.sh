@@ -4,7 +4,22 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 image=ipix-railway-check:local
 # The hosted pin must be reviewed when the checkout upgrades its backend.
-expected_tag="$(sed -n 's/^OPENBOT_BACKEND_TAG=//p' backend-images.env)"
+if [[ -f config/openbot-runtime.json ]]; then
+    expected_tag="$(jq -er .version config/openbot-runtime.json)"
+    identity_mode="$(jq -er 'if has("releaseIdentityMode") then .releaseIdentityMode else "baked" end' config/openbot-runtime.json)"
+    case "$identity_mode" in
+        baked) expected_commit="$(jq -er .imageBuildCommit config/openbot-runtime.json)" ;;
+        manifest)
+            jq -e 'has("imageBuildCommit") and .imageBuildCommit==null' config/openbot-runtime.json >/dev/null
+            expected_commit="$(jq -er .releaseSourceCommit config/openbot-runtime.json)"
+            ;;
+        *) echo "Unsupported release identity mode" >&2; exit 1 ;;
+    esac
+    [[ "$expected_commit" =~ ^[0-9a-f]{40}$ ]]
+    docker pull "$(jq -er .image config/openbot-runtime.json)"
+else
+    expected_tag="$(sed -n 's/^OPENBOT_BACKEND_TAG=//p' backend-images.env)"
+fi
 test -n "$expected_tag"
 test "$(sed -n 's/^# OpenBot \(v[^,]*\),.*/\1/p' Dockerfile.railway)" = "$expected_tag"
 # Local opt-in for a workstation where Docker bridge egress is broken.
@@ -16,6 +31,28 @@ case "${IPIX_LOCAL_BUILD_NETWORK:-default}" in
 esac
 docker build --network "$build_network" --file Dockerfile.railway --tag "$image" .
 test "$(docker image inspect "$image" --format '{{json .Config.Entrypoint}}')" = '["/init"]'
+if [[ -f config/openbot-runtime.json ]]; then
+    # The signed vendor image and its branded derivative are distinct proofs.
+    # A manifest adapter must not disguise a vendor image with baked metadata.
+    vendor_image="$(jq -er .image config/openbot-runtime.json)"
+    for checked_image in "$vendor_image" "$image"; do
+        env_json="$(docker image inspect "$checked_image" --format '{{json .Config.Env}}')"
+        neutral=false
+        if [[ "$identity_mode" == manifest && "$checked_image" == "$vendor_image" ]]; then
+            neutral=true
+        fi
+        jq -e --arg version "$expected_tag" --arg commit "$expected_commit" --argjson neutral "$neutral" '
+          [.[]|select(startswith("OPENBOT_BUILD_VERSION="))] as $versions |
+          [.[]|select(startswith("OPENBOT_BUILD_COMMIT="))] as $commits |
+          (if $neutral then $versions==[] and $commits==[]
+           else $versions==["OPENBOT_BUILD_VERSION="+$version] and
+                $commits==["OPENBOT_BUILD_COMMIT="+$commit] end) and
+          ([.[]|select(startswith("OPENBOT_BUILD_DISTRIBUTION_ID="))]==["OPENBOT_BUILD_DISTRIBUTION_ID=CopilotKit/OpenBot"]) and
+          ([.[]|select(startswith("OPENBOT_BUILD_REPOSITORY="))]==["OPENBOT_BUILD_REPOSITORY=CopilotKit/OpenBot"]) and
+          ([.[]|select(startswith("OPENBOT_BUILD_CHANNEL="))]==["OPENBOT_BUILD_CHANNEL=stable"])
+        ' <<<"$env_json" >/dev/null
+    done
+fi
 docker run --rm --network none --user apiuser --entrypoint /bin/sh "$image" -ec '
     test -x /app/bin/openbot
     test "$TENANT_PACKAGE_DIR" = /app/config/ipix

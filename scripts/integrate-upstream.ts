@@ -473,8 +473,10 @@ export function verifyCandidateBundle(
       ],
       { cwd: root },
     ).status === 0;
-  if (!ancestor(startCommit, base))
-    throw new Error(`Candidate does not start from ${options.baseRef}`);
+  if (startCommit !== base)
+    throw new Error(
+      `Candidate is stale: integrate again from ${options.baseRef}`,
+    );
   if (
     !ancestor(options.baselineCommit, startCommit) ||
     !ancestor(options.baselineCommit, mergedUpstream)
@@ -531,6 +533,10 @@ export function verifyCandidateBundle(
     ).trim()
   )
     throw new Error(`${UPSTREAM_RECORD} does not record this integration`);
+  if (
+    git(root, "diff", "--name-only", startCommit, commit, "--", "config/ipix")
+  )
+    throw new Error("Candidate changes config/ipix; review manually");
   const lines = (output: string) => [
     ...new Set(output.split("\n").filter(Boolean)),
   ];
@@ -569,6 +575,15 @@ export function publishCandidateBundle(
   if (!options.remote || options.remote.startsWith("-"))
     throw new Error("Invalid remote");
   const verified = verifyCandidateBundle(options);
+  const remoteMain = git(
+    resolve(options.repositoryRoot),
+    "ls-remote",
+    "--exit-code",
+    options.remote,
+    "refs/heads/main",
+  ).split(/\s+/)[0];
+  if (remoteMain !== verified.startCommit)
+    throw new Error("Candidate is stale: main advanced before publishing");
   git(
     resolve(options.repositoryRoot),
     "push",

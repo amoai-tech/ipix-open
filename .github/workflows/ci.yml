@@ -64,10 +64,13 @@ jobs:
       actions: read
     outputs:
       ipix_mastra_docker: ${{ steps.decide.outputs.ipix_mastra_docker }}
+      ipix_supabase_local: ${{ steps.decide.outputs.ipix_supabase_local }}
       static: ${{ steps.decide.outputs.static }}
       api: ${{ steps.decide.outputs.api }}
       mobile: ${{ steps.decide.outputs.mobile }}
       app_browser: ${{ steps.decide.outputs.app_browser }}
+      app_webkit: ${{ steps.decide.outputs.app_webkit }}
+      desktop_browser: ${{ steps.decide.outputs.desktop_browser }}
       startup: ${{ steps.decide.outputs.startup }}
       langgraph_ts: ${{ steps.decide.outputs.langgraph_ts }}
       python_harness: ${{ steps.decide.outputs.python_harness }}
@@ -123,6 +126,9 @@ jobs:
       - run: bun run format:check
       - run: bun run lint
       - run: bun run typecheck
+      - run: bun install --frozen-lockfile
+        working-directory: services/ipix-planner
+      - run: bunx tsc -p services/ipix-planner/tsconfig.json
       - name: Desktop version tracks the release version
         run: bun desktop/scripts/desktop-version.ts check
       # What each recorded OpenBot Desktop launch hands Compose, read with this tree's
@@ -503,9 +509,9 @@ jobs:
   # starved the tests that wait on a clock (a hold's Retry-After, a menu's load). This job began
   # with one file and ran its list one file after another; by 24 November it held 30 files in two
   # engines each, took 35 minutes and was the whole length of a run. Add a new file to this one
-  # list, not a step of its own: a step runs after the one before it. Only a run narrowed to some of
-  # a file's tests (`-t`) gets its own step. scripts/ci-changes.test.ts holds every real-browser
-  # job to this.
+  # list, not a step of its own: a step runs after the one before it. The isolated latency/layout
+  # regressions and a run narrowed to some of a file's tests (`-t`) are explicit exceptions.
+  # scripts/ci-changes.test.ts holds every real-browser job to this.
   #
   # A pull request from a fork runs this on a standard runner, 4 cores, not 16. Eight workers there
   # are 16 browsers on 4 cores: tests ran out of their 5 seconds, WebKit's renderer died mid-page,
@@ -516,7 +522,7 @@ jobs:
   app-browser-webkit:
     name: app (real browser, WebKit)
     needs: changes
-    if: needs.changes.outputs.app_browser == 'true'
+    if: needs.changes.outputs.app_webkit == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60 # upstream standard-runner budget
     env:
@@ -530,18 +536,33 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.3
-      - run: bun install --frozen-lockfile
-      - run: bun run generate:app-config
-      - run: |
+      - id: install
+        run: bun install --frozen-lockfile
+      - id: config
+        run: bun run generate:app-config
+      # Preserve the original 200 ms and pixel thresholds. Run these files
+      # before the parallel batch so its competing renderers cannot
+      # starve the timing and layout fixtures. No retries or skipped cases.
+      - name: Isolated latency and reply layout regressions
+        run: |
           docker run --rm --ipc=host \
             --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" --workdir "$GITHUB_WORKSPACE" \
             --volume "$(command -v bun):/usr/local/bin/bun:ro" \
             --env OPENBOT_APP_BROWSER=1 --env OPENBOT_APP_ENGINES=chromium,webkit \
             "$PLAYWRIGHT_IMAGE" \
-            bun test --parallel="$TEST_WORKERS" --timeout="$TEST_TIMEOUT_MS" app/tests/chunk-recovery.test.tsx app/tests/composer-dictation-language.test.tsx app/tests/sidebar-zoom-drag.test.tsx app/tests/service-terms.test.tsx app/tests/move-to-cloud-settings.test.tsx app/tests/moved-elsewhere.test.tsx app/tests/home-no-answer.test.tsx app/tests/section-strip-routines.test.tsx app/tests/organization-members-remove.test.tsx app/tests/settings-tool-cards-admin-layout.test.tsx app/tests/settings-tool-cards-personal.test.tsx app/tests/add-custom-mcp-card-layout.test.tsx app/tests/settings-tool-cards-core.test.tsx app/tests/one-press-connect-layout.test.tsx app/tests/sign-in-reconnect-layout.test.tsx app/tests/admin-notion-one-press-layout.test.tsx app/tests/team-connections-directory-layout.test.tsx app/tests/conversation-switch.test.tsx app/tests/conversation-kept-browser.test.tsx app/tests/member-rows-long-names.test.tsx app/tests/people-lists.test.tsx app/tests/organization-moving.test.tsx app/tests/organization-removed.test.tsx app/tests/organization-held-reload.test.tsx app/tests/organization-unavailable-pages.test.tsx app/tests/organization-held-actions.test.tsx app/tests/organization-unavailable-admin-pages.test.tsx app/tests/organization-held-recovery.test.tsx app/tests/bot-screen-sharp.test.tsx app/tests/bots-panel-start-conversation.test.tsx app/tests/table-export-browser.test.tsx app/tests/organization-unavailable-chat.test.tsx app/tests/too-many-follow-ups.test.tsx app/tests/moved-apps-reconnect.test.tsx app/tests/composer-keeps-draft-browser.test.tsx app/tests/conversation-reply-toolbar-layout.test.tsx app/tests/roster-working.test.tsx app/tests/delete-account-layout.test.tsx app/tests/composer-touch-return.test.tsx app/tests/bot-long-instructions-layout.test.tsx app/tests/web-push-browser.test.tsx app/tests/computer-panel-phone-layout.test.tsx app/tests/computer-starting-browser.test.tsx app/tests/browse-apps-pages.test.tsx app/tests/hand-back-row-layout.test.tsx app/tests/first-message-thinking.test.tsx app/tests/group-conversation-gutter.test.tsx app/tests/new-conversation-picked-model.test.tsx app/tests/renderer-crash.test.ts app/tests/home-holds-still.test.tsx app/tests/app-frame-skeleton-still.test.tsx app/tests/step-rows-layout.test.tsx app/tests/sign-in-returns-there.test.tsx app/tests/sign-in-with-apple-layout.test.tsx app/tests/stopped-command-layout.test.tsx app/tests/conversation-reopen-end.test.tsx app/tests/artifact-sign-in-refusal-browser.test.tsx
+            bun test --timeout="$TEST_TIMEOUT_MS" app/tests/first-message-thinking.test.tsx app/tests/conversation-reply-toolbar-layout.test.tsx
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.config.outcome == 'success' }}
+        run: |
+          docker run --rm --ipc=host \
+            --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" --workdir "$GITHUB_WORKSPACE" \
+            --volume "$(command -v bun):/usr/local/bin/bun:ro" \
+            --env OPENBOT_APP_BROWSER=1 --env OPENBOT_APP_ENGINES=chromium,webkit \
+            "$PLAYWRIGHT_IMAGE" \
+            bun test --parallel="$TEST_WORKERS" --timeout="$TEST_TIMEOUT_MS" app/tests/chunk-recovery.test.tsx app/tests/composer-dictation-language.test.tsx app/tests/sidebar-zoom-drag.test.tsx app/tests/service-terms.test.tsx app/tests/move-to-cloud-settings.test.tsx app/tests/moved-elsewhere.test.tsx app/tests/home-no-answer.test.tsx app/tests/section-strip-routines.test.tsx app/tests/organization-members-remove.test.tsx app/tests/settings-tool-cards-admin-layout.test.tsx app/tests/settings-tool-cards-personal.test.tsx app/tests/add-custom-mcp-card-layout.test.tsx app/tests/settings-tool-cards-core.test.tsx app/tests/one-press-connect-layout.test.tsx app/tests/sign-in-reconnect-layout.test.tsx app/tests/admin-notion-one-press-layout.test.tsx app/tests/team-connections-directory-layout.test.tsx app/tests/conversation-switch.test.tsx app/tests/conversation-kept-browser.test.tsx app/tests/member-rows-long-names.test.tsx app/tests/people-lists.test.tsx app/tests/organization-moving.test.tsx app/tests/organization-removed.test.tsx app/tests/organization-held-reload.test.tsx app/tests/organization-unavailable-pages.test.tsx app/tests/organization-held-actions.test.tsx app/tests/organization-unavailable-admin-pages.test.tsx app/tests/organization-held-recovery.test.tsx app/tests/bot-screen-sharp.test.tsx app/tests/bots-panel-start-conversation.test.tsx app/tests/table-export-browser.test.tsx app/tests/organization-unavailable-chat.test.tsx app/tests/too-many-follow-ups.test.tsx app/tests/moved-apps-reconnect.test.tsx app/tests/composer-keeps-draft-browser.test.tsx app/tests/roster-working.test.tsx app/tests/delete-account-layout.test.tsx app/tests/composer-touch-return.test.tsx app/tests/bot-long-instructions-layout.test.tsx app/tests/web-push-browser.test.tsx app/tests/computer-panel-phone-layout.test.tsx app/tests/computer-starting-browser.test.tsx app/tests/browse-apps-pages.test.tsx app/tests/hand-back-row-layout.test.tsx app/tests/group-conversation-gutter.test.tsx app/tests/new-conversation-picked-model.test.tsx app/tests/renderer-crash.test.ts app/tests/home-holds-still.test.tsx app/tests/app-frame-skeleton-still.test.tsx app/tests/step-rows-layout.test.tsx app/tests/sign-in-returns-there.test.tsx app/tests/sign-in-with-apple-layout.test.tsx app/tests/stopped-command-layout.test.tsx app/tests/conversation-reopen-end.test.tsx app/tests/artifact-sign-in-refusal-browser.test.tsx
       # Connect your AI's sign-in code, copied with one press and read back from WebKit's clipboard.
       # Only that test: the rest of the file runs in Chromium in the job above.
-      - run: |
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.config.outcome == 'success' }}
+        run: |
           docker run --rm --ipc=host \
             --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" --workdir "$GITHUB_WORKSPACE" \
             --volume "$(command -v bun):/usr/local/bin/bun:ro" \
@@ -559,7 +580,7 @@ jobs:
   app-browser-desktop:
     name: app (real browser, desktop setup window)
     needs: changes
-    if: needs.changes.outputs.app_browser == 'true'
+    if: needs.changes.outputs.desktop_browser == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25 # usually about 6 minutes
     env:
@@ -623,6 +644,8 @@ jobs:
       # tree.
       - run: bun install --frozen-lockfile
         working-directory: agent-mastra
+      - run: bun install --frozen-lockfile
+        working-directory: services/ipix-planner
       # Same for the desktop app: root test discovery imports its React tests, whose JSX runtime is
       # pinned by the desktop lockfile rather than the root one.
       - run: bun install --frozen-lockfile
@@ -704,6 +727,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile
         working-directory: agent-mastra
+      - run: bun install --frozen-lockfile
+        working-directory: services/ipix-planner
       - run: bun install --frozen-lockfile
         working-directory: desktop
       - name: Install Chromium
@@ -911,7 +936,9 @@ jobs:
     timeout-minutes: 5 # usually seconds
     if: >-
       github.event_name != 'pull_request' ||
-      contains(github.event.pull_request.labels.*.name, 'full-ci')
+      contains(github.event.pull_request.labels.*.name, 'full-ci') ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.head_ref, 'upgrade/upstream-'))
     outputs:
       components: ${{ steps.list.outputs.components }}
     steps:
@@ -981,6 +1008,69 @@ jobs:
   # remembering to add it to a list, and a job that was skipped for the wrong reason is not a pass.
   # A job `changes` found nothing to do for is skipped and passes; `changes` itself must succeed, so
   # a decision that failed skips nothing.
+  ipix-release-pin:
+    name: iPix release image provenance
+    # Always evaluate PRs and queued trees, not just trusted upgrade branch names.
+    if: github.event_name == 'merge_group' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: select
+        name: Select runtime release verification from actual changed inputs
+        env:
+          BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+          FORCE_UPGRADE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'upgrade/upstream-') }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$BASE" HEAD
+          if [[ "$FORCE_UPGRADE" == true ]]; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$BASE" HEAD -- .openbot-upstream.json package.json bun.lock backend-images.env release-policy.json Dockerfile.railway Dockerfile.railway.dockerignore .dockerignore config/openbot-runtime.json config/openbot-release config/ipix app/src app/public app/index.html app/artifact-print.html app/vite.config.ts app/tsconfig.json app/package.json tokens shared scripts/generate-app-config.ts tsconfig.base.json extension/package.json management-agent/package.json docs/cosign.pub scripts/verify-ipix-release-pin.sh scripts/check-ipix-railway-image.sh scripts/ipix-mastra-docker-smoke.sh scripts/verify-ipix-live.sh .github/workflows/ci.yml; then
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            [[ "$status" == 1 ]]
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify version, migration target and attested image
+        if: steps.select.outputs.required == 'true'
+        env:
+          IPIX_RUNTIME_BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+        run: bash scripts/verify-ipix-release-pin.sh
+      - name: Retry the cosign installer's downloads on any error
+        if: steps.select.outputs.required == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/cosign-curl"
+          printf '%s\n' retry-all-errors 'retry-delay = 10' 'retry-max-time = 120' > "$RUNNER_TEMP/cosign-curl/.curlrc"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        env:
+          CURL_HOME: ${{ runner.temp }}/cosign-curl
+        if: steps.select.outputs.required == 'true'
+        with:
+          cosign-release: v2.6.5
+      - name: Verify official image signatures and inspect actual Railway build
+        if: steps.select.outputs.required == 'true'
+        run: |
+          set -euo pipefail
+          image="$(awk 'toupper($1) == "FROM" {image=$2; if (image ~ /^--platform=/) image=$3} END {print image}' Dockerfile.railway)"
+          # Official vendor key, signed images are not in the public transparency log.
+          cosign verify --key docs/cosign.pub --insecure-ignore-tlog=true "$image" >/dev/null
+          bash scripts/check-ipix-railway-image.sh
+          if [[ -f config/openbot-runtime.json ]]; then
+            mastra_image="$(jq -er .managedMastraImage config/openbot-runtime.json)"
+            docker pull "$mastra_image"
+            bash scripts/ipix-mastra-docker-smoke.sh "$mastra_image" --vendor-runtime
+          fi
+      - if: failure()
+        uses: $/.github/actions/stop-on-failure
+
   ipix-mastra-docker:
     name: iPix Mastra Docker runtime
     needs: changes
@@ -1008,23 +1098,94 @@ jobs:
       - if: failure()
         uses: $/.github/actions/stop-on-failure
 
+  ipix-supabase-local:
+    name: iPix Supabase local replay
+    needs: changes
+    if: needs.changes.outputs.ipix_supabase_local == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.2.0
+      - name: Reject remote arguments
+        run: |
+          if output="$(bash scripts/ipix-supabase-local-smoke.sh --remote 2>&1)"; then
+            echo "::error::Local smoke accepted a remote argument"
+            exit 1
+          fi
+          if [[ "$output" != "This smoke accepts no arguments (local only)." ]]; then
+            echo "::error::Local smoke failed without the expected remote rejection"
+            exit 1
+          fi
+      - name: Prove independent local replay twice
+        run: |
+          bash scripts/ipix-supabase-local-smoke.sh
+          bash scripts/ipix-supabase-local-smoke.sh
+      - if: failure()
+        uses: $/.github/actions/stop-on-failure
+
   verify:
     name: verify
     runs-on: ubuntu-latest
     timeout-minutes: 5 # usually seconds
     if: always()
-    needs: [changes, static, api, mobile, app-browser, app-browser-webkit, app-browser-desktop, test, test-total, changed-tests, startup, langgraph-ts, python-harness, python-harness-compose, build, component-list, component-dockerfiles, ipix-mastra-docker]
+    needs: [changes, static, api, mobile, app-browser, app-browser-webkit, app-browser-desktop, test, test-total, changed-tests, startup, langgraph-ts, python-harness, python-harness-compose, build, component-list, component-dockerfiles, ipix-release-pin, ipix-mastra-docker, ipix-supabase-local]
     steps:
       - name: Require every check
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          RELEASE_PIN: ${{ needs.ipix-release-pin.result }}
+          RELEASE_PIN_REQUIRED: ${{ github.event_name == 'merge_group' || github.event_name == 'pull_request' }}
           CHANGES: ${{ needs.changes.result }}
+          STATIC_PLAN: ${{ needs.changes.outputs.static }}
+          STATIC_RESULT: ${{ needs.static.result }}
+          API_PLAN: ${{ needs.changes.outputs.api }}
+          API_RESULT: ${{ needs.api.result }}
+          MOBILE_PLAN: ${{ needs.changes.outputs.mobile }}
+          MOBILE_RESULT: ${{ needs.mobile.result }}
+          SUITE_PLAN: ${{ needs.changes.outputs.suite }}
+          SUITE_RESULT: ${{ needs.test.result }}
+          SUITE_TOTAL_PLAN: ${{ needs.changes.outputs.suite }}
+          SUITE_TOTAL_RESULT: ${{ needs.test-total.result }}
+          STARTUP_PLAN: ${{ needs.changes.outputs.startup }}
+          STARTUP_RESULT: ${{ needs.startup.result }}
+          LANGGRAPH_PLAN: ${{ needs.changes.outputs.langgraph_ts }}
+          LANGGRAPH_RESULT: ${{ needs.langgraph-ts.result }}
+          PYTHON_PLAN: ${{ needs.changes.outputs.python_harness }}
+          PYTHON_RESULT: ${{ needs.python-harness.result }}
+          PYTHON_COMPOSE_PLAN: ${{ needs.changes.outputs.python_harness }}
+          PYTHON_COMPOSE_RESULT: ${{ needs.python-harness-compose.result }}
+          BUILD_PLAN: ${{ needs.changes.outputs.build }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          CHROMIUM_PLAN: ${{ needs.changes.outputs.app_browser }}
+          CHROMIUM_RESULT: ${{ needs.app-browser.result }}
+          WEBKIT_PLAN: ${{ needs.changes.outputs.app_webkit }}
+          WEBKIT_RESULT: ${{ needs.app-browser-webkit.result }}
+          DESKTOP_PLAN: ${{ needs.changes.outputs.desktop_browser }}
+          DESKTOP_RESULT: ${{ needs.app-browser-desktop.result }}
+          PARTIAL_PLAN: ${{ needs.changes.outputs.partial }}
+          PARTIAL_RESULT: ${{ needs.changed-tests.result }}
           MASTRA_SELECTED: ${{ needs.changes.outputs.ipix_mastra_docker }}
           MASTRA_RESULT: ${{ needs.ipix-mastra-docker.result }}
+          SUPABASE_SELECTED: ${{ needs.changes.outputs.ipix_supabase_local }}
+          SUPABASE_RESULT: ${{ needs.ipix-supabase-local.result }}
+          COMPONENT_PLAN: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || (github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'upgrade/upstream-')) }}
+          COMPONENT_LIST_RESULT: ${{ needs.component-list.result }}
+          COMPONENT_DOCKER_RESULT: ${{ needs.component-dockerfiles.result }}
           QUEUE_RUN: ${{ needs.changes.outputs.queue_run }}
         run: |
           set -euo pipefail
           echo "$RESULTS"
+          if [ "$RELEASE_PIN_REQUIRED" = true ] && [ "$RELEASE_PIN" != success ]; then
+            echo "::error::iPix release provenance must pass."
+            exit 1
+          fi
           if [ -n "$QUEUE_RUN" ]; then
             echo "::notice::Tested in the merge queue: $QUEUE_RUN"
             echo "Tested in the merge queue: $QUEUE_RUN" >> "$GITHUB_STEP_SUMMARY"
@@ -1033,10 +1194,31 @@ jobs:
             echo "::error::Deciding what runs reported $CHANGES, so the skipped checks are not passes."
             exit 1
           fi
-          if [ "$MASTRA_SELECTED" = true ] && [ "$MASTRA_RESULT" != success ]; then
-            echo "::error::Selected Mastra runtime check must pass."
-            exit 1
-          fi
+          # A selected job must succeed; only intentionally unselected jobs may skip.
+          for entry in \
+            "STATIC:$STATIC_PLAN:$STATIC_RESULT" \
+            "API:$API_PLAN:$API_RESULT" \
+            "MOBILE:$MOBILE_PLAN:$MOBILE_RESULT" \
+            "SUITE:$SUITE_PLAN:$SUITE_RESULT" \
+            "SUITE_TOTAL:$SUITE_TOTAL_PLAN:$SUITE_TOTAL_RESULT" \
+            "STARTUP:$STARTUP_PLAN:$STARTUP_RESULT" \
+            "LANGGRAPH:$LANGGRAPH_PLAN:$LANGGRAPH_RESULT" \
+            "PYTHON:$PYTHON_PLAN:$PYTHON_RESULT" \
+            "PYTHON_COMPOSE:$PYTHON_COMPOSE_PLAN:$PYTHON_COMPOSE_RESULT" \
+            "BUILD:$BUILD_PLAN:$BUILD_RESULT" \
+            "CHROMIUM:$CHROMIUM_PLAN:$CHROMIUM_RESULT" \
+            "WEBKIT:$WEBKIT_PLAN:$WEBKIT_RESULT" \
+            "DESKTOP:$DESKTOP_PLAN:$DESKTOP_RESULT" \
+            "PARTIAL:$PARTIAL_PLAN:$PARTIAL_RESULT" \
+            "MASTRA:$MASTRA_SELECTED:$MASTRA_RESULT" \
+            "SUPABASE:$SUPABASE_SELECTED:$SUPABASE_RESULT" \
+            "COMPONENT_LIST:$COMPONENT_PLAN:$COMPONENT_LIST_RESULT" \
+            "COMPONENT_DOCKER:$COMPONENT_PLAN:$COMPONENT_DOCKER_RESULT"; do
+            case "${entry#*:}" in
+              true:success|false:success|false:skipped) ;;
+              *) echo "::error::Invalid or unsatisfied check plan: $entry"; exit 1 ;;
+            esac
+          done
           for result in $RESULTS; do
             case "$result" in
               success|skipped) ;;

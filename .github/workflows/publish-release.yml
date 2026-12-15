@@ -330,6 +330,7 @@ jobs:
       # CI's `changes` job asks for it, and a called job cannot have more than its caller grants. On
       # this push event it reads nothing and runs every check.
       actions: read
+      attestations: read
 
   # Main CI is Linux-first. When its result replaces the full release suite,
   # run only the missing startup regressions on the exact release commit.
@@ -662,7 +663,7 @@ jobs:
         with:
           bun-version: 1.4.3
           no-cache: true
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: stable
       - run: |

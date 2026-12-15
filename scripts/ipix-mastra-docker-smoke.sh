@@ -8,6 +8,20 @@ cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 expected="$(jq -er '.dependencies["@mastra/core"]' agent-mastra/package.json)"
 cli="$(jq -er '.dependencies.mastra' agent-mastra/package.json)"
+# The vendor runtime is a separate immutable artifact; never relax local harness version checks.
+expected_bun=1.4.3
+case "${2:-}" in
+  '') [[ "$#" == 1 ]] ;;
+  --vendor-runtime)
+    [[ "$#" == 2 ]]
+    test "$image" = "$(jq -er .managedMastraImage config/openbot-runtime.json)"
+    expected="$(jq -er .managedMastraCore config/openbot-runtime.json)"
+    cli="$(jq -er .managedMastraCli config/openbot-runtime.json)"
+    expected_bun="$(jq -er .managedMastraBun config/openbot-runtime.json)"
+    ;;
+  *) echo "Unknown Mastra smoke mode" >&2; exit 2 ;;
+esac
+
 common=(--network none -e MANAGED_AGENT_TOKEN=qa-fixture-only -e DO_NOT_TRACK=1 -e MASTRA_TELEMETRY_DISABLED=true)
 for provider in openai anthropic; do
   if [[ "$provider" = openai ]]; then
@@ -30,7 +44,7 @@ for provider in openai anthropic; do
     docker logs "$name" || true
     exit 1
   fi
-  docker exec -e EXPECTED_CORE="$expected" -e EXPECTED_CLI="$cli" "$name" bun -e '
+  docker exec -e EXPECTED_CORE="$expected" -e EXPECTED_CLI="$cli" -e EXPECTED_BUN="$expected_bun" "$name" bun -e '
     const base="http://127.0.0.1:4213";
     const token=process.env.MANAGED_AGENT_TOKEN;
     for(const path of ["/api/agents","/openbot/capabilities"]){
@@ -47,7 +61,7 @@ for provider in openai anthropic; do
     const core=await Bun.file("/app/.mastra/output/node_modules/@mastra/core/package.json").json();
     const cli=await Bun.file("/app/node_modules/mastra/package.json").json();
     if(core.version!==process.env.EXPECTED_CORE || cli.version!==process.env.EXPECTED_CLI)throw Error("Bundled Core or installed CLI version mismatch");
-    if(Bun.version!=="1.4.3")throw Error("Bun runtime version mismatch");
+    if(Bun.version!==process.env.EXPECTED_BUN)throw Error("Bun runtime version mismatch");
     console.log("PASS: "+process.env.BOT_PROVIDER+" Core "+core.version+" CLI "+cli.version+" health, roster, auth and guidance");
   '
   cleanup
