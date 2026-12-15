@@ -1,0 +1,18 @@
+services/ipix-planner/src/compose-shoot-plan.test.ts
+  h_d6ab5cbf015cfa 174-233
+services/ipix-planner/src/compose-shoot-plan.ts
+  h_d6ab5cbf015cfa 5,39-85
+services/ipix-planner/src/plan-schema.ts
+  h_d6ab5cbf015cfa 64-70,72-73,84-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b10c8bc28674f8822749058b8592ab2ec8aaf055",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
