@@ -151,3 +151,30 @@ reported public commit is not proof of the original OCI image build commit.
 Retain separate signed source/image digest, actual Railway deployment SHA,
 internal release identity and authenticated acceptance evidence. Never use a
 Railway environment variable to override these reviewed values.
+
+### Deployments without Automatic Learning (IPI-1540)
+
+For an installation without Learning entitlement, retain
+`OPENBOT_LEARNING_AUTO_ASSIGN=false`. This prevents new automatic assignments,
+but does not by itself save an explicit off setting. On v1.2.22 staging, chat
+failed with "The learning container was not found" until the authorized
+administrator saved `enabled: false` and `defaultTarget: null` via
+`PATCH /api/v2/organizations/default/settings/learning` (HTTP 200, using the
+native session and idempotency header). Read the settings back via GET on the
+same endpoint; require both values. Do not modify the database, create a
+Learning container, or bypass entitlement/authorization. See the signed
+release's [Learning API](https://github.com/CopilotKit/OpenBot/blob/v1.2.22/api/openapi/learning.yaml)
+and [operator guide](https://github.com/CopilotKit/OpenBot/blob/v1.2.22/docs/automatic-learning.md).
+
+After each staging upgrade, use the existing authorized QA identity and run
+`OPENBOT_LIVE_IPIX_NO_LEARNING=1 bun test tests/smoke/ipix-no-learning.test.ts`.
+The test is intentionally staging-only and requires an administrator session
+in the existing `OPENBOT_SMOKE_COOKIE` environment variable; never log or
+commit credentials. A restricted `OPENBOT_API_KEY_STAGING` can run just the
+conversation checks using `--test-name-pattern 'completes two turns'`, but
+does not replace administrator settings readback. Verify the Production,
+Brand Knowledge and Chief of Staff Bots complete two turns and retain both
+messages. A timeout, refusal, missing Bot or missing settings is a failure,
+not success. New synthetic QA conversations are created; no external action
+is requested. Separately verify browser streaming, refresh/restart, approvals
+and tenant isolation; API history polling is not proof of those gates.
