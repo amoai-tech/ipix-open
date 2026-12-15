@@ -6,19 +6,34 @@ umask 077
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 [[ ! -e "$root/supabase/.temp/project-ref" ]] || { echo "Refusing linked repository." >&2; exit 1; }
 [[ -z "$(find "$root/supabase/migrations" "$root/supabase/schemas" -type l -print)" ]] || { echo "Refusing symlinked schema inputs." >&2; exit 1; }
-# First package is deliberately dependency-closed. Extend with the next
-# package's exact migration and tests, never silently skip new SQL.
-migration=20261207093706_core_identity.sql
+# Review every migration by adding its generated filename and SHA-256.
+# Deployed migrations are immutable; an undeployed replacement needs review.
+migration_checksums="$(cat <<'CHECKSUMS'
+7231efe7fe0ea4e74653b5379eca44a48d1cffcdee03ccaf6bf80329b1d5c2e2  20261207093706_core_identity.sql
+83b0f51ec5e24f6ebb83b4be7a62f4d6c923d621d25634b3eef25f60d923a918  20261207111057_core_shoot.sql
+ebead4a6b0711850495a99de530a58c8197fa8b3ca8de87a724d764abaa53353  20261207135600_core_schema_quality.sql
+040ae4bd6b4c5635d41be839d94b0cf9a67ce1baa9e48069d1cb2ec29f99bb46  20261207165000_seed_shot_type_references.sql
+70aa71ff7de55ff761178de6b38b5ccd51ddddcda945fb014534c60b1fed6ebb  20261207180045_core_reference_media.sql
+CHECKSUMS
+)"
+mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
 [[ -z "$(find "$root/supabase/tests" -type l -print)" ]]
 [[ -f "$root/supabase/database.types.ts" && ! -L "$root/supabase/database.types.ts" ]]
-[[ "$(find "$root/supabase/schemas" -name '*.sql' -printf '%f\n' | sort)" == $'01_identity.sql\n02_identity_functions.sql\n03_identity_security.sql' ]]
-[[ "$(find "$root/supabase/migrations" -name '*.sql' -printf '%f\n')" == "$migration" ]]
-cat "$root"/supabase/schemas/0[123]_identity*.sql | cmp - "$root/supabase/migrations/$migration"
+[[ -n "$(find "$root/supabase/schemas" -type f -name '*.sql' -print -quit)" ]]
+expected_files="$(printf '%s\n' "${migrations[@]}")"
+[[ "$(find "$root/supabase/migrations" -type f -name '*.sql' -printf '%P\n' | sort)" == "$expected_files" ]]
+(
+  cd "$root/supabase/migrations"
+  sha256sum --strict -c <<<"$migration_checksums"
+)
 # Force local Docker socket and discard environment/config secrets.
 # A private scratch HOME prevents inheriting hosted profiles.
 scratch="$(mktemp -d)"
 mkdir -p "$scratch/home" "$scratch/supabase/migrations" "$scratch/supabase/schemas"
-cp "$root/supabase/migrations/$migration" "$scratch/supabase/migrations/"
+for migration in "${migrations[@]}"; do
+  cp "$root/supabase/migrations/$migration" "$scratch/supabase/migrations/"
+done
+cp -R "$root/supabase/schemas/." "$scratch/supabase/schemas/"
 project="ipixcore$(basename "$scratch" | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]' | tail -c 12)"
 network="$project-loopback"
 docker_local() { env -i PATH="$PATH" HOME="$scratch/home" DOCKER_HOST=unix:///var/run/docker.sock docker "$@"; }
@@ -87,9 +102,42 @@ assert c["auth"]["site_url"] == "http://127.0.0.1:3010"
 assert c["auth"]["additional_redirect_urls"] == ["http://127.0.0.1:3010", "http://localhost:3010"]
 Path(dst).write_text(s.replace('project_id = "ipixcore"', f'project_id = "{project}"', 1))
 PY
-network_id="$(docker_local network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network")"
+# On workstations with exhausted Docker default pools, an explicit private
+# subnet may be selected without pruning or modifying any unrelated network.
+network_args=()
+if [[ -n "${IPIX_SMOKE_SUBNET:-}" ]]; then
+  env -i PATH="$PATH" HOME="$scratch/home" DOCKER_HOST=unix:///var/run/docker.sock python3 -I - "$IPIX_SMOKE_SUBNET" <<'PYNET'
+import ipaddress
+import json
+import subprocess
+import sys
+
+candidate = ipaddress.IPv4Network(sys.argv[1], strict=True)
+assert candidate.subnet_of(ipaddress.IPv4Network("10.0.0.0/8"))
+assert 24 <= candidate.prefixlen <= 28
+ids = subprocess.check_output(["docker", "network", "ls", "-q"], text=True).split()
+networks = json.loads(subprocess.check_output(["docker", "network", "inspect", *ids])) if ids else []
+occupied = [ipaddress.ip_network(config["Subnet"], strict=False)
+            for network in networks for config in network["IPAM"].get("Config") or []
+            if config.get("Subnet")]
+routes = json.loads(subprocess.check_output(["ip", "-j", "-4", "route", "show", "table", "all"]))
+occupied.extend(ipaddress.ip_network(route["dst"], strict=False)
+                for route in routes if route.get("dst") not in (None, "default"))
+assert not any(candidate.overlaps(net) for net in occupied if net.version == 4), "Overlapping local subnet"
+PYNET
+  network_args=(--subnet "$IPIX_SMOKE_SUBNET")
+fi
+network_id="$(docker_local network create "${network_args[@]}" -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network")"
 [[ "$(docker_local network inspect "$network" --format '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}')" == 127.0.0.1 ]]
 cleanup_allowed=true
+# Compare declarative state against migration history in temporary shadow DBs.
+# --network-id places those containers on our owned loopback network; no running
+# application stack is required. The explicit network also avoids exhausted default pools.
+# CLI 3.2.0 has no --exit-code; fail if generation adds even one new migration.
+cli --network-id "$network" db schema declarative sync --no-apply --strict-coverage --no-cache -f unexpected_schema_drift >"$scratch/declarative.log" 2>&1
+[[ "$(find "$scratch/supabase/migrations" -type f -name '*.sql' -printf '%P\n' | sort)" == "$expected_files" ]] || { echo "Declarative schema drift detected." >&2; exit 1; }
+grep -Fq 'No schema changes found' "$scratch/declarative.log"
+echo "PASS: strict pg-delta declarative migration parity."
 cli start --network-id "$network" -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >"$scratch/start.log" 2>&1
 # Actual container bindings matter; a network setting alone is not proof.
 for svc in db kong auth rest; do
@@ -109,18 +157,78 @@ done
 local_psql() {
   docker_local exec "supabase_db_$project" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c "$1"
 }
-tables="$(local_psql "select string_agg(c.relname,',' order by c.relname) from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','planner','talent');")"
-[[ "$tables" == 'brands,org_members,organizations,profiles' ]]
+# Enforce the approved exact inventory, including schema names; never ignore extras.
+expected_tables="$(printf '%s\n' \
+  public.brands public.org_members public.organizations public.profiles \
+  shoot.shoot_deliverables shoot.shoot_plan_approvals shoot.shoots \
+  shoot.shot_deliverable_links shoot.shot_list shoot.shot_type_references shoot.shot_type_reference_media | LC_ALL=C sort)"
+tables="$(local_psql "select n.nspname || '.' || c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','ipix_private','planner','talent');" | LC_ALL=C sort)"
+if [[ "$tables" != "$expected_tables" ]]; then
+  echo "Unexpected business table inventory (expected vs actual):" >&2
+  diff -u <(printf '%s\n' "$expected_tables") <(printf '%s\n' "$tables") >&2 || true
+  exit 1
+fi
 ledger="$(local_psql "select string_agg(version,',' order by version) from supabase_migrations.schema_migrations;")"
-[[ "$ledger" == "${migration%%_*}" ]]
+versions=()
+for migration in "${migrations[@]}"; do versions+=("${migration%%_*}"); done
+expected_ledger="$(IFS=,; echo "${versions[*]}")"
+[[ "$ledger" == "$expected_ledger" ]]
 # Execute the negative ledger check inside a transaction; no synthetic row persists.
-ledger_sql="do \$\$ begin if (select array_agg(version order by version) from supabase_migrations.schema_migrations) is distinct from array['${migration%%_*}']::text[] then raise exception 'Unexpected migration ledger.'; end if; end \$\$;"
+ledger_sql="do \$\$ begin if (select array_agg(version order by version) from supabase_migrations.schema_migrations) is distinct from string_to_array('$expected_ledger', ',') then raise exception 'Unexpected migration ledger.'; end if; end \$\$;"
 local_psql "$ledger_sql"
 if local_psql "begin; insert into supabase_migrations.schema_migrations(version) values ('20990101000000'); $ledger_sql rollback;" >"$scratch/ledger-negative.log" 2>&1; then
   echo "Unexpected migration ledger accepted." >&2; exit 1
 fi
 grep -Fq 'ERROR:  Unexpected migration ledger.' "$scratch/ledger-negative.log"
 local_psql "$ledger_sql"
+# Replay the exact reviewed data-only migration; row identities and contents must not change.
+seed_file="$root/supabase/migrations/20261207165000_seed_shot_type_references.sql"
+seed_snapshot_sql="select md5(jsonb_agg(to_jsonb(r) order by r.reference_key collate \"C\")::text) from shoot.shot_type_references r;"
+[[ "$(local_psql 'select count(*) from shoot.shot_type_references;')" == 49 ]]
+seed_before="$(local_psql "$seed_snapshot_sql")"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction <"$seed_file"
+[[ "$(local_psql "$seed_snapshot_sql")" == "$seed_before" ]]
+# Each invalid catalog must independently fail and restore the entire snapshot.
+if { printf "%s\n" "update shoot.shot_type_references set description='test-only conflict' where reference_key='clothing_model_full_body_front';"; cat "$seed_file"; } | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction >"$scratch/seed-conflict.log" 2>&1; then
+  echo "Unexpected conflicting reference catalog accepted." >&2; exit 1
+fi
+grep -Fq 'ERROR:  Photography reference seed differs from reviewed catalog' "$scratch/seed-conflict.log"
+[[ "$(local_psql "$seed_snapshot_sql")" == "$seed_before" ]]
+echo "PASS: conflicting reference content independently rejected and rolled back."
+if { printf "%s\n" "insert into shoot.shot_type_references (reference_key,category,subcategory,angle,description,channel_fit,model_type,background,tags) select 'qa_unexpected_reference_key',category,subcategory,angle,description,channel_fit,model_type,background,tags from shoot.shot_type_references where reference_key='clothing_model_full_body_front';"; cat "$seed_file"; } | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction >"$scratch/seed-extra-key.log" 2>&1; then
+  echo "Unexpected extra reference key accepted." >&2; exit 1
+fi
+grep -Fq 'ERROR:  Photography reference seed differs from reviewed catalog' "$scratch/seed-extra-key.log"
+[[ "$(local_psql "$seed_snapshot_sql")" == "$seed_before" ]]
+echo "PASS: unexpected extra reference key independently rejected and rolled back."
+echo "PASS: 49 reference rows, repeat stable, both independent negative cases rolled back."
+# Prove the actual migration revokes inherited grants, even when defaults
+# differ from the shadow database. Only the empty disposable table is recreated,
+# inside a transaction that always rolls back.
+[[ "$(local_psql 'select count(*) from shoot.shot_type_reference_media;')" == 0 ]]
+{
+  cat "$root/supabase/tests/reference_media_acl_setup.sql"
+  cat "$root/supabase/migrations/20261207180045_core_reference_media.sql"
+  cat "$root/supabase/tests/reference_media_acl_assert.sql"
+} | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f -
+echo "PASS: migration removes permissive default table and function grants."
+python3 -I "$root/supabase/tests/reference_media_import_test.py"
+# Use the same offline import renderer with synthetic metadata in CI.
+[[ "$(local_psql 'select count(*) from shoot.shot_type_reference_media;')" == 0 ]]
+python3 -I "$root/scripts/ipix-reference-media-import.py" "$root/supabase/tests/fixtures/reference_media.json" >"$scratch/reference-media.sql"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction -f - <"$scratch/reference-media.sql"
+[[ "$(local_psql 'select count(*) from shoot.shot_type_reference_media;')" == 16 ]]
+media_snapshot_sql="select md5(jsonb_agg(to_jsonb(m) order by m.reference_id)::text) from shoot.shot_type_reference_media m;"
+media_before="$(local_psql "$media_snapshot_sql")"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction -f - <"$scratch/reference-media.sql"
+[[ "$(local_psql "$media_snapshot_sql")" == "$media_before" ]]
+if { printf "%s\n" "update shoot.shot_type_reference_media set version=version+1;"; cat "$scratch/reference-media.sql"; } | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction -f - >"$scratch/reference-media-conflict.log" 2>&1; then
+  echo "Unexpected conflicting media metadata accepted." >&2; exit 1
+fi
+grep -Fq 'ERROR:  Reference media import differs from reviewed catalog' "$scratch/reference-media-conflict.log"
+[[ "$(local_psql "$media_snapshot_sql")" == "$media_before" ]]
+echo "PASS: 16 media links, exact retry, changed version rejected atomically."
+
 docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity.sql"
 # Status contains local-only credentials; never print it and keep it in private scratch.
 cli status -o json >"$scratch/status.json" 2>"$scratch/status.log"
@@ -129,8 +237,15 @@ docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v O
 python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" verify "$scratch/identity-session.json"
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity_claim_email.sql"
 docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity.sql"
-cli db lint --schema public,ipix_private --level warning --fail-on warning
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/shoot.sql"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/shoot_http_fixture.sql"
+local_psql "select jsonb_object_agg(workflow_run_id,jsonb_build_object('id',id,'revision',revision,'plan_hash',plan_hash)) from shoot.shoot_plan_approvals where workflow_run_id like 'http-%';" >"$scratch/shoot-fixtures.json"
+python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" shoot "$scratch/identity-session.json" "$scratch/shoot-fixtures.json"
+[[ "$(local_psql 'select count(*) from shoot.shoots;')" == 2 ]]
+[[ "$(local_psql 'select count(*) from shoot.shot_list;')" == 48 ]]
+[[ "$(local_psql 'select count(*) from shoot.shot_deliverable_links;')" == 48 ]]
+cli db lint --schema public,ipix_private,shoot --level warning --fail-on warning
 cli db advisors --type security --level warn --fail-on error
 cli gen types --schema public 2>"$scratch/types.log" | python3 -I "$root/supabase/tests/normalize_types.py" >"$scratch/database.types.ts"
 cmp "$scratch/database.types.ts" "$root/supabase/database.types.ts"
-echo "PASS: four local services, loopback only, four business tables, exact migration ledger, lint and generated types."
+echo "PASS: four local services, loopback only, eleven business tables, exact migration ledger, strict declarative parity, lint and generated types."

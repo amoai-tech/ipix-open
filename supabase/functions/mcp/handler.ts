@@ -26,9 +26,9 @@ import { registerTools, type ToolContext } from "./tools/index.ts";
 //                               can fetch the RFC 9728 metadata, and adds the
 //                               WWW-Authenticate challenge to the gate's 401.
 //   withSupabase                Verifies the user access token and builds an
-//                               RLS-scoped client, so both embedded product
-//                               agents and external OAuth clients act as the
-//                               signed-in user.
+//                               RLS-scoped client. The gate below permits only
+//                               approved resource-bound OAuth clients;
+//                               embedded first-party tokens are not accepted.
 //   handleMcp                   MCP transport and tools (./tools/index.ts).
 //
 // On Supabase Edge Functions the public URLs in the OAuth metadata are derived

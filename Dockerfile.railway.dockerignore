@@ -1,30 +1,6 @@
-# Only the build's source inputs, never the local checkout's credentials or caches.
+# Exact release source is downloaded with a pinned checksum; only tracked tenant inputs are needed.
 *
 !Dockerfile.railway
-!package.json
-!bun.lock
-!tsconfig.base.json
-!release-policy.json
-!app/
-!app/package.json
-!app/index.html
-!app/artifact-print.html
-!app/vite.config.ts
-!app/tsconfig.json
-!app/src/
-!app/src/**
-!app/public/
-!app/public/**
-!tokens/
-!tokens/**
-!shared/
-!shared/**
-!extension/
-!extension/package.json
-!management-agent/
-!management-agent/package.json
-!scripts/
-!scripts/generate-app-config.ts
 !config/
 !config/ipix/
 !config/ipix/**

@@ -65,3 +65,6 @@ extension/**/*.pem
 
 # Supabase CLI local cache, never commit.
 /supabase/.temp/
+
+# Local Graphify developer index and cache; never commit generated source graphs.
+/graphify-out/

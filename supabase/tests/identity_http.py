@@ -1,5 +1,6 @@
 """Exercise real local GoTrue sessions and PostgREST RLS, never hosted."""
 import json
+from concurrent.futures import ThreadPoolExecutor
 import secrets
 import sys
 import urllib.error
@@ -104,6 +105,113 @@ if sys.argv[2] == "setup":
                                       oa, ob, ba, bb, checks]))
     sys.exit(0)
 
+def shoot_rpc(name, token, data, expected=(200,)):
+    return request("/rest/v1/rpc/" + name, token, "POST", data, expected=expected)
+
+
+def check_shoot_http(ta, tb, te, fixtures):
+    approved, rejected, invalid = (fixtures[k] for k in ("http-approve", "http-reject", "http-invalid"))
+
+    def decision(row, value):
+        return {"p_approval_id": row["id"], "p_revision": row["revision"],
+                "p_plan_hash": row["plan_hash"], "p_decision": value,
+                "p_idempotency_key": "http-decision"}
+
+    aid = {"p_approval_id": approved["id"]}
+    assert shoot_rpc("get_shoot_plan_approval", ta, aid)["ok"]
+    assert shoot_rpc("get_shoot_plan_approval", tb, aid)["code"] == "FORBIDDEN"
+    assert shoot_rpc("get_shoot_plan_approval", te, aid)["code"] == "FORBIDDEN"
+    shoot_rpc("get_shoot_plan_approval", None, aid, (401, 403, 404))
+    assert shoot_rpc("save_approved_shoot", ta, aid)["code"] == "NOT_APPROVED"
+    assert shoot_rpc("decide_shoot_plan_revision", tb, decision(approved, "approved"))["code"] == "FORBIDDEN"
+    assert shoot_rpc("decide_shoot_plan_revision", ta, decision(approved, "approved") |
+                     {"p_plan_hash": "wrong"})["code"] == "STALE_REVISION"
+    assert shoot_rpc("decide_shoot_plan_revision", ta, decision(approved, "approved"))["ok"]
+    assert shoot_rpc("decide_shoot_plan_revision", ta, decision(approved, "approved"))["replayed"]
+    assert shoot_rpc("save_approved_shoot", tb, aid)["code"] == "FORBIDDEN"
+
+    def save(_):
+        return shoot_rpc("save_approved_shoot", ta, aid)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        saves = list(pool.map(save, range(2)))
+    assert all(item["ok"] for item in saves)
+    assert saves[0]["shootId"] == saves[1]["shootId"]
+    assert {item["replayed"] for item in saves} == {True, False}
+    sid = {"p_shoot_id": saves[0]["shootId"]}
+    detail = shoot_rpc("get_saved_shoot", ta, sid)
+    assert detail["ok"] and len(detail["shots"]) == len(detail["links"]) == 24
+    assert detail["shoot"]["estimated_budget"] == 2500
+    assert sum(item["quantity"] for item in detail["deliverables"]) == 24
+    assert shoot_rpc("get_saved_shoot", tb, sid)["code"] == "NOT_FOUND"
+    assert shoot_rpc("decide_shoot_plan_revision", ta, decision(rejected, "rejected"))["ok"]
+    assert shoot_rpc("save_approved_shoot", ta, {"p_approval_id": rejected["id"]})["code"] == "NOT_APPROVED"
+    assert shoot_rpc("decide_shoot_plan_revision", ta, decision(invalid, "approved"))["ok"]
+    assert shoot_rpc("save_approved_shoot", ta, {"p_approval_id": invalid["id"]})["code"] == "INVALID_PLAN"
+    # Read the complete reviewed catalog through the existing authenticated RPC.
+    seed_path, = (Path(__file__).resolve().parents[1] / "migrations").glob("*_seed_shot_type_references.sql")
+    expected = json.loads(seed_path.read_text().split("$catalog$")[1])
+    catalog = shoot_rpc("list_shoot_references", ta, {})
+    by_key = {row["reference_key"]: row for row in catalog}
+    assert len(catalog) == len(by_key) == len(expected) == 49
+    assert [{k: by_key[row["reference_key"]][k] for k in row} for row in expected] == expected
+    assert all("has_preview" not in row and "image_url" not in row for row in catalog)
+    assert shoot_rpc("list_shoot_references", tb, {}) == catalog
+    assert shoot_rpc("list_shoot_references", te, {}) == []
+    shoot_rpc("list_shoot_references", None, {}, (401, 403, 404))
+    # Existing text-only API is unchanged. A separate caller-bound reader
+    # returns metadata for the shared library, not a signed URL.
+    fixture = json.loads((Path(__file__).resolve().parent / "fixtures/reference_media.json").read_text())
+    media = shoot_rpc("list_shoot_reference_media", ta, {})
+    assert len(media) == 16
+    media_by_key = {row["reference_key"]: row for row in media}
+    assert len(media_by_key) == 16
+    for expected_media in fixture:
+        key = expected_media["reference_key"]
+        row = media_by_key[key]
+        assert set(row) == {"reference_id", "reference_key", "cloudinary_asset_id", "public_id",
+                            "version", "format", "resource_type", "delivery_type"}
+        assert row["reference_id"] == by_key[key]["id"]
+        assert all(row[field] == expected_media[field] for field in row if field != "reference_id")
+    assert shoot_rpc("list_shoot_reference_media", tb, {}) == media
+    assert shoot_rpc("list_shoot_reference_media", te, {}) == []
+    shoot_rpc("list_shoot_reference_media", None, {}, (401, 403, 404))
+    reference_id = by_key["clothing_model_full_body_front"]["id"]
+    assert all(shot["reference_id"] == reference_id for shot in detail["shots"])
+    # Second real QA organization: approve/save through the same operator RPC,
+    # never by inserting approval or shoot rows directly. Automated test decisions only.
+    b_approval = fixtures["http-approve-b"]
+    assert shoot_rpc("decide_shoot_plan_revision", ta, decision(b_approval, "approved"))["code"] == "FORBIDDEN"
+    assert shoot_rpc("decide_shoot_plan_revision", tb, decision(b_approval, "approved"))["ok"]
+    b_save = shoot_rpc("save_approved_shoot", tb, {"p_approval_id": b_approval["id"]})
+    assert b_save["ok"]
+    b_retry = shoot_rpc("save_approved_shoot", tb, {"p_approval_id": b_approval["id"]})
+    assert b_retry["replayed"] and b_retry["shootId"] == b_save["shootId"]
+    b_sid = {"p_shoot_id": b_save["shootId"]}
+    b_detail = shoot_rpc("get_saved_shoot", tb, b_sid)
+    assert b_detail["ok"] and len(b_detail["shots"]) == len(b_detail["links"]) == 24
+    assert all(shot["reference_id"] == reference_id for shot in b_detail["shots"])
+    assert shoot_rpc("get_saved_shoot", ta, b_sid)["code"] == "NOT_FOUND"
+    # Revoke the actual local Auth session, then reuse its signed access JWT.
+    # The account and membership still exist; only the session was removed.
+    request("/auth/v1/logout?scope=local", ta, "POST", expected=(204,))
+    assert shoot_rpc("get_shoot_plan_approval", ta, aid)["code"] == "UNAUTHENTICATED"
+    assert shoot_rpc("get_saved_shoot", ta, sid)["code"] == "UNAUTHENTICATED"
+    assert shoot_rpc("list_shoot_references", ta, {}) == []
+    assert shoot_rpc("list_shoot_reference_media", ta, {}) == []
+    assert shoot_rpc("save_approved_shoot", ta, aid)["code"] == "UNAUTHENTICATED"
+    assert shoot_rpc("decide_shoot_plan_revision", ta, decision(approved, "approved"))["code"] == "UNAUTHENTICATED"
+    print(f"PASS: {checks} real shoot HTTP requests; exact approval, cross-tenant/revoked denial, concurrent save, rejection, invalid child rollback and readback.")
+
+
+if sys.argv[2] == "shoot":
+    ta, tb, te = json.loads(state_path.read_text())
+    state_path.unlink()
+    fixtures = json.loads(Path(sys.argv[4]).read_text())
+    check_shoot_http(ta, tb, te, fixtures)
+    sys.exit(0)
+
+
 assert sys.argv[2] == "verify", "Unexpected test phase"
 a, ta, b, tb, editor, te, viewer, tv, oa, ob, ba, bb, checks = json.loads(state_path.read_text())
 state_path.unlink()
@@ -138,6 +246,11 @@ patch("brands",te,{"name":"Demoted editor"},"?id=eq."+ba)
 assert eq("brands",ta,ba)[0]["name"] == "Editor update"
 patch("org_members",ta,{"role":"editor"},"?user_id=eq."+editor)
 delete("brands",ta,"?id=eq."+ba,(403,))
+# A different organization owner and a peer editor cannot remove this viewer.
+delete("org_members",tb,"?user_id=eq."+viewer)
+assert rest("org_members",ta,query="?user_id=eq."+viewer)[0]["role"] == "viewer"
+delete("org_members",te,"?user_id=eq."+viewer)
+assert rest("org_members",ta,query="?user_id=eq."+viewer)[0]["role"] == "viewer"
 # An owner cannot be removed, even by the owner; nonowners can leave.
 delete("org_members",tv,"?user_id=eq."+a)
 assert rest("org_members",ta,query="?user_id=eq."+a)[0]["role"] == "owner"
@@ -152,3 +265,6 @@ assert rest("organizations",te) == []
 for table in ["profiles","organizations","org_members","brands"]:
     rest(table,expected=(401,403))
 print(f"PASS: {checks} real Auth/PostgREST requests; profile, owner bootstrap, roles, tenant isolation, revoked access, protected fields and anonymous denial.")
+
+# Retain only the existing local sessions in private scratch for the next phase.
+state_path.write_text(json.dumps([ta, tb, te]))

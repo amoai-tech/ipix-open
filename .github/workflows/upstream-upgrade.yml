@@ -1,4 +1,4 @@
-name: Propose upstream upgrade
+name: Propose exceptional full-source upgrade
 run-name: OpenBot upgrade ${{ inputs.tag }}
 
 # Forks explicitly opt in. This creates a candidate and PR; it never deploys or merges one.
@@ -31,7 +31,7 @@ concurrency:
 jobs:
   integrate:
     name: integrate and test
-    if: vars.OPENBOT_UPSTREAM_UPGRADES == 'true' && github.ref == 'refs/heads/main'
+    if: vars.OPENBOT_FULL_SOURCE_UPGRADE == 'true' && vars.OPENBOT_UPSTREAM_UPGRADES == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:

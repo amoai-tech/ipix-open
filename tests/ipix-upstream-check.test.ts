@@ -8,8 +8,20 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import * as detector from "../scripts/ipix-upstream-check";
 import { resolveUpstreamRepository } from "../scripts/ipix-upstream-repository";
+
+function readFixtureRuntime(cwd: string) {
+  return Bun.spawnSync(
+    [
+      process.execPath,
+      "-e",
+      `import { readRuntimeVersion } from ${JSON.stringify(fileURLToPath(new URL("../scripts/ipix-upstream-check.ts", import.meta.url)))}; console.log(readRuntimeVersion());`,
+    ],
+    { cwd, stdout: "pipe", stderr: "pipe" },
+  );
+}
 
 const latest = { tag_name: "v1.2.11", draft: false, prerelease: false };
 test("compares numeric stable versions, not strings", () => {
@@ -17,6 +29,67 @@ test("compares numeric stable versions, not strings", () => {
   expect(detector.upgradeDecision("1.2.11", latest, [], [])).toBe("current");
   expect(detector.upgradeDecision("1.3.0", latest, [], [])).toBe("current");
 });
+test("reads the runtime pin, not the older integrated source version", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-version-"));
+  try {
+    mkdirSync(join(cwd, "config"));
+    const pin = join(cwd, "config/openbot-runtime.json");
+    writeFileSync(
+      pin,
+      JSON.stringify({
+        version: "v1.2.12",
+        sourceBaseline: { version: "v1.2.7" },
+      }),
+    );
+    const result = readFixtureRuntime(cwd);
+    expect(result.exitCode).toBe(0);
+    const current = result.stdout.toString().trim();
+    expect(current).toBe("1.2.12");
+    expect(detector.upgradeDecision(current, latest, [], [])).toBe("current");
+    expect(
+      detector.upgradeDecision(
+        current,
+        { ...latest, tag_name: "v1.2.14" },
+        [],
+        [],
+      ),
+    ).toBe("dispatch");
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("missing or invalid runtime pins fail closed", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-invalid-"));
+  try {
+    mkdirSync(join(cwd, "config"));
+    const pin = join(cwd, "config/openbot-runtime.json");
+    const missing = readFixtureRuntime(cwd);
+    expect(missing.exitCode).not.toBe(0);
+    expect(missing.stderr.toString()).toContain("ENOENT");
+    for (const invalid of [
+      null,
+      {},
+      { version: "1.2.12" },
+      { version: "v1.2.14-rc.1" },
+      { version: 12 },
+    ]) {
+      writeFileSync(pin, JSON.stringify(invalid));
+      const result = readFixtureRuntime(cwd);
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr.toString()).toContain(
+        "Expected a stable OpenBot runtime pin",
+      );
+    }
+    writeFileSync(pin, "{");
+    const malformed = readFixtureRuntime(cwd);
+    expect(malformed.exitCode).not.toBe(0);
+    expect(malformed.stderr.toString()).toContain("SyntaxError");
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("never selects a draft, prerelease or malformed tag", () => {
   expect(
     detector.upgradeDecision("1.2.7", { ...latest, draft: true }, [], []),
@@ -194,6 +267,46 @@ test("a canceled queued candidate can retry, but a started integration counts", 
     ]),
   ).toBe(true);
   expect(
+    detector.integrationStarted([
+      {
+        steps: [
+          {
+            name: "Prepare signed runtime candidate",
+            conclusion: "failure",
+            started_at: "2026-01-01",
+          },
+        ],
+      },
+    ]),
+  ).toBe(false);
+  expect(
+    detector.integrationStarted([
+      {
+        steps: [
+          {
+            name: "Stage the permitted runtime inputs",
+            conclusion: "success",
+            started_at: "2026-01-01",
+          },
+        ],
+      },
+    ]),
+  ).toBe(true);
+  // Staging is the deliberate retry boundary, even when it fails.
+  expect(
+    detector.integrationStarted([
+      {
+        steps: [
+          {
+            name: "Stage the permitted runtime inputs",
+            conclusion: "failure",
+            started_at: "2026-01-01",
+          },
+        ],
+      },
+    ]),
+  ).toBe(true);
+  expect(
     detector.upgradeDecision(
       "1.2.7",
       latest,
@@ -215,7 +328,7 @@ test("detector entrypoint rejects a mismatched repository before calling the API
   const run = Bun.spawnSync(
     [process.execPath, "scripts/ipix-upstream-check.ts"],
     {
-      cwd: new URL("..", import.meta.url).pathname,
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
       env: {
         ...process.env,
         GITHUB_REPOSITORY: "amoai-tech/ipix-open",
@@ -232,7 +345,7 @@ test("detector entrypoint rejects a mismatched repository before calling the API
   );
 });
 
-test("provenance gate is required for same-repository upgrade PRs and merge groups", () => {
+test("provenance gate covers every PR and merge group and actual build inputs", () => {
   const workflow = Bun.YAML.parse(
     readFileSync(
       new URL("../.github/workflows/ci.yml", import.meta.url),
@@ -241,30 +354,42 @@ test("provenance gate is required for same-repository upgrade PRs and merge grou
   ) as {
     jobs: Record<
       string,
-      { if?: string; steps: { env?: Record<string, string>; run?: string }[] }
+      {
+        if?: string;
+        steps: { id?: string; env?: Record<string, string>; run?: string }[];
+      }
     >;
   };
-  const condition = workflow.jobs["ipix-release-pin"]?.if;
-  expect(condition).toContain("github.event_name == 'pull_request'");
-  expect(condition).toContain("github.event_name == 'merge_group'");
-  expect(condition).toContain("head.repo.full_name == github.repository");
-  expect(condition).toContain(
+  const job = workflow.jobs["ipix-release-pin"]!;
+  expect(job.if).toBe(
+    "github.event_name == 'merge_group' || github.event_name == 'pull_request'",
+  );
+  const select = job.steps.find((step) => step.id === "select");
+  expect(select?.run).toContain('git merge-base --is-ancestor "$BASE" HEAD');
+  expect(select?.run).toContain(
+    "config/openbot-runtime.json config/openbot-release config/ipix",
+  );
+  expect(select?.run).toContain('[[ "$status" == 1 ]]');
+  expect(select?.env?.FORCE_UPGRADE).toContain(
     "startsWith(github.head_ref, 'upgrade/upstream-')",
   );
-  const pin = workflow.jobs["ipix-release-pin"]?.steps.find((step) =>
-    step.run?.includes("verify-ipix-release-pin.sh"),
-  );
-  expect(pin?.run).toContain('git merge-base --is-ancestor "$MERGE_BASE" HEAD');
-  expect(pin?.run).toContain(
-    'git diff --quiet "$MERGE_BASE" HEAD -- .openbot-upstream.json',
-  );
-  expect(pin?.run).toContain('[[ "$status" == 1 ]]');
-  expect(pin?.env?.GH_TOKEN).toBeUndefined();
+  expect(
+    job.steps.some((step) =>
+      step.run?.includes("bash scripts/verify-ipix-release-pin.sh"),
+    ),
+  ).toBe(true);
+  expect(
+    job.steps.some(
+      (step) =>
+        step.run?.includes("cosign verify") &&
+        step.run?.includes("bash scripts/check-ipix-railway-image.sh"),
+    ),
+  ).toBe(true);
   const verify = workflow.jobs.verify?.steps.find(
     (step) => step.env?.RELEASE_PIN_REQUIRED,
   );
   expect(verify?.env?.RELEASE_PIN_REQUIRED).toBe(
-    ["$", "{{ ", condition, " }}"].join(""),
+    ["$", "{{ ", job.if, " }}"].join(""),
   );
   expect(verify?.run).toContain(
     '[ "$RELEASE_PIN_REQUIRED" = true ] && [ "$RELEASE_PIN" != success ]',
@@ -287,17 +412,21 @@ test("public release pagination fails closed instead of truncating or trusting a
   ).toThrow();
 });
 
-test("merge group verifies changed upstream pins and rejects bad or missing base", () => {
+function releaseSelectorScript() {
   const workflow = Bun.YAML.parse(
     readFileSync(
       new URL("../.github/workflows/ci.yml", import.meta.url),
       "utf8",
     ),
-  ) as { jobs: Record<string, { steps: { run?: string }[] }> };
-  const run = workflow.jobs["ipix-release-pin"]!.steps.find((step) =>
-    step.run?.includes("verify-ipix-release-pin.sh"),
+  ) as { jobs: Record<string, { steps: { id?: string; run?: string }[] }> };
+  return workflow.jobs["ipix-release-pin"]!.steps.find(
+    (step) => step.id === "select",
   )!.run!;
-  const cwd = mkdtempSync(join(tmpdir(), "ipix-queue-test-"));
+}
+
+test("release selector fails closed for changed build inputs on ordinary PRs and merge groups", () => {
+  const run = releaseSelectorScript();
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-select-"));
   const git = (...args: string[]) => {
     const result = Bun.spawnSync(["git", ...args], {
       cwd,
@@ -312,36 +441,55 @@ test("merge group verifies changed upstream pins and rejects bad or missing base
     git("config", "user.name", "CI test");
     git("config", "user.email", "ci@example.invalid");
     git("config", "commit.gpgsign", "false");
-    writeFileSync(join(cwd, ".openbot-upstream.json"), "baseline");
-    mkdirSync(join(cwd, "scripts"));
-    writeFileSync(join(cwd, "scripts/verify-ipix-release-pin.sh"), "exit 17\n");
+    writeFileSync(join(cwd, "README.md"), "base");
     git("add", ".");
     git("commit", "-qm", "base");
     const base = git("rev-parse", "HEAD");
-    const check = (event: string, mergeBase: string) =>
-      Bun.spawnSync(["bash", "-c", run], {
+    const out = join(cwd, "output");
+    const check = (sha: string, force = "false") => {
+      writeFileSync(out, "");
+      const result = Bun.spawnSync(["bash", "-c", run], {
         cwd,
         env: {
           ...process.env,
-          GITHUB_EVENT_NAME: event,
-          MERGE_BASE: mergeBase,
+          BASE: sha,
+          FORCE_UPGRADE: force,
+          GITHUB_OUTPUT: out,
         },
         stdout: "pipe",
         stderr: "pipe",
-      }).exitCode;
-    writeFileSync(join(cwd, "package.json"), "{}");
-    git("add", ".");
-    git("commit", "-qm", "ordinary change");
-    expect(check("merge_group", base)).toBe(0);
-    expect(check("merge_group", "")).not.toBe(0);
-    expect(check("merge_group", "a".repeat(40))).not.toBe(0);
-    expect(check("pull_request", "")).toBe(17);
-    writeFileSync(join(cwd, ".openbot-upstream.json"), "upgrade");
-    git("add", ".");
-    git("commit", "-qm", "upgrade");
-    expect(check("merge_group", base)).toBe(17);
-    writeFileSync(join(cwd, "scripts/verify-ipix-release-pin.sh"), "exit 0\n");
-    expect(check("merge_group", base)).toBe(0);
+      });
+      return {
+        code: result.exitCode,
+        selected: readFileSync(out, "utf8").trim(),
+      };
+    };
+    writeFileSync(join(cwd, "README.md"), "ordinary change");
+    git("add", "README.md");
+    git("commit", "-qm", "docs");
+    expect(check(base)).toEqual({ code: 0, selected: "required=false" });
+    expect(check(base, "true")).toEqual({ code: 0, selected: "required=true" });
+    expect(check("").code).not.toBe(0);
+    expect(check("a".repeat(40)).code).not.toBe(0);
+    for (const path of [
+      ".openbot-upstream.json",
+      "Dockerfile.railway",
+      "config/openbot-runtime.json",
+      "config/openbot-release/release-manifest.json.signed",
+    ]) {
+      mkdirSync(
+        join(
+          cwd,
+          path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ".",
+        ),
+        { recursive: true },
+      );
+      writeFileSync(join(cwd, path), "changed");
+      const previous = git("rev-parse", "HEAD");
+      git("add", path);
+      git("commit", "-qm", "runtime input");
+      expect(check(previous)).toEqual({ code: 0, selected: "required=true" });
+    }
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

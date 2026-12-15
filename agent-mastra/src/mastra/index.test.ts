@@ -811,11 +811,34 @@ describe("OpenBot Mastra hands a tool call back to Gemini", () => {
   ] as const) {
     test(`${model}: the call goes back ${placeholder ? "with Google's placeholder" : "as it was"}`, async () => {
       const sent: unknown[] = [];
+      const prompts: string[][] = [];
+      const context = [
+        { description: "OpenBot standing role", value: "QA standing role" },
+        {
+          description: "OpenBot granted tools guidance",
+          value: "QA granted tools",
+        },
+        {
+          description: "OpenBot signed run assertion",
+          value: "private-assertion",
+        },
+      ];
       const gateway = Bun.serve({
         hostname: "127.0.0.1",
         port: 0,
         async fetch(request) {
           const body = await request.json();
+          expect(JSON.stringify(body.messages)).not.toContain(
+            "private-assertion",
+          );
+          prompts.push(
+            body.messages
+              .filter(
+                (message: { role: string }) =>
+                  message.role === "system" || message.role === "developer",
+              )
+              .map((message: { content: string }) => message.content),
+          );
           const [call] = (body.messages ?? []).flatMap(
             (message: { tool_calls?: unknown[] }) => message.tool_calls ?? [],
           ) as {
@@ -889,7 +912,16 @@ describe("OpenBot Mastra hands a tool call back to Gemini", () => {
             "-e",
             [
               'const { mastra } = await import("./agent-mastra/src/mastra/index.ts");',
-              `const result = await mastra.getAgent("openbot").generate(${JSON.stringify(handedBack)});`,
+              'import assert from "node:assert/strict";',
+              'const { createHonoServer } = await import(Bun.resolveSync("@mastra/deployer/server", process.cwd() + "/agent-mastra/src/mastra"));',
+              "const app = await createHonoServer(mastra, { browserStream: false });",
+              'const path = "/api/agents/openbot/generate";',
+              `const body = JSON.stringify({ messages: ${JSON.stringify(handedBack)}, requestContext: { "ag-ui": { context: ${JSON.stringify(context)} } } });`,
+              'const headers = { "content-type": "application/json" };',
+              'assert.equal((await app.request(path, { method: "POST", headers, body })).status, 401);',
+              'const response = await app.request(path, { method: "POST", headers: { ...headers, "x-openbot-agent-token": process.env.MANAGED_AGENT_TOKEN }, body });',
+              "const result = await response.json();",
+              "assert.equal(response.status, 200, JSON.stringify(result));",
               "console.log(JSON.stringify({ text: result.text }));",
             ].join("\n"),
           ],
@@ -898,6 +930,7 @@ describe("OpenBot Mastra hands a tool call back to Gemini", () => {
             MASTRA_TELEMETRY_DISABLED: "true",
             DO_NOT_TRACK: "1",
             NODE_ENV: "test",
+            MANAGED_AGENT_TOKEN: "test-managed-token",
             BOT_PROVIDER: "openai",
             BOT_MODEL: model,
             OPENAI_API_KEY: "deployment-gateway-token",
@@ -911,6 +944,13 @@ describe("OpenBot Mastra hands a tool call back to Gemini", () => {
           throw new Error(`probe exited ${exitCode}\n${stdout}\n${stderr}`);
         expect(stdout).toContain('"text":"Order 42 has shipped."');
         expect(sent).toHaveLength(1);
+        // Exact equality checks both guidance entries once after a tool result,
+        // and ensures private transport assertions never reach the model.
+        expect(prompts).toEqual([
+          [
+            `${openbotBaseInstructions}\n\nQA standing role\n\nQA granted tools`,
+          ],
+        ]);
         expect(
           (
             sent[0] as {

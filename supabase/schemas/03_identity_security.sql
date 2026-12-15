@@ -42,11 +42,16 @@ using (ipix_private.membership_role(org_id) is not null);
 create policy "Owner edits nonowner member" on public.org_members for update to authenticated
 using (ipix_private.membership_role(org_id) = 'owner' and role in ('editor','viewer'))
 with check (ipix_private.membership_role(org_id) = 'owner' and role in ('editor','viewer'));
-create policy "Owner removes nonowner member" on public.org_members for delete to authenticated
-using (ipix_private.membership_role(org_id) = 'owner' and role in ('editor','viewer'));
-
-create policy "Member leaves own organization" on public.org_members for delete to authenticated
-using (user_id = (select auth.uid()) and role in ('editor','viewer'));
+-- Equivalent to the original two permissive delete policies (logical OR).
+-- Owners remain protected, and the restrictive permanent-user policy still applies.
+create policy "Remove or leave nonowner membership" on public.org_members for delete to authenticated
+using (
+  role in ('editor', 'viewer')
+  and (
+    user_id = (select auth.uid())
+    or ipix_private.membership_role(org_id) = 'owner'
+  )
+);
 
 create policy "Read own organization brands" on public.brands for select to authenticated
 using (ipix_private.membership_role(org_id) is not null);
