@@ -7,6 +7,7 @@ commit="${2:?Pass the verified release source commit}"
 [[ "$#" == 2 && "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && "$commit" =~ ^[0-9a-f]{40}$ ]]
 pin=config/openbot-runtime.json
 assets=config/openbot-release
+test -s "$pin" || { echo "Missing tracked runtime pin; check sparse checkout" >&2; exit 1; }
 git diff --quiet HEAD -- "$pin" "$assets" Dockerfile.railway
 bash scripts/verify-ipix-release-pin.sh --print-build-commit >/dev/null
 old_version="$(jq -er .version "$pin")"
@@ -87,19 +88,33 @@ cli="$(sed -n 's/^    "mastra": \["mastra@\([^"]*\)".*/\1/p' "$tmp/mastra.lock")
 platform="$(docker buildx imagetools inspect --raw "$image" | jq -er '[.manifests[]|select(.platform.os=="linux" and .platform.architecture=="amd64")]|if length==1 then .[0].digest else error("ambiguous platform") end')"
 [[ "$platform" =~ ^sha256:[0-9a-f]{64}$ ]]
 docker buildx imagetools inspect --format '{{json .Image}}' "${image%@*}@$platform" > "$tmp/image-config.json"
-jq -e --arg version "$tag" '
+jq -e '
   .os=="linux" and .architecture=="amd64" and .config.Entrypoint==["/init"] and
-  (.config.Env|index("OPENBOT_BUILD_VERSION="+$version))!=null and
-  (.config.Env|index("OPENBOT_BUILD_DISTRIBUTION_ID=CopilotKit/OpenBot"))!=null and
-  (.config.Env|index("OPENBOT_BUILD_REPOSITORY=CopilotKit/OpenBot"))!=null and
-  (.config.Env|index("OPENBOT_BUILD_CHANNEL=stable"))!=null
+  ([.config.Env[]|select(startswith("OPENBOT_BUILD_DISTRIBUTION_ID="))]==["OPENBOT_BUILD_DISTRIBUTION_ID=CopilotKit/OpenBot"]) and
+  ([.config.Env[]|select(startswith("OPENBOT_BUILD_REPOSITORY="))]==["OPENBOT_BUILD_REPOSITORY=CopilotKit/OpenBot"]) and
+  ([.config.Env[]|select(startswith("OPENBOT_BUILD_CHANNEL="))]==["OPENBOT_BUILD_CHANNEL=stable"])
 ' "$tmp/image-config.json" >/dev/null
-build_commit="$(jq -er '[.config.Env[]|select(startswith("OPENBOT_BUILD_COMMIT="))]|if length==1 then .[0]|split("=")[1] else error("ambiguous build commit") end' "$tmp/image-config.json")"
-[[ "$build_commit" =~ ^[0-9a-f]{40}$ ]]
+# Upstream version-neutral images (v1.2.22 docs/upstream-upgrades.md) do not bake
+# a release version or public commit. Both must be absent, or both must be valid.
+# Never treat the signed release source commit as the original image build commit.
+identity_mode="$(jq -er --arg version "$tag" '
+  [.config.Env[]|select(startswith("OPENBOT_BUILD_VERSION="))] as $versions |
+  [.config.Env[]|select(startswith("OPENBOT_BUILD_COMMIT="))] as $commits |
+  if $versions==[] and $commits==[] then "manifest"
+  elif $versions==["OPENBOT_BUILD_VERSION="+$version] and
+       ($commits|length)==1 and ($commits[0]|test("^OPENBOT_BUILD_COMMIT=[0-9a-f]{40}$"))
+  then "baked"
+  else error("invalid or ambiguous vendor release identity") end
+' "$tmp/image-config.json")"
+build_commit=""
+if [[ "$identity_mode" == baked ]]; then
+  build_commit="$(jq -er '.config.Env[]|select(startswith("OPENBOT_BUILD_COMMIT="))|split("=")[1]' "$tmp/image-config.json")"
+fi
 # Preserve the reviewed Bun pin; the actual managed-image smoke must confirm it.
-jq --slurpfile manifest "$manifest" --arg tag "$tag" --arg commit "$commit" --arg build "$build_commit" --arg core "$core" --arg cli "$cli" '
+jq --slurpfile manifest "$manifest" --arg tag "$tag" --arg commit "$commit" --arg build "$build_commit" --arg mode "$identity_mode" --arg core "$core" --arg cli "$cli" '
   $manifest[0] as $m | .previousRuntimeVersion=.version | .migrationFrom=.migrationTo |
-  .version=$tag | .releaseSourceCommit=$commit | .imageBuildCommit=$build |
+  .version=$tag | .releaseSourceCommit=$commit | .releaseIdentityMode=$mode |
+  .imageBuildCommit=(if $mode=="baked" then $build else null end) |
   .image=$m.artifacts.images.openbot.reference | .sourceSha256=$m.artifacts.source.sha256 |
   .migrationTo=$m.compatibility.database.to | .managedMastraImage=$m.artifacts.images["agent-mastra"].reference |
   .rollbackCompatible=$m.compatibility.database.rollbackCompatible | .recovery=$m.upgrade.recovery |
@@ -111,7 +126,12 @@ old, new = (json.loads(pathlib.Path(p).read_text()) for p in sys.argv[1:3])
 text = pathlib.Path(sys.argv[3]).read_text()
 def archive(p):
     return f'ADD --checksum=sha256:{p["sourceSha256"]} https://github.com/CopilotKit/OpenBot/releases/download/{p["version"]}/openbot-source.tar.gz /tmp/openbot-source.tar.gz'
-for before, after in [(archive(old), archive(new)), (f'FROM {old["image"]}\n', f'FROM {new["image"]}\n'), (f'# OpenBot {old["version"]}, verified against the attested official release manifest.', f'# OpenBot {new["version"]}, verified against the attested official release manifest.')]:
+def backend(p):
+    line = f'FROM {p["image"]}\n'
+    if p.get("releaseIdentityMode", "baked") == "manifest":
+        line += f'ENV OPENBOT_BUILD_VERSION={p["version"]} OPENBOT_BUILD_COMMIT={p["releaseSourceCommit"]}\n'
+    return line
+for before, after in [(archive(old), archive(new)), (backend(old), backend(new)), (f'# OpenBot {old["version"]}, verified against the attested official release manifest.', f'# OpenBot {new["version"]}, verified against the attested official release manifest.')]:
     if text.count(before) != 1:
         raise SystemExit("Unexpected Dockerfile input; manual review required")
     text = text.replace(before, after)
@@ -136,4 +156,4 @@ for path in "${inputs[@]}"; do
   cp -- "$candidate/$path" "$path"
 done
 promoting=false
-printf 'PASS: prepared signed runtime %s -> %s (%s)\n' "$old_version" "$tag" "$build_commit"
+printf 'PASS: prepared signed runtime %s -> %s (release identity: %s)\n' "$old_version" "$tag" "$identity_mode"

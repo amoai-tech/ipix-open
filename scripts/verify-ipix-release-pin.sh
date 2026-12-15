@@ -28,7 +28,18 @@ if [[ -f "$runtime_pin" ]]; then
   trap 'rm -rf "$tmp"' EXIT
   version="$(jq -er .version "$pin")"
   source_commit="$(jq -er .releaseSourceCommit "$pin")"
-  build_commit="$(jq -er .imageBuildCommit "$pin")"
+  identity_mode="$(jq -er 'if has("releaseIdentityMode") then .releaseIdentityMode else "baked" end' "$pin")"
+  case "$identity_mode" in
+    baked) build_commit="$(jq -er .imageBuildCommit "$pin")" ;;
+    manifest)
+      jq -e 'has("imageBuildCommit") and .imageBuildCommit==null' "$pin" >/dev/null
+      # Historical --print-build-commit option returns expected /release commit.
+      # For version-neutral images this is the authenticated public source commit,
+      # not a claim about the original image's build commit.
+      build_commit="$source_commit"
+      ;;
+    *) echo "Unsupported release identity mode" >&2; exit 1 ;;
+  esac
   image="$(jq -er .image "$pin")"
   archive_hash="$(jq -er .sourceSha256 "$pin")"
   [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -110,11 +121,19 @@ if [[ -f "$runtime_pin" ]]; then
   test "$(head -n 1 "$runtime_dockerfile")" = "# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183"
   test "$(awk 'toupper($1) == "FROM" {image=$2; if (image ~ /^--platform=/) image=$3} END {print image}' "$runtime_dockerfile")" = "$image"
   grep -Fx "ADD --checksum=sha256:$archive_hash $url /tmp/openbot-source.tar.gz" "$runtime_dockerfile" >/dev/null
-  # A distinct baked commit is permitted only for this reviewed immutable image.
-  # The actual OCI config is inspected after pull/build; do not set OPENBOT_BUILD_* at runtime.
-  if grep -E '^[[:space:]]*(ENV|ARG)[[:space:]].*OPENBOT_BUILD_' "$runtime_dockerfile"; then
-    echo "Do not override vendor build identity" >&2
-    exit 1
+  # Baked releases must not be relabelled. Version-neutral releases accept
+  # exactly the two manifest-bound fields, immediately after the pinned FROM.
+  # The image smoke independently checks original and final OCI metadata.
+  identity_lines="$(grep 'OPENBOT_BUILD_' "$runtime_dockerfile" | grep -vE '^[[:space:]]*#' || true)"
+  if [[ "$identity_mode" == manifest ]]; then
+    expected_identity="ENV OPENBOT_BUILD_VERSION=$version OPENBOT_BUILD_COMMIT=$source_commit"
+    test "$identity_lines" = "$expected_identity"
+    awk -v base="FROM $image" -v identity="$expected_identity" '
+      $0==base { getline; if ($0==identity) matches++ }
+      END { exit matches!=1 }
+    ' "$runtime_dockerfile"
+  else
+    test -z "$identity_lines"
   fi
   if [[ "${1:-}" == --print-build-commit ]]; then
     printf '%s\n' "$build_commit"

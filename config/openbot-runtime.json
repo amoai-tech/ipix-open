@@ -1,16 +1,16 @@
 {
-  "version": "v1.2.14",
+  "version": "v1.2.22",
   "sourceBaseline": {
     "version": "v1.2.7",
     "commit": "843b8029f210eee732b52f9458e4b23582111d44"
   },
-  "releaseSourceCommit": "8063769d91fc78a22dffe81d5ba776c63071a67a",
-  "imageBuildCommit": "35654251dc9030548cd344e56610e8b98caae161",
-  "image": "ghcr.io/copilotkit/openbot@sha256:708b648d6c233b20306bfd0dbc08f573efe18d367a1a8dcec14686e599ecbae7",
-  "sourceSha256": "ecede75639060621b0bd8a912cc27e5eab31f1158883ce62240fbf998055b1ff",
-  "migrationFrom": "0226_close_moved_on_approvals",
-  "migrationTo": "0241_bot_browser_sign_ins_backfill",
-  "managedMastraImage": "ghcr.io/copilotkit/openbot-agent-mastra@sha256:1c019a7979afc8da157533ae23d40858a2e35fdc00eb0bfda32c47d4a9f31106",
+  "releaseSourceCommit": "73e904cee35dc2b8fe6c3a24f1500d073848ba38",
+  "imageBuildCommit": null,
+  "image": "ghcr.io/copilotkit/openbot@sha256:b2bc2d56d814a595e699b1102db64f014b316455b3836d89ae87450581ed0133",
+  "sourceSha256": "a8241f454d80f0a3fa7af52ff2518617bb5f5ba72359d7a09b0873332ffd0f10",
+  "migrationFrom": "0241_bot_browser_sign_ins_backfill",
+  "migrationTo": "0285_brokered_connect_starts",
+  "managedMastraImage": "ghcr.io/copilotkit/openbot-agent-mastra@sha256:5f1267b5d7028e47d66c2dee31986a5484259391bc41207a55ef1285327f07f1",
   "rollbackCompatible": false,
   "recovery": "restore-backup",
   "localSourceExceptions": {
@@ -22,5 +22,6 @@
   "managedMastraCore": "1.82.0",
   "managedMastraCli": "1.38.0",
   "managedMastraBun": "1.4.5",
-  "previousRuntimeVersion": "v1.2.12"
+  "previousRuntimeVersion": "v1.2.14",
+  "releaseIdentityMode": "manifest"
 }
