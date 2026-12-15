@@ -1,0 +1,14 @@
+tests/smoke/ipix-no-learning.test.ts
+  h_d6ab5cbf015cfa 2,14-18,20-51,55-90,92-96,100-126,135,137-140,145,151,154-157,160,167,184-186,193-213,218,229,234,239,245,250
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "308e3640b69dcb5ba6bafec213861f2760005f9f",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
