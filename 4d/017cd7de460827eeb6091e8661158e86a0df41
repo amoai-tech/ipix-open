@@ -1,0 +1,16 @@
+tests/ipix-runtime-upgrade.test.ts
+  h_d6ab5cbf015cfa 489-517,550-555
+tests/smoke/ipix-no-learning.test.ts
+  h_d6ab5cbf015cfa 17-23,77-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4d017cd7de460827eeb6091e8661158e86a0df41",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
