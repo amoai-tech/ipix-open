@@ -501,6 +501,7 @@ export function createPlanner(authorize: Authorize, gatewayBase?: URL) {
             method: req.method,
             headers: boundedHeaders,
             body: text,
+            signal: req.signal,
           });
           let grant: PlannerGrant | null;
           try {

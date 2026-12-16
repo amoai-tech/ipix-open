@@ -72,6 +72,39 @@ test("oversized request is rejected before the authorizer can read its body", as
   }
 });
 
+test("bounded request propagates cancellation during authorization", async () => {
+  const old = process.env.BOT_KEY;
+  process.env.BOT_KEY = "fixture-key";
+  const controller = new AbortController();
+  try {
+    // Authorization errors are caught by middleware, so assert outside it.
+    let observed = false;
+    const fixture = createPlanner(async (request) => {
+      controller.abort();
+      observed = request.signal.aborted;
+      return null;
+    });
+    const app = await createHonoServer(fixture, {
+      tools: {},
+      browserStream: false,
+    });
+    expect(
+      (
+        await app.request(stream, {
+          method: "POST",
+          headers,
+          body: "{}",
+          signal: controller.signal,
+        })
+      ).status,
+    ).toBe(403);
+    expect(observed).toBe(true);
+  } finally {
+    if (old === undefined) delete process.env.BOT_KEY;
+    else process.env.BOT_KEY = old;
+  }
+});
+
 test("native discovery is protected and service credentials alone cannot run or resume", async () => {
   const old = process.env.BOT_KEY;
   try {
