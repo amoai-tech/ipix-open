@@ -20,3 +20,7 @@ Shared foundation: [03-dashboards.md](../03-dashboards.md). Individual plans are
 | [14 — Settings](14-settings.md) | Core | IPI-1504, IPI-1492 |
 
 Core pilot: Overview, Brands, Shoots, Planner and native Settings. MVP and Advanced remain gated. No new Linear tasks or schema changes.
+
+## Shared execution playbook
+
+Read [00 — Delivery and reuse playbook](00-delivery-playbook.md) before implementing any numbered plan. It consolidates roadmap, reusable components, page patterns, agent/context contracts and acceptance gates in one place. The master foundation remains architecture authority; Linear remains execution authority.
