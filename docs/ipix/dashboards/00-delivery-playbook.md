@@ -1,6 +1,6 @@
 # 00 — Dashboard delivery and reuse playbook
 
-Proposed execution guidance; documentation only. Read [foundation](../03-dashboards.md) and [dashboard index](README.md). Existing Linear ownership and approved ADRs take precedence. No new framework, schema, task or runtime authorized.
+Proposed execution guidance; documentation only. Read [foundation](../12-dashboards.md) and [dashboard index](README.md). Existing Linear ownership and approved ADRs take precedence. No new framework, schema, task or runtime authorized.
 
 ## 1. Delivery sequence and ownership
 
@@ -15,7 +15,7 @@ Proposed execution guidance; documentation only. Read [foundation](../03-dashboa
 
 Core delivery is Overview, Brands, Shoots, Planner and native Settings. Required authorized reference media is a Core data dependency, not a requirement to build the full Assets dashboard. Completed Shoots starts as a filtered view. A–D can prepare independently where contracts are stable; live integration follows dependencies. Proposed 5–7 working day Core target starts only after prerequisites are verified; not a commitment. Do not block unrelated read-only UI work on optional media/vector features. Do not transfer legacy tasks without owner approval.
 
-Four proposed lanes: platform/auth; shared shell/read pages; native GenUI; Planner/data/approval. Coordinator owns shared contract changes and Linear reconciliation. One issue per PR, isolated worktree from verified origin/main, no overlapping shared-file ownership. No duplicate tasks. Before Ready record exact destination symbol, immutable reference, COPY/ADAPT/MODEL/REFERENCE ONLY classification, verification command and STOP condition.
+Four proposed lanes: platform/auth; shared shell/read pages; native GenUI; Planner/data/approval. Follow [development workflow](../development.md): one primary PR per deliverable, separate worktrees based on the current primary PR or integration branch (otherwise main), coordinate actual overlapping writes; no routine coordinator approval. No duplicate tasks. Before Ready record exact destination symbol, immutable reference, COPY/ADAPT/MODEL/REFERENCE ONLY classification, verification command and STOP condition.
 
 ```mermaid
 flowchart TD
@@ -88,7 +88,7 @@ flowchart LR
  G --> H{Write requested}
  H -->|No| I[Show result]
  H -->|Yes| J[Human exact revision review]
- J --> K[Existing authorized save]
+ J --> K[Required verified authorized save]
  K --> L[Read back and refresh]
 ```
 

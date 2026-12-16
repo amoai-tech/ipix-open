@@ -1,4 +1,4 @@
-# 03 — iPix AI-native dashboards
+# 12 — iPix AI-native dashboards
 
 Status: Proposed product and engineering plan · 2026-12-15. Documentation only; not authorization to migrate legacy tasks, change schema, deploy or enable multi-customer production.
 
@@ -10,7 +10,7 @@ Reuse the existing OpenBot shell, native conversations, Bots, routines, tools, a
 
 Linear: https://linear.app/amo100/project/ipix-openbot-d956647af610. IPI-1488 owns the pilot; IPI-1509 owns the shell; IPI-1508 owns native visual responses. Current task records report v1.2.22 signed runtime deployed, acceptance pending (IPI-1540); v1.2.23 is a candidate, not verified deployed. Integrated source and signed runtime may differ. Confirm actual capability negotiation and approved architecture before coding.
 
-Deliver Overview, Brands, Shoots and Production Planner as one Core vertical slice; reuse native Settings. Do not implement all fourteen plans before pilot acceptance. Brand Intelligence, Assets, Campaigns, Completed Shoots, Talent and CRM are subsequent MVP surfaces; Publishing, Commerce and Analytics are Advanced. Core approved Brand DNA and reference-media persistence may be needed independently of their full dashboards (IPI-1518/1520); do not defer required data or authorization. Architecture authority: [PR #50](https://github.com/amoai-tech/ipix-open/pull/50).
+Deliver Overview, Brands, Shoots and Production Planner as one Core vertical slice; reuse native Settings. Do not implement all fourteen plans before pilot acceptance. Brand Intelligence, Assets, Campaigns, Completed Shoots, Talent and CRM are subsequent MVP surfaces; Publishing, Commerce and Analytics are Advanced. Core approved Brand DNA and reference-media persistence may be needed independently of their full dashboards (IPI-1518/1520); do not defer required data or authorization. System architecture follows [ADR 001](adr/001-migrate-ipix-into-openbot.md) and engineering rules. [PR #50](https://github.com/amoai-tech/ipix-open/pull/50) is a proposed architecture refinement, not an approved authority.
 
 ## 2. Foundation shell and reusable frontend
 
@@ -67,7 +67,7 @@ Chief of Staff is the proposed single customer-facing Ask iPix Bot (IPI-1541). N
 | Capability | Core | Advanced |
 | --- | --- | --- |
 | Chat | Stream text, tool progress, follow-up, Stop, refresh/history | Contextual proactive suggestions and feedback |
-| GenUI | Native cards, tables, images, editable proposal fields, text fallback | Advanced comparisons, galleries and domain-specific catalog entries only if necessary; Core charts only when installed catalog supports them and the pilot needs them |
+| GenUI | Native cards, tables, editable proposal fields, text fallback; Chart only if supported and needed | MVP: images, galleries and source links; Advanced: named surfaces and domain-specific catalog entries only if necessary |
 | Files | Authorized conversation attachment and preview where supported | Moodboards, PDF/CSV reports, source links; durable assets stay in Cloudinary |
 | Approvals | Exact revision review, edit, approve/reject, save once | Selective rejection, independent approved workflows |
 | Routines | Optional read-only brief after auth proof | Scheduled reports, missing-deliverable reminders, failure recovery |
@@ -92,7 +92,7 @@ Tool inputs/outputs validated with installed schema tooling; bounded calls, time
 
 ## 7. Supabase, PostgreSQL, Cloudinary and pgvector
 
-Native OpenBot PostgreSQL remains separate from Supabase fashion business data. Supabase Auth, RLS, grants and server membership checks enforce access; Cloudinary owns media transforms/delivery. Verify actual schema, constraints, grants and RPCs read-only before any migration. Existing Linear records describe identity and shoot schema and pending reference-media work; they are not independent live proof. Follow [API and migrations](../api-and-migrations.md). No schema changes in this plan.
+Native OpenBot PostgreSQL remains separate from Supabase fashion business data. Supabase Auth, RLS, grants and server membership checks are required; verify active enforcement before customer-data access; Cloudinary owns media transforms/delivery. Verify actual schema, constraints, grants and RPCs read-only before any migration. Existing Linear records describe identity and shoot schema and pending reference-media work; they are not independent live proof. Follow [API and migrations](../api-and-migrations.md). No schema changes in this plan.
 
 | Phase | Data needs | Owner |
 | --- | --- | --- |
@@ -211,7 +211,7 @@ The documented standard catalog includes the following names; availability in iP
 | Phase | Standard components | Fashion use |
 | --- | --- | --- |
 | Core | Card, Grid, Row, Column, Title, Text, Badge | Shoot readiness and brand summary |
-| Core | Table, TableRow, TableCell, List, Chart | Shoot schedule, budget breakdown, trend |
+| Core | Table, TableRow, TableCell, List, Chart (if supported and needed) | Shoot schedule, budget breakdown, trend |
 | Core | Form, TextField, TextArea, Select, CheckBox, DateTimeInput, Button | Collect brief inputs and edit draft; server validates submission |
 | MVP | Image, ImageGrid, Carousel, Tabs, LinkCard, Citation | Moodboard, asset comparison, research sources |
 | MVP | Slider, SegmentedControl, ChoicePicker, Modal | Compare options and refine draft filters |
@@ -241,4 +241,4 @@ STOP if signed runtime cannot deliver the customization, actual catalog lacks re
 
 ## 14. Individual dashboard implementation plans
 
-See [numbered dashboard plans](dashboards/README.md). This master remains the shared foundation and architecture authority; individual plans expand screen content and acceptance without changing task ownership. Additional documentation review confirmed standard catalog composition, Mastra suspend/resume patterns (not a second approval authority), and Supabase permission-aware retrieval. Context7 documents catalog extension and restricted named surfaces; installed support remains unverified.
+See [numbered dashboard plans](dashboards/README.md). This master defines dashboard-specific guidance subordinate to ADR 001 and engineering rules; individual plans expand screen content and acceptance without changing task ownership. Additional documentation review confirmed standard catalog composition, Mastra suspend/resume patterns (not a second approval authority), and Supabase permission-aware retrieval. Context7 documents catalog extension and restricted named surfaces; installed support remains unverified.

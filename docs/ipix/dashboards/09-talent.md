@@ -1,6 +1,6 @@
 # 09 — Talent dashboard
 
-Status: proposed, documentation only. Phase: MVP. Existing ownership: [IPI-1522](https://linear.app/amo100/issue/IPI-1522), [IPI-1071](https://linear.app/amo100/issue/IPI-1071). Legacy ownership transfer requires approval. Shared contracts: [03 dashboard foundation](../03-dashboards.md).
+Status: proposed, documentation only. Phase: MVP. Existing ownership: [IPI-1522](https://linear.app/amo100/issue/IPI-1522), [IPI-1071](https://linear.app/amo100/issue/IPI-1071). Legacy ownership transfer requires approval. Shared contracts: [12 dashboard foundation](../12-dashboards.md).
 
 ## 1. Purpose and real-world journey
 
@@ -39,7 +39,7 @@ Advanced option: Compare availability and booking options. Named surfaces are ex
 
 ## 4. Agent, tools and workflow
 
-Proposed capability: Talent capability; reuse existing Bot handoffs and private Planner where applicable, not a new agent by default. Tool contract: Read eligible profiles and verified availability. Typed inputs/outputs, bounded queries, trusted actor and membership checks every call. Native tool discovery only for granted tools; no arbitrary SQL. Existing approval boundary owns consequential writes.
+Proposed capability: Talent capability; reuse existing Bot handoffs and private Planner where applicable, not a new agent by default. Tool contract: Read eligible profiles and verified availability. Typed inputs/outputs, bounded queries, trusted actor and membership checks every call. Native tool discovery only for granted tools; no arbitrary SQL. Consequential writes require a verified domain approval boundary; enforcement is not yet established by this plan.
 
 ```mermaid
 flowchart TD
@@ -55,7 +55,7 @@ flowchart TD
  J -->|No| K[Show answer]
  J -->|Yes| L[Human exact revision review]
  L -->|Reject or stale| M[No business write]
- L -->|Approve| N[Existing authorized execution boundary]
+ L -->|Approve| N[Required verified execution boundary]
  N --> O[Read back durable result]
 ```
 
@@ -78,7 +78,7 @@ Vector policy: Optional consented profile text retrieval only. No new vector sto
 ## 7. Official implementation references
 
 - ADAPT native shell and config: https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md and https://github.com/CopilotKit/OpenBot/blob/main/docs/configuration.md — existing app and config/ipix; no second runtime.
-- ADAPT existing private specialist: https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md and https://github.com/CopilotKit/OpenBot/tree/main/agent-mastra — guidance and tools; no duplicate receiver.
+- REFERENCE ONLY native framework and generic harness: https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md and https://github.com/CopilotKit/OpenBot/tree/main/agent-mastra — guidance and tools; no duplicate receiver.
 - MODEL visual evaluation: https://github.com/CopilotKit/OpenBot/tree/main/examples/business-intelligence — use scoring patterns, not fixture data.
 - ADAPT native catalog: https://docs.copilotkit.ai/generative-ui/components/standard-catalog and https://docs.copilotkit.ai/generative-ui/components — verify installed components; no second provider.
 - REFERENCE human review: https://mastra.ai/docs/workflows/human-in-the-loop — suspension pattern only; existing approval authority remains.

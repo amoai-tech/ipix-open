@@ -1,6 +1,6 @@
 # Dashboard plans
 
-Shared foundation: [03-dashboards.md](../03-dashboards.md). Individual plans are proposed and inherit its security, reuse and delivery gates. Numbering is navigation, not delivery priority.
+Shared foundation: [12-dashboards.md](../12-dashboards.md). Individual plans are proposed and inherit its security, reuse and delivery gates. Numbering is navigation, not delivery priority.
 
 | Document | Phase | Existing ownership |
 | --- | --- | --- |
@@ -23,4 +23,4 @@ Core pilot: Overview, Brands, Shoots, Planner and native Settings. MVP and Advan
 
 ## Shared execution playbook
 
-Read [00 — Delivery and reuse playbook](00-delivery-playbook.md) before implementing any numbered plan. It consolidates roadmap, reusable components, page patterns, agent/context contracts and acceptance gates in one place. The master foundation remains architecture authority; Linear remains execution authority.
+Read [00 — Delivery and reuse playbook](00-delivery-playbook.md) before implementing any numbered plan. It consolidates roadmap, reusable components, page patterns, agent/context contracts and acceptance gates in one place. The master foundation provides dashboard guidance subordinate to ADR 001 and engineering rules; Linear remains execution authority.
