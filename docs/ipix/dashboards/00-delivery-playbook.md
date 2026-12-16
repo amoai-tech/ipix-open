@@ -13,7 +13,7 @@ Proposed execution guidance; documentation only. Read [foundation](../03-dashboa
 | E | Private pilot acceptance | IPI-1497, IPI-1505 | Authenticated staging journey and isolation |
 | F | Expand approved MVP modules | Numbered plans and existing Linear owners | Consumer, schema, permission and provider proof |
 
-A–D can prepare independently where contracts are stable; live integration follows dependencies. Proposed 5–7 working day Core target starts only after prerequisites are verified; not a commitment. Do not block unrelated read-only UI work on optional media/vector features. Do not transfer legacy tasks without owner approval.
+Core delivery is Overview, Brands, Shoots, Planner and native Settings. Required authorized reference media is a Core data dependency, not a requirement to build the full Assets dashboard. Completed Shoots starts as a filtered view. A–D can prepare independently where contracts are stable; live integration follows dependencies. Proposed 5–7 working day Core target starts only after prerequisites are verified; not a commitment. Do not block unrelated read-only UI work on optional media/vector features. Do not transfer legacy tasks without owner approval.
 
 Four proposed lanes: platform/auth; shared shell/read pages; native GenUI; Planner/data/approval. Coordinator owns shared contract changes and Linear reconciliation. One issue per PR, isolated worktree from verified origin/main, no overlapping shared-file ownership. No duplicate tasks. Before Ready record exact destination symbol, immutable reference, COPY/ADAPT/MODEL/REFERENCE ONLY classification, verification command and STOP condition.
 
@@ -37,7 +37,7 @@ Use native React/Vite layout and existing design-system primitives; these are co
 
 | Pattern | Modules | Deterministic content | Contextual GenUI |
 | --- | --- | --- | --- |
-| Overview | 01, 13 | KPIs, source dates, recent activity | Card, Chart, Table |
+| Overview | 01, 13 | KPIs, source dates, recent activity | Card, Table; Chart only if supported and needed |
 | Records | 02, 04, 09, 10, 12 | Search, filters, paginated list, detail | Table, Card, Form |
 | Gallery | 06, 08 | Media grid, selection, preview | ImageGrid, Carousel |
 | AI workspace | 03, 05, 07 | Brief, evidence, revision, review | Form, Table, ImageGrid |
@@ -112,7 +112,7 @@ Module-specific proof: Overview reconciles counts; Brands rejects foreign record
 ## 6. Official references
 
 - ADAPT native shell: https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md and https://github.com/CopilotKit/OpenBot/blob/main/docs/configuration.md
-- ADAPT native tools: https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md and https://github.com/CopilotKit/OpenBot/tree/main/agent-mastra
+- REFERENCE ONLY native framework and generic harness: https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md and https://github.com/CopilotKit/OpenBot/tree/main/agent-mastra
 - MODEL reporting tests: https://github.com/CopilotKit/OpenBot/tree/main/examples/business-intelligence
 - ADAPT installed catalog: https://docs.copilotkit.ai/generative-ui/components/standard-catalog and https://docs.copilotkit.ai/generative-ui/components
 - REFERENCE workflow patterns: https://mastra.ai/docs/workflows/overview

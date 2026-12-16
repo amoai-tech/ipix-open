@@ -10,6 +10,8 @@ Reuse the existing OpenBot shell, native conversations, Bots, routines, tools, a
 
 Linear: https://linear.app/amo100/project/ipix-openbot-d956647af610. IPI-1488 owns the pilot; IPI-1509 owns the shell; IPI-1508 owns native visual responses. Current task records report v1.2.22 signed runtime deployed, acceptance pending (IPI-1540); v1.2.23 is a candidate, not verified deployed. Integrated source and signed runtime may differ. Confirm actual capability negotiation and approved architecture before coding.
 
+Deliver Overview, Brands, Shoots and Production Planner as one Core vertical slice; reuse native Settings. Do not implement all fourteen plans before pilot acceptance. Brand Intelligence, Assets, Campaigns, Completed Shoots, Talent and CRM are subsequent MVP surfaces; Publishing, Commerce and Analytics are Advanced. Core approved Brand DNA and reference-media persistence may be needed independently of their full dashboards (IPI-1518/1520); do not defer required data or authorization. Architecture authority: [PR #50](https://github.com/amoai-tech/ipix-open/pull/50).
+
 ## 2. Foundation shell and reusable frontend
 
 Desktop: existing native navigation and organization switcher → human-first center workspace → native contextual conversation surface, collapsible where supported. Mobile web: single content column, filters in accessible sheet, native chat reachable without losing page state. Do not build a second native phone app or a second chat provider. Proposed information architecture, not approved route names: Overview, Brands, Intelligence, Shoots, Planner, Assets; reveal Campaigns, Talent, CRM, Publishing, Commerce, Analytics as their capabilities become available. Settings uses native account and workspace controls.
@@ -65,7 +67,7 @@ Chief of Staff is the proposed single customer-facing Ask iPix Bot (IPI-1541). N
 | Capability | Core | Advanced |
 | --- | --- | --- |
 | Chat | Stream text, tool progress, follow-up, Stop, refresh/history | Contextual proactive suggestions and feedback |
-| GenUI | Native cards, tables, images, editable proposal fields, text fallback | Charts, comparisons, galleries and domain-specific catalog entries only if necessary |
+| GenUI | Native cards, tables, images, editable proposal fields, text fallback | Advanced comparisons, galleries and domain-specific catalog entries only if necessary; Core charts only when installed catalog supports them and the pilot needs them |
 | Files | Authorized conversation attachment and preview where supported | Moodboards, PDF/CSV reports, source links; durable assets stay in Cloudinary |
 | Approvals | Exact revision review, edit, approve/reject, save once | Selective rejection, independent approved workflows |
 | Routines | Optional read-only brief after auth proof | Scheduled reports, missing-deliverable reminders, failure recovery |
@@ -94,8 +96,8 @@ Native OpenBot PostgreSQL remains separate from Supabase fashion business data. 
 
 | Phase | Data needs | Owner |
 | --- | --- | --- |
-| Core | Profiles, organizations, memberships, brands, shoot records, approved revisions and references | IPI-1516/1517/1532/1494/1495 |
-| MVP | Approved Brand DNA, media references, campaign/brief relationships, talent/CRM only for real consumers | IPI-1518/1520/1521/1522/1523 |
+| Core | Profiles, organizations, memberships, brands, shoot records, approved revisions and required authorized reference-media records | IPI-1516/1517/1532/1494/1495/1520 |
+| MVP | Expanded Brand DNA and asset browsing, campaign/brief relationships, talent/CRM only for real consumers | IPI-1518/1520/1521/1522/1523 |
 | Advanced | Provider links/receipts, performance provenance, semantic research evidence | IPI-1524/1525/1526/1527 |
 
 pgvector is optional, not a Core dependency. Start with structured SQL filters and text search. Add embeddings only for proven semantic needs (similar editorial references, Brand DNA evidence, asset discovery). Verify extension availability, existing tables and embedding model/dimension; propose a reviewed additive migration only if needed. Store source ID, tenant scope, content/version hash, model version, provenance and retention metadata. Enforce tenant and visibility filters inside the authorized query/RPC before results reach model; test actual RLS and grants, including service-role paths. Use bounded top-k, similarity threshold and structured filters; benchmark exact search before choosing HNSW/IVFFlat, and verify recall with filtered queries. Hybrid keyword/vector ranking only after measured benefit. Re-embed changed sources, remove revoked/deleted sources and derived vectors under approved retention policy. Return source links and honest no-match; never use vector similarity as permission or canonical facts. No second vector store by default.
