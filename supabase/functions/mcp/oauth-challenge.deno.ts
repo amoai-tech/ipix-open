@@ -162,6 +162,17 @@ Deno.test("MCP verifies configured issuer before accepting a signed OAuth token"
     // resource is configured through the environment.
     Deno.env.set("MCP_RESOURCE_URL", "");
     const override = createRequestHandler({ resourceServer: resource });
+    const overrideMetadata = await override(
+      new Request(`${resource}/oauth-protected-resource`),
+    );
+    if (
+      overrideMetadata.status !== 200 ||
+      (await overrideMetadata.json()).resource !== resource
+    ) {
+      throw new Error(
+        "resourceServer option did not drive the discovery document",
+      );
+    }
     const overrideToken = await signed(issuer, resource, "approved-client");
     const overrideResponse = await override(
       new Request(resource, {

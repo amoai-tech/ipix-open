@@ -168,6 +168,10 @@ Deno.test({
       );
     }
     if (hasOAuth) {
+      assert(
+        actors.some((actor) => actor.approved),
+        "Approved QA brand required for the positive OAuth profile check",
+      );
       for (const [index, pair] of oauthPairs.entries()) {
         for (const [phase, oauthToken] of Object.entries(pair)) {
           assert(oauthToken, "Missing required signed OAuth token");

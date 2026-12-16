@@ -22,11 +22,33 @@ const unanswered: string[] = [];
 // The wide app shell makes nonessential background reads that tolerate a
 // plain not-found. Keep them out of the unexpected-request list; a new route
 // outside these surfaces still gets recorded and fails the test.
-const optionalBackground = [
-  "/api/v2/organizations/org_acme/",
-  "/api/v2/people/me/",
-  "/api/copilotkit",
-];
+const optionalBackground = new Set([
+  "GET /api/v2/organizations/org_acme/people/me/terms",
+  "GET /api/v2/organizations/org_acme/people/me/ai-connection",
+  "GET /api/v2/organizations/org_acme/shortened-tool-names",
+  "GET /api/v2/people/me/account-deletion",
+  "GET /api/v2/organizations/org_acme/people/me/bot-attention",
+  "GET /api/v2/organizations/org_acme/members",
+  "POST /api/v2/organizations/org_acme/components/announce",
+  "GET /api/v2/organizations/org_acme/components",
+  "GET /api/v2/organizations/org_acme/app-access-requests",
+  "GET /api/v2/organizations/org_acme/people/me/preferences",
+  "GET /api/v2/organizations/org_acme/plan",
+  "GET /api/v2/organizations/org_acme/people/me/browser",
+  "GET /api/v2/organizations/org_acme/tasks",
+  "GET /api/v2/organizations/org_acme/settings/apps",
+  "GET /api/v2/organizations/org_acme/check-ins",
+  "GET /api/v2/organizations/org_acme/check-in-items",
+  "GET /api/v2/organizations/org_acme/people/me/approvals",
+  "GET /api/v2/organizations/org_acme/people/me/questions",
+  "GET /api/v2/organizations/org_acme/people/me/approval-preferences",
+  "GET /api/v2/organizations/org_acme/people/me/approval-rules",
+  "GET /api/v2/organizations/org_acme/people/me/conversation-grants",
+  "GET /api/v2/organizations/org_acme/approval-settings",
+  "GET /api/v2/organizations/org_acme/approval-rules",
+  "GET /api/copilotkit/info",
+  "POST /api/copilotkit",
+]);
 
 function problem(status: number, code: string): Response {
   return new Response(JSON.stringify({ status, code, title: code }), {
@@ -100,7 +122,7 @@ async function answer(
     path === `/api/v2/organizations/${ACME.id}/conversations`
   )
     return Response.json({ conversations: [], nextCursor: null });
-  if (!optionalBackground.some((prefix) => path.startsWith(prefix))) {
+  if (!optionalBackground.has(`${method} ${path}`)) {
     unanswered.push(`${method} ${path}`);
   }
   return problem(404, "NOT_FOUND");

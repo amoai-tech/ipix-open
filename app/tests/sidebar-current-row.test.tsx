@@ -29,10 +29,13 @@ const shots = process.env.OPENBOT_APP_SHOTS;
 const engines = (process.env.OPENBOT_APP_ENGINES ?? "chromium")
   .split(",")
   .map((engine) => engine.trim())
-  .filter((engine) => engine === "chromium" || engine === "webkit") as (
-  | "chromium"
-  | "webkit"
-)[];
+  .map((engine) => {
+    if (engine !== "chromium" && engine !== "webkit")
+      throw new Error(
+        `OPENBOT_APP_ENGINES names an unknown browser: ${engine}`,
+      );
+    return engine;
+  });
 
 const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";
