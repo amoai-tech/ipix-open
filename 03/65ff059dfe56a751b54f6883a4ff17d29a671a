@@ -1,0 +1,16 @@
+docs/ipix/03-dashboards.md
+  h_d6ab5cbf015cfa 13-14,70,99-100
+docs/ipix/dashboards/00-delivery-playbook.md
+  h_d6ab5cbf015cfa 16,40,115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0365ff059dfe56a751b54f6883a4ff17d29a671a",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
