@@ -101,6 +101,7 @@ function createFixture(cwd: string) {
     return {
       code: result.exitCode,
       output: result.stdout.toString(),
+      error: result.stderr.toString(),
       requests: readFileSync(marker, "utf8").split("\n").filter(Boolean),
     };
   };
@@ -154,9 +155,12 @@ test("invalid usage and missing or empty evidence fail before HTTP requests", ()
       ["--internal-release-file"],
       ["--internal-release-file", evidence],
       ["--internal-release-file", evidence + ".missing"],
+      ["--internal-release-file", evidence, "extra"],
     ]) {
       const result = run(args);
-      expect(result.code).not.toBe(0);
+      expect(result.code).toBe(2);
+      expect(result.error).toContain("Usage:");
+      expect(result.output).not.toContain("PASS:");
       expect(result.requests).toHaveLength(0);
     }
   });
@@ -214,6 +218,7 @@ test("unknown or missing environment fails before HTTP requests", () => {
   withFixture(({ run }) => {
     for (const args of [
       ["--environment"],
+      ["--environment", "staging"],
       ["--environment", "preview", "--public-only"],
       ["--environment", "https://example.invalid", "--public-only"],
       [
@@ -225,8 +230,19 @@ test("unknown or missing environment fails before HTTP requests", () => {
       ],
     ]) {
       const result = run(args);
-      expect(result.code).not.toBe(0);
+      expect(result.code).toBe(2);
+      expect(result.error).toContain("Usage:");
+      expect(result.output).not.toContain("PASS:");
       expect(result.requests).toHaveLength(0);
     }
+  });
+});
+
+test("missing environment mode explains the required arguments", () => {
+  withFixture(({ run }) => {
+    const result = run(["--environment", "staging"]);
+    expect(result.code).toBe(2);
+    expect(result.error).toContain("--environment requires a value and a mode");
+    expect(result.requests).toHaveLength(0);
   });
 });

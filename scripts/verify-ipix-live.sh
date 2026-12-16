@@ -8,7 +8,7 @@ usage() {
 }
 environment=production
 if [[ "${1:-}" == --environment ]]; then
-  [[ "$#" -ge 3 ]] || usage
+  [[ "$#" -ge 3 ]] || { echo "Error: --environment requires a value and a mode (--public-only or --internal-release-file)" >&2; usage; }
   environment="$2"
   shift 2
 fi
@@ -18,8 +18,8 @@ case "$environment" in
   *) usage ;;
 esac
 case "${1:-}" in
-  --public-only) [[ "$#" == 1 ]]; internal_file='' ;;
-  --internal-release-file) [[ "$#" == 2 && -s "$2" ]]; internal_file="$2" ;;
+  --public-only) [[ "$#" == 1 ]] || usage; internal_file='' ;;
+  --internal-release-file) [[ "$#" == 2 && -s "$2" ]] || usage; internal_file="$2" ;;
   *) usage ;;
 esac
 get() { curl --fail --silent --show-error --max-time 20 --proto '=https' "$base$1"; }
