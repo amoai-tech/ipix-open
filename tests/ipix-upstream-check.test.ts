@@ -8,8 +8,20 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import * as detector from "../scripts/ipix-upstream-check";
 import { resolveUpstreamRepository } from "../scripts/ipix-upstream-repository";
+
+function readFixtureRuntime(cwd: string) {
+  return Bun.spawnSync(
+    [
+      process.execPath,
+      "-e",
+      `import { readRuntimeVersion } from ${JSON.stringify(fileURLToPath(new URL("../scripts/ipix-upstream-check.ts", import.meta.url)))}; console.log(readRuntimeVersion());`,
+    ],
+    { cwd, stdout: "pipe", stderr: "pipe" },
+  );
+}
 
 const latest = { tag_name: "v1.2.11", draft: false, prerelease: false };
 test("compares numeric stable versions, not strings", () => {
@@ -17,6 +29,67 @@ test("compares numeric stable versions, not strings", () => {
   expect(detector.upgradeDecision("1.2.11", latest, [], [])).toBe("current");
   expect(detector.upgradeDecision("1.3.0", latest, [], [])).toBe("current");
 });
+test("reads the runtime pin, not the older integrated source version", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-version-"));
+  try {
+    mkdirSync(join(cwd, "config"));
+    const pin = join(cwd, "config/openbot-runtime.json");
+    writeFileSync(
+      pin,
+      JSON.stringify({
+        version: "v1.2.12",
+        sourceBaseline: { version: "v1.2.7" },
+      }),
+    );
+    const result = readFixtureRuntime(cwd);
+    expect(result.exitCode).toBe(0);
+    const current = result.stdout.toString().trim();
+    expect(current).toBe("1.2.12");
+    expect(detector.upgradeDecision(current, latest, [], [])).toBe("current");
+    expect(
+      detector.upgradeDecision(
+        current,
+        { ...latest, tag_name: "v1.2.14" },
+        [],
+        [],
+      ),
+    ).toBe("dispatch");
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("missing or invalid runtime pins fail closed", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-invalid-"));
+  try {
+    mkdirSync(join(cwd, "config"));
+    const pin = join(cwd, "config/openbot-runtime.json");
+    const missing = readFixtureRuntime(cwd);
+    expect(missing.exitCode).not.toBe(0);
+    expect(missing.stderr.toString()).toContain("ENOENT");
+    for (const invalid of [
+      null,
+      {},
+      { version: "1.2.12" },
+      { version: "v1.2.14-rc.1" },
+      { version: 12 },
+    ]) {
+      writeFileSync(pin, JSON.stringify(invalid));
+      const result = readFixtureRuntime(cwd);
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr.toString()).toContain(
+        "Expected a stable OpenBot runtime pin",
+      );
+    }
+    writeFileSync(pin, "{");
+    const malformed = readFixtureRuntime(cwd);
+    expect(malformed.exitCode).not.toBe(0);
+    expect(malformed.stderr.toString()).toContain("SyntaxError");
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("never selects a draft, prerelease or malformed tag", () => {
   expect(
     detector.upgradeDecision("1.2.7", { ...latest, draft: true }, [], []),
@@ -194,6 +267,46 @@ test("a canceled queued candidate can retry, but a started integration counts", 
     ]),
   ).toBe(true);
   expect(
+    detector.integrationStarted([
+      {
+        steps: [
+          {
+            name: "Prepare signed runtime candidate",
+            conclusion: "failure",
+            started_at: "2026-01-01",
+          },
+        ],
+      },
+    ]),
+  ).toBe(false);
+  expect(
+    detector.integrationStarted([
+      {
+        steps: [
+          {
+            name: "Stage the permitted runtime inputs",
+            conclusion: "success",
+            started_at: "2026-01-01",
+          },
+        ],
+      },
+    ]),
+  ).toBe(true);
+  // Staging is the deliberate retry boundary, even when it fails.
+  expect(
+    detector.integrationStarted([
+      {
+        steps: [
+          {
+            name: "Stage the permitted runtime inputs",
+            conclusion: "failure",
+            started_at: "2026-01-01",
+          },
+        ],
+      },
+    ]),
+  ).toBe(true);
+  expect(
     detector.upgradeDecision(
       "1.2.7",
       latest,
@@ -215,7 +328,7 @@ test("detector entrypoint rejects a mismatched repository before calling the API
   const run = Bun.spawnSync(
     [process.execPath, "scripts/ipix-upstream-check.ts"],
     {
-      cwd: new URL("..", import.meta.url).pathname,
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
       env: {
         ...process.env,
         GITHUB_REPOSITORY: "amoai-tech/ipix-open",
