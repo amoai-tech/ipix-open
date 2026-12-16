@@ -1,4 +1,4 @@
-# 11 — Chief of Staff and the iPix fashion AI team
+# 12 — Chief of Staff and the iPix fashion AI team
 
 **Status:** Proposed product and engineering plan for review; not a release, grant, new ADR or implementation approval.
 **Date:** 2026-12-15. **Owners:** [IPI-1541](https://linear.app/amo100/issue/IPI-1541) (Core coordination), [IPI-1488](https://linear.app/amo100/issue/IPI-1488) (pilot), [OpenBot project](https://linear.app/amo100/project/ipix-openbot-d956647af610/issues).
@@ -16,6 +16,12 @@ Ask iPix is the one visible Chief of Staff: it understands a fashion team's goal
 Core stays exactly three roles: Chief of Staff, Brand Knowledge and Production Planner. Prove a six-look shoot with a human-approved exact revision and durable save. MVP expands from the shoot into creative, content, assets and crew collaboration. Advanced adds governed commerce, publication, analytics and events. This plan proposes 13 logical roles (3 Core, 6 additional MVP, 4 additional Advanced), not 13 services or a commitment to launch 13 Bots. Content Planner is an explicit new logical role; stakeholder workspaces are permissions and skills first, not a separate Bot per person, provider or channel.
 
 **Faster/better:** OpenBot native Bot handoffs, scoped skills, components, conversations, approvals, activities and routines; Mastra typed tools/workflows only for actual fashion business logic. Reuse one existing Production Assistant as the specialist entry point when supported; preserve existing Bot identity and history. No legacy production backend, second chat/router, blanket tools, duplicated memory, scheduler, approval engine or separate service per specialist. One approved private Planner service under services/ipix-planner/; extensions to that boundary require explicit architecture review, not silent service proliferation.
+
+### Minimum implementation footprint
+
+Keep the three Core logical roles and reuse existing native Bots; Brand Knowledge is primarily authorized retrieval, not a new service. Creative Director and Content Planner start as skills; Asset Intelligence, talent/studio and CRM start as scoped tools and draft skills; commerce and publishing use governed workflows; analytics starts with deterministic read-only reports. Promote a capability to a separate Bot only when distinct instructions, least-privilege grants, execution needs or measured routing quality justify it. Evaluate against the same golden tasks for correctness, latency, cost and denied access before promotion. Do not create new Bots just to match the roster.
+
+Architecture and security authority: [PR #50](https://github.com/amoai-tech/ipix-open/pull/50). Use [Mastra tools](https://mastra.ai/docs/agents/tools) and [human-in-the-loop](https://mastra.ai/docs/agents/human-in-the-loop) as version-checked references; direct execution must enforce business authorization independently of agent approval.
 
 ## 2. Current evidence versus proposal
 
