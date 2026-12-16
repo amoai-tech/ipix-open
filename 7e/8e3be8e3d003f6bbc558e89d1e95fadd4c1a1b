@@ -1,0 +1,14 @@
+supabase/functions/mcp/deno.json
+  h_d6ab5cbf015cfa 7-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7e8e3be8e3d003f6bbc558e89d1e95fadd4c1a1b",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
