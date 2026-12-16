@@ -184,10 +184,15 @@ async function authorizeActor(browser, email, label) {
       resource: `${resource}/other`,
     });
     const rejection = await changedResource.json();
+    const tokenBearing = [
+      rejection.access_token,
+      rejection.refresh_token,
+      rejection.id_token,
+    ].some((value) => typeof value === "string" && value.length > 0);
     const denied =
       changedResource.status === 400 &&
       rejection.error === "invalid_target" &&
-      !rejection.access_token;
+      !tokenBearing;
     // Collect both independent actor results before failing the certification.
     // Neither a generic token nor a successful wrong-resource refresh is accepted.
     console.log(
@@ -224,13 +229,18 @@ async function authorizeActor(browser, email, label) {
   }
 }
 
+const chromePath = process.env.IPIX_QA_CHROME_PATH;
 const browser = await chromium.launch({
   headless: true,
-  executablePath: "/usr/bin/google-chrome",
+  ...(chromePath ? { executablePath: chromePath } : {}),
 });
 try {
   const a = await authorizeActor(browser, "ipi1084-owner-a@ipix.test", "A");
   const b = await authorizeActor(browser, "ipi1084-orgb@ipix.test", "B");
+  assert.ok(
+    a.denied && b.denied,
+    "Issuer failed wrong-resource refresh denial; OAuth certification failed",
+  );
   const test = spawnSync("deno", ["task", "test:qa"], {
     cwd: "supabase/functions/mcp",
     env: {
@@ -245,10 +255,9 @@ try {
     },
     stdio: "inherit",
   });
-  assert.ok(
-    a.denied && b.denied,
-    "Issuer failed wrong-resource refresh denial; OAuth certification failed",
-  );
+  if (test.error) {
+    throw new Error(`Could not start the Deno QA test: ${test.error.message}`);
+  }
   assert.ok(
     test.status === 0,
     "MCP OAuth issuance/refresh and two-user test failed",

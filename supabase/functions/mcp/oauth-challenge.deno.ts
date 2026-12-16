@@ -93,15 +93,19 @@ Deno.test("MCP verifies configured issuer before accepting a signed OAuth token"
       .replace(/=+$/, "");
   const json = (value: unknown) =>
     encode(new TextEncoder().encode(JSON.stringify(value)));
-  const signed = async (iss?: string) => {
+  const signed = async (
+    iss?: string,
+    aud: string = resource,
+    clientId = "unapproved-client",
+  ) => {
     const input = `${json({ alg: "ES256", kid: "offline-test", typ: "JWT" })}.${json(
       {
         iss,
         sub: "11111111-1111-4111-8111-111111111111",
-        aud: resource,
+        aud,
         exp: Math.floor(Date.now() / 1000) + 60,
         role: "authenticated",
-        client_id: "unapproved-client",
+        client_id: clientId,
         is_anonymous: false,
       },
     )}`;
@@ -123,17 +127,26 @@ Deno.test("MCP verifies configured issuer before accepting a signed OAuth token"
       (await metadata.json()).authorization_servers?.[0] !== issuer
     )
       throw new Error("Discovery issuer differs from verifier issuer");
-    for (const [label, claim, expected] of [
-      ["trusted issuer", issuer, 403],
-      ["wrong issuer", "https://other.example.test/auth/v1", 401],
-      ["missing issuer", undefined, 401],
+    for (const [label, claim, aud, clientId, expected] of [
+      ["trusted issuer", issuer, resource, "unapproved-client", 403],
+      ["first-party audience", issuer, "authenticated", "approved-client", 401],
+      ["approved client", issuer, resource, "approved-client", 200],
+      [
+        "wrong issuer",
+        "https://other.example.test/auth/v1",
+        resource,
+        "unapproved-client",
+        401,
+      ],
+      ["missing issuer", undefined, resource, "unapproved-client", 401],
     ] as const) {
-      const token = await signed(claim);
+      const token = await signed(claim, aud, clientId);
       const response = await handler(
         new Request(resource, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${token}`,
+            Accept: "application/json, text/event-stream",
             "Content-Type": "application/json",
           },
           body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
@@ -145,6 +158,28 @@ Deno.test("MCP verifies configured issuer before accepting a signed OAuth token"
         );
       await response.body?.cancel();
     }
+    // The option must drive both discovery and audience validation when no
+    // resource is configured through the environment.
+    Deno.env.set("MCP_RESOURCE_URL", "");
+    const override = createRequestHandler({ resourceServer: resource });
+    const overrideToken = await signed(issuer, resource, "approved-client");
+    const overrideResponse = await override(
+      new Request(resource, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${overrideToken}`,
+          Accept: "application/json, text/event-stream",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      }),
+    );
+    if (overrideResponse.status !== 200) {
+      throw new Error(
+        `resourceServer option did not bound the token: received ${overrideResponse.status}`,
+      );
+    }
+    await overrideResponse.body?.cancel();
     Deno.env.set("MCP_AUTH_ISSUER", "not-an-issuer");
     const invalid = await createRequestHandler()(new Request(resource));
     if (invalid.status !== 503)

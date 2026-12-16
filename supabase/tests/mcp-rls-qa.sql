@@ -10,6 +10,16 @@ SET LOCAL lock_timeout = '3s';
 SET LOCAL statement_timeout = '20s';
 DO $$
 BEGIN
+  IF current_database() <> 'postgres' THEN
+    RAISE EXCEPTION 'Refusing non-postgres disposable QA database';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'campaigns'
+      AND cmd = 'DELETE' AND permissive = 'PERMISSIVE'
+  ) THEN
+    RAISE EXCEPTION 'Missing permissive campaign DELETE policy; denial is inconclusive';
+  END IF;
   IF (SELECT count(*) FROM auth.users) <> 6
      OR EXISTS (SELECT 1 FROM auth.users WHERE email IS NULL OR email NOT LIKE '%@ipix.test')
      OR (SELECT count(*) FROM auth.users WHERE email IN

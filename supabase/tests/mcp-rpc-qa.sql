@@ -6,6 +6,9 @@ SET LOCAL lock_timeout = '3s';
 SET LOCAL statement_timeout = '20s';
 DO $$
 BEGIN
+  IF current_database() <> 'postgres' THEN
+    RAISE EXCEPTION 'Refusing non-postgres disposable QA database';
+  END IF;
   IF (SELECT count(*) FROM auth.users) <> 6
      OR EXISTS (SELECT 1 FROM auth.users WHERE email IS NULL OR email NOT LIKE '%@ipix.test')
      OR EXISTS (SELECT 1 FROM talent.talent_shortlists)
@@ -105,6 +108,18 @@ BEGIN
       jsonb_build_object('sub', f.actor, 'role', 'authenticated', 'aud', 'authenticated')::text, true);
     IF public.get_or_create_shortlist(f.org) IS NULL THEN
       RAISE EXCEPTION 'First-party shortlist behavior regressed';
+    END IF;
+    denied := false;
+    BEGIN
+      PERFORM public.get_or_create_shortlist(
+        (SELECT org FROM ipix_mcp_rpc_qa WHERE actor <> f.actor)
+      );
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'not a member of this organization' THEN RAISE; END IF;
+      denied := true;
+    END;
+    IF NOT denied THEN
+      RAISE EXCEPTION 'First-party foreign shortlist access permitted after guard';
     END IF;
     RAISE NOTICE 'PASS: candidate blocks OAuth RPC and preserves first-party behavior';
   END LOOP;

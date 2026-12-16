@@ -178,8 +178,11 @@ async function rows(page: Page) {
           const fill = square
             ? getComputedStyle(square).backgroundColor.trim()
             : "";
-          const filled =
-            !/^(transparent|rgba\(0, 0, 0, 0\)|oklab\([^)]*\/ 0\))$/.test(fill);
+          const filled = square
+            ? !/^(transparent|rgba\(0, 0, 0, 0\)|oklab\([^)]*\/ 0\))$/.test(
+                fill,
+              )
+            : false;
           return filled && !item.hasAttribute("data-active");
         })
         .map(label),
@@ -237,6 +240,7 @@ describe.skipIf(!asked)("the sidebar on the invitations page", () => {
       }).toMatchObject({
         current: [],
         filledButNotOpen: [],
+        unanswered: [],
       });
 
       // The pointer moves onto a section: its square fills, as hover always did.

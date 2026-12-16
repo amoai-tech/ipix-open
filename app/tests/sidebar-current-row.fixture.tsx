@@ -19,6 +19,14 @@ const RESEARCH = {
 };
 const unanswered: string[] = [];
 (window as unknown as { unanswered: string[] }).unanswered = unanswered;
+// The wide app shell makes nonessential background reads that tolerate a
+// plain not-found. Keep them out of the unexpected-request list; a new route
+// outside these surfaces still gets recorded and fails the test.
+const optionalBackground = [
+  "/api/v2/organizations/org_acme/",
+  "/api/v2/people/me/",
+  "/api/copilotkit",
+];
 
 function problem(status: number, code: string): Response {
   return new Response(JSON.stringify({ status, code, title: code }), {
@@ -92,7 +100,9 @@ async function answer(
     path === `/api/v2/organizations/${ACME.id}/conversations`
   )
     return Response.json({ conversations: [], nextCursor: null });
-  unanswered.push(`${method} ${path}`);
+  if (!optionalBackground.some((prefix) => path.startsWith(prefix))) {
+    unanswered.push(`${method} ${path}`);
+  }
   return problem(404, "NOT_FOUND");
 }
 

@@ -74,6 +74,28 @@ const cases: [
   ["empty config", verified, "", [client], false],
   ["empty allowlist", verified, resource, [], false],
   [
+    "non-loopback HTTP resource",
+    verified,
+    "http://qa.example.test/mcp",
+    [client],
+    false,
+  ],
+  [
+    "localhost HTTP resource",
+    verified,
+    "http://localhost/mcp",
+    [client],
+    false,
+  ],
+  [
+    "credentialed resource URL",
+    verified,
+    "https://user:pass@qa.example.test/mcp",
+    [client],
+    false,
+  ],
+  ["missing role", { ...verified, role: undefined }, resource, [client], false],
+  [
     "anonymous user",
     { ...verified, is_anonymous: true },
     resource,

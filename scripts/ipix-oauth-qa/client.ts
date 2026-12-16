@@ -78,14 +78,16 @@ export function createQaClient(
       body:
         options.body === undefined ? undefined : JSON.stringify(options.body),
       redirect: "error",
+      signal: AbortSignal.timeout(15_000),
     });
     const text = await response.text();
     let body: unknown = null;
+    let parseFailed = false;
     if (text) {
       try {
         body = JSON.parse(text);
       } catch {
-        body = null;
+        parseFailed = true;
       }
     }
     if (!response.ok) {
@@ -94,6 +96,14 @@ export function createQaClient(
         response,
         body,
         message: errorMessage(body, response),
+      };
+    }
+    if (parseFailed) {
+      return {
+        ok: false as const,
+        response,
+        body: null,
+        message: "Invalid JSON response",
       };
     }
     return { ok: true as const, response, body, message: "" };

@@ -7,9 +7,10 @@ MCP-by-URL OAuth (`docs/plugins/mcp-by-url.md`).
 
 ## Run local QA
 
-Start the approved local Supabase stack (for example the existing `ipixqa356`
-fixture). Inject credentials with the existing 1Password `iPix-QA` environment;
-never print, commit or paste secret values.
+Start the separate local OAuth compatibility stack on 56421/56422 (the native
+first-party QA fixture on 56521/56522 keeps OAuth disabled). Inject credentials
+with the existing 1Password `iPix-QA` environment; never print, commit or paste
+secret values.
 
 ```sh
 # Use the existing iPix-QA 1Password Environment (find its ID with `op environment list`).
@@ -18,23 +19,25 @@ op run --environment <iPix-QA environment ID> -- \
   env SUPABASE_URL=http://127.0.0.1:56421 bun scripts/ipix-oauth-qa/host.ts
 ```
 
-For an explicitly approved hosted QA target, supply `IPIX_OAUTH_QA_ORIGIN`
-and `IPIX_OAUTH_QA_PROJECT_REF` as well as the matching Supabase URL/key.
-The known production origin and project remain disabled.
+Hosted QA configuration is fail-closed and not supported by this fixture; an
+approved hosted origin/project pair needs a reviewed code change first.
 
-The host refuses non-QA configuration and defaults to
+The host refuses non-QA configuration and listens on
 `http://127.0.0.1:4175`. It serves `/oauth/login`, `/oauth/consent` and
-`/oauth/test-callback`, stores only the browser session token in local storage,
-and validates both the login `next` path and consent `redirect_url` against the
-configured QA origin.
+`/oauth/test-callback`, stores only the browser session token in per-tab
+`sessionStorage`, and validates both the login `next` path and consent
+`redirect_url` against the QA origin. HTML responses send
+`frame-ancestors 'none'`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`.
 
 Then run the existing `scripts/ipix-qa-oauth-browser.mjs` with the approved
-fixture credentials as described in `supabase/tests/README.md`.
+fixture credentials as described in `supabase/tests/README.md`. Playwright
+selects its installed Chromium by default; set `IPIX_QA_CHROME_PATH` only when
+an explicit browser path is required.
 
 ## Security boundaries
 
 - This guard is not authorization. Supabase RLS/RPC checks, MCP resource-audience
   validation and tool permissions remain the enforcement points.
 - The host never logs tokens, passwords or callback query parameters.
-- Hosted QA requires a separately approved deployment and explicit origin plus
-  project reference. It is not proved by this fixture.
+- Hosted QA is disabled in code until a separately reviewed deployment adds an
+  explicit approved origin/project pair. It is not proved by this fixture.

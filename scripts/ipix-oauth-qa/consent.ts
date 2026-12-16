@@ -20,7 +20,11 @@ export interface ConsentControllerDependencies {
   allowedRedirectOrigins: string[];
 }
 
-type Owner = { id: string | null | undefined; busy: boolean };
+type Owner = {
+  id: string | null | undefined;
+  busy: boolean;
+  token?: string;
+};
 
 const withNextParam = (path: string, next: string, origin: string) => {
   const url = new URL(path, origin);
@@ -70,7 +74,7 @@ export class OAuthConsentController {
 
   private redirectToLogin(owner: Owner, signInPath: string) {
     const current = new URL(this.deps.currentUrl());
-    const path = safeNextPath(signInPath, "/auth/login", current.origin);
+    const path = safeNextPath(signInPath, "/oauth/login", current.origin);
     if (!this.isCurrent(owner)) return;
     this.deps.replace(
       withNextParam(
@@ -164,6 +168,8 @@ export class OAuthConsentController {
         return;
       }
 
+      // Bind this authorization to the token that load() verified and displayed.
+      owner.token = token;
       const result = await this.deps.client.oauth.getAuthorizationDetails(
         authorizationId,
         token,
@@ -228,7 +234,7 @@ export class OAuthConsentController {
     this.update({ decision: action, error: null });
     let redirecting = false;
     try {
-      const token = await this.deps.getToken();
+      const token = owner.token;
       if (!this.isCurrent(owner)) return;
       if (!token) {
         this.update({

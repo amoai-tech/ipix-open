@@ -11,59 +11,46 @@ import {
 import { isOAuthEnvironmentEnabled } from "../scripts/ipix-oauth-qa/environment";
 import { safeNextPath } from "../scripts/ipix-oauth-qa/safe-next-path";
 
-const qaProjectRef = "abcdefghijklmnopqrst";
-const qaOrigin = "https://ipix-qa.example.test";
-const hosted = {
-  dev: false,
-  origin: qaOrigin,
-  qaOrigin,
-  qaProjectRef,
-  url: `https://${qaProjectRef}.supabase.co`,
+const localQa = {
+  dev: true,
+  origin: "http://127.0.0.1:4175",
+  url: "http://127.0.0.1:56421",
   key: "sb_publishable_test",
 };
 
 describe("isolated QA OAuth environment", () => {
-  test("explicit HTTPS hosted QA with matching project is allowed", () => {
-    expect(isOAuthEnvironmentEnabled(hosted)).toBe(true);
-  });
   test("existing loopback QA is allowed in development", () => {
-    expect(
-      isOAuthEnvironmentEnabled({
-        dev: true,
-        origin: "http://127.0.0.1:4175",
-        url: "http://127.0.0.1:56421",
-        key: hosted.key,
-      }),
-    ).toBe(true);
+    expect(isOAuthEnvironmentEnabled(localQa)).toBe(true);
   });
   test.each([
-    { qaOrigin: undefined },
-    { qaProjectRef: undefined },
+    { dev: false },
+    { origin: "http://localhost:4175" },
+    { origin: "https://ipix-qa.example.test" },
     { origin: "https://wrong.example.test" },
+    { url: "http://localhost:56421" },
+    { url: "http://127.0.0.1.:56421" },
     { url: "https://wrong.supabase.co" },
     { key: "sb_secret_test" },
     { key: undefined },
     {
-      qaProjectRef: "nvdlhrodvevgwdsneplk",
       url: "https://nvdlhrodvevgwdsneplk.supabase.co",
+      origin: "http://127.0.0.1:4175",
+    },
+    {
+      url: "https://zjaybqqzobhyvknzfrph.supabase.co",
+      origin: "http://127.0.0.1:4175",
     },
     {
       origin: "https://ipix-open-pilot-production.up.railway.app",
-      qaOrigin: "https://ipix-open-pilot-production.up.railway.app",
     },
     {
       origin: "https://ipixai-amo-agency.vercel.app",
-      qaOrigin: "https://ipixai-amo-agency.vercel.app",
     },
-    { origin: "http://qa.example.test", qaOrigin: "http://qa.example.test" },
     {
-      origin: "https://qa.example.test/path",
-      qaOrigin: "https://qa.example.test/path",
+      origin: "https://ipix-open-pilot-production.up.railway.app.",
     },
-    { origin: "https://127.0.0.1", qaOrigin: "https://127.0.0.1" },
-    { url: "http://127.0.0.1:56421", origin: "http://127.0.0.1:4175" },
   ])("fails closed on invalid or production config %#", (overrides) => {
-    expect(isOAuthEnvironmentEnabled({ ...hosted, ...overrides })).toBe(false);
+    expect(isOAuthEnvironmentEnabled({ ...localQa, ...overrides })).toBe(false);
   });
 });
 
@@ -174,6 +161,38 @@ test("signed-out QA user is returned to the QA login with the original request",
   );
 });
 
+test("session verification failure fails closed without redirecting", async () => {
+  const client = baseClient({
+    async getUser() {
+      return { data: null, error: { message: "Unavailable" } };
+    },
+  });
+  const { controller, navigated, replaced } = controllerFixture(client);
+  await controller.setAuthorization("a");
+  expect(controller.state.error).toContain("Unable to verify your QA session");
+  expect(navigated).toEqual([]);
+  expect(replaced).toEqual([]);
+});
+
+test("an already-approved authorization redirects to its callback", async () => {
+  const client = baseClient({
+    oauth: {
+      async getAuthorizationDetails() {
+        return { data: { redirect_url: callbackUrl }, error: null };
+      },
+      async approveAuthorization() {
+        return { data: { redirect_url: callbackUrl }, error: null };
+      },
+      async denyAuthorization() {
+        return { data: { redirect_url: callbackUrl }, error: null };
+      },
+    },
+  });
+  const { controller, navigated } = controllerFixture(client);
+  await controller.setAuthorization("a");
+  expect(navigated).toEqual([callbackUrl]);
+});
+
 test("valid consent loads once and approve navigates only to an allowed origin", async () => {
   const { controller, navigated } = controllerFixture(baseClient());
   await controller.setAuthorization("a");
@@ -181,6 +200,60 @@ test("valid consent loads once and approve navigates only to an allowed origin",
   expect(controller.state.email).toBe("qa@example.test");
   await controller.decide("approve");
   expect(navigated).toEqual([callbackUrl]);
+});
+
+test("approval without a redirect returns an error and unlocks retry", async () => {
+  const client = baseClient({
+    oauth: {
+      async getAuthorizationDetails(id: string) {
+        return { data: detailsFor(id), error: null };
+      },
+      async approveAuthorization() {
+        return { data: {}, error: null };
+      },
+      async denyAuthorization() {
+        return { data: { redirect_url: callbackUrl }, error: null };
+      },
+    },
+  });
+  const { controller, navigated } = controllerFixture(client);
+  await controller.setAuthorization("a");
+  await controller.decide("approve");
+  expect(controller.state.error).toContain("did not return a redirect");
+  expect(controller.state.decision).toBeNull();
+  expect(navigated).toEqual([]);
+});
+
+test("consent submission keeps the token verified for the displayed identity", async () => {
+  let storedToken = "displayed-user";
+  const seen: string[] = [];
+  const client = baseClient({
+    oauth: {
+      async getAuthorizationDetails(id: string, token: string) {
+        seen.push(token);
+        return { data: detailsFor(id), error: null };
+      },
+      async approveAuthorization(_id: string, token: string) {
+        seen.push(token);
+        return { data: { redirect_url: callbackUrl }, error: null };
+      },
+      async denyAuthorization() {
+        return { data: { redirect_url: callbackUrl }, error: null };
+      },
+    },
+  });
+  const controller = new OAuthConsentController({
+    client,
+    getToken: () => storedToken,
+    replace: () => {},
+    navigate: () => {},
+    currentUrl: () => currentConsentUrl,
+    allowedRedirectOrigins: ["http://127.0.0.1:4175"],
+  });
+  await controller.setAuthorization("a");
+  storedToken = "different-user";
+  await controller.decide("approve");
+  expect(seen).toEqual(["displayed-user", "displayed-user"]);
 });
 
 test("rejected approval unlocks the decision and permits an explicit retry", async () => {
@@ -216,13 +289,17 @@ test("a stale decision cannot navigate or unlock a newer authorization", async (
     data: { redirect_url: string };
     error: null;
   }>();
+  let calls = 0;
   const client = baseClient({
     oauth: {
       async getAuthorizationDetails(id: string) {
         return { data: detailsFor(id), error: null };
       },
       async approveAuthorization() {
-        return pending.promise;
+        calls++;
+        return calls === 1
+          ? pending.promise
+          : { data: { redirect_url: callbackUrl }, error: null };
       },
       async denyAuthorization() {
         return { data: { redirect_url: callbackUrl }, error: null };
@@ -237,6 +314,8 @@ test("a stale decision cannot navigate or unlock a newer authorization", async (
   await stale;
   expect(navigated).toEqual([]);
   expect(controller.state.details?.authorization_id).toBe("b");
+  await controller.decide("approve");
+  expect(navigated).toEqual([callbackUrl]);
 });
 
 test("a stale load cannot redirect a newer authorization", async () => {
@@ -322,6 +401,7 @@ test("QA REST client sends publishable-key headers and maps auth errors", async 
   );
   const headers = calls[0]?.init?.headers as Record<string, string> | undefined;
   expect(headers?.apikey).toBe("sb_publishable_test");
+  expect(calls[0]?.init?.signal).toBeInstanceOf(AbortSignal);
 
   const unauthorized = createQaClient(
     { url: "http://127.0.0.1:56421", key: "sb_publishable_test" },
@@ -330,6 +410,19 @@ test("QA REST client sends publishable-key headers and maps auth errors", async 
   expect(await unauthorized.getUser("expired")).toEqual({
     data: { user: null },
     error: null,
+  });
+
+  const malformed = createQaClient(
+    { url: "http://127.0.0.1:56421", key: "sb_publishable_test" },
+    async () =>
+      new Response("not-json", {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+  );
+  expect(await malformed.getUser("token")).toEqual({
+    data: null,
+    error: { message: "Invalid JSON response" },
   });
 });
 

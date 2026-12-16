@@ -1,15 +1,17 @@
 import type { McpServer } from "npm:@modelcontextprotocol/server@2.0.0";
 
-import { jsonResult } from "./result.ts";
+import { resolveMembership } from "./membership.ts";
+import { errorResult, jsonResult } from "./result.ts";
 import type { ToolContext } from "./types.ts";
 
 // Answers from verified claims, demonstrating that every tool runs as the
-// signed-in user. client_id is present for OAuth tokens and null for ordinary
-// product sessions.
+// signed-in user. The MCP gate admits only approved OAuth clients, so a
+// client_id should be present; keep the defensive fallback for direct tests.
 export function registerWhoamiTool(
   server: McpServer,
-  { userClaims, jwtClaims }: ToolContext,
+  context: ToolContext,
 ): void {
+  const { userClaims, jwtClaims } = context;
   const clientId =
     typeof jwtClaims?.client_id === "string" && jwtClaims.client_id
       ? jwtClaims.client_id
@@ -19,19 +21,26 @@ export function registerWhoamiTool(
     "whoami",
     {
       description:
-        "Return the signed-in user's identity and OAuth client id, when present.",
+        "Return the signed-in organization member's identity and OAuth client id.",
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
         openWorldHint: false,
       },
     },
-    () =>
-      jsonResult({
+    async () => {
+      const membership = await resolveMembership(context);
+      if (!membership.ok) {
+        return membership.reason === "read_failed"
+          ? errorResult("Unable to read authorized records.")
+          : errorResult("Current organization membership required.");
+      }
+      return jsonResult({
         id: userClaims.id,
-        email: userClaims.email ?? null,
         role: userClaims.role ?? null,
         client_id: clientId,
-      }),
+        org_id: membership.orgId,
+      });
+    },
   );
 }

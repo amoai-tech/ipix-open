@@ -4,7 +4,7 @@ Local Auth image `supabase/gotrue:v2.198.0`, pinned CLI 3.2.0. The real Chromium
 
 ## Current canonical QA boundary — December 7
 
-PR #16 now supplies the two genuine synthetic customers on 127.0.0.1:56421 with the canonical identity migration. Use that local fixture only for current integration, not the historical legacy QA SQL below. Only brand tools plus whoami are registered; campaigns, legacy bookings and assets are intentionally unavailable. No direct database policy or resource audience change is implied. Native OpenBot authentication and signed OAuth integration remain blocked until IPI-1490/1504 and exact resource support are proven. The old SQL scenarios below are historical compatibility experiments, not current acceptance tests.
+PR #16 supplies the two genuine synthetic customers on the native first-party QA fixture at 127.0.0.1:56521 (PostgreSQL 56522); external OAuth remains disabled there. The signed-OAuth compatibility experiment uses the separate 56421/56422 stack described below. Use the correct local fixture for the test you are running, never a hosted target, and never enable OAuth on the native or hosted fixtures. Only brand tools plus whoami are registered; campaigns, legacy bookings and assets are intentionally unavailable. No database policy or resource audience change is implied. Native OpenBot authentication and signed OAuth integration remain blocked until IPI-1490/1504 and exact resource support are proven.
 
 # iPix custom MCP — disposable RLS regression
 
@@ -112,7 +112,7 @@ without first-party regression evidence.
   oauth-challenge.deno.ts contract uses an ephemeral test-only ES256 key and
   rejects missing/wrong issuers; no live issuer support is implied.
 - ADAPT: https://react.dev/learn/synchronizing-with-effects — invalidate stale
-  asynchronous completions in use-oauth-consent.ts. Each committed authorization
+  asynchronous completions in scripts/ipix-oauth-qa/consent.ts. Each committed authorization
   owns its pending decision; stale success/error/throw cannot redirect or unlock
   a newer decision. Already submitted server decisions are not canceled.
 - REFERENCE ONLY: QA catalog inspection confirms legacy public.shoots has
@@ -174,12 +174,12 @@ registration, PKCE, per-user sign-in, encrypted per-user tokens and refresh
 (`docs/plugins/mcp-by-url.md`). Customer OAuth must use that native path, not
 the QA fixture.
 
-The isolated fixture in `scripts/ipix-oauth-qa/` keeps the previously reviewed
-guard for loopback QA and explicit hosted QA configuration. Default loopback QA
-uses `http://127.0.0.1:4175` with the local Supabase project on
-`http://127.0.0.1:56421`; the known production origin/project remain disabled.
-This is a deployment guard, not a replacement for server-side authorization or
-RLS. The fixture is not deployed.
+The isolated fixture in `scripts/ipix-oauth-qa/` fails closed to loopback QA:
+`http://127.0.0.1:4175` with the local OAuth compatibility project on
+`http://127.0.0.1:56421`. Hosted configuration is rejected until an approved
+origin/project pair is added in a reviewed change; the known production
+origin/project remain disabled. This is a deployment guard, not a replacement
+for server-side authorization or RLS. The fixture is not deployed.
 
 Do not enable the OAuth server on any hosted project until the reviewed
 client-aware RLS/RPC boundary, direct Data API denial, identity binding and

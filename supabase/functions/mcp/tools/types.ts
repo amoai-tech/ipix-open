@@ -1,8 +1,9 @@
 import type { SupabaseContext } from "npm:@supabase/server@1";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.108.2";
 
-// Only expose the user-scoped client and verified identity to tools. Keeping
-// supabaseAdmin out of this type makes bypassing RLS an explicit design choice.
+// Tools receive the user-scoped client and verified identity built by
+// withSupabase({ auth: "user" }) in handler.ts. This type documents that
+// boundary; it does not itself construct or prove the scoping.
 export type ToolContext = {
   supabase: SupabaseClient;
   userClaims: NonNullable<SupabaseContext["userClaims"]>;

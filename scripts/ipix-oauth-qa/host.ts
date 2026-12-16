@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import {
   isOAuthEnvironmentEnabled,
   type OAuthEnvironment,
@@ -6,8 +7,7 @@ import {
 const env = process.env;
 const url = env.SUPABASE_URL?.trim();
 const key = env.SUPABASE_PUBLISHABLE_KEY?.trim();
-const configuredOrigin = env.IPIX_OAUTH_QA_ORIGIN?.trim();
-const origin = configuredOrigin ?? "http://127.0.0.1:4175";
+const origin = "http://127.0.0.1:4175";
 
 if (!url || !key) {
   console.error(
@@ -17,12 +17,10 @@ if (!url || !key) {
 }
 
 const environment: OAuthEnvironment = {
-  dev: url === "http://127.0.0.1:56421",
+  dev: true,
   origin,
   url,
   key,
-  qaOrigin: configuredOrigin,
-  qaProjectRef: env.IPIX_OAUTH_QA_PROJECT_REF?.trim(),
 };
 
 if (!isOAuthEnvironmentEnabled(environment)) {
@@ -32,7 +30,7 @@ if (!isOAuthEnvironmentEnabled(environment)) {
   process.exit(1);
 }
 
-const entry = new URL("./browser.ts", import.meta.url).pathname;
+const entry = join(import.meta.dir, "browser.ts");
 const build = await Bun.build({
   entrypoints: [entry],
   target: "browser",
@@ -68,7 +66,7 @@ const page = `<!doctype html>
 
 const server = Bun.serve({
   hostname: "127.0.0.1",
-  port: Number(env.PORT) || 4175,
+  port: Number(new URL(origin).port),
   fetch(request) {
     const pathname = new URL(request.url).pathname;
     if (pathname === "/oauth-qa.js") {
@@ -91,6 +89,9 @@ const server = Bun.serve({
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store",
+          "Content-Security-Policy": "frame-ancestors 'none'",
+          "X-Frame-Options": "DENY",
+          "Referrer-Policy": "no-referrer",
         },
       });
     }

@@ -1,7 +1,6 @@
 import type { McpServer } from "npm:@modelcontextprotocol/server@2.0.0";
-
-import type { ToolContext } from "./types.ts";
 import { registerFashionTools } from "./fashion.ts";
+import type { ToolContext } from "./types.ts";
 import { registerWhoamiTool } from "./whoami.ts";
 
 export type { ToolContext } from "./types.ts";

@@ -99,7 +99,7 @@ function renderLogin() {
         email.input.value,
         password.input.value,
       );
-      window.localStorage.setItem(SESSION_KEY, result.accessToken);
+      window.sessionStorage.setItem(SESSION_KEY, result.accessToken);
       window.location.assign(
         `${target.pathname}${target.search}${target.hash}`,
       );
@@ -198,7 +198,7 @@ function renderConsentPage() {
   );
   const controller = new OAuthConsentController({
     client,
-    getToken: () => window.localStorage.getItem(SESSION_KEY),
+    getToken: () => window.sessionStorage.getItem(SESSION_KEY),
     replace: (url) => {
       window.location.replace(url);
     },

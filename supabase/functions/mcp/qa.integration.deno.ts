@@ -47,12 +47,10 @@ Deno.test({
     // Negative-only runs still need a valid configuration to test token denial.
     Deno.env.set(
       "MCP_ALLOWED_CLIENT_IDS",
-      expectedClient ?? "qa-negative-only-client",
+      expectedClient || "qa-negative-only-client",
     );
-    const handler = createRequestHandler({
-      resourceServer: resource,
-      authorizationServer: `${url}/auth/v1`,
-    });
+    Deno.env.set("MCP_AUTH_ISSUER", `${url}/auth/v1`);
+    const handler = createRequestHandler({ resourceServer: resource });
     let id = 0;
     async function call(
       method: string,
@@ -87,15 +85,23 @@ Deno.test({
     }
     const noAuth = await call("tools/list");
     assert(
-      noAuth.status === 401,
-      `No token: expected 401, got ${noAuth.status}`,
+      noAuth.status === 401 &&
+        noAuth.challenge?.includes(
+          `resource_metadata="${resource}/oauth-protected-resource"`,
+        ),
+      `No token: expected 401 with resource metadata, got ${noAuth.status}`,
     );
     const bad = await call("tools/list", {}, "invalid-token");
     assert(
       bad.status === 401 || bad.status === 403,
       `Invalid token accepted: ${bad.status}`,
     );
-    const actors: { token: string; brand: string; id: string }[] = [];
+    const actors: {
+      token: string;
+      brand: string;
+      id: string;
+      approved: boolean;
+    }[] = [];
     for (const email of [
       "ipi1084-owner-a@ipix.test",
       "ipi1084-orgb@ipix.test",
@@ -121,10 +127,15 @@ Deno.test({
       // Establish fixture truth separately via the user-scoped Data API.
       const { data: rows, error: readError } = await client
         .from("brands")
-        .select("id")
+        .select("id,approved_profile_at")
         .limit(3);
       assert(!readError && rows?.length === 1, "Expected one QA fixture brand");
-      actors.push({ token, brand: rows[0].id, id: data.session.user.id });
+      actors.push({
+        token,
+        brand: rows[0].id,
+        id: data.session.user.id,
+        approved: rows[0].approved_profile_at !== null,
+      });
     }
     assert(
       actors[0].brand !== actors[1].brand && actors[0].id !== actors[1].id,
@@ -201,9 +212,8 @@ Deno.test({
               oauthToken,
             );
             assert(
-              reply.status !== 200 ||
-                reply.body?.error ||
-                reply.body?.result?.isError,
+              reply.status === 200 &&
+                (reply.body?.error || reply.body?.result?.isError),
               `Unsupported tool unexpectedly available: ${name}`,
             );
           }
@@ -222,11 +232,19 @@ Deno.test({
             { name: "get_brand_profile", arguments: { brand_id: actor.brand } },
             oauthToken,
           );
-          assert(
-            ownProfile.body?.result?.structuredContent?.brand?.id ===
-              actor.brand,
-            "Own OAuth brand profile unavailable",
-          );
+          if (actor.approved) {
+            assert(
+              ownProfile.body?.result?.structuredContent?.brand?.id ===
+                actor.brand,
+              "Own approved OAuth brand profile unavailable",
+            );
+          } else {
+            assert(
+              ownProfile.body?.result?.isError &&
+                !ownProfile.body.result.structuredContent,
+              "Unapproved OAuth brand profile leaked",
+            );
+          }
           const foreign = await call(
             "tools/call",
             { name: "get_brand_profile", arguments: { brand_id: other.brand } },

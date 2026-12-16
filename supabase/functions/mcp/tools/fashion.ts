@@ -1,22 +1,8 @@
 import type { McpServer } from "npm:@modelcontextprotocol/server@2.0.0";
 import { z } from "npm:zod@4.4.3";
+import { resolveMembership } from "./membership.ts";
 import { errorResult, jsonResult } from "./result.ts";
 import type { ToolContext } from "./types.ts";
-
-// Adapted from ipixai src/mastra/server-auth.ts and src/lib/auth/runtime-org.ts.
-// Use the verified request identity, never tool arguments or model-provided org IDs.
-export async function resolveMembership({ supabase, userClaims }: ToolContext) {
-  if (userClaims.role !== "authenticated" || !userClaims.id) return null;
-  const { data, error } = await supabase
-    .from("org_members")
-    .select("org_id")
-    .eq("user_id", userClaims.id)
-    .limit(2);
-  if (error || data?.length !== 1) return null;
-  return z.uuid().safeParse(data[0].org_id).success
-    ? (data[0].org_id as string)
-    : null;
-}
 
 const readOnly = {
   readOnlyHint: true,
@@ -40,17 +26,19 @@ export function registerFashionTools(
   server.registerTool(
     "list_my_brands",
     {
-      description: "List brands in the signed-in user’s current organization.",
+      description:
+        "List brands the signed-in user is authorized to read in their current organization.",
       inputSchema: page,
       annotations: readOnly,
     },
     async ({ limit }) => {
-      const org = await resolveMembership(context);
-      if (!org) return denied();
+      const membership = await resolveMembership(context);
+      if (!membership.ok)
+        return membership.reason === "read_failed" ? readFailed() : denied();
       const { data, error } = await supabase
         .from("brands")
         .select(brandFields)
-        .eq("org_id", org)
+        .eq("org_id", membership.orgId)
         .order("id")
         .limit(limit);
       return error ? readFailed() : jsonResult({ brands: data });
@@ -60,18 +48,20 @@ export function registerFashionTools(
     "get_brand_profile",
     {
       description:
-        "Read authorized brand profile summary and approval metadata, excluding drafts and private fields.",
+        "Read the authorized organization's approved brand profile summary and approval metadata. Draft AI profile fields and private fields are not projected.",
       inputSchema: profile,
       annotations: readOnly,
     },
     async ({ brand_id }) => {
-      const org = await resolveMembership(context);
-      if (!org) return denied();
+      const membership = await resolveMembership(context);
+      if (!membership.ok)
+        return membership.reason === "read_failed" ? readFailed() : denied();
       const { data, error } = await supabase
         .from("brands")
         .select(brandFields)
-        .eq("org_id", org)
+        .eq("org_id", membership.orgId)
         .eq("id", brand_id)
+        .not("approved_profile_at", "is", null)
         .maybeSingle();
       return error
         ? readFailed()

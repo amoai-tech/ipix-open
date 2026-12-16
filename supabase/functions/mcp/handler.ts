@@ -47,7 +47,8 @@ const SERVER_DESCRIPTION = readTextEnv(
 
 const SERVER_INSTRUCTIONS =
   `${SERVER_DESCRIPTION} ` +
-  "Every tool runs as the signed-in Supabase user, so role grants and Row Level Security apply. " +
+  "Tools are intended to run as the signed-in Supabase user through a request-scoped client. " +
+  "Role grants and Row Level Security are the intended authorization boundary; deployment certification must verify them. " +
   "Call tools/list to discover what this project exposes, and read a tool's description and " +
   "annotations before calling it. The fashion tools are read-only.";
 
@@ -110,11 +111,17 @@ function handleMcp(
   return handler.fetch(request);
 }
 
-// Keep the default Edge metadata behavior. Explicit URLs are used only by the isolated test harness.
+// Discovery and token validation use deployment configuration (MCP_RESOURCE_URL,
+// MCP_AUTH_ISSUER or the project URL), never request headers or JWT claims.
 export function createRequestHandler(
-  oauth?: Parameters<typeof withOAuthProtectedResource>[0],
+  options: { resourceServer?: string } = {},
 ) {
-  const resource = readTextEnv("MCP_RESOURCE_URL", "");
+  const envResource = readTextEnv("MCP_RESOURCE_URL", "");
+  const resource = isValidMcpResource(envResource)
+    ? envResource
+    : isValidMcpResource(options.resourceServer ?? "")
+      ? (options.resourceServer as string)
+      : "";
   // Trust deployment configuration, never request Host/forwarded headers or JWT claims.
   // Public URL is needed for self-hosted stacks using an internal gateway URL.
   const projectUrl = readTextEnv(
@@ -132,12 +139,9 @@ export function createRequestHandler(
   return pipeline(
     [
       withOAuthProtectedResource({
-        ...oauth,
         authorizationServer: issuer,
         // Discovery and audience validation share one trusted configured URI.
-        resourceServer: isValidMcpResource(resource)
-          ? resource
-          : oauth?.resourceServer,
+        resourceServer: isValidMcpResource(resource) ? resource : undefined,
       }),
       withSupabase({ auth: "user", issuer, cors: { headers: CORS_HEADERS } }),
     ],
