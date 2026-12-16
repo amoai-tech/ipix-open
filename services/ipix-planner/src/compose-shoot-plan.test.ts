@@ -371,3 +371,59 @@ test("shoot type ties and reference-based channel formats remain deterministic",
     }).success,
   ).toBe(false);
 });
+
+test("Maaji model draft uses both channels without confirming details or hiding overspend", async () => {
+  const request = {
+    ...input,
+    channels: ["shopify", "instagram_feed"] as const,
+    shootName: "Maaji",
+    brief: "Six looks for Shopify and Instagram",
+    budgetCeiling: 5000,
+  };
+  const draft = await composeShootPlan(
+    { ...request, channels: [...request.channels] },
+    fixtureReaders,
+    "model",
+  );
+  expect(draft.shootName.status).toBe("assumed");
+  expect(draft.brief.status).toBe("assumed");
+  expect(draft.objective.status).toBe("assumed");
+  expect(draft.status).toBe("needs_input");
+  expect(draft.missingInputs.join(" ")).toContain("Look 6");
+  expect(draft.missingInputs.join(" ")).toContain("instagram_feed");
+  expect(draft.referencesUsed).toHaveLength(5);
+  expect(draft.budgetResult.currency).toBe("USD");
+  expect(draft.budgetResult.total).toBe(4680);
+  expect(draft.budgetCeiling).toBe(5000);
+  expect(draft.deliverablesResult.totalAssets).toBe(22);
+  const foreign = await composeShootPlan(
+    { ...input, currency: "EUR" },
+    fixtureReaders,
+  );
+  expect(foreign.budgetResult.total).toBeUndefined();
+  expect(foreign.missingInputs).toContain("Provide all rates in EUR");
+  const over = await composeShootPlan(
+    { ...input, budgetCeiling: 4000 },
+    fixtureReaders,
+  );
+  expect(
+    ShootPlanSchema.safeParse({ ...draft, referencesUsed: [] }).success,
+  ).toBe(false);
+  expect(
+    ShootPlanSchema.safeParse({
+      ...over,
+      status: "complete",
+      shootName: { status: "confirmed", source: "operator", value: "Maaji" },
+    }).success,
+  ).toBe(false);
+  expect(over.missingInputs.join(" ")).toContain("4000 USD");
+  for (const extra of [
+    { budgetCeiling: -1 },
+    { budgetCeiling: 5000, currency: undefined },
+    { currency: "XYZ" },
+  ]) {
+    expect(
+      ComposeShootPlanInputSchema.safeParse({ ...input, ...extra }).success,
+    ).toBe(false);
+  }
+});

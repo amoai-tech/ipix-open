@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  assumedField,
   confirmedField,
   needsInputField,
   ScheduleDateSchema,
@@ -30,7 +31,7 @@ import type {
 } from "./shot-list-from-references";
 
 /**
- * Deterministic, unregistered planning core. Each invocation receives its
+ * Deterministic, draft-only planning core. Each invocation receives its
  * reference readers explicitly. The future trusted server boundary must
  * authenticate the actor and authorize those readers before calling this
  * function; neither model inputs nor these reader types establish identity.
@@ -60,6 +61,7 @@ const ComposeShootPlanInputSchema = z
     studioType: z.enum(["rental", "owned", "location", "outdoor"]).optional(),
     shootDays: z.number().int().min(1).max(365).optional(),
     currency: CurrencySchema.optional(),
+    budgetCeiling: z.number().positive().optional(),
     location: z.string().max(MAX_TEXT_LENGTH).optional(),
     lighting: z.string().max(MAX_TEXT_LENGTH).optional(),
     setBackground: z.string().max(MAX_TEXT_LENGTH).optional(),
@@ -73,6 +75,11 @@ const ComposeShootPlanInputSchema = z
     campaignContext: z.string().max(MAX_TEXT_LENGTH).optional(),
     risks: z.array(z.string().max(MAX_TEXT_LENGTH)).max(50).optional(),
   })
+  .refine(
+    (input) =>
+      input.budgetCeiling === undefined || input.currency !== undefined,
+    { path: ["currency"], message: "Specify a currency for the ceiling" },
+  )
   .refine(
     ({ scheduleStartDate, scheduleEndDate }) =>
       !scheduleStartDate ||
@@ -117,6 +124,7 @@ function positiveCount(count: number | undefined): number | undefined {
 export async function composeShootPlan(
   rawInput: ComposeShootPlanInput,
   readers: ShootPlanReaders,
+  origin: "operator" | "model" = "operator",
 ): Promise<ShootPlan> {
   const input = ComposeShootPlanInputSchema.parse(rawInput);
   const planDeliverables = createPlanDeliverables(readers.loadChannelSpecs);
@@ -158,7 +166,7 @@ export async function composeShootPlan(
     if (recommended && recommended !== input.shootType) {
       shootTypeResult.warnings = [
         ...shootTypeResult.warnings,
-        `Operator-specified shootType "${input.shootType}" overrides the recommender's independent suggestion "${recommended}".`,
+        `Requested shootType "${input.shootType}" overrides the recommender's independent suggestion "${recommended}".`,
       ];
     }
   }
@@ -239,38 +247,39 @@ export async function composeShootPlan(
     ),
   );
 
+  function provided<T>(value: T) {
+    return origin === "model"
+      ? assumedField(value, "model")
+      : confirmedField(value);
+  }
   const shootName = input.shootName
-    ? confirmedField(input.shootName)
+    ? provided(input.shootName)
     : needsInputField<string>();
-  const brief = input.brief
-    ? confirmedField(input.brief)
-    : needsInputField<string>();
+  const brief = input.brief ? provided(input.brief) : needsInputField<string>();
   const objective = input.objective
-    ? confirmedField(input.objective)
+    ? provided(input.objective)
     : needsInputField<string>();
   const mediaType = input.mediaType
-    ? confirmedField(input.mediaType)
+    ? provided(input.mediaType)
     : needsInputField<"photo" | "video" | "both">();
   const location = input.location
-    ? confirmedField(input.location)
+    ? provided(input.location)
     : needsInputField<string>();
   const lighting = input.lighting
-    ? confirmedField(input.lighting)
+    ? provided(input.lighting)
     : needsInputField<string>();
   const setBackground = input.setBackground
-    ? confirmedField(input.setBackground)
+    ? provided(input.setBackground)
     : needsInputField<string>();
   const talent = input.talent
-    ? confirmedField(input.talent)
+    ? provided(input.talent)
     : needsInputField<string>();
-  const crew = input.crew
-    ? confirmedField(input.crew)
-    : needsInputField<string>();
+  const crew = input.crew ? provided(input.crew) : needsInputField<string>();
   const studio = input.studio
-    ? confirmedField(input.studio)
+    ? provided(input.studio)
     : needsInputField<string>();
   const equipment = input.equipment
-    ? confirmedField(input.equipment)
+    ? provided(input.equipment)
     : needsInputField<string>();
   // A schedule is only "confirmed" once both dates are known — notes alone
   // (or a single date) is a real partial input, but reporting it as
@@ -278,7 +287,7 @@ export async function composeShootPlan(
   // schedule is actually still missing a required date.
   const schedule =
     input.scheduleStartDate && input.scheduleEndDate
-      ? confirmedField({
+      ? provided({
           startDate: input.scheduleStartDate,
           endDate: input.scheduleEndDate,
           notes: input.scheduleNotes,
@@ -289,7 +298,7 @@ export async function composeShootPlan(
           notes?: string;
         }>();
   const campaignContext = input.campaignContext
-    ? confirmedField(input.campaignContext)
+    ? provided(input.campaignContext)
     : needsInputField<string>();
 
   const localMissingInputs = (
@@ -307,7 +316,7 @@ export async function composeShootPlan(
       ["schedule", schedule],
     ] as const
   )
-    .filter(([, field]) => field.status === "needs_input")
+    .filter(([, field]) => field.status !== "confirmed")
     .map(([name]) => name);
   // Brief and campaign context are optional; absence is not a required gap.
   // Both remain typed PlanFields rather than invented confirmed facts.
@@ -320,6 +329,15 @@ export async function composeShootPlan(
     ...budgetResult.missingInputs,
     ...localMissingInputs,
   ];
+  if (
+    input.budgetCeiling !== undefined &&
+    budgetResult.total !== undefined &&
+    budgetResult.total > input.budgetCeiling
+  ) {
+    missingInputs.push(
+      `Revise estimate above ceiling of ${input.budgetCeiling} USD`,
+    );
+  }
   const warnings = [
     ...shootTypeResult.warnings,
     ...deliverablesResult.warnings,
@@ -340,9 +358,7 @@ export async function composeShootPlan(
     referenceGapWarnings.length === 0 &&
     budgetResult.status === "ok";
   const status =
-    toolsComplete && localMissingInputs.length === 0
-      ? "complete"
-      : "needs_input";
+    toolsComplete && missingInputs.length === 0 ? "complete" : "needs_input";
 
   const plan: ShootPlan = {
     channels,
@@ -351,6 +367,7 @@ export async function composeShootPlan(
     deliverablesResult,
     shotListResult,
     budgetResult,
+    budgetCeiling: input.budgetCeiling,
     shootName,
     brief,
     objective,

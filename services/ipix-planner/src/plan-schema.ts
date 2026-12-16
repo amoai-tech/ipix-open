@@ -105,10 +105,11 @@ export const ShootPlanSchema = z
     // shots from yet — an explicit reference gap, never a fabricated shot list.
     shotListResult: GenerateShotListDraftOutputSchema.nullable(),
     budgetResult: EstimateShootBudgetOutputSchema,
+    budgetCeiling: z.number().positive().optional(),
 
     // Sections no TOOL-001 tool computes. Each is confirmed only when the
     // operator's own request explicitly supplied it (via composeShootPlan's
-    // input schema) — otherwise needs_input. Never assumed/invented.
+    // input schema) — model suggestions remain assumptions.
     shootName: planField(z.string().trim().min(1).max(MAX_TEXT_LENGTH)).default(
       { status: "needs_input" },
     ),
@@ -149,6 +150,33 @@ export const ShootPlanSchema = z
     };
   })
   .superRefine((plan, ctx) => {
+    if (
+      plan.status === "complete" &&
+      plan.budgetCeiling !== undefined &&
+      (plan.budgetResult.total === undefined ||
+        plan.budgetResult.total > plan.budgetCeiling)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["budgetResult"],
+        message: "A complete plan requires an estimate within the ceiling",
+      });
+    }
+    const shots = plan.shotListResult?.shots ?? [];
+    if (
+      shots.length !== plan.referencesUsed.length ||
+      shots.some(
+        (shot, i) =>
+          shot.referenceId !== plan.referencesUsed[i]?.id ||
+          shot.angle !== plan.referencesUsed[i]?.angle,
+      )
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["referencesUsed"],
+        message: "Sources must match the proposed shots",
+      });
+    }
     // Match the existing save_approved_shoot SQL contract without writing.
     if (
       plan.shootTypeResult.shootType !== undefined &&

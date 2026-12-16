@@ -580,6 +580,17 @@ export const estimateShootBudget = createTool({
     } = input;
 
     const missingInputs: string[] = [];
+    // Never relabel the USD starter rates as a foreign currency.
+    if (
+      currency &&
+      currency !== DEFAULT_CURRENCY &&
+      (rates?.crewDayRate === undefined ||
+        rates.studioDayRate === undefined ||
+        rates.equipmentDayRate === undefined ||
+        rates.postPerAsset === undefined)
+    ) {
+      missingInputs.push(`Provide all rates in ${currency}`);
+    }
     if (crewCount === undefined) missingInputs.push("crewCount");
     if (studioType === undefined) missingInputs.push("studioType");
     if (shotCount === undefined) missingInputs.push("shotCount");
