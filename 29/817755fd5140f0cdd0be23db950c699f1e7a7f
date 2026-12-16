@@ -1,0 +1,14 @@
+app/tests/sidebar-current-row.test.tsx
+  h_d6ab5cbf015cfa 159,162-166,168-183,185,199-200,203-205,222,233-239,242-246,248
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "29817755fd5140f0cdd0be23db950c699f1e7a7f",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
