@@ -2,7 +2,13 @@ import { expect, test } from "bun:test";
 import { getRemoteAgents } from "@ag-ui/mastra";
 import { MastraClient } from "@mastra/client-js";
 import { createHonoServer } from "@mastra/deployer/server";
-import { createPlanner, mastra, plannerId } from "./index";
+import type { ChannelSpec } from "../planning";
+import {
+  createPlanner,
+  MAX_REQUEST_BODY_BYTES,
+  mastra,
+  plannerId,
+} from "./index";
 
 const headers = { authorization: "Bearer fixture-key" };
 const stream = `/api/agents/${plannerId}/stream`;
@@ -61,18 +67,22 @@ test("native discovery is protected and service credentials alone cannot run or 
 test("isolated native AG-UI stream carries guidance once per model call and returns a draft", async () => {
   const old = process.env.BOT_KEY;
   const prompts: string[] = [];
-  const started = Promise.withResolvers<void>();
-  const stopped = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<boolean>();
+  const stopped = Promise.withResolvers<boolean>();
   const gateway = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
       prompts.push(JSON.stringify((await req.json()).messages));
       if (prompts.length === 3) {
-        started.resolve();
-        req.signal.addEventListener("abort", () => stopped.resolve(), {
-          once: true,
-        });
+        started.resolve(true);
+        req.signal.addEventListener(
+          "abort",
+          () => {
+            stopped.resolve(true);
+          },
+          { once: true },
+        );
         await Promise.race([stopped.promise, Bun.sleep(2500)]);
       }
       const first = prompts.length === 1;
@@ -115,34 +125,41 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
       });
     },
   });
-  const fixture = createPlanner(async (req) => {
-    if (req.headers.has("x-wrong-actor")) return null;
-    return {
-      actor: "a",
-      organization: "org",
-      thread: "thread",
-      resource: "resource",
-      gateway: { url: gateway.url.href, token: "fixture", model: "fixture" },
-      guidance: [
-        { description: "OpenBot standing role", value: "ROLE_PROBE" },
-        { description: "OpenBot granted tools guidance", value: "TOOLS_PROBE" },
-      ],
-      readers: {
-        loadChannelSpecs: async () => new Map(),
-        loadTrustedShotReferences: async () => [],
-      },
-    };
-  });
-  const app = await createHonoServer(fixture, {
-    tools: {},
-    browserStream: false,
-  });
-  const server = Bun.serve({
-    port: 0,
-    hostname: "127.0.0.1",
-    fetch: (req) => app.fetch(req),
-  });
+  let server: ReturnType<typeof Bun.serve> | undefined;
   try {
+    const fixture = createPlanner((req) => {
+      if (req.headers.has("x-wrong-actor")) return null;
+      return {
+        actor: "a",
+        organization: "org",
+        thread: "thread",
+        resource: "resource",
+        gateway: { token: "fixture", model: "fixture" },
+        guidance: req.headers.has("x-missing-role")
+          ? []
+          : [
+              { description: "OpenBot standing role", value: "ROLE_PROBE" },
+              {
+                description: "OpenBot granted tools guidance",
+                value: "TOOLS_PROBE",
+              },
+            ],
+        readers: {
+          loadChannelSpecs: () => Promise.resolve(new Map()),
+          loadTrustedShotReferences: () => Promise.resolve([]),
+        },
+      };
+    }, gateway.url);
+    const app = await createHonoServer(fixture, {
+      tools: {},
+      browserStream: false,
+    });
+    server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: (req) => app.fetch(req),
+    });
+    const listener = server;
     process.env.BOT_KEY = "fixture-key";
     for (const [resource, thread, foreign] of [
       ["foreign", "thread", false],
@@ -164,9 +181,102 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
       });
       expect(response.status).toBe(403);
     }
+    expect(
+      (
+        await app.request(stream, {
+          method: "POST",
+          headers: {
+            ...headers,
+            "x-missing-role": "yes",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            messages: ["draft"],
+            memory: { resource: "resource", thread: "thread" },
+            runId: "test",
+          }),
+        })
+      ).status,
+    ).toBe(403);
+
+    const validRunBody = {
+      messages: [{ id: "m1", role: "user", content: "Draft Maaji" }],
+      memory: { resource: "resource", thread: "thread" },
+      runId: "test",
+    };
+    const post = (body: string) =>
+      app.request(stream, {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body,
+      });
+    expect(
+      (
+        await post(
+          JSON.stringify({
+            ...validRunBody,
+            messages: [
+              {
+                id: "m1",
+                role: "user",
+                content: "x".repeat(MAX_REQUEST_BODY_BYTES),
+              },
+            ],
+          }),
+        )
+      ).status,
+    ).toBe(413);
+    expect(
+      (
+        await post(
+          JSON.stringify({
+            ...validRunBody,
+            messages: Array.from({ length: 51 }, (_, index) => ({
+              id: `m${index}`,
+              role: "user",
+              content: "x",
+            })),
+          }),
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await post(
+          JSON.stringify({
+            ...validRunBody,
+            messages: [
+              {
+                id: "m1",
+                role: "user",
+                content: "x".repeat(16_001),
+              },
+            ],
+          }),
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await post(
+          JSON.stringify({
+            ...validRunBody,
+            requestContext: {
+              "ag-ui": {
+                context: Array.from({ length: 21 }, () => ({
+                  description: "OpenBot standing role",
+                  value: "v",
+                })),
+              },
+            },
+          }),
+        )
+      ).status,
+    ).toBe(403);
     expect(prompts).toHaveLength(0);
+
     const mastraClient = new MastraClient({
-      baseUrl: server.url.origin,
+      baseUrl: listener.url.origin,
       headers,
       retries: 0,
     });
@@ -174,7 +284,7 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
       mastraClient,
       resourceId: "resource",
     });
-    const agent = agents[plannerId];
+    const agent = agents["production-planner"];
     agent.threadId = "thread";
     agent.messages = [{ id: "m1", role: "user", content: "Draft Maaji" }];
     const events: string[] = [];
@@ -210,9 +320,187 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
     ).toBe(true);
     expect(prompts).toHaveLength(3);
   } finally {
-    server.stop(true);
+    server?.stop(true);
     gateway.stop(true);
     if (old === undefined) delete process.env.BOT_KEY;
     else process.env.BOT_KEY = old;
   }
 }, 15000);
+
+test("Stop during reader execution aborts the reader and prevents later reference reads", async () => {
+  const old = process.env.BOT_KEY;
+  let modelCalls = 0;
+  const gateway = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req) {
+      modelCalls++;
+      await req.json().catch(() => null);
+      const first = modelCalls === 1;
+      const delta = first
+        ? {
+            role: "assistant",
+            tool_calls: [
+              {
+                index: 0,
+                id: "call_1",
+                type: "function",
+                function: {
+                  name: "composeShootPlan",
+                  arguments: JSON.stringify({
+                    channels: ["shopify"],
+                    shootName: "Maaji",
+                  }),
+                },
+              },
+            ],
+          }
+        : { role: "assistant", content: "Draft only" };
+      const frames = [
+        { delta, finish_reason: null },
+        { delta: {}, finish_reason: first ? "tool_calls" : "stop" },
+      ].map(
+        (choice) =>
+          "data: " +
+          JSON.stringify({
+            id: "fixture",
+            created: 1,
+            model: "fixture",
+            object: "chat.completion.chunk",
+            choices: [{ index: 0, ...choice }],
+          }) +
+          "\n\n",
+      );
+      return new Response(`${frames.join("")}data: [DONE]\n\n`, {
+        headers: { "content-type": "text/event-stream" },
+      });
+    },
+  });
+  let server: ReturnType<typeof Bun.serve> | undefined;
+  try {
+    let channelSignal: AbortSignal | undefined;
+    let referenceReads = 0;
+    const readerStarted = Promise.withResolvers<void>();
+    const fixture = createPlanner(
+      () => ({
+        actor: "a",
+        organization: "org",
+        thread: "thread",
+        resource: "resource",
+        gateway: { token: "fixture", model: "fixture" },
+        guidance: [
+          { description: "OpenBot standing role", value: "ROLE_PROBE" },
+          {
+            description: "OpenBot granted tools guidance",
+            value: "TOOLS_PROBE",
+          },
+        ],
+        readers: {
+          loadChannelSpecs: (_channels, signal) => {
+            channelSignal = signal;
+            readerStarted.resolve();
+            return new Promise<Map<string, ChannelSpec>>((resolve) => {
+              if (signal?.aborted) resolve(new Map());
+              else
+                signal?.addEventListener("abort", () => resolve(new Map()), {
+                  once: true,
+                });
+            });
+          },
+          loadTrustedShotReferences: () => {
+            referenceReads++;
+            return Promise.resolve([]);
+          },
+        },
+      }),
+      gateway.url,
+    );
+    const app = await createHonoServer(fixture, {
+      tools: {},
+      browserStream: false,
+    });
+    server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: (req) => app.fetch(req),
+    });
+    const listener = server;
+    process.env.BOT_KEY = "fixture-key";
+    const mastraClient = new MastraClient({
+      baseUrl: listener.url.origin,
+      headers,
+      retries: 0,
+    });
+    const agents = await getRemoteAgents({
+      mastraClient,
+      resourceId: "resource",
+    });
+    const agent = agents[plannerId];
+    agent.threadId = "thread";
+    agent.messages = [{ id: "m1", role: "user", content: "Draft Maaji" }];
+    const running = agent.runAgent({}).catch((error: unknown) => {
+      if (!(error instanceof Error && error.name === "AbortError")) throw error;
+    });
+    await readerStarted.promise;
+    const abortObserved = new Promise<boolean>((resolve) => {
+      if (channelSignal?.aborted) resolve(true);
+      else
+        channelSignal?.addEventListener("abort", () => resolve(true), {
+          once: true,
+        });
+    });
+    agent.abortRun();
+    await Promise.race([running, Bun.sleep(3000)]);
+    expect(
+      await Promise.race([abortObserved, Bun.sleep(2000).then(() => false)]),
+    ).toBe(true);
+    expect(referenceReads).toBe(0);
+  } finally {
+    server?.stop(true);
+    gateway.stop(true);
+    if (old === undefined) delete process.env.BOT_KEY;
+    else process.env.BOT_KEY = old;
+  }
+}, 15000);
+
+test("closes started listeners when fixture initialization fails", async () => {
+  let gateway: ReturnType<typeof Bun.serve> | undefined;
+  let port = 0;
+  let failed = false;
+  try {
+    gateway = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => new Response("ok"),
+    });
+    if (gateway.port === undefined) {
+      throw new Error("gateway fixture did not bind a port");
+    }
+    port = gateway.port;
+    try {
+      createPlanner(() => null, new URL("http://example.invalid/"));
+    } catch {
+      failed = true;
+    }
+  } finally {
+    gateway?.stop(true);
+  }
+  expect(failed).toBe(true);
+  let reused: ReturnType<typeof Bun.serve> | undefined;
+  try {
+    reused = Bun.serve({
+      hostname: "127.0.0.1",
+      port,
+      fetch: () => new Response("ok"),
+    });
+    expect(reused.port).toBe(port);
+  } finally {
+    reused?.stop(true);
+  }
+});
+
+test("refuses an unencrypted external gateway", () => {
+  expect(() =>
+    createPlanner(() => null, new URL("http://example.invalid/")),
+  ).toThrow("Invalid Planner gateway");
+});

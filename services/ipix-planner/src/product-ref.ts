@@ -28,19 +28,9 @@ export const ProductRefSchema = z
     provider: ProductIdentitySchema,
     providerProductId: ProductIdentitySchema,
     providerVariantId: ProductIdentitySchema.nullable().optional(),
-    title: z.string().min(1).max(MAX_PRODUCT_REF_TEXT_LENGTH),
-    variantTitle: z
-      .string()
-      .min(1)
-      .max(MAX_PRODUCT_REF_TEXT_LENGTH)
-      .nullable()
-      .optional(),
-    sku: z
-      .string()
-      .min(1)
-      .max(MAX_PRODUCT_REF_TEXT_LENGTH)
-      .nullable()
-      .optional(),
+    title: ProductIdentitySchema,
+    variantTitle: ProductIdentitySchema.nullable().optional(),
+    sku: ProductIdentitySchema.nullable().optional(),
     imageUrl: z
       .string()
       .url()

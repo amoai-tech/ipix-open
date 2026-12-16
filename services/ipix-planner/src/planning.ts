@@ -13,12 +13,32 @@ export type ChannelSpec = {
 };
 export type LoadChannelSpecs = (
   channels: readonly string[],
+  signal?: AbortSignal,
 ) => Promise<Map<string, ChannelSpec>>;
 
 import {
   type Assumption,
   CurrencySchema,
+  DEFAULT_ASSETS_PER_SHOT,
   emptyResult,
+  MAX_CHANNEL_FIT,
+  MAX_CHANNELS_INPUT,
+  MAX_CREW_COUNT,
+  MAX_DAY_RATE,
+  MAX_DELIVERABLE_QUANTITY,
+  MAX_POST_PER_ASSET,
+  MAX_PRODUCT_NAMES,
+  MAX_PROJECTED_SHOTS,
+  MAX_SELECTED_DELIVERABLES,
+  MAX_SHOOT_DAYS,
+  MAX_SHORT_TEXT_LENGTH,
+  MAX_SHOT_COUNT,
+  MAX_SHOT_DESCRIPTION_LENGTH,
+  MAX_TAG_LENGTH,
+  MAX_TAGS,
+  MAX_TEXT_LENGTH,
+  MAX_TOTAL_ASSETS,
+  MAX_TRUSTED_REFERENCES,
   planningResultFields,
 } from "./planning-types";
 
@@ -54,15 +74,10 @@ const CHANNELS = [
 // Exported for IPI-1081 · PLAN-001's composeShootPlan input schema, which
 // needs the identical channel/bounds contract — not a new taxonomy.
 export const ChannelSchema = z.enum(CHANNELS);
-// CHANNELS has only 10 distinct values, but nothing stops a caller from
-// repeating one far past what dedupeChannels needs to see — bound the raw
-// array so validation/dedup never iterates an arbitrarily large duplicate list.
-export const MAX_CHANNELS_INPUT = 50;
-// A schema-valid request can still carry pathologically long free-text
-// (brief, description, ...) that gets copied into every generated shot or
-// re-concatenated/lowercased on every scoring pass — bound string length
-// alongside array length so both dimensions of "too much input" are closed.
-export const MAX_TEXT_LENGTH = 2000;
+// Bounds and shared contracts live in planning-types.ts. CHANNELS has only
+// 10 distinct values, but nothing stops a caller from repeating one far past
+// what dedupeChannels needs to see — the raw array is bounded there so
+// validation/dedup never iterates an arbitrarily large duplicate list.
 
 /** De-dupes a validated channel array — a repeated channel is one target, not two. */
 function dedupeChannels(channels: readonly string[]): string[] {
@@ -127,16 +142,16 @@ const SHOOT_TYPE_BRIEF_BOOSTERS = new Map(
 
 export const RecommendShootTypeInputSchema = z.object({
   channels: z.array(ChannelSchema).min(1).max(MAX_CHANNELS_INPUT),
-  brief: z.string().max(MAX_TEXT_LENGTH).optional(),
-  productCategory: z.string().max(MAX_TEXT_LENGTH).optional(),
-  brandDnaSummary: z.string().max(MAX_TEXT_LENGTH).optional(),
+  brief: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
+  productCategory: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
+  brandDnaSummary: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
 });
 export const RecommendShootTypeOutputSchema = z.object({
   ...planningResultFields,
-  shootType: z.string().optional(),
-  candidates: z.array(z.string()),
+  shootType: z.string().max(MAX_SHORT_TEXT_LENGTH).optional(),
+  candidates: z.array(z.string().max(MAX_SHORT_TEXT_LENGTH)).max(10),
   confidence: z.enum(["high", "medium", "low"]).optional(),
-  rationale: z.string().optional(),
+  rationale: z.string().max(MAX_TEXT_LENGTH).optional(),
 });
 export type RecommendShootTypeOutput = z.infer<
   typeof RecommendShootTypeOutputSchema
@@ -237,8 +252,8 @@ const CHANNEL_DELIVERABLE_DEFAULTS = new Map<
 );
 
 const DeliverableSchema = z.object({
-  channel: z.string(),
-  format: z.string(),
+  channel: z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH),
+  format: z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH),
   // formatSource: which provenance the `format` string itself came from —
   // "ipix_reference_v1" (live Supabase platforms/image_specs data) for the
   // one primary format line per channel Supabase covers, "ipix_default_v1"
@@ -246,9 +261,9 @@ const DeliverableSchema = z.object({
   // channel Supabase doesn't own, e.g. "website"). Independent of
   // source/assumed below, which describe the *quantity* — the format and
   // the quantity can have different provenance on the same line.
-  formatSource: z.string(),
-  quantity: z.number().int().positive(),
-  source: z.string(),
+  formatSource: z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH),
+  quantity: z.number().int().positive().max(MAX_DELIVERABLE_QUANTITY),
+  source: z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH),
   assumed: z.literal(true),
 });
 
@@ -257,15 +272,18 @@ export const PlanDeliverablesInputSchema = z.object({
   shootType: ShootTypeSchema.optional(),
   brandDna: z
     .object({
-      productCategory: z.string().max(MAX_TEXT_LENGTH).optional(),
-      styleKeywords: z.array(z.string().max(100)).max(50).optional(),
+      productCategory: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
+      styleKeywords: z
+        .array(z.string().trim().min(1).max(MAX_TAG_LENGTH))
+        .max(MAX_TAGS)
+        .optional(),
     })
     .optional(),
 });
 export const PlanDeliverablesOutputSchema = z.object({
   ...planningResultFields,
-  deliverables: z.array(DeliverableSchema),
-  totalAssets: z.number(),
+  deliverables: z.array(DeliverableSchema).max(MAX_SELECTED_DELIVERABLES),
+  totalAssets: z.number().int().nonnegative().max(MAX_TOTAL_ASSETS),
 });
 export type PlanDeliverablesOutput = z.infer<
   typeof PlanDeliverablesOutputSchema
@@ -317,7 +335,7 @@ export const createPlanDeliverables = (loadChannelSpecs: LoadChannelSpecs) =>
             quantity:
               isPackshot && isWhiteBg
                 ? d.quantity + 2
-                : isVideoHeavy && d.format.includes("MP4")
+                : isVideoHeavy && /MP4|video/i.test(format)
                   ? d.quantity + 1
                   : d.quantity,
             source: DEFAULT_SOURCE,
@@ -338,87 +356,113 @@ export const createPlanDeliverables = (loadChannelSpecs: LoadChannelSpecs) =>
 // 3. generateShotListDraft
 // ---------------------------------------------------------------------------
 
-// Bounds below are generous for a real commercial shoot, not tight product
-// limits — the point is rejecting pathological/malformed input (a typo'd
-// extra zero, a runaway loop) before it reaches array-building code, not
-// constraining legitimate production sizes.
-const MAX_DELIVERABLE_QUANTITY = 500;
-const MAX_SELECTED_DELIVERABLES = 200;
-export const MAX_TRUSTED_REFERENCES = 200;
-const MAX_CHANNEL_FIT = 50;
-export const MAX_PRODUCT_NAMES = 50;
-
 const SelectedDeliverableSchema = z.object({
-  id: z.string().optional(),
-  channel: z.string(),
-  format: z.string().optional(),
+  id: z.string().max(MAX_SHORT_TEXT_LENGTH).optional(),
+  channel: z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH),
+  format: z.string().max(MAX_SHORT_TEXT_LENGTH).optional(),
   quantity: z.number().int().positive().max(MAX_DELIVERABLE_QUANTITY),
 });
 
 export const TrustedReferenceShotTypeSchema = z.object({
-  id: z.string(),
-  angle: z.string(),
+  id: z.guid(),
+  angle: z.string().max(MAX_SHORT_TEXT_LENGTH),
   description: z.string().max(MAX_TEXT_LENGTH),
-  channelFit: z.array(z.string()).max(MAX_CHANNEL_FIT),
-  background: z.string().nullable().optional(),
+  channelFit: z
+    .array(z.string().max(MAX_SHORT_TEXT_LENGTH))
+    .max(MAX_CHANNEL_FIT),
+  background: z.string().max(MAX_SHORT_TEXT_LENGTH).nullable().optional(),
   // Compatibility metadata for deterministic IPI-1081 · PLAN-001 reference
   // selection (see src/lib/shoot/shot-list-from-references.ts). All optional:
   // the public.shot_type_references_view projection is nullable and a
   // missing value means "unknown", which must never filter a reference out
   // (that would fabricate a gap) or manufacture a match (that would
   // fabricate compatibility).
-  category: z.string().nullable().optional(),
-  subcategory: z.string().nullable().optional(),
-  modelType: z.string().nullable().optional(),
-  tags: z.array(z.string()).nullable().optional(),
+  category: z.string().max(MAX_SHORT_TEXT_LENGTH).nullable().optional(),
+  subcategory: z.string().max(MAX_SHORT_TEXT_LENGTH).nullable().optional(),
+  modelType: z.string().max(MAX_SHORT_TEXT_LENGTH).nullable().optional(),
+  tags: z
+    .array(z.string().max(MAX_TAG_LENGTH))
+    .max(MAX_TAGS)
+    .nullable()
+    .optional(),
 });
 
 const ShotSchema = z.object({
-  shotNumber: z.number(),
-  description: z.string(),
-  angle: z.string(),
-  lighting: z.string(),
-  deliverableIds: z.array(z.string()),
-  notes: z.string().optional(),
-  referenceId: z.string(),
+  shotNumber: z.number().int().min(1).max(MAX_SHOT_COUNT),
+  description: z.string().max(MAX_SHOT_DESCRIPTION_LENGTH),
+  angle: z.string().max(MAX_SHORT_TEXT_LENGTH),
+  lighting: z.string().max(MAX_SHORT_TEXT_LENGTH),
+  deliverableIds: z
+    .array(z.string().max(MAX_SHORT_TEXT_LENGTH))
+    .min(1)
+    .max(MAX_SELECTED_DELIVERABLES),
+  notes: z.string().max(MAX_TEXT_LENGTH).optional(),
+  referenceId: z.string().min(1).max(MAX_SHORT_TEXT_LENGTH),
 });
 
-export const GenerateShotListDraftInputSchema = z.object({
-  selectedDeliverables: z
-    .array(SelectedDeliverableSchema)
-    .min(
-      1,
-      "At least one selected deliverable is required before generating a shot list",
-    )
-    .max(MAX_SELECTED_DELIVERABLES),
-  trustedReferenceShotTypes: z
-    .array(TrustedReferenceShotTypeSchema)
-    .min(
-      1,
-      "trustedReferenceShotTypes is required — the real trusted-reference provider is a separate upstream task; pass known reference rows explicitly until then",
-    )
-    .max(MAX_TRUSTED_REFERENCES),
-  shootType: z.string().optional(),
-  brandDnaSummary: z.string().max(MAX_TEXT_LENGTH).optional(),
-  productNames: z
-    .array(z.string().trim().min(1).max(MAX_TEXT_LENGTH))
-    .max(MAX_PRODUCT_NAMES)
-    .optional(),
-  // Optional operator-known context used to rank trusted references by
-  // semantic compatibility, not channel alone. Absent means unknown, which
-  // never filters a reference out and never invents a match.
-  productCategory: z.string().max(MAX_TEXT_LENGTH).optional(),
-  modelType: z.string().max(MAX_TEXT_LENGTH).optional(),
-  styleKeywords: z
-    .array(z.string().max(MAX_TEXT_LENGTH))
-    .max(MAX_PRODUCT_NAMES)
-    .optional(),
-});
-export const GenerateShotListDraftOutputSchema = z.object({
-  ...planningResultFields,
-  shots: z.array(ShotSchema),
-  totalShots: z.number(),
-});
+export function projectedShotCount(
+  selectedDeliverables: readonly { quantity: number }[],
+): number {
+  return selectedDeliverables.reduce(
+    (sum, deliverable) =>
+      sum +
+      Math.max(1, Math.ceil(deliverable.quantity / DEFAULT_ASSETS_PER_SHOT)),
+    0,
+  );
+}
+
+export const GenerateShotListDraftInputSchema = z
+  .object({
+    selectedDeliverables: z
+      .array(SelectedDeliverableSchema)
+      .min(
+        1,
+        "At least one selected deliverable is required before generating a shot list",
+      )
+      .max(MAX_SELECTED_DELIVERABLES),
+    trustedReferenceShotTypes: z
+      .array(TrustedReferenceShotTypeSchema)
+      .min(
+        1,
+        "trustedReferenceShotTypes is required — the real trusted-reference provider is a separate upstream task; pass known reference rows explicitly until then",
+      )
+      .max(MAX_TRUSTED_REFERENCES),
+    shootType: z.string().max(MAX_SHORT_TEXT_LENGTH).optional(),
+    brandDnaSummary: z.string().max(MAX_TEXT_LENGTH).optional(),
+    productNames: z
+      .array(z.string().trim().min(1).max(MAX_TEXT_LENGTH))
+      .max(MAX_PRODUCT_NAMES)
+      .optional(),
+    // Optional operator-known context used to rank trusted references by
+    // semantic compatibility, not channel alone. Absent means unknown, which
+    // never filters a reference out and never invents a match.
+    productCategory: z.string().max(MAX_TEXT_LENGTH).optional(),
+    modelType: z.string().max(MAX_TEXT_LENGTH).optional(),
+    styleKeywords: z
+      .array(z.string().max(MAX_TEXT_LENGTH))
+      .max(MAX_PRODUCT_NAMES)
+      .optional(),
+  })
+  .superRefine((input, ctx) => {
+    const projected = projectedShotCount(input.selectedDeliverables);
+    if (projected > MAX_PROJECTED_SHOTS) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["selectedDeliverables"],
+        message: `Projected shot count ${projected} exceeds the maximum of ${MAX_PROJECTED_SHOTS}; reduce deliverable quantities or split the request.`,
+      });
+    }
+  });
+export const GenerateShotListDraftOutputSchema = z
+  .object({
+    ...planningResultFields,
+    shots: z.array(ShotSchema).max(MAX_SHOT_COUNT),
+    totalShots: z.number().int().min(0).max(MAX_SHOT_COUNT),
+  })
+  .refine((output) => output.totalShots === output.shots.length, {
+    path: ["totalShots"],
+    message: "totalShots must equal the number of generated shots",
+  });
 export type GenerateShotListDraftOutput = z.infer<
   typeof GenerateShotListDraftOutputSchema
 >;
@@ -502,20 +546,13 @@ const DEFAULT_EQUIPMENT_DAY_RATE_PER_CREW = 180;
 const DEFAULT_POST_PER_ASSET = 45;
 const DEFAULT_SHOOT_DAYS = 1;
 const DEFAULT_CURRENCY: z.infer<typeof CurrencySchema> = "USD";
-const DEFAULT_ASSETS_PER_SHOT = 3;
 
 // Generous production-scale ceilings, not tight limits — `.nonnegative()`
 // alone still accepts Infinity (Infinity >= 0), which would silently
 // propagate into every downstream total; `.finite()` (implies not-NaN too)
 // plus a bounded `.max()` closes that off structurally.
-const MAX_DAY_RATE = 1_000_000;
-const MAX_POST_PER_ASSET = 100_000;
-const MAX_CREW_COUNT = 200;
-const MAX_SHOOT_DAYS = 365;
-const MAX_SHOT_COUNT = 5_000;
-const MAX_TOTAL_ASSETS = 20_000;
 
-const RatesSchema = z.object({
+export const RatesSchema = z.object({
   crewDayRate: z.number().finite().nonnegative().max(MAX_DAY_RATE).optional(),
   studioDayRate: z.number().finite().nonnegative().max(MAX_DAY_RATE).optional(),
   equipmentDayRate: z
@@ -547,13 +584,13 @@ export const EstimateShootBudgetInputSchema = z.object({
 });
 export const EstimateShootBudgetOutputSchema = z.object({
   ...planningResultFields,
-  crew: z.number().optional(),
-  studio: z.number().optional(),
-  equipment: z.number().optional(),
-  post: z.number().optional(),
-  total: z.number().optional(),
-  currency: z.string().optional(),
-  disclaimer: z.string().optional(),
+  crew: z.number().finite().nonnegative().optional(),
+  studio: z.number().finite().nonnegative().optional(),
+  equipment: z.number().finite().nonnegative().optional(),
+  post: z.number().finite().nonnegative().optional(),
+  total: z.number().finite().nonnegative().optional(),
+  currency: CurrencySchema.optional(),
+  disclaimer: z.string().max(MAX_TEXT_LENGTH).optional(),
 });
 export type EstimateShootBudgetOutput = z.infer<
   typeof EstimateShootBudgetOutputSchema
@@ -589,7 +626,9 @@ export const estimateShootBudget = createTool({
         rates.equipmentDayRate === undefined ||
         rates.postPerAsset === undefined)
     ) {
-      missingInputs.push(`Provide all rates in ${currency}`);
+      missingInputs.push(
+        `Provide all rates in ${currency} (USD defaults cannot be used for non-USD currencies)`,
+      );
     }
     if (crewCount === undefined) missingInputs.push("crewCount");
     if (studioType === undefined) missingInputs.push("studioType");
@@ -685,9 +724,8 @@ export const estimateShootBudget = createTool({
     const crew =
       (crewCount as number) * effectiveCrewDayRate * effectiveShootDays;
     const studio = effectiveStudioDayRate * effectiveShootDays;
-    const equipment = Math.round(
-      (crewCount as number) * effectiveEquipmentDayRate * effectiveShootDays,
-    );
+    const equipment =
+      (crewCount as number) * effectiveEquipmentDayRate * effectiveShootDays;
     const post = assets * effectivePostPerAsset;
     const total = crew + studio + equipment + post;
 

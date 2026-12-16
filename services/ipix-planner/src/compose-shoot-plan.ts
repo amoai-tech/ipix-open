@@ -1,8 +1,11 @@
+import { isValidationError } from "@mastra/core/tools";
 import { z } from "zod";
 import {
   assumedField,
+  completionGaps,
   confirmedField,
   needsInputField,
+  REQUIRED_PRODUCTION_FIELDS,
   ScheduleDateSchema,
   type ShootPlan,
   ShootPlanSchema,
@@ -11,19 +14,33 @@ import {
   ChannelSchema,
   createPlanDeliverables,
   type EstimateShootBudgetOutput,
+  EstimateShootBudgetOutputSchema,
   estimateShootBudget,
   type GenerateShotListDraftOutput,
+  GenerateShotListDraftOutputSchema,
   generateShotListDraft,
   type LoadChannelSpecs,
-  MAX_CHANNELS_INPUT,
-  MAX_PRODUCT_NAMES,
-  MAX_TEXT_LENGTH,
   type PlanDeliverablesOutput,
+  PlanDeliverablesOutputSchema,
+  RatesSchema,
   type RecommendShootTypeOutput,
+  RecommendShootTypeOutputSchema,
   recommendShootType,
   ShootTypeSchema,
+  TrustedReferenceShotTypeSchema,
 } from "./planning";
-import { CurrencySchema } from "./planning-types";
+import {
+  CurrencySchema,
+  MAX_CHANNELS_INPUT,
+  MAX_CREW_COUNT,
+  MAX_PRODUCT_NAMES,
+  MAX_RISKS,
+  MAX_SHOOT_DAYS,
+  MAX_TAG_LENGTH,
+  MAX_TAGS,
+  MAX_TEXT_LENGTH,
+  MAX_TRUSTED_REFERENCES,
+} from "./planning-types";
 import { MAX_PRODUCT_REFS, ProductRefSchema } from "./product-ref";
 import type {
   SelectedDeliverable,
@@ -40,16 +57,19 @@ import type {
 const ComposeShootPlanInputSchema = z
   .object({
     channels: z.array(ChannelSchema).min(1).max(MAX_CHANNELS_INPUT),
-    objective: z.string().max(MAX_TEXT_LENGTH).optional(),
+    objective: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
     shootName: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
     brief: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
-    productCategory: z.string().max(MAX_TEXT_LENGTH).optional(),
-    brandDnaSummary: z.string().max(MAX_TEXT_LENGTH).optional(),
-    styleKeywords: z.array(z.string().max(100)).max(50).optional(),
+    productCategory: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
+    brandDnaSummary: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
+    styleKeywords: z
+      .array(z.string().trim().min(1).max(MAX_TAG_LENGTH))
+      .max(MAX_TAGS)
+      .optional(),
     // Talent/model class used only to rank trusted references by compatibility
     // (e.g. "human", "product", "flat"). Deliberately separate from `talent`
     // below, which is free-text production detail, not a comparable class.
-    modelType: z.string().max(MAX_TEXT_LENGTH).optional(),
+    modelType: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
     productNames: z
       .array(z.string().trim().min(1).max(MAX_TEXT_LENGTH))
       .max(MAX_PRODUCT_NAMES)
@@ -57,23 +77,27 @@ const ComposeShootPlanInputSchema = z
     productRefs: z.array(ProductRefSchema).max(MAX_PRODUCT_REFS).optional(),
     shootType: ShootTypeSchema.optional(),
     mediaType: z.enum(["photo", "video", "both"]).optional(),
-    crewCount: z.number().int().min(1).max(200).optional(),
+    crewCount: z.number().int().min(1).max(MAX_CREW_COUNT).optional(),
     studioType: z.enum(["rental", "owned", "location", "outdoor"]).optional(),
-    shootDays: z.number().int().min(1).max(365).optional(),
+    shootDays: z.number().int().min(1).max(MAX_SHOOT_DAYS).optional(),
     currency: CurrencySchema.optional(),
-    budgetCeiling: z.number().positive().optional(),
-    location: z.string().max(MAX_TEXT_LENGTH).optional(),
-    lighting: z.string().max(MAX_TEXT_LENGTH).optional(),
-    setBackground: z.string().max(MAX_TEXT_LENGTH).optional(),
-    talent: z.string().max(MAX_TEXT_LENGTH).optional(),
-    crew: z.string().max(MAX_TEXT_LENGTH).optional(),
-    studio: z.string().max(MAX_TEXT_LENGTH).optional(),
-    equipment: z.string().max(MAX_TEXT_LENGTH).optional(),
+    rates: RatesSchema.optional(),
+    budgetCeiling: z.number().finite().positive().optional(),
+    location: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
+    lighting: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
+    setBackground: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
+    talent: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
+    crew: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
+    studio: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
+    equipment: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
     scheduleStartDate: ScheduleDateSchema.optional(),
     scheduleEndDate: ScheduleDateSchema.optional(),
-    scheduleNotes: z.string().max(MAX_TEXT_LENGTH).optional(),
-    campaignContext: z.string().max(MAX_TEXT_LENGTH).optional(),
-    risks: z.array(z.string().max(MAX_TEXT_LENGTH)).max(50).optional(),
+    scheduleNotes: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
+    campaignContext: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
+    risks: z
+      .array(z.string().trim().min(1).max(MAX_TEXT_LENGTH))
+      .max(MAX_RISKS)
+      .optional(),
   })
   .refine(
     (input) =>
@@ -102,18 +126,32 @@ export { ComposeShootPlanInputSchema };
  *  (tests/tool-001.test.ts) to call these same tools' execute() directly. */
 const NO_CONTEXT = {} as never;
 
-/** Every TOOL-001 tool's own .execute() type includes `void`/`ValidationError`
- *  in its return union for cases that can't occur when we've already passed
- *  Zod-valid input built from ComposeShootPlanInputSchema — narrowing here
- *  matches the exact `run<T>()` helper tests/tool-001.test.ts already uses to
- *  call these same four tools directly. */
-async function run<T>(promise: Promise<unknown>): Promise<T> {
-  return (await promise) as T;
+/**
+ * Narrow a tool result only after checking for Mastra's ValidationError
+ * shape and re-validating with the tool's output schema. Mastra tool
+ * `execute()` resolves with a ValidationError object (rather than throwing)
+ * when its input or output schema fails, so reading properties before this
+ * check can turn a validation error into a property-access crash.
+ */
+async function run<T>(
+  toolId: string,
+  schema: z.ZodType<T>,
+  promise: Promise<unknown>,
+): Promise<T> {
+  const value = await promise;
+  if (isValidationError(value)) {
+    throw new Error(
+      `Planning tool ${toolId} rejected its input or output: ${value.message}`,
+    );
+  }
+  return schema.parse(value);
 }
 
 export type ShootPlanReaders = {
   loadChannelSpecs: LoadChannelSpecs;
-  loadTrustedShotReferences: () => Promise<TrustedReferenceShotType[]>;
+  loadTrustedShotReferences: (
+    signal?: AbortSignal,
+  ) => Promise<TrustedReferenceShotType[]>;
 };
 
 // Zero means no priced work yet, not a valid positive budget input.
@@ -121,13 +159,37 @@ function positiveCount(count: number | undefined): number | undefined {
   return count !== undefined && count > 0 ? count : undefined;
 }
 
+function invalidReferenceMessage(
+  issues: readonly {
+    path: readonly PropertyKey[];
+    message: string;
+  }[],
+): string {
+  return issues
+    .map((issue) => {
+      const path = issue.path.length
+        ? issue.path.map(String).join(".")
+        : "reference";
+      return `${path}: ${issue.message}`;
+    })
+    .join("; ");
+}
+
 export async function composeShootPlan(
   rawInput: ComposeShootPlanInput,
   readers: ShootPlanReaders,
   origin: "operator" | "model" = "operator",
+  signal?: AbortSignal,
 ): Promise<ShootPlan> {
   const input = ComposeShootPlanInputSchema.parse(rawInput);
-  const planDeliverables = createPlanDeliverables(readers.loadChannelSpecs);
+  signal?.throwIfAborted();
+
+  const planDeliverables = createPlanDeliverables(async (channels) => {
+    signal?.throwIfAborted();
+    const specs = await readers.loadChannelSpecs(channels, signal);
+    signal?.throwIfAborted();
+    return specs;
+  });
   const channels = input.channels;
   if (
     !recommendShootType.execute ||
@@ -139,6 +201,8 @@ export async function composeShootPlan(
   }
 
   const shootTypeResult = await run<RecommendShootTypeOutput>(
+    "recommendShootType",
+    RecommendShootTypeOutputSchema,
     recommendShootType.execute(
       {
         channels,
@@ -155,7 +219,9 @@ export async function composeShootPlan(
   // embedded shootTypeResult must agree instead of silently disagreeing
   // with its own recommendation. Overriding here (rather than skipping the
   // recommend call) keeps the original recommendation visible as a warning.
-  if (input.shootType) {
+  // A model-supplied shootType is only a suggestion and never an operator
+  // confirmation, so it must not promote the recommendation to `ok`.
+  if (origin === "operator" && input.shootType) {
     const recommended = shootTypeResult.shootType;
     shootTypeResult.status = "ok";
     shootTypeResult.shootType = input.shootType;
@@ -169,12 +235,20 @@ export async function composeShootPlan(
         `Requested shootType "${input.shootType}" overrides the recommender's independent suggestion "${recommended}".`,
       ];
     }
+  } else if (origin === "model" && input.shootType) {
+    shootTypeResult.warnings = [
+      ...shootTypeResult.warnings,
+      `Model-suggested shootType "${input.shootType}" was not treated as operator confirmation.`,
+    ];
   }
 
   const effectiveShootType =
     shootTypeResult.status === "ok" ? shootTypeResult.shootType : undefined;
 
+  signal?.throwIfAborted();
   const deliverablesResult = await run<PlanDeliverablesOutput>(
+    "planDeliverables",
+    PlanDeliverablesOutputSchema,
     planDeliverables.execute(
       {
         channels,
@@ -195,7 +269,26 @@ export async function composeShootPlan(
 
   // Trusted references: read-only, live table. Empty is a real reference
   // gap — surfaced as a missing input below, never invented shots.
-  const references = await readers.loadTrustedShotReferences();
+  signal?.throwIfAborted();
+  const rawReferences = await readers.loadTrustedShotReferences(signal);
+  signal?.throwIfAborted();
+  if (!Array.isArray(rawReferences)) {
+    throw new Error("Trusted reference reader returned an invalid result");
+  }
+  if (rawReferences.length > MAX_TRUSTED_REFERENCES) {
+    throw new Error(
+      `Too many trusted references: received ${rawReferences.length}, maximum is ${MAX_TRUSTED_REFERENCES}`,
+    );
+  }
+  const parsedReferences = z
+    .array(TrustedReferenceShotTypeSchema)
+    .safeParse(rawReferences);
+  if (!parsedReferences.success) {
+    throw new Error(
+      `Invalid trusted references: ${invalidReferenceMessage(parsedReferences.error.issues)}`,
+    );
+  }
+  const references = parsedReferences.data;
   const referenceGapWarnings: string[] = [];
   let shotListResult: GenerateShotListDraftOutput | null = null;
 
@@ -215,7 +308,10 @@ export async function composeShootPlan(
           format: d.format,
           quantity: d.quantity,
         }));
+      signal?.throwIfAborted();
       shotListResult = await run<GenerateShotListDraftOutput>(
+        "generateShotListDraft",
+        GenerateShotListDraftOutputSchema,
         generateShotListDraft.execute(
           {
             selectedDeliverables,
@@ -230,10 +326,13 @@ export async function composeShootPlan(
           NO_CONTEXT,
         ),
       );
+      signal?.throwIfAborted();
     }
   }
 
   const budgetResult = await run<EstimateShootBudgetOutput>(
+    "estimateShootBudget",
+    EstimateShootBudgetOutputSchema,
     estimateShootBudget.execute(
       {
         crewCount: input.crewCount,
@@ -242,6 +341,7 @@ export async function composeShootPlan(
         totalAssets: positiveCount(deliverablesResult.totalAssets),
         shootDays: input.shootDays,
         currency: input.currency,
+        rates: input.rates,
       },
       NO_CONTEXT,
     ),
@@ -301,23 +401,22 @@ export async function composeShootPlan(
     ? provided(input.campaignContext)
     : needsInputField<string>();
 
-  const localMissingInputs = (
-    [
-      ["shootName", shootName],
-      ["objective", objective],
-      ["mediaType", mediaType],
-      ["location", location],
-      ["lighting", lighting],
-      ["setBackground", setBackground],
-      ["talent", talent],
-      ["crew", crew],
-      ["studio", studio],
-      ["equipment", equipment],
-      ["schedule", schedule],
-    ] as const
-  )
-    .filter(([, field]) => field.status !== "confirmed")
-    .map(([name]) => name);
+  const productionFields = {
+    shootName,
+    objective,
+    mediaType,
+    location,
+    lighting,
+    setBackground,
+    talent,
+    crew,
+    studio,
+    equipment,
+    schedule,
+  };
+  const localMissingInputs = REQUIRED_PRODUCTION_FIELDS.filter(
+    (field) => productionFields[field].status !== "confirmed",
+  );
   // Brief and campaign context are optional; absence is not a required gap.
   // Both remain typed PlanFields rather than invented confirmed facts.
 
@@ -335,7 +434,7 @@ export async function composeShootPlan(
     budgetResult.total > input.budgetCeiling
   ) {
     missingInputs.push(
-      `Revise estimate above ceiling of ${input.budgetCeiling} USD`,
+      `Revise estimate above ceiling of ${input.budgetCeiling} ${input.currency ?? "USD"}`,
     );
   }
   const warnings = [
@@ -351,16 +450,7 @@ export async function composeShootPlan(
     ...budgetResult.assumptions,
   ];
 
-  const toolsComplete =
-    shootTypeResult.status === "ok" &&
-    deliverablesResult.status === "ok" &&
-    (shotListResult === null || shotListResult.status === "ok") &&
-    referenceGapWarnings.length === 0 &&
-    budgetResult.status === "ok";
-  const status =
-    toolsComplete && missingInputs.length === 0 ? "complete" : "needs_input";
-
-  const plan: ShootPlan = {
+  const draft: Omit<ShootPlan, "status"> = {
     channels,
     productRefs: input.productRefs ?? [],
     shootTypeResult,
@@ -390,8 +480,10 @@ export async function composeShootPlan(
         id: s.referenceId,
         angle: s.angle,
       })) ?? [],
-    status,
   };
+  const status =
+    completionGaps(draft).length === 0 ? "complete" : "needs_input";
+  const plan: ShootPlan = { ...draft, status };
 
   // Re-validate the fully composed object against the same schema the
   // Planner's tool call is bound to — a defense-in-depth check that this

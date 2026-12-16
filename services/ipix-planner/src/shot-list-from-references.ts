@@ -1,3 +1,5 @@
+import { DEFAULT_ASSETS_PER_SHOT } from "./planning-types";
+
 /**
  * IPI-1049 · TOOL-001 — pure shot-list construction. Adapted from Lumina
  * (amoai-tech/luminaai@main, app/src/lib/shoot/shot-list-from-references.ts).
@@ -236,7 +238,10 @@ export function buildShotListFromReferences(
 
   for (const [di, deliverable] of selectedDeliverables.entries()) {
     const deliverableId = deliverable.id ?? `deliverable-${di}`;
-    const shotCount = Math.max(1, Math.ceil(deliverable.quantity / 3));
+    const shotCount = Math.max(
+      1,
+      Math.ceil(deliverable.quantity / DEFAULT_ASSETS_PER_SHOT),
+    );
     const refs = pickReferencesForDeliverable(
       deliverable.channel,
       trustedReferenceShotTypes,

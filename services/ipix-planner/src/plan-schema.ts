@@ -3,13 +3,22 @@ import {
   ChannelSchema,
   EstimateShootBudgetOutputSchema,
   GenerateShotListDraftOutputSchema,
-  MAX_CHANNELS_INPUT,
-  MAX_TEXT_LENGTH,
   PlanDeliverablesOutputSchema,
   RecommendShootTypeOutputSchema,
   ShootTypeSchema,
 } from "./planning";
-import { AssumptionSchema } from "./planning-types";
+import {
+  AssumptionSchema,
+  MAX_CHANNELS_INPUT,
+  MAX_PLAN_ASSUMPTIONS,
+  MAX_PLAN_MISSING_INPUTS,
+  MAX_PLAN_WARNINGS,
+  MAX_RESULT_TEXT_LENGTH,
+  MAX_RISKS,
+  MAX_SHORT_TEXT_LENGTH,
+  MAX_SHOT_COUNT,
+  MAX_TEXT_LENGTH,
+} from "./planning-types";
 import { MAX_PRODUCT_REFS, ProductRefSchema } from "./product-ref";
 
 /**
@@ -34,16 +43,20 @@ export type PlanFieldStatus = z.infer<typeof PlanFieldStatusSchema>;
 
 function planField<T extends z.ZodTypeAny>(valueSchema: T) {
   return z.discriminatedUnion("status", [
-    z.object({
-      status: z.literal("confirmed"),
-      value: valueSchema,
-      source: z.string(),
-    }),
-    z.object({
-      status: z.literal("assumed"),
-      value: valueSchema,
-      source: z.string(),
-    }),
+    z
+      .object({
+        status: z.literal("confirmed"),
+        value: valueSchema,
+        source: z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH),
+      })
+      .strict(),
+    z
+      .object({
+        status: z.literal("assumed"),
+        value: valueSchema,
+        source: z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH),
+      })
+      .strict(),
     z.object({ status: z.literal("needs_input") }).strict(),
   ]);
 }
@@ -72,7 +85,7 @@ export const ScheduleDateSchema = z.iso
 const ScheduleSchema = z.object({
   startDate: ScheduleDateSchema.optional(),
   endDate: ScheduleDateSchema.optional(),
-  notes: z.string().max(MAX_TEXT_LENGTH).optional(),
+  notes: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
 });
 
 // A *confirmed* schedule specifically must carry both dates — notes alone
@@ -88,6 +101,24 @@ const ConfirmedScheduleSchema = ScheduleSchema.refine(
     schedule.startDate <= schedule.endDate,
   { message: "A confirmed schedule requires ordered startDate and endDate" },
 );
+
+// Required production fields. `brief` and `campaignContext` are optional.
+export const REQUIRED_PRODUCTION_FIELDS = [
+  "shootName",
+  "objective",
+  "mediaType",
+  "location",
+  "lighting",
+  "setBackground",
+  "talent",
+  "crew",
+  "studio",
+  "equipment",
+  "schedule",
+] as const;
+
+const planTextSchema = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
+const resultTextSchema = z.string().trim().min(1).max(MAX_RESULT_TEXT_LENGTH);
 
 export const ShootPlanSchema = z
   .object({
@@ -105,36 +136,41 @@ export const ShootPlanSchema = z
     // shots from yet — an explicit reference gap, never a fabricated shot list.
     shotListResult: GenerateShotListDraftOutputSchema.nullable(),
     budgetResult: EstimateShootBudgetOutputSchema,
-    budgetCeiling: z.number().positive().optional(),
+    budgetCeiling: z.number().finite().positive().optional(),
 
     // Sections no TOOL-001 tool computes. Each is confirmed only when the
     // operator's own request explicitly supplied it (via composeShootPlan's
     // input schema) — model suggestions remain assumptions.
-    shootName: planField(z.string().trim().min(1).max(MAX_TEXT_LENGTH)).default(
-      { status: "needs_input" },
-    ),
-    brief: planField(z.string().trim().min(1).max(MAX_TEXT_LENGTH)).default({
-      status: "needs_input",
-    }),
-    objective: planField(z.string().max(MAX_TEXT_LENGTH)),
+    shootName: planField(planTextSchema).default({ status: "needs_input" }),
+    brief: planField(planTextSchema).default({ status: "needs_input" }),
+    objective: planField(planTextSchema),
     mediaType: planField(z.enum(["photo", "video", "both"])),
-    location: planField(z.string().max(MAX_TEXT_LENGTH)),
-    lighting: planField(z.string().max(MAX_TEXT_LENGTH)),
-    setBackground: planField(z.string().max(MAX_TEXT_LENGTH)),
-    talent: planField(z.string().max(MAX_TEXT_LENGTH)),
-    crew: planField(z.string().max(MAX_TEXT_LENGTH)),
-    studio: planField(z.string().max(MAX_TEXT_LENGTH)),
-    equipment: planField(z.string().max(MAX_TEXT_LENGTH)),
+    location: planField(planTextSchema),
+    lighting: planField(planTextSchema),
+    setBackground: planField(planTextSchema),
+    talent: planField(planTextSchema),
+    crew: planField(planTextSchema),
+    studio: planField(planTextSchema),
+    equipment: planField(planTextSchema),
     schedule: planField(ConfirmedScheduleSchema),
-    campaignContext: planField(z.string().max(MAX_TEXT_LENGTH)),
+    campaignContext: planField(planTextSchema),
 
     // Roll-ups across every section above — one place to check "is this plan
     // actually complete", instead of a caller re-deriving it from five sources.
-    risks: z.array(z.string()),
-    assumptions: z.array(AssumptionSchema),
-    missingInputs: z.array(z.string()),
-    warnings: z.array(z.string()),
-    referencesUsed: z.array(z.object({ id: z.string(), angle: z.string() })),
+    risks: z.array(planTextSchema).max(MAX_RISKS),
+    assumptions: z.array(AssumptionSchema).max(MAX_PLAN_ASSUMPTIONS),
+    missingInputs: z.array(resultTextSchema).max(MAX_PLAN_MISSING_INPUTS),
+    warnings: z.array(resultTextSchema).max(MAX_PLAN_WARNINGS),
+    referencesUsed: z
+      .array(
+        z
+          .object({
+            id: z.string().min(1).max(MAX_SHORT_TEXT_LENGTH),
+            angle: z.string().max(MAX_SHORT_TEXT_LENGTH),
+          })
+          .strict(),
+      )
+      .max(MAX_SHOT_COUNT),
     status: z.enum(["complete", "needs_input"]),
   })
   .overwrite((plan) => {
@@ -150,25 +186,23 @@ export const ShootPlanSchema = z
     };
   })
   .superRefine((plan, ctx) => {
-    if (
-      plan.status === "complete" &&
-      plan.budgetCeiling !== undefined &&
-      (plan.budgetResult.total === undefined ||
-        plan.budgetResult.total > plan.budgetCeiling)
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["budgetResult"],
-        message: "A complete plan requires an estimate within the ceiling",
-      });
+    if (plan.status === "complete") {
+      for (const gap of completionGaps(plan)) {
+        ctx.addIssue({
+          code: "custom",
+          path: gap.path,
+          message: gap.message,
+        });
+      }
     }
+
     const shots = plan.shotListResult?.shots ?? [];
     if (
       shots.length !== plan.referencesUsed.length ||
       shots.some(
         (shot, i) =>
-          shot.referenceId !== plan.referencesUsed[i]?.id ||
-          shot.angle !== plan.referencesUsed[i]?.angle,
+          shot.referenceId !== plan.referencesUsed.at(i)?.id ||
+          shot.angle !== plan.referencesUsed.at(i)?.angle,
       )
     ) {
       ctx.addIssue({
@@ -177,6 +211,26 @@ export const ShootPlanSchema = z
         message: "Sources must match the proposed shots",
       });
     }
+
+    for (const [index, shot] of shots.entries()) {
+      if (!z.guid().safeParse(shot.referenceId).success) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["shotListResult", "shots", index, "referenceId"],
+          message: "Reference ID must be a UUID",
+        });
+      }
+    }
+    for (const [index, reference] of plan.referencesUsed.entries()) {
+      if (!z.guid().safeParse(reference.id).success) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["referencesUsed", index, "id"],
+          message: "Reference ID must be a UUID",
+        });
+      }
+    }
+
     // Match the existing save_approved_shoot SQL contract without writing.
     if (
       plan.shootTypeResult.shootType !== undefined &&
@@ -203,14 +257,7 @@ export const ShootPlanSchema = z
     const availableLinks = new Set(
       plan.deliverablesResult.deliverables.map((_, index) => `d-${index}`),
     );
-    for (const [index, shot] of (plan.shotListResult?.shots ?? []).entries()) {
-      if (!z.guid().safeParse(shot.referenceId).success) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["shotListResult", "shots", index, "referenceId"],
-          message: "Reference ID must be a UUID",
-        });
-      }
+    for (const [index, shot] of shots.entries()) {
       if (
         shot.deliverableIds.length === 0 ||
         shot.deliverableIds.some((id) => !availableLinks.has(id))
@@ -224,3 +271,85 @@ export const ShootPlanSchema = z
     }
   });
 export type ShootPlan = z.infer<typeof ShootPlanSchema>;
+
+export type CompletionGap = {
+  path: (string | number)[];
+  message: string;
+};
+
+/**
+ * One completion rule shared by composition and canonical parsing.
+ * A plan is complete only when every required production field is confirmed
+ * (model assumptions never count), every planning tool resolved successfully,
+ * the shot list is sourced, the budget exists and is within any ceiling, and
+ * no missing inputs remain. `brief` and `campaignContext` stay optional.
+ */
+export function completionGaps(
+  plan: Omit<ShootPlan, "status">,
+): CompletionGap[] {
+  const gaps: CompletionGap[] = [];
+  if (plan.missingInputs.length > 0) {
+    gaps.push({
+      path: ["missingInputs"],
+      message: "Complete plan requires no missing inputs",
+    });
+  }
+  for (const field of REQUIRED_PRODUCTION_FIELDS) {
+    if (plan[field].status !== "confirmed") {
+      gaps.push({
+        path: [field, "status"],
+        message: `Complete plan requires ${field} to be confirmed`,
+      });
+    }
+  }
+  if (
+    plan.shootTypeResult.status !== "ok" ||
+    plan.shootTypeResult.missingInputs.length > 0
+  ) {
+    gaps.push({
+      path: ["shootTypeResult", "status"],
+      message: "Complete plan requires a resolved shoot type",
+    });
+  }
+  if (
+    plan.deliverablesResult.status !== "ok" ||
+    plan.deliverablesResult.missingInputs.length > 0
+  ) {
+    gaps.push({
+      path: ["deliverablesResult", "status"],
+      message: "Complete plan requires resolved deliverables",
+    });
+  }
+  if (
+    plan.shotListResult === null ||
+    plan.shotListResult.status !== "ok" ||
+    plan.shotListResult.missingInputs.length > 0 ||
+    plan.shotListResult.shots.length === 0
+  ) {
+    gaps.push({
+      path: ["shotListResult"],
+      message: "Complete plan requires a sourced shot list",
+    });
+  }
+  if (
+    plan.budgetResult.status !== "ok" ||
+    plan.budgetResult.missingInputs.length > 0 ||
+    plan.budgetResult.total === undefined
+  ) {
+    gaps.push({
+      path: ["budgetResult", "status"],
+      message: "Complete plan requires a complete budget estimate",
+    });
+  }
+  if (
+    plan.budgetCeiling !== undefined &&
+    (plan.budgetResult.total === undefined ||
+      plan.budgetResult.total > plan.budgetCeiling)
+  ) {
+    gaps.push({
+      path: ["budgetResult", "total"],
+      message: `A complete plan requires an estimate within the ceiling of ${plan.budgetCeiling} ${plan.budgetResult.currency ?? "USD"}`,
+    });
+  }
+  return gaps;
+}
