@@ -236,3 +236,7 @@ Upstream focused reference command (run only if present in pinned checkout): `bu
 5. Reuse proven pattern for other dashboards; add routines, Learning, semantic retrieval and named surfaces only after consumer and compatibility proof.
 
 STOP if signed runtime cannot deliver the customization, actual catalog lacks required safe behavior, or identity/approval proof fails. No new runtime, worker, dashboard framework, vector store or duplicate task is authorized. This review did not inspect the complete upstream Mastra implementation, local lockfile, live Railway or Supabase; these remain Ready gates.
+
+## 14. Individual dashboard implementation plans
+
+See [numbered dashboard plans](dashboards/README.md). This master remains the shared foundation and architecture authority; individual plans expand screen content and acceptance without changing task ownership. Additional documentation review confirmed standard catalog composition, Mastra suspend/resume patterns (not a second approval authority), and Supabase permission-aware retrieval. Context7 documents catalog extension and restricted named surfaces; installed support remains unverified.
