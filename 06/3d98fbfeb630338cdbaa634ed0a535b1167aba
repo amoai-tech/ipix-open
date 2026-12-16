@@ -1,0 +1,14 @@
+docs/ipix/roadmapv2.md
+  h_d6ab5cbf015cfa 77,81,84,92-94,107-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "063d98fbfeb630338cdbaa634ed0a535b1167aba",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
