@@ -19,16 +19,17 @@ New iPix planning documents use a stable two-digit prefix and a descriptive keba
 | 08 | [Development workflow](development.md) | Operating rules — Linear, shared PRs, independent workstreams and safe integration. |
 | 09 | [OpenBot v1.2.7 upgrade](upgrade-v1.2.7.md) | Release evidence — recheck current pins and deployed revision. |
 | 10 | [Clean v1.2.2 foundation](clean-v122-foundation.md) | Historical foundation; not a current release instruction. |
+| 14 | [Roadmap V2 and progress tracker](14-roadmap-v2.md) | Historical delivery snapshot — IPI-1488; Dec 15, 2026, with Dec 16 evidence; Linear authoritative. |
 
 The owner accepted the dedicated Planner destination `services/ipix-planner/` on 2026-12-07 (IPI-1489). The ADR, engineering rules and Mastra skill record the same decision; implementation, independent review, identity, memory and tool isolation remain separate gates. Keep config/ipix/ canonical and upstream examples unchanged. OpenBot owns its operational database; Supabase owns business records and membership. No approved schema, customer-data transfer or hosted migration is implied by a merged plan.
 
-Current delivery tracker: [Roadmap V2 and progress tracker](roadmapv2.md) — dated snapshot; Linear remains authoritative.
+
 
 ## 2. Quick path by role
 
 | Reader | Read in order |
 | --- | --- |
-| Product / coordinator | 00 → 01 → 02 → 03 → 04 → live Linear |
+| Product / coordinator | 00 → 01 → 02 → 03 → 04 → 14 → live Linear |
 | AI/UI engineer | 00 → 01 → 02 → 04 → 05 → CopilotKit and Mastra skills |
 | Database/security engineer | 00 → [API/migration rules](../api-and-migrations.md) → 03 → 04 → 02 |
 | Release operator | 00 → 06 → 07 → 09 → native deployment guide |
@@ -65,7 +66,7 @@ Use [live Linear](https://linear.app/amo100/view/ipix-open-e511a4531c9d) for req
 
 ## 5. Maintain this index
 
-- Add new numbered planning docs using the next unused navigation number (currently 11), with purpose, status, owner, source snapshot and exact reference links. Maintain one canonical document per topic.
+- Add new numbered planning docs using the next unused navigation number (coordinate concurrent plans before assigning a slot), with purpose, status, owner, source snapshot and exact reference links. Maintain one canonical document per topic.
 - Add or move links in the same PR; preserve compatibility paths and all external references. Numbered navigation is preferred over renaming a stable runbook.
 - Classify current policy, proposed plan, historical evidence and runtime status. Use current Linear and GitHub rather than duplicating stale task status. Refresh the feature catalog only when a release changes a relevant capability.
 - Validate tracked relative links, code fences and staged whitespace; preserve upstream docs, avoid publishing credentials/customer records or local-only notes. Root README onboarding remains owned by its existing PR.
