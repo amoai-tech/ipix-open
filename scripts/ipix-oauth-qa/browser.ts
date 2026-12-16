@@ -74,7 +74,7 @@ function renderLogin() {
   const form = element("form");
   form.append(email.wrapper, password.wrapper, error, submit);
 
-  form.addEventListener("submit", async (event) => {
+  async function submitLogin(event: SubmitEvent) {
     event.preventDefault();
     const nextParam = new URLSearchParams(window.location.search).get("next");
     const next = safeNextPath(
@@ -108,6 +108,10 @@ function renderLogin() {
       submit.disabled = false;
       submit.textContent = "Sign in";
     }
+  }
+
+  form.addEventListener("submit", (event) => {
+    void submitLogin(event);
   });
 
   root.append(form);
@@ -195,12 +199,18 @@ function renderConsentPage() {
   const controller = new OAuthConsentController({
     client,
     getToken: () => window.localStorage.getItem(SESSION_KEY),
-    replace: (url) => window.location.replace(url),
-    navigate: (url) => window.location.assign(url),
+    replace: (url) => {
+      window.location.replace(url);
+    },
+    navigate: (url) => {
+      window.location.assign(url);
+    },
     currentUrl: () => window.location.href,
     allowedRedirectOrigins: config.allowedRedirectOrigins,
   });
-  controller.subscribe((state) => renderConsent(state, controller));
+  controller.subscribe((state) => {
+    renderConsent(state, controller);
+  });
   void controller.setAuthorization(authorizationId, "/oauth/login");
 }
 

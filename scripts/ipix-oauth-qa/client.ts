@@ -48,8 +48,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function errorMessage(body: unknown, response: Response): string {
   if (isRecord(body)) {
-    for (const key of ["error_description", "msg", "message", "error"]) {
-      const value = body[key];
+    const { error_description, msg, message, error } = body;
+    for (const value of [error_description, msg, message, error]) {
       if (typeof value === "string" && value) return value;
     }
   }
