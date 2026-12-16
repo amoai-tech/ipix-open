@@ -1,0 +1,174 @@
+export type QaOAuthConfig = { url: string; key: string };
+
+export type QaAuthError = { message: string };
+
+export type QaAuthResult<T> = {
+  data: T | null;
+  error: QaAuthError | null;
+};
+
+export interface QaAuthorizationDetails {
+  authorization_id?: string;
+  redirect_url?: string;
+  user?: { email?: string | null } | null;
+  client?: { name?: string } | null;
+  redirect_uri?: string;
+  scope?: string;
+}
+
+export interface QaOAuthApi {
+  getAuthorizationDetails(
+    authorizationId: string,
+    token: string,
+  ): Promise<QaAuthResult<QaAuthorizationDetails>>;
+  approveAuthorization(
+    authorizationId: string,
+    token: string,
+  ): Promise<QaAuthResult<{ redirect_url?: string }>>;
+  denyAuthorization(
+    authorizationId: string,
+    token: string,
+  ): Promise<QaAuthResult<{ redirect_url?: string }>>;
+}
+
+export interface QaOAuthClient {
+  signInWithPassword(
+    email: string,
+    password: string,
+  ): Promise<{ accessToken: string }>;
+  getUser(
+    token: string,
+  ): Promise<QaAuthResult<{ user: { email?: string | null } | null }>>;
+  oauth: QaOAuthApi;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function errorMessage(body: unknown, response: Response): string {
+  if (isRecord(body)) {
+    for (const key of ["error_description", "msg", "message", "error"]) {
+      const value = body[key];
+      if (typeof value === "string" && value) return value;
+    }
+  }
+  return `HTTP ${response.status}`;
+}
+
+export function createQaClient(
+  config: QaOAuthConfig,
+  fetchImpl: typeof fetch = fetch,
+): QaOAuthClient {
+  const authBase = `${config.url.replace(/\/+$/, "")}/auth/v1`;
+  const baseHeaders = {
+    apikey: config.key,
+    "Content-Type": "application/json",
+  };
+
+  async function request(
+    path: string,
+    options: { method?: string; token?: string; body?: unknown } = {},
+  ) {
+    const headers: Record<string, string> = { ...baseHeaders };
+    if (options.token) headers.Authorization = `Bearer ${options.token}`;
+    const response = await fetchImpl(`${authBase}${path}`, {
+      method: options.method ?? "GET",
+      headers,
+      body:
+        options.body === undefined ? undefined : JSON.stringify(options.body),
+      redirect: "error",
+    });
+    const text = await response.text();
+    let body: unknown = null;
+    if (text) {
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = null;
+      }
+    }
+    if (!response.ok) {
+      return {
+        ok: false as const,
+        response,
+        body,
+        message: errorMessage(body, response),
+      };
+    }
+    return { ok: true as const, response, body, message: "" };
+  }
+
+  async function postConsent(
+    authorizationId: string,
+    token: string,
+    action: "approve" | "deny",
+  ): Promise<QaAuthResult<{ redirect_url?: string }>> {
+    const result = await request(
+      `/oauth/authorizations/${encodeURIComponent(authorizationId)}/consent`,
+      { method: "POST", token, body: { action } },
+    );
+    if (!result.ok) return { data: null, error: { message: result.message } };
+    return {
+      data: isRecord(result.body)
+        ? (result.body as { redirect_url?: string })
+        : null,
+      error: null,
+    };
+  }
+
+  return {
+    async signInWithPassword(email, password) {
+      const result = await request("/token?grant_type=password", {
+        method: "POST",
+        body: { email, password },
+      });
+      if (!result.ok) throw new Error(result.message);
+      if (
+        !isRecord(result.body) ||
+        typeof result.body.access_token !== "string"
+      )
+        throw new Error("Missing access token");
+      return { accessToken: result.body.access_token };
+    },
+    async getUser(token) {
+      const result = await request("/user", { token });
+      if (
+        !result.ok &&
+        (result.response.status === 401 || result.response.status === 403)
+      ) {
+        return { data: { user: null }, error: null };
+      }
+      if (!result.ok) return { data: null, error: { message: result.message } };
+      return {
+        data: {
+          user: isRecord(result.body)
+            ? (result.body as { email?: string | null })
+            : null,
+        },
+        error: null,
+      };
+    },
+    oauth: {
+      async getAuthorizationDetails(authorizationId, token) {
+        const result = await request(
+          `/oauth/authorizations/${encodeURIComponent(authorizationId)}`,
+          { token },
+        );
+        if (!result.ok) {
+          return { data: null, error: { message: result.message } };
+        }
+        return {
+          data: isRecord(result.body)
+            ? (result.body as QaAuthorizationDetails)
+            : null,
+          error: null,
+        };
+      },
+      approveAuthorization: (authorizationId, token) =>
+        postConsent(authorizationId, token, "approve"),
+      denyAuthorization: (authorizationId, token) =>
+        postConsent(authorizationId, token, "deny"),
+    },
+  };
+}

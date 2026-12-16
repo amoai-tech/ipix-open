@@ -27,12 +27,18 @@ const discovery = await fetch(
   return r.json();
 });
 assert.equal(discovery.issuer, `${origin}/auth/v1`);
-for (const field of [
-  "registration_endpoint",
-  "authorization_endpoint",
-  "token_endpoint",
-])
-  assert.equal(new URL(discovery[field]).origin, origin);
+const {
+  registration_endpoint: registrationEndpoint,
+  authorization_endpoint: authorizationEndpoint,
+  token_endpoint: tokenEndpoint,
+} = discovery;
+for (const endpoint of [
+  registrationEndpoint,
+  authorizationEndpoint,
+  tokenEndpoint,
+]) {
+  assert.equal(new URL(endpoint).origin, origin);
+}
 const registration = await fetch(discovery.registration_endpoint, {
   redirect: "error",
   method: "POST",

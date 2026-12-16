@@ -1,4 +1,4 @@
-// Build-time deployment guard, not a database authorization boundary.
+// QA-only deployment guard, not a database authorization boundary.
 // Local QA remains available. Hosted QA needs an explicitly selected origin
 // and dedicated Supabase project; the existing production projects stay off.
 const localProject = "http://127.0.0.1:56421";
@@ -11,7 +11,7 @@ const productionOrigins = new Set([
   "https://ipixai-amo-agency.vercel.app",
 ]);
 
-type OAuthEnvironment = {
+export type OAuthEnvironment = {
   dev: boolean;
   origin: string;
   url?: string;
@@ -50,29 +50,4 @@ export function isOAuthEnvironmentEnabled(
   } catch {
     return false;
   }
-}
-
-function currentEnvironment(): OAuthEnvironment {
-  return {
-    dev: import.meta.env.DEV,
-    origin: window.location.origin,
-    url: import.meta.env.VITE_SUPABASE_URL,
-    key: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-    qaOrigin: import.meta.env.VITE_IPIX_OAUTH_QA_ORIGIN,
-    qaProjectRef: import.meta.env.VITE_IPIX_OAUTH_QA_PROJECT_REF,
-  };
-}
-
-export function isOAuthEnabled() {
-  return isOAuthEnvironmentEnabled(currentEnvironment());
-}
-
-export function requireOAuthEnvironment() {
-  const config = currentEnvironment();
-  if (!isOAuthEnvironmentEnabled(config)) {
-    throw new Error(
-      "iPix OAuth is disabled outside the isolated QA environment.",
-    );
-  }
-  return config;
 }

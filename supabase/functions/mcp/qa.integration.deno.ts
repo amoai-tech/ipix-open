@@ -160,8 +160,9 @@ Deno.test({
       for (const [index, pair] of oauthPairs.entries()) {
         for (const [phase, oauthToken] of Object.entries(pair)) {
           assert(oauthToken, "Missing required signed OAuth token");
-          const actor = actors[index];
-          const other = actors[1 - index];
+          const actor = actors.at(index);
+          const other = actors.at(1 - index);
+          assert(actor && other, "Missing QA actor");
           const who = await call(
             "tools/call",
             { name: "whoami", arguments: {} },

@@ -126,7 +126,7 @@ export function createRequestHandler(
     projectUrl ? `${projectUrl.replace(/\/+$/, "")}/auth/v1` : "",
   );
   if (!isValidMcpResource(issuer) || new URL(issuer).pathname !== "/auth/v1") {
-    return (_request?: Request) =>
+    return () =>
       Promise.resolve(new Response("Service unavailable", { status: 503 }));
   }
   return pipeline(

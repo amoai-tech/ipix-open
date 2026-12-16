@@ -56,15 +56,32 @@ exact resource validation in the MCP handler; do not bypass it to unblock QA.
 ## Signed OAuth browser gate
 
 Run the existing local-only `scripts/ipix-qa-oauth-browser.mjs` from this
-worktree after starting the QA consent UI at http://127.0.0.1:4175 and supplying
-the approved fixture environment (SUPABASE_URL=http://127.0.0.1:56421,
-SUPABASE_PUBLISHABLE_KEY, IPIX_QA_FIXTURE_PASSWORD). Do not commit or print
-credentials. The script now requires separate browser contexts for both users,
-initial issuance and refresh, rejection of a changed resource, and signature-
-verified MCP calls with each initial/refreshed token. Negative-only Deno mode
-is explicitly not OAuth certification. In full mode, missing either actor's
-token or refresh token fails the test. The direct API and nonempty campaign,
-asset and shoot HTTP test gates still remain separate.
+worktree after starting the isolated QA consent host at
+http://127.0.0.1:4175:
+
+```sh
+op run --environment <iPix-QA environment ID> -- \
+  env SUPABASE_URL=http://127.0.0.1:56421 bun scripts/ipix-oauth-qa/host.ts
+```
+
+Use the existing 1Password `iPix-QA` environment for credentials; never commit
+or print them. Supply the approved fixture environment to the browser script
+(`SUPABASE_URL=http://127.0.0.1:56421`, the publishable key, and the fixture
+password). The host is a dependency-free QA
+fixture under `scripts/ipix-oauth-qa/`, outside vendor-managed `app/src`,
+`app/package.json` and the frozen `bun.lock`. It serves `/oauth/login`,
+`/oauth/consent` and `/oauth/test-callback`, keeps the session in local browser
+storage, and redirects only to the configured QA origin. It is not a customer
+activation path. The production path is native OpenBot MCP-by-URL OAuth
+(`docs/plugins/mcp-by-url.md`), which performs discovery, registration, PKCE,
+per-user sign-in and refresh.
+
+The script requires separate browser contexts for both users, initial issuance
+and refresh, rejection of a changed resource, and signature-verified MCP calls
+with each initial/refreshed token. Negative-only Deno mode is explicitly not
+OAuth certification. In full mode, missing either actor's token or refresh token
+fails the test. The direct API and nonempty campaign, asset and shoot HTTP test
+gates still remain separate.
 
 - ADAPT: https://supabase.com/docs/guides/auth/oauth-server/oauth-flows —
   public-client refresh request, without a resource parameter; test that the
@@ -148,38 +165,24 @@ GraphQL surfaces, and hosted Storage independently. Do not deploy a global
 revoke or the test-only function rewrite. Keep the existing resource-bound
 issuer requirement. The issuer and data authorization gates are independent.
 
-## Hosted QA consent setup (explicit opt-in)
+## Hosted QA and native OpenBot OAuth
 
-The existing React consent/login routes and Supabase client share one deployment
-configuration guard in `app/src/features/ipix-oauth/environment.ts`. Default
-builds and the known production origin/project remain disabled. This is a build
-configuration guard, not a replacement for server-side authorization or RLS.
+The vendor-managed `app/src` and `app/package.json` stay aligned with the pinned
+upstream source; PR #15 no longer adds custom routes or a Supabase dependency to
+them. OpenBot v1.2.22's native MCP-by-URL OAuth performs discovery, dynamic
+registration, PKCE, per-user sign-in, encrypted per-user tokens and refresh
+(`docs/plugins/mcp-by-url.md`). Customer OAuth must use that native path, not
+the QA fixture.
 
-1. Select an approved dedicated synthetic QA Supabase project and HTTPS frontend
-   origin. Do not use the current production project or Railway pilot domain.
-2. Before building the frontend, supply these public Vite variables in the QA
-   build environment (not just the running container):
-   - `VITE_IPIX_OAUTH_QA_ORIGIN`: exact HTTPS origin, without trailing slash.
-   - `VITE_IPIX_OAUTH_QA_PROJECT_REF`: dedicated QA project's reference.
-   - `VITE_SUPABASE_URL`: `https://<QA_PROJECT_REF>.supabase.co`.
-   - `VITE_SUPABASE_PUBLISHABLE_KEY`: that project's publishable key only.
-3. Build and deploy this exact frontend revision to that QA origin. The existing
-   `/oauth/login` and `/oauth/consent` routes must render, with all other origins
-   denied. Keep the current production Site URL unchanged.
-4. In the QA Supabase dashboard: Authentication > URL Configuration > Site URL
-   = the approved QA origin; Authentication > OAuth Server > Enable, Authorization
-   Path = `/oauth/consent`; keep dynamic registration disabled on hosted QA.
-   **Do not enable the OAuth server on any hosted project until the reviewed
-   client-aware RLS/RPC boundary and direct Data API denial tests pass.**
-   Register the reviewed client manually; only the isolated loopback QA may
-   use dynamic registration.
-5. Run the real authorization journey: login, consent approval and denial,
-   callback, signed token exchange/refresh, tenant and direct-API restrictions.
-   Do not mark hosted authentication done until these tests pass.
+The isolated fixture in `scripts/ipix-oauth-qa/` keeps the previously reviewed
+guard for loopback QA and explicit hosted QA configuration. Default loopback QA
+uses `http://127.0.0.1:4175` with the local Supabase project on
+`http://127.0.0.1:56421`; the known production origin/project remain disabled.
+This is a deployment guard, not a replacement for server-side authorization or
+RLS. The fixture is not deployed.
 
-ADAPT https://supabase.com/library/docs/react/oauth-consent (React route and
-Supabase login/session reuse) and https://supabase.com/docs/guides/auth/oauth-server/getting-started
-(Site URL and authorization path). Do not install the Next.js block or overwrite
-existing client/auth code. Existing localhost QA remains on 127.0.0.1:4175 and
-127.0.0.1:56421. The new unit tests prove configuration acceptance and rejection;
-no real hosted QA deployment or signed resource-bound issuance has been proved.
+Do not enable the OAuth server on any hosted project until the reviewed
+client-aware RLS/RPC boundary, direct Data API denial, identity binding and
+resource-bound issuer tests pass. Hosted QA still needs a separately approved
+QA deployment/consent host; no hosted coverage or signed resource-bound
+issuance is proved by this PR.

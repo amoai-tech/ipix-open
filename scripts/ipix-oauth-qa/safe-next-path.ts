@@ -5,7 +5,10 @@ export const safeNextPath = (
 ) => {
   if (typeof path !== "string" || !path.startsWith("/")) return fallback;
 
-  const currentOrigin = origin ?? window.location.origin;
+  const currentOrigin =
+    origin ??
+    (typeof window === "undefined" ? undefined : window.location.origin);
+  if (!currentOrigin) return fallback;
 
   try {
     const url = new URL(path, currentOrigin);
