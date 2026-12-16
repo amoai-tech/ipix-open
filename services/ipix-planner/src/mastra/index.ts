@@ -484,27 +484,8 @@ export function createPlanner(authorize: Authorize, gatewayBase?: URL) {
           if (req.method !== "POST" || url.pathname !== `${path}/stream`)
             return c.json({ error: "Forbidden" }, 403);
 
-          const contentLength = req.headers.get("content-length");
-          if (contentLength !== null) {
-            const trimmed = contentLength.trim();
-            if (
-              !/^\d+$/.test(trimmed) ||
-              Number(trimmed) > MAX_REQUEST_BODY_BYTES
-            ) {
-              return c.json({ error: "Payload Too Large" }, 413);
-            }
-          }
-
-          let grant: PlannerGrant | null;
-          try {
-            grant = await authorize(req.clone());
-          } catch {
-            return c.json({ error: "Forbidden" }, 403);
-          }
-          if (!endpoint || !validGrant(grant)) {
-            return c.json({ error: "Forbidden" }, 403);
-          }
-
+          // Bound and consume the request body before authorization so a
+          // body-reading authorizer can never buffer an unbounded stream.
           let text: string;
           try {
             text = await readBoundedText(req.clone(), MAX_REQUEST_BODY_BYTES);
@@ -512,6 +493,22 @@ export function createPlanner(authorize: Authorize, gatewayBase?: URL) {
             if (error instanceof BodyTooLargeError) {
               return c.json({ error: "Payload Too Large" }, 413);
             }
+            return c.json({ error: "Forbidden" }, 403);
+          }
+          const boundedHeaders = new Headers(req.headers);
+          boundedHeaders.delete("content-length");
+          const boundedRequest = new Request(req.url, {
+            method: req.method,
+            headers: boundedHeaders,
+            body: text,
+          });
+          let grant: PlannerGrant | null;
+          try {
+            grant = await authorize(boundedRequest);
+          } catch {
+            return c.json({ error: "Forbidden" }, 403);
+          }
+          if (!endpoint || !validGrant(grant)) {
             return c.json({ error: "Forbidden" }, 403);
           }
           let parsedBody: unknown;

@@ -4,7 +4,7 @@
 - **Status:** Draft implementation for PR #17. Deterministic compute and isolated native streaming are verified with synthetic fixtures only. Real customer identity and authorized Supabase readers, durable approval/save, Chief of Staff handoff and staging deployment remain unverified dependent work.
 - **Owner:** IPI-1493. Dependencies: IPI-1492 and IPI-1494 (authorization and readers), IPI-1495 (exact-revision approval and save), IPI-1541 (native Chief of Staff handoff), IPI-1542 (private staging deployment).
 - **Source snapshot:** 2026-12-16, `docs/ipix/13-planner-core.md` on `feat/ipi-1493-planner-core` (PR #17). See the PR for the exact head commit and CI evidence.
-- **References:** [PR #17](https://github.com/amoai-tech/ipix-open/pull/17) · [IPI-1493](https://linear.app/amo100/issue/IPI-1493) · [ADR 001](adr/001-migrate-ipix-into-openbot.md) · [OpenBot v1.2.22 Mastra harness](https://github.com/CopilotKit/OpenBot/tree/v1.2.22/agent-mastra) · [AG-UI Mastra integration](https://github.com/ag-ui-protocol/ag-ui/blob/96caee88f5e441d4901d626b5d199a3e9de7c667/integrations/mastra/typescript/README.md) · [Mastra tools](https://mastra.ai/docs/agents/tools)
+- **References:** [PR #17](https://github.com/amoai-tech/ipix-open/pull/17) · [IPI-1493](https://linear.app/amo100/issue/IPI-1493) · [ADR 001](adr/001-migrate-ipix-into-openbot.md) · [OpenBot v1.2.22 Mastra harness](https://github.com/CopilotKit/OpenBot/tree/v1.2.22/agent-mastra) · [AG-UI Mastra integration](https://github.com/ag-ui-protocol/ag-ui/blob/96caee88f5e441d4901d626b5d199a3e9de7c667/integrations/mastra/typescript/README.md) · [Mastra tools (moving documentation reference; verify against the installed Mastra Core 1.89.0)](https://mastra.ai/docs/agents/tools)
 
 ## Implemented in this PR
 
@@ -19,7 +19,7 @@
 
 Pinned runtime versions in `services/ipix-planner/package.json`: Mastra Core 1.89.0, Mastra CLI 1.43.0, `@ag-ui/mastra` 2.1.0, `@mastra/client-js` 1.65.0, `@ai-sdk/openai` 4.0.109 and Zod 4.6.7. The build uses pinned Bun 1.4.3 in Docker; local verification uses Bun 1.4.5.
 
-The Bot Key authenticates the caller for health and protected discovery. A separate trusted server adapter must verify membership and supply per-request readers, trusted guidance, gateway credentials and the authorized thread and resource. The default exported service (`createPlanner(() => null)`) rejects every live run with HTTP 403 until that adapter exists. No conversation store, customer read or save tool is configured.
+The Bot Key authenticates protected discovery (`/api/agents` and capabilities); `GET /health` is intentionally public. A separate trusted server adapter must verify membership and supply per-request readers, trusted guidance, gateway credentials and the authorized thread and resource. The default exported service (`createPlanner(() => null)`) rejects every live run with HTTP 403 until that adapter exists. No conversation store, customer read or save tool is configured.
 
 The `composeShootPlan` tool returns the validated `ShootPlan` shape (draft status, deliverables, shot list, source references, budget estimate, missing inputs, assumptions and warnings) for the Chief of Staff to consume through the existing Production Assistant. Native handoff wiring remains IPI-1541.
 

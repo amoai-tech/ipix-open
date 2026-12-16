@@ -34,6 +34,7 @@ import {
   MAX_SHORT_TEXT_LENGTH,
   MAX_SHOT_COUNT,
   MAX_SHOT_DESCRIPTION_LENGTH,
+  MAX_SHOT_NOTES_LENGTH,
   MAX_TAG_LENGTH,
   MAX_TAGS,
   MAX_TEXT_LENGTH,
@@ -357,7 +358,7 @@ export const createPlanDeliverables = (loadChannelSpecs: LoadChannelSpecs) =>
 // ---------------------------------------------------------------------------
 
 const SelectedDeliverableSchema = z.object({
-  id: z.string().max(MAX_SHORT_TEXT_LENGTH).optional(),
+  id: z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH).optional(),
   channel: z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH),
   format: z.string().max(MAX_SHORT_TEXT_LENGTH).optional(),
   quantity: z.number().int().positive().max(MAX_DELIVERABLE_QUANTITY),
@@ -396,7 +397,7 @@ const ShotSchema = z.object({
     .array(z.string().max(MAX_SHORT_TEXT_LENGTH))
     .min(1)
     .max(MAX_SELECTED_DELIVERABLES),
-  notes: z.string().max(MAX_TEXT_LENGTH).optional(),
+  notes: z.string().max(MAX_SHOT_NOTES_LENGTH).optional(),
   referenceId: z.string().min(1).max(MAX_SHORT_TEXT_LENGTH),
 });
 

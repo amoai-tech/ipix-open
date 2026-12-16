@@ -14,12 +14,15 @@ import {
   TrustedReferenceShotTypeSchema,
 } from "./planning";
 import {
+  AssumptionSchema,
   MAX_PLAN_WARNINGS,
   MAX_PROJECTED_SHOTS,
   MAX_TAGS,
+  MAX_TEXT_LENGTH,
   MAX_TRUSTED_REFERENCES,
 } from "./planning-types";
 import { MAX_PRODUCT_REFS, ProductRefSchema } from "./product-ref";
+import { buildShotListFromReferences } from "./shot-list-from-references";
 
 const input = {
   channels: ["shopify" as const],
@@ -974,4 +977,94 @@ test("canonical roll-up collections are bounded", async () => {
       warnings: Array(MAX_PLAN_WARNINGS + 1).fill("warning"),
     }).success,
   ).toBe(false);
+});
+
+test("assumption values reject blank strings", () => {
+  const assumption = {
+    key: "currency",
+    value: "USD",
+    source: "ipix_default_v1",
+    assumed: true as const,
+  };
+  expect(AssumptionSchema.safeParse(assumption).success).toBe(true);
+  expect(
+    AssumptionSchema.safeParse({ ...assumption, value: "   " }).success,
+  ).toBe(false);
+});
+
+test("empty deliverable ids are rejected and direct construction uses index fallback ids", () => {
+  expect(
+    GenerateShotListDraftInputSchema.safeParse({
+      selectedDeliverables: [
+        {
+          id: "   ",
+          channel: "shopify",
+          format: "1:1 JPG",
+          quantity: 3,
+        },
+      ],
+      trustedReferenceShotTypes: [referenceFor(0)],
+    }).success,
+  ).toBe(false);
+  const built = buildShotListFromReferences(
+    [{ id: "   ", channel: "shopify", quantity: 3 }],
+    [referenceFor(0)],
+  );
+  expect(built.shots[0]?.deliverableIds).toEqual(["deliverable-0"]);
+});
+
+test("maximum-length product names remain valid shot notes", async () => {
+  const execute = generateShotListDraft.execute;
+  if (!execute) throw new Error("generateShotListDraft must be executable");
+  const result = await execute(
+    {
+      selectedDeliverables: [
+        { id: "d-0", channel: "shopify", format: "1:1 JPG", quantity: 3 },
+      ],
+      trustedReferenceShotTypes: [referenceFor(0)],
+      productNames: ["x".repeat(MAX_TEXT_LENGTH)],
+    },
+    {} as never,
+  );
+  expect(result).toMatchObject({ status: "ok" });
+});
+
+test("model-origin rates are not treated as operator-supplied facts", async () => {
+  const rates = {
+    crewDayRate: 0,
+    studioDayRate: 0,
+    equipmentDayRate: 1.49,
+    postPerAsset: 0,
+  };
+  const usd = await composeShootPlan(
+    { ...input, currency: "USD", rates },
+    fixtureReaders,
+    "model",
+  );
+  expect(usd.budgetResult.equipment).not.toBe(1.49);
+  expect(
+    usd.budgetResult.assumptions.some(
+      (assumption) => assumption.key === "equipmentDayRate",
+    ),
+  ).toBe(true);
+  const eur = await composeShootPlan(
+    {
+      ...input,
+      currency: "EUR",
+      rates: {
+        crewDayRate: 100,
+        studioDayRate: 200,
+        equipmentDayRate: 10,
+        postPerAsset: 5,
+      },
+    },
+    fixtureReaders,
+    "model",
+  );
+  expect(eur.budgetResult.total).toBeUndefined();
+  expect(
+    eur.missingInputs.some((message) =>
+      message.includes("Provide all rates in EUR"),
+    ),
+  ).toBe(true);
 });

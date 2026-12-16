@@ -13,6 +13,65 @@ import {
 const headers = { authorization: "Bearer fixture-key" };
 const stream = `/api/agents/${plannerId}/stream`;
 
+test("oversized request is rejected before the authorizer can read its body", async () => {
+  const old = process.env.BOT_KEY;
+  process.env.BOT_KEY = "fixture-key";
+  let authorizeCalls = 0;
+  let authorizedBody = "";
+  try {
+    const fixture = createPlanner(async (request) => {
+      authorizeCalls += 1;
+      authorizedBody = await request.text();
+      return null;
+    });
+    const app = await createHonoServer(fixture, {
+      tools: {},
+      browserStream: false,
+    });
+    const oversized = JSON.stringify({
+      messages: [
+        {
+          id: "m1",
+          role: "user",
+          content: "x".repeat(MAX_REQUEST_BODY_BYTES),
+        },
+      ],
+      memory: { resource: "resource", thread: "thread" },
+      runId: "test",
+    });
+    expect(
+      (
+        await app.request(stream, {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: oversized,
+        })
+      ).status,
+    ).toBe(413);
+    expect(authorizeCalls).toBe(0);
+
+    const bounded = JSON.stringify({
+      messages: [{ id: "m1", role: "user", content: "Draft Maaji" }],
+      memory: { resource: "resource", thread: "thread" },
+      runId: "test",
+    });
+    expect(
+      (
+        await app.request(stream, {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: bounded,
+        })
+      ).status,
+    ).toBe(403);
+    expect(authorizeCalls).toBe(1);
+    expect(authorizedBody).toBe(bounded);
+  } finally {
+    if (old === undefined) delete process.env.BOT_KEY;
+    else process.env.BOT_KEY = old;
+  }
+});
+
 test("native discovery is protected and service credentials alone cannot run or resume", async () => {
   const old = process.env.BOT_KEY;
   try {
@@ -450,7 +509,12 @@ test("Stop during reader execution aborts the reader and prevents later referenc
         });
     });
     agent.abortRun();
-    await Promise.race([running, Bun.sleep(3000)]);
+    expect(
+      await Promise.race([
+        running.then(() => "settled" as const),
+        Bun.sleep(3000).then(() => "timeout" as const),
+      ]),
+    ).toBe("settled");
     expect(
       await Promise.race([abortObserved, Bun.sleep(2000).then(() => false)]),
     ).toBe(true);

@@ -237,7 +237,7 @@ export function buildShotListFromReferences(
   const coveredProductPositions = new Set<number>();
 
   for (const [di, deliverable] of selectedDeliverables.entries()) {
-    const deliverableId = deliverable.id ?? `deliverable-${di}`;
+    const deliverableId = deliverable.id?.trim() || `deliverable-${di}`;
     const shotCount = Math.max(
       1,
       Math.ceil(deliverable.quantity / DEFAULT_ASSETS_PER_SHOT),

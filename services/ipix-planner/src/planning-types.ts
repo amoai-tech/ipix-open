@@ -31,6 +31,7 @@ export type Currency = z.infer<typeof CurrencySchema>;
 export const MAX_TEXT_LENGTH = 2000;
 export const MAX_SHORT_TEXT_LENGTH = 200;
 export const MAX_RESULT_TEXT_LENGTH = 4000;
+export const MAX_SHOT_NOTES_LENGTH = MAX_TEXT_LENGTH + 32;
 export const MAX_CHANNELS_INPUT = 50;
 export const MAX_TRUSTED_REFERENCES = 200;
 export const MAX_CHANNEL_FIT = 50;
@@ -60,7 +61,10 @@ export const MAX_PLAN_ASSUMPTIONS = 250;
 
 export const AssumptionSchema = z.object({
   key: z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH),
-  value: z.union([z.number().finite(), z.string().max(MAX_TEXT_LENGTH)]),
+  value: z.union([
+    z.number().finite(),
+    z.string().trim().min(1).max(MAX_TEXT_LENGTH),
+  ]),
   currency: CurrencySchema.optional(),
   source: z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH),
   assumed: z.literal(true),

@@ -341,7 +341,9 @@ export async function composeShootPlan(
         totalAssets: positiveCount(deliverablesResult.totalAssets),
         shootDays: input.shootDays,
         currency: input.currency,
-        rates: input.rates,
+        // Model-supplied rates are suggestions, not supplied facts; only an
+        // operator request may provide the explicit non-USD rate set.
+        rates: origin === "operator" ? input.rates : undefined,
       },
       NO_CONTEXT,
     ),
