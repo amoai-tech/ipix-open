@@ -74,14 +74,14 @@ OpenBot and standalone Mastra upgrades merged (#53/#54); private Planner and sec
 | 62 | [IPI-1539](https://linear.app/amo100/issue/IPI-1539) | GRAPHIFY-001 — Make local code graphs reliable for iPix development | 🟢 Done | 100%* | [#52](https://github.com/amoai-tech/ipix-open/pull/52) |
 | Epic | [IPI-1488](https://linear.app/amo100/issue/IPI-1488) | Pilot One Secure iPix Fashion AI Workspace | 🔵 Backlog | 0%* | Not mapped |
 
-## Current open PR triage
+## PR triage (historical Dec 15 snapshot; refreshed rows below dated Dec 16)
 | PR | GitHub state | Next action |
 |---|---|---|
 | #15 | Blocked; release image provenance and verify failed | Separate QA consent UI from signed vendor source; preserve OAuth actor binding. |
-| #17 | Draft, unstable | Verify exact head checks; finish native registration and frozen service build. |
+| #17 | Open, non-draft; merge blocked (Dec 16) | Verify exact head checks; finish native registration and frozen service build. |
 | #14 | Draft, merge conflict | Reconcile with already deployed signed runtime; salvage only missing acceptance. |
 | #50 | Clean, open | Approve architecture; reconcile doc numbering with #55. |
-| #56 | Blocked | Resolve argument validation review; run staging/production read-only smoke. |
+| #56 | Merged Dec 16 | Public staging and production smoke passed; private Planner deployment and authenticated acceptance remain separate. |
 | #55 | Draft, clean | Approve three core roles; do not count plan as implementation. |
 | #57 | Draft, blocked | Resolve nine previously reported findings; shared shell, catalog, approval, index. |
 | #47, #48 | Behind main | Update safely; brand migration requires approval; NVIDIA optional. |
@@ -89,7 +89,9 @@ OpenBot and standalone Mastra upgrades merged (#53/#54); private Planner and sec
 | #2, #13 | Merge conflicts | Reconcile useful documentation only. |
 | #10, #11, #12 | Behind main | Reconcile skills against existing rules; no pilot blocker unless evidence. |
 
-GitHub open PR inventory: https://github.com/amoai-tech/ipix-open/pulls . Main observed: 716a7bb0e099e9e40d417ea6f553ed3879a85f4f. PR #17 head dadc6594089b0225ee980dc25657740cfe397614; #15 f210d3d1e320b64d6dfb31d18b14710e7799f82b. No failed conclusion returned for #17 in check rollup; investigate unstable state rather than invent failure. Merge status is not runtime proof.
+GitHub open PR inventory: https://github.com/amoai-tech/ipix-open/pulls . Main observed: 716a7bb0e099e9e40d417ea6f553ed3879a85f4f. PR #17 head 6cff1eb053cc7c3536568889ca0fa3959b3fd914 (Dec 16); #15 f210d3d1e320b64d6dfb31d18b14710e7799f82b. Dec 16 check rollup returned no failed or unfinished checks for #17; required approval/merge gate remains blocked. Merge status is not runtime proof.
+
+**Dec 16 evidence:** [PR #56](https://github.com/amoai-tech/ipix-open/pull/56) merged at 933ed439; [staging smoke](https://github.com/amoai-tech/ipix-open/actions/runs/49739671977) and [production smoke](https://github.com/amoai-tech/ipix-open/actions/runs/49739676046) passed. These are anonymous checks only. The 62 task rows remain a historical Linear snapshot, not a live tracker; use Linear for current status and dependencies. Architecture authority: [PR #50](https://github.com/amoai-tech/ipix-open/pull/50).
 
 ## Execution gates (parallel where independent)
 | Gate | Existing owners | PASS evidence / stop condition |
@@ -102,7 +104,9 @@ GitHub open PR inventory: https://github.com/amoai-tech/ipix-open/pulls . Main o
 | F Pilot | 1497 | Genuine staging customer journey, independent security review, approved production rollout, deployed SHA/health/logs and authenticated readback. |
 | G Expansion | existing MVP/advanced tasks | Only after pilot; no autonomous publish/pay/delete. |
 
-Example: Maaji six-look swimwear shoot under USD 5,000. Retrieve authorized references, flag missing coverage, draft shot list/budget, edit, approve exact revision, save once, refresh and read back. Fixture output is not customer proof.
+Execution sequence (not new Linear dependencies): reconcile architecture; parallelize PR #17 compute, PR #15 secure tools and IPI-1504 identity; integrate IPI-1494 authorized readers, IPI-1542 private staging, IPI-1541 native delegation, IPI-1508 native proposal UI, IPI-1495 exact approval/save, IPI-1509 Core dashboard slice and IPI-1496 recovery; IPI-1497 certifies the pilot. Independent fixture work may proceed earlier. Do not wait for documentation merges.
+
+Example: Maaji six-look swimwear shoot under USD 5,000. Retrieve authorized references, flag missing coverage, draft shot list/budget, edit, approve exact revision, save once, refresh and read back. Fixture output is not customer proof. Use Shopify and Instagram requirements; test a second genuine QA actor, foreign-brand denial, reject/stale approval, lost-response retry and restart readback. Record each criterion separately; do not invent a measured success percentage.
 
 ## Reuse and implementation references
 - IPI-1493: ADAPT native server structure from https://github.com/CopilotKit/OpenBot/tree/v1.2.22/agent-mastra (reference only; preserve upstream files). Destination services/ipix-planner/src/mastra/index.ts and service-local Dockerfile/lockfile, subject to actual PR inspection. Reuse compute, no duplicate Planner.
