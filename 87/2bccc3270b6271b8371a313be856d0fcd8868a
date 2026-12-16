@@ -1,0 +1,16 @@
+docs/ipix/12-chief-of-staff-agent-plan.md
+  h_d6ab5cbf015cfa 1,20-25
+docs/ipix/README.md
+  h_d6ab5cbf015cfa 22,67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "872bccc3270b6271b8371a313be856d0fcd8868a",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
