@@ -21,10 +21,18 @@ import { still } from "./page-still";
  *
  *   OPENBOT_APP_BROWSER=1 bun test app/tests/sidebar-current-row.test.tsx
  *
+ * Chromium by default; OPENBOT_APP_ENGINES=chromium,webkit adds WebKit.
  * With OPENBOT_APP_SHOTS=<dir> it also saves the sidebar on /invitations in each browser.
  */
 const asked = process.env.OPENBOT_APP_BROWSER === "1";
 const shots = process.env.OPENBOT_APP_SHOTS;
+const engines = (process.env.OPENBOT_APP_ENGINES ?? "chromium")
+  .split(",")
+  .map((engine) => engine.trim())
+  .filter((engine) => engine === "chromium" || engine === "webkit") as (
+  | "chromium"
+  | "webkit"
+)[];
 
 const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";
@@ -191,7 +199,7 @@ async function rows(page: Page) {
 }
 
 describe.skipIf(!asked)("the sidebar on the invitations page", () => {
-  for (const name of ["chromium", "webkit"] as const) {
+  for (const name of engines) {
     test(`in ${name}, after choosing Invitations from the account menu on Bots, no row looks open`, async () => {
       const playwright = await import("playwright-core");
       const page = await open(playwright[name], "/bots");
