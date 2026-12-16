@@ -1,0 +1,58 @@
+app/tests/sidebar-current-row.fixture.tsx
+  h_d6ab5cbf015cfa 22-29,103-105
+app/tests/sidebar-current-row.test.tsx
+  h_d6ab5cbf015cfa 181-185,243
+scripts/ipix-oauth-qa/README.md
+  h_d6ab5cbf015cfa 10-13,22-23,25,27-30,33-35,42-43
+scripts/ipix-oauth-qa/browser.ts
+  h_d6ab5cbf015cfa 102,201
+scripts/ipix-oauth-qa/client.ts
+  h_d6ab5cbf015cfa 81,85,90,101-108
+scripts/ipix-oauth-qa/consent.ts
+  h_d6ab5cbf015cfa 23-27,77,171-172,237
+scripts/ipix-oauth-qa/environment.ts
+  h_d6ab5cbf015cfa 2-4,6,18-23
+scripts/ipix-oauth-qa/host.ts
+  h_d6ab5cbf015cfa 1,10,20,33,69,92-94
+scripts/ipix-qa-oauth-browser.mjs
+  h_d6ab5cbf015cfa 187-191,195,232,235,240-243,258-260
+supabase/functions/mcp/.env.example
+  h_d6ab5cbf015cfa 10,15
+supabase/functions/mcp/handler.ts
+  h_d6ab5cbf015cfa 50-51,114-115,117,119-124,144
+supabase/functions/mcp/oauth-challenge.deno.ts
+  h_d6ab5cbf015cfa 96-100,105,108,130-141,143,149,161-182
+supabase/functions/mcp/qa.integration.deno.ts
+  h_d6ab5cbf015cfa 50,52-53,88-92,99-104,130,133-138,215-216,235-247
+supabase/functions/mcp/tools/fashion.ts
+  h_d6ab5cbf015cfa 3,29-30,35-37,41,51,56-58,62,64
+supabase/functions/mcp/tools/index.ts
+  h_d6ab5cbf015cfa 3
+supabase/functions/mcp/tools/membership.ts
+  h_d6ab5cbf015cfa 1-29
+supabase/functions/mcp/tools/types.ts
+  h_d6ab5cbf015cfa 4-6
+supabase/functions/mcp/tools/whoami.ts
+  h_d6ab5cbf015cfa 3-4,8-9,12,14,24,31-38,42-44
+supabase/tests/README.md
+  h_d6ab5cbf015cfa 7,115,177-182
+supabase/tests/mcp-rls-qa.sql
+  h_d6ab5cbf015cfa 13-22
+supabase/tests/mcp-rpc-qa.sql
+  h_d6ab5cbf015cfa 9-11,112-123
+tests/ipix-mcp-oauth-policy.test.ts
+  h_d6ab5cbf015cfa 76-97
+tests/ipix-oauth-qa.test.ts
+  h_d6ab5cbf015cfa 14-17,23,26-28,30-31,37-41,50,53,164-195,205-258,292,299-302,317-318,404,414-426
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dc567b4e4a19ce99f4b6cf37fbe277e310b0ad7c",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
