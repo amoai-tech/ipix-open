@@ -31,9 +31,9 @@ function installCurlFixture(cwd: string) {
     curl,
     '#!/bin/sh\nfor arg do url="$arg"; done\nprintf "%s\\n" "$url" >> "$FIXTURE_REQUESTS"\n' +
       'case "$url" in\n' +
-      'https://ipix-open-pilot-production.up.railway.app/health) printf "%s" "$FIXTURE_HEALTH" ;;\n' +
-      'https://ipix-open-pilot-production.up.railway.app/api/auth/get-session) printf "%s" "$FIXTURE_SESSION" ;;\n' +
-      "https://ipix-open-pilot-production.up.railway.app/api/v2/organizations/00000000-0000-0000-0000-000000000000/bots)\n" +
+      'https://ipix-open-pilot-production.up.railway.app/health|https://ipix-open-staging-staging.up.railway.app/health) printf "%s" "$FIXTURE_HEALTH" ;;\n' +
+      'https://ipix-open-pilot-production.up.railway.app/api/auth/get-session|https://ipix-open-staging-staging.up.railway.app/api/auth/get-session) printf "%s" "$FIXTURE_SESSION" ;;\n' +
+      "https://ipix-open-pilot-production.up.railway.app/api/v2/organizations/00000000-0000-0000-0000-000000000000/bots|https://ipix-open-staging-staging.up.railway.app/api/v2/organizations/00000000-0000-0000-0000-000000000000/bots)\n" +
       "  output_ok=false; status_ok=false\n" +
       '  while [ "$#" -gt 0 ]; do\n' +
       '    case "$1" in\n' +
@@ -101,6 +101,7 @@ function createFixture(cwd: string) {
     return {
       code: result.exitCode,
       output: result.stdout.toString(),
+      error: result.stderr.toString(),
       requests: readFileSync(marker, "utf8").split("\n").filter(Boolean),
     };
   };
@@ -154,9 +155,12 @@ test("invalid usage and missing or empty evidence fail before HTTP requests", ()
       ["--internal-release-file"],
       ["--internal-release-file", evidence],
       ["--internal-release-file", evidence + ".missing"],
+      ["--internal-release-file", evidence, "extra"],
     ]) {
       const result = run(args);
-      expect(result.code).not.toBe(0);
+      expect(result.code).toBe(2);
+      expect(result.error).toContain("Usage:");
+      expect(result.output).not.toContain("PASS:");
       expect(result.requests).toHaveLength(0);
     }
   });
@@ -173,5 +177,72 @@ test("public smoke fails closed on unhealthy, authenticated or unprotected respo
       expect(result.code).not.toBe(0);
       expect(result.output).not.toContain("PASS:");
     }
+  });
+});
+
+test("explicit staging smoke never touches production", () => {
+  withFixture(({ run, evidence }) => {
+    for (const mode of [
+      ["--public-only"],
+      ["--internal-release-file", evidence],
+    ]) {
+      const result = run(["--environment", "staging", ...mode]);
+      expect(result.code).toBe(0);
+      expect(result.output).toContain("staging");
+      expect(result.requests).toHaveLength(3);
+      expect(
+        result.requests.every((url) =>
+          url.startsWith("https://ipix-open-staging-staging.up.railway.app/"),
+        ),
+      ).toBe(true);
+    }
+  });
+});
+
+test("default and explicit production smoke target only production", () => {
+  withFixture(({ run }) => {
+    for (const prefix of [[], ["--environment", "production"]]) {
+      const result = run([...prefix, "--public-only"]);
+      expect(result.code).toBe(0);
+      expect(result.requests).toHaveLength(3);
+      expect(
+        result.requests.every((url) =>
+          url.startsWith("https://ipix-open-pilot-production.up.railway.app/"),
+        ),
+      ).toBe(true);
+    }
+  });
+});
+
+test("unknown or missing environment fails before HTTP requests", () => {
+  withFixture(({ run }) => {
+    for (const args of [
+      ["--environment"],
+      ["--environment", "staging"],
+      ["--environment", "preview", "--public-only"],
+      ["--environment", "https://example.invalid", "--public-only"],
+      [
+        "--environment",
+        "staging",
+        "--environment",
+        "production",
+        "--public-only",
+      ],
+    ]) {
+      const result = run(args);
+      expect(result.code).toBe(2);
+      expect(result.error).toContain("Usage:");
+      expect(result.output).not.toContain("PASS:");
+      expect(result.requests).toHaveLength(0);
+    }
+  });
+});
+
+test("missing environment mode explains the required arguments", () => {
+  withFixture(({ run }) => {
+    const result = run(["--environment", "staging"]);
+    expect(result.code).toBe(2);
+    expect(result.error).toContain("--environment requires a value and a mode");
+    expect(result.requests).toHaveLength(0);
   });
 });
