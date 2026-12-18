@@ -14,7 +14,7 @@ OpenBot and standalone Mastra upgrades merged (#53/#54); private Planner and sec
 | 2 | [IPI-1490](https://linear.app/amo100/issue/IPI-1490) | Verify the current signed native runtime | 🟡 In Review | 60%* | [#53](https://github.com/amoai-tech/ipix-open/pull/53), [#26](https://github.com/amoai-tech/ipix-open/pull/26), [#24](https://github.com/amoai-tech/ipix-open/pull/24) |
 | 3 | [IPI-1537](https://linear.app/amo100/issue/IPI-1537) | Reconcile the completed v1.2.14 predecessor release | 🟡 In Progress | 40%* | [#49](https://github.com/amoai-tech/ipix-open/pull/49) |
 | 4 | [IPI-1540](https://linear.app/amo100/issue/IPI-1540) | Verify the deployed OpenBot v1.2.22 release | 🟡 In Review | 60%* | [#53](https://github.com/amoai-tech/ipix-open/pull/53) |
-| 5 | [IPI-1491](https://linear.app/amo100/issue/IPI-1491) | Load an iPix fashion tenant package into the running OpenBot server | 🔴 In Review | 60%* | [#5](https://github.com/amoai-tech/ipix-open/pull/5), [#14](https://github.com/amoai-tech/ipix-open/pull/14) |
+| 5 | [IPI-1491](https://linear.app/amo100/issue/IPI-1491) | Load an iPix fashion tenant package into the running OpenBot server | 🟡 In Review | 60%* | [#5](https://github.com/amoai-tech/ipix-open/pull/5), [#14](https://github.com/amoai-tech/ipix-open/pull/14) |
 | 6 | [IPI-1514](https://linear.app/amo100/issue/IPI-1514) | Safely update and certify standalone Mastra | 🟡 In Review | 60%* | [#54](https://github.com/amoai-tech/ipix-open/pull/54), [#27](https://github.com/amoai-tech/ipix-open/pull/27) |
 | 7 | [IPI-1506](https://linear.app/amo100/issue/IPI-1506) | Preserve Supabase migration history and establish one database deployment owner | 🟢 Done | 100%* | [#34](https://github.com/amoai-tech/ipix-open/pull/34) |
 | 8 | [IPI-1512](https://linear.app/amo100/issue/IPI-1512) | Identify which legacy tables and database features iPix Open needs | 🟢 Done | 100%* | [#33](https://github.com/amoai-tech/ipix-open/pull/33) |
@@ -26,7 +26,7 @@ OpenBot and standalone Mastra upgrades merged (#53/#54); private Planner and sec
 | 14 | [IPI-1520](https://linear.app/amo100/issue/IPI-1520) | CORE: Persist authorized photo and Cloudinary asset references | 🟡 In Review | 60%* | [#45](https://github.com/amoai-tech/ipix-open/pull/45) |
 | 15 | [IPI-1505](https://linear.app/amo100/issue/IPI-1505) | Reuse two genuine isolated customer test accounts | 🟡 In Review | 60%* | [#16](https://github.com/amoai-tech/ipix-open/pull/16) |
 | 16 | [IPI-1504](https://linear.app/amo100/issue/IPI-1504) | Sign in once with Supabase and securely enter OpenBot | 🔵 Todo | 0%* | Not mapped |
-| 17 | [IPI-1492](https://linear.app/amo100/issue/IPI-1492) | Restrict administrator MCP and enforce per-customer data access | 🔴 In Review | 60%* | [#15](https://github.com/amoai-tech/ipix-open/pull/15) |
+| 17 | [IPI-1492](https://linear.app/amo100/issue/IPI-1492) | Restrict administrator MCP and enforce per-customer data access | 🟡 In Review | 60%* | [#15](https://github.com/amoai-tech/ipix-open/pull/15) |
 | 18 | [IPI-1493](https://linear.app/amo100/issue/IPI-1493) | Connect the real fashion Production Planner through Mastra | 🟡 In Progress | 40%* | [#17](https://github.com/amoai-tech/ipix-open/pull/17) |
 | 19 | [IPI-1542](https://linear.app/amo100/issue/IPI-1542) | Connect OpenBot, private Mastra Planner and Supabase securely on Railway | 🟡 In Review | 60%* | [#56](https://github.com/amoai-tech/ipix-open/pull/56) |
 | 20 | [IPI-1529](https://linear.app/amo100/issue/IPI-1529) | Set up the first Supabase tables and connect OpenBot securely | 🔵 Todo | 0%* | Not mapped |
@@ -122,6 +122,19 @@ Private single-customer pilot first. Separate customer execution environments, c
 
 ## Evidence and limitations
 Auditable sources: [Linear delivery epic](https://linear.app/amo100/issue/IPI-1488), [GitHub PR inventory](https://github.com/amoai-tech/ipix-open/pulls), [OpenBot release PR #53](https://github.com/amoai-tech/ipix-open/pull/53), [Mastra upgrade PR #54](https://github.com/amoai-tech/ipix-open/pull/54) and the PR #56 workflow evidence above. IPI-1529 owns Core Supabase setup; IPI-1497 owns pilot acceptance. No new live Railway/Supabase audit, Docker build or authenticated browser E2E is claimed by this document. Historical Linear statuses are not refreshed by documentation edits.
+
+## 2026-12-18 native-first addendum
+
+Historical tracker rows above remain a dated snapshot. Live Linear confirms IPI-1491 and IPI-1492 are In Review; yellow denotes workflow status, not clearance of their technical blockers. IPI-1491 still lists IPI-1490 as a formal blocker; IPI-1492 still requires actual OAuth issuance and grant read-back evidence.
+
+| Existing task | Current status | Outcome |
+| --- | --- | --- |
+| [IPI-1544](https://linear.app/amo100/issue/IPI-1544) | Todo | Inventory and configure shared native capabilities |
+| [IPI-1545](https://linear.app/amo100/issue/IPI-1545) | Backlog | Native routines for fashion briefings |
+| [IPI-1546](https://linear.app/amo100/issue/IPI-1546) | Backlog | Existing Bots as fashion coworkers |
+| [IPI-1547](https://linear.app/amo100/issue/IPI-1547) | Backlog | Native computers for secure research |
+
+Configure before extending; retired standalone apps are reference only, skins optional. These follow-ups do not introduce a new Core pilot gate. No new issues created by this PR.
 
 ## Maintenance
 For each task record acceptance criterion, PASS/FAIL/BLOCKED/NOT VERIFIED, exact commit, CI URL, environment, test command/result and next action in Linear. Recalculate percentages only from explicit criteria; never close based on docs or CI alone. Use existing scripts and worktrees; verify commands from package scripts. Merge and production changes require approval.
