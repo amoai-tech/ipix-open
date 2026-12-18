@@ -6,7 +6,7 @@ Shared foundation: [15-dashboards.md](../15-dashboards.md). Individual plans are
 | --- | --- | --- |
 | [01 — Overview](01-overview.md) | Core | [IPI-1509](https://linear.app/amo100/issue/IPI-1509), [IPI-1451](https://linear.app/amo100/issue/IPI-1451) |
 | [02 — Brands](02-brands.md) | Core | [IPI-1494](https://linear.app/amo100/issue/IPI-1494), [IPI-1516](https://linear.app/amo100/issue/IPI-1516) |
-| [03 — Brand Intelligence](03-brand-intelligence.md) | MVP | [IPI-1518](https://linear.app/amo100/issue/IPI-1518), [IPI-1354](https://linear.app/amo100/issue/IPI-1354), [IPI-1527](https://linear.app/amo100/issue/IPI-1527) |
+| [03 — Brand Intelligence](03-brand-intelligence.md) | MVP | [IPI-1518](https://linear.app/amo100/issue/IPI-1518), [IPI-1354](https://linear.app/amo100/issue/IPI-1354); Advanced research only: [IPI-1527](https://linear.app/amo100/issue/IPI-1527) |
 | [04 — Shoots](04-shoots.md) | Core | [IPI-1517](https://linear.app/amo100/issue/IPI-1517), [IPI-1172](https://linear.app/amo100/issue/IPI-1172) |
 | [05 — Production Planner](05-production-planner.md) | Core | [IPI-1493](https://linear.app/amo100/issue/IPI-1493), [IPI-1494](https://linear.app/amo100/issue/IPI-1494), [IPI-1495](https://linear.app/amo100/issue/IPI-1495), [IPI-1454](https://linear.app/amo100/issue/IPI-1454) |
 | [06 — Assets](06-assets.md) | MVP | [IPI-1520](https://linear.app/amo100/issue/IPI-1520), [IPI-1069](https://linear.app/amo100/issue/IPI-1069), [IPI-1392](https://linear.app/amo100/issue/IPI-1392) |

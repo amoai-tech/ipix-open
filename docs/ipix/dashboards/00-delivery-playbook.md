@@ -62,7 +62,7 @@ Mobile: native header > filters > content > detail > optional chat
 | Shell, navigation, identity | OpenBot native app and config/ipix | Fashion module links and verified extension |
 | Headers, filters, records | Existing app primitives/design tokens | Small shared compositions after second real consumer |
 | AI cards, forms, charts | Installed native standard catalog | Narrow domain component after catalog gap proof |
-| Conversation, tools, approvals | Native OpenBot and existing private Planner | Typed fashion tool or exact-revision adapter only |
+| Conversation, tools, approvals | Native OpenBot and PR #17 Planner compute; private registration/save pending | Typed fashion tool or exact-revision adapter only |
 | Media | Cloudinary and existing authorized references | Domain gallery composition |
 | Data | Existing Supabase contracts and generated types | Approved migration only for proven gap |
 | Reporting | Existing BI evaluation patterns | Fashion-specific fixtures and real acceptance |
@@ -117,12 +117,12 @@ Module-specific proof: Overview reconciles counts; Brands rejects foreign record
 
 Moving URLs below are research only, not implementation pins. Use the signed runtime manifest and record exact compatible commits/symbols in the owning task before Ready.
 
-- ADAPT native shell: https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md and https://github.com/CopilotKit/OpenBot/blob/main/docs/configuration.md
+- Research only — native shell (ADAPT after verified pin): https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md and https://github.com/CopilotKit/OpenBot/blob/main/docs/configuration.md
 - Research-only framework guide (ADAPT after pinning); generic harness REFERENCE ONLY: https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md and https://github.com/CopilotKit/OpenBot/tree/main/agent-mastra
 - MODEL reporting tests: https://github.com/CopilotKit/OpenBot/tree/main/examples/business-intelligence
-- ADAPT installed catalog: https://docs.copilotkit.ai/generative-ui/components/standard-catalog and https://docs.copilotkit.ai/generative-ui/components
+- Research only — catalog (ADAPT after verified pin): https://docs.copilotkit.ai/generative-ui/components/standard-catalog and https://docs.copilotkit.ai/generative-ui/components
 - REFERENCE workflow patterns: https://mastra.ai/docs/workflows/overview
-- ADAPT data boundaries: https://supabase.com/docs/guides/database/postgres/row-level-security and https://supabase.com/docs/guides/ai/rag-with-permissions
+- Research only — data boundaries (ADAPT after verified pin): https://supabase.com/docs/guides/database/postgres/row-level-security and https://supabase.com/docs/guides/ai/rag-with-permissions
 - REFERENCE existing delivery: https://github.com/CopilotKit/OpenBot/blob/main/docs/development.md and https://github.com/CopilotKit/OpenBot/blob/main/docs/deployment.md
 
 Pin exact versions and source symbols during owning task preflight. STOP on unverified extension, identity, approval or schema contract. No local/runtime/CI verification claimed by this plan.
