@@ -70,6 +70,10 @@ Vector policy: None; structured counts. No new vector store or embeddings by def
 4. Verify module-specific acceptance: Counts match source; unavailable is not zero. Test mobile, keyboard, refresh, empty/error/denied states and AI-disabled browsing.
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
+### Module-specific release gate
+
+Read-only counts and pending actions; no write path. Verify counts against authorized records and show unavailable rather than zero.
+
 ## 7. Shared implementation references
 
 Follow the [shared delivery playbook](00-delivery-playbook.md#6-official-references) for source classification, version pins and Ready gates. Module-specific contracts and acceptance above remain required.

@@ -75,6 +75,10 @@ Vector policy: Optional reference similarity after structured search. No new vec
 4. Verify module-specific acceptance: Reject/stale/foreign approval writes nothing; retry saves once. Test mobile, keyboard, refresh, empty/error/denied states and AI-disabled browsing.
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
+### Module-specific release gate
+
+IPI-1494 and IPI-1454 input gates, IPI-1541 delegation proof and IPI-1495 save gate: edit and validate draft, stage immutable revision, approve exact hash, revalidate membership and resource permission inside transaction, save once and reopen. Revoked actor or mismatched retry denied; authorized exact replay returns committed result.
+
 ## 7. Shared implementation references
 
 Follow the [shared delivery playbook](00-delivery-playbook.md#6-official-references) for source classification, version pins and Ready gates. Module-specific contracts and acceptance above remain required.

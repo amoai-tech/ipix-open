@@ -75,6 +75,10 @@ Vector policy: Semantic evidence retrieval with citations. No new vector store o
 4. Verify module-specific acceptance: Every claim has provenance; draft distinct from approved. Test mobile, keyboard, refresh, empty/error/denied states and AI-disabled browsing.
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
+### Module-specific release gate
+
+Stage a validated DNA draft, show provenance and exact revision, obtain human approval, validate current actor and save once through the owning approved boundary; read back canonical DNA. IPI-1527 advanced research is deferred.
+
 ## 7. Shared implementation references
 
 Follow the [shared delivery playbook](00-delivery-playbook.md#6-official-references) for source classification, version pins and Ready gates. Module-specific contracts and acceptance above remain required.

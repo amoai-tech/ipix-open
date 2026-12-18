@@ -70,6 +70,10 @@ Vector policy: Optional authorized notes retrieval. No new vector store or embed
 4. Verify module-specific acceptance: No outreach without human authorization. Test mobile, keyboard, refresh, empty/error/denied states and AI-disabled browsing.
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
+### Module-specific release gate
+
+Scope contacts and deal history by verified organization and resource permissions; draft outreach only until separate exact approval and provider execution contract is verified.
+
 ## 7. Shared implementation references
 
 Follow the [shared delivery playbook](00-delivery-playbook.md#6-official-references) for source classification, version pins and Ready gates. Module-specific contracts and acceptance above remain required.

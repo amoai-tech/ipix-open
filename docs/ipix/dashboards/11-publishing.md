@@ -75,6 +75,10 @@ Vector policy: None for execution; optional evidence retrieval. No new vector st
 4. Verify module-specific acceptance: Exact revision approval and idempotent provider receipt. Test mobile, keyboard, refresh, empty/error/denied states and AI-disabled browsing.
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
+### Module-specific release gate
+
+Bind exact approved media version, caption, destination account and channel to approval; verify provider entitlement and current actor, reconcile uncertain outcome before retry, persist provider receipt once.
+
 ## 7. Shared implementation references
 
 Follow the [shared delivery playbook](00-delivery-playbook.md#6-official-references) for source classification, version pins and Ready gates. Module-specific contracts and acceptance above remain required.

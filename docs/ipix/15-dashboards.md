@@ -1,4 +1,4 @@
-# 12 — iPix AI-native dashboards
+# 15 — iPix AI-native dashboards
 
 Status: Proposed product and engineering plan · 2026-12-15. Documentation only; not authorization to migrate legacy tasks, change schema, deploy or enable multi-customer production.
 
@@ -64,13 +64,13 @@ Use URL-safe validated filter state where native routing supports it; preserve o
 
 Chief of Staff is the proposed single customer-facing Ask iPix Bot (IPI-1541). Native Bot handoffs delegate to approved specialists; no second top-level orchestrator, CopilotKit provider, custom AG-UI transport or duplicate memory. Verify actual native context forwarding, installed adapter/types and runtime capability before choosing hooks; do not blindly copy legacy useAgentContext/useCopilotReadable or newer SDK APIs.
 
-| Capability | Core | Advanced |
-| --- | --- | --- |
-| Chat | Stream text, tool progress, follow-up, Stop, refresh/history | Contextual proactive suggestions and feedback |
-| GenUI | Native cards, tables, editable proposal fields, text fallback; Chart only if supported and needed | MVP: images, galleries and source links; Advanced: named surfaces and domain-specific catalog entries only if necessary |
-| Files | Authorized conversation attachment and preview where supported | Moodboards, PDF/CSV reports, source links; durable assets stay in Cloudinary |
-| Approvals | Exact revision review, edit, approve/reject, save once | Selective rejection, independent approved workflows |
-| Routines | Optional read-only brief after auth proof | Scheduled reports, missing-deliverable reminders, failure recovery |
+| Capability | Core | MVP | Advanced |
+| --- | --- | --- | --- |
+| Chat | Stream text, tool progress, follow-up, Stop, refresh/history | Contextual suggestions | Governed feedback |
+| GenUI | Native cards, tables, editable proposal fields, text fallback; Chart only if supported and needed | Images, galleries and source links | Named surfaces and domain-specific catalog entries only if necessary |
+| Files | Authorized conversation attachment and preview where supported | Moodboards and source links | PDF/CSV reports; durable media stays in Cloudinary |
+| Approvals | Exact revision review, edit, approve/reject, save once | Selective rejection if supported | Independent approved workflows |
+| Routines | No required routine | Opt-in read-only brief after auth proof | Scheduled reports, reminders and recovery |
 
 v1.2.23 candidate opportunities: automatic visual responses for connected AG-UI agents, standing instructions, file/link browsing, conversation updates, selective rejection, interruption recovery and organization-aware links. Verify each on the signed candidate and actual Mastra connection; do not infer support from release notes or frontend package version. Use native renderer first; constrain model-generated UI to supported safe components/actions. Never execute arbitrary generated HTML/script or treat UI action payload as trusted authorization. Accessible text/table fallback for failed rendering. Native files are not a digital asset management system.
 
@@ -213,7 +213,7 @@ The documented standard catalog includes the following names; availability in iP
 | Core | Card, Grid, Row, Column, Title, Text, Badge | Shoot readiness and brand summary |
 | Core | Table, TableRow, TableCell, List, Chart (if supported and needed) | Shoot schedule, budget breakdown, trend |
 | Core | Form, TextField, TextArea, Select, CheckBox, DateTimeInput, Button | Collect brief inputs and edit draft; server validates submission |
-| MVP | Image, ImageGrid, Carousel, Tabs, LinkCard, Citation | Moodboard, asset comparison, research sources |
+| MVP | Image, ImageGrid, Carousel, Tabs, LinkCard; Citation only if supported, otherwise source links | Moodboard, asset comparison, research sources |
 | MVP | Slider, SegmentedControl, ChoicePicker, Modal | Compare options and refine draft filters |
 | Advanced | Named surfaces and validated app-state/actions | Update a report area in place; never authorize writes from generated UI |
 

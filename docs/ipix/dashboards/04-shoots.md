@@ -70,6 +70,10 @@ Vector policy: None; structured schedule. No new vector store or embeddings by d
 4. Verify module-specific acceptance: Dates and readiness match canonical records. Test mobile, keyboard, refresh, empty/error/denied states and AI-disabled browsing.
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
+### Module-specific release gate
+
+IPI-1517 and IPI-1172 gates: verify canonical dates, status, deliverables and readiness; test brand/date/status filters, stable sorting, pagination and foreign deep links. Read-only until separately approved writes.
+
 ## 7. Shared implementation references
 
 Follow the [shared delivery playbook](00-delivery-playbook.md#6-official-references) for source classification, version pins and Ready gates. Module-specific contracts and acceptance above remain required.

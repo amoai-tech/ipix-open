@@ -70,6 +70,10 @@ Vector policy: Optional consented profile text retrieval only. No new vector sto
 4. Verify module-specific acceptance: No invented availability or autonomous booking. Test mobile, keyboard, refresh, empty/error/denied states and AI-disabled browsing.
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
+### Module-specific release gate
+
+Validate current consent, purpose, profile visibility and availability before retrieval; revoked consent excludes profile and cached results. Booking review is draft-only until approved durable write contract is verified; no autonomous booking.
+
 ## 7. Shared implementation references
 
 Follow the [shared delivery playbook](00-delivery-playbook.md#6-official-references) for source classification, version pins and Ready gates. Module-specific contracts and acceptance above remain required.

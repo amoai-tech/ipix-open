@@ -94,6 +94,8 @@ flowchart LR
 
 ## 5. Shared acceptance and cost controls
 
+Supabase business membership is authoritative for business access; OpenBot workspace identity alone is insufficient. Verify trusted per-user actor propagation, not a shared harness credential. Revalidate membership and exact approved revision inside the authorized transaction; deny revoked or mismatched replay before returning any result. Provider and media permissions are independently checked. Native-first configuration follows IPI-1544–1547; no standalone skin application.
+
 | Test | PASS evidence |
 | --- | --- |
 | Real data and AI disabled | Authorized rows and filters work without model |

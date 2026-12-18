@@ -70,6 +70,10 @@ Vector policy: None for numerical aggregation. No new vector store or embeddings
 4. Verify module-specific acceptance: Correct denominator, currency, timezone and missing-data handling. Test mobile, keyboard, refresh, empty/error/denied states and AI-disabled browsing.
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
+### Module-specific release gate
+
+Validate current provider connection, account entitlement and scopes as well as tenant membership; reconcile source totals, denominator, currency, timezone and date. Source links are fallback; no unsupported Citation assumption. Read-only.
+
 ## 7. Shared implementation references
 
 Follow the [shared delivery playbook](00-delivery-playbook.md#6-official-references) for source classification, version pins and Ready gates. Module-specific contracts and acceptance above remain required.

@@ -70,6 +70,10 @@ Vector policy: Optional approved reference similarity later. No new vector store
 4. Verify module-specific acceptance: Foreign brand deep link denied. Test mobile, keyboard, refresh, empty/error/denied states and AI-disabled browsing.
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
+### Module-specific release gate
+
+Read only approved Brand DNA revisions and authorized reference thumbnails; check IPI-1518 if required by the pilot and IPI-1520 for durable media references. Deny foreign brands and revoked usage rights.
+
 ## 7. Shared implementation references
 
 Follow the [shared delivery playbook](00-delivery-playbook.md#6-official-references) for source classification, version pins and Ready gates. Module-specific contracts and acceptance above remain required.
