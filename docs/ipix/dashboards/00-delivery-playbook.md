@@ -1,6 +1,6 @@
 # 00 — Dashboard delivery and reuse playbook
 
-Proposed execution guidance; documentation only. Read [foundation](../12-dashboards.md) and [dashboard index](README.md). Existing Linear ownership and approved ADRs take precedence. No new framework, schema, task or runtime authorized.
+Proposed execution guidance; documentation only. Read [foundation](../15-dashboards.md) and [dashboard index](README.md). Existing Linear ownership and approved ADRs take precedence. No new framework, schema, task or runtime authorized.
 
 ## 1. Delivery sequence and ownership
 
@@ -71,9 +71,9 @@ Do not build speculative generic CRUD engine, separate chat provider, approval r
 
 ## 4. Shared context and agent contract
 
-One Ask iPix entry point. Core uses existing private Production Planner and native Bot role/tool grants; Brand Intelligence, Asset Intelligence and Business Intelligence are capability groupings, not mandatory new agents. Add specialist only for distinct instructions, permissions or tools. Prefer deterministic SQL/authorized API reads for counts, dates and filters; use AI for interpretation and proposals. No model call on ordinary page load.
+One Ask iPix entry point. Core reuses PR #17 Planner compute and native Bot role/tool grants; private Planner registration and authorized save remain pending; Brand Intelligence, Asset Intelligence and Business Intelligence are capability groupings, not mandatory new agents. Add specialist only for distinct instructions, permissions or tools. Prefer deterministic SQL/authorized API reads for counts, dates and filters; use AI for interpretation and proposals. No model call on ordinary page load.
 
-Context hints: module, selected record, brand, normalized filters, date/timezone, visible reference hints, revision. Server derives actor and membership from trusted identity, validates record scope every call, rejects foreign hints, clears stale context on org/brand change. No secrets or browser-supplied authorization. Bound queries, stable pagination, cancel stale requests, cache by authorized scope and invalidate on writes or membership change. Do not reuse private cached results across tenants.
+Context hints: module, selected record, brand, normalized filters, date/timezone, visible reference hints, revision. Server derives actor and membership from trusted identity, validates record scope every call, rejects foreign hints, clears stale context on org/brand change. No secrets or browser-supplied authorization. Bound queries, stable pagination, cancel stale requests, cache by verified tenant/membership, module, brand/record, normalized filters, date range and revision and invalidate on writes or membership change. Do not reuse private cached results across tenants.
 
 Native discovery and guidance: verify installed search_tools/call_found_tool, capability negotiation, trusted ingress, exact-once guidance on initial run and continuation. No duplicate middleware. Structured search first; pgvector only after measured semantic gap, with permission-aware retrieval and provenance. AI output is never authority.
 
@@ -97,10 +97,10 @@ flowchart LR
 | Test | PASS evidence |
 | --- | --- |
 | Real data and AI disabled | Authorized rows and filters work without model |
-| Tenant isolation | Genuine A/B accounts, anonymous/revoked denied; foreign record, media and tool hints rejected |
+| Tenant isolation | Synthetic QA A/B accounts in approved nonproduction, anonymous/revoked denied; foreign record, media and tool hints rejected |
 | Context | Brand switch, refresh, back, filter reset and stale response cannot leak or overwrite scope |
 | Native GenUI | Grounded numbers, units, source/date, accepted operations, follow-up and text fallback |
-| Approval | Exact revision, reject/stale/wrong actor no write; concurrent retry one durable record |
+| Approval | Exact revision, reject/stale/wrong actor no write; current session/membership and exact-request validation before replay; revoked/foreign/mismatched requests denied; committed result returned without second write |
 | Accessibility | Keyboard, focus, mobile, loading/empty/error/denied |
 | Efficiency | Record query count, response size, page latency and model/tool calls on representative pilot; no model call for browsing, no unbounded query or retry loop |
 | Recovery | Stop correct run, refresh/replay, durable read-back, no duplicate business execution |
@@ -111,8 +111,10 @@ Module-specific proof: Overview reconciles counts; Brands rejects foreign record
 
 ## 6. Official references
 
+Moving URLs below are research only, not implementation pins. Use the signed runtime manifest and record exact compatible commits/symbols in the owning task before Ready.
+
 - ADAPT native shell: https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md and https://github.com/CopilotKit/OpenBot/blob/main/docs/configuration.md
-- REFERENCE ONLY native framework and generic harness: https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md and https://github.com/CopilotKit/OpenBot/tree/main/agent-mastra
+- Research-only framework guide (ADAPT after pinning); generic harness REFERENCE ONLY: https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md and https://github.com/CopilotKit/OpenBot/tree/main/agent-mastra
 - MODEL reporting tests: https://github.com/CopilotKit/OpenBot/tree/main/examples/business-intelligence
 - ADAPT installed catalog: https://docs.copilotkit.ai/generative-ui/components/standard-catalog and https://docs.copilotkit.ai/generative-ui/components
 - REFERENCE workflow patterns: https://mastra.ai/docs/workflows/overview

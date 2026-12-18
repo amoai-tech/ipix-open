@@ -1,6 +1,6 @@
 # 02 — Brands dashboard
 
-Status: proposed, documentation only. Phase: Core. Existing ownership: [IPI-1494](https://linear.app/amo100/issue/IPI-1494), [IPI-1516](https://linear.app/amo100/issue/IPI-1516). Legacy ownership transfer requires approval. Shared contracts: [12 dashboard foundation](../12-dashboards.md).
+Status: proposed, documentation only. Phase: Core. Existing ownership: [IPI-1494](https://linear.app/amo100/issue/IPI-1494), [IPI-1516](https://linear.app/amo100/issue/IPI-1516). Legacy ownership transfer requires approval. Shared contracts: [15 dashboard foundation](../15-dashboards.md).
 
 ## 1. Purpose and real-world journey
 
@@ -51,38 +51,25 @@ flowchart TD
  F --> G[Existing specialist capability]
  G --> H[Authorized tool read]
  H --> I[Native visual answer or draft]
- I --> J{Consequential action requested}
- J -->|No| K[Show answer]
- J -->|Yes| L[Human exact revision review]
- L -->|Reject or stale| M[No business write]
- L -->|Approve| N[Required verified execution boundary]
- N --> O[Read back durable result]
+ I --> K[Show answer; no business write]
 ```
 
-For read-only modules the write branch is not enabled; no new approval mechanism is implied. Verify guidance once per run and continuation; use native cancellation and retry policy.
+The write branch is future-gated for read-only modules and must not be implemented without separately approved scope and a verified domain boundary. Verify guidance once per run and continuation; use native cancellation and retry policy.
 
 ## 5. Supabase and pgvector
 
-Logical data dependencies (not verified table names): identity, membership, brands, approved references. Native OpenBot PostgreSQL stays separate from fashion records. Inspect existing schema, grants, RLS, constraints and RPCs before implementation. No migration authorized here. Use server identity and membership; test two genuine tenants, anonymous and revoked access. Cloudinary remains media truth where relevant.
+Logical data dependencies (not verified table names): identity, membership, brands, approved references. Native OpenBot PostgreSQL stays separate from fashion records. Inspect existing schema, grants, RLS, constraints and RPCs before implementation. No migration authorized here. Use server identity and membership; test two synthetic QA organizations and users in approved nonproduction, anonymous and revoked access. Cloudinary remains media truth where relevant.
 
 Vector policy: Optional approved reference similarity later. No new vector store or embeddings by default. Where justified, apply RLS and source visibility inside retrieval, retain provenance/model version, bound top-k and test filtered recall and revocation. Numerical facts and permissions never derive from similarity.
 
 ## 6. Implementation and proof
 
-1. Inspect Graphify, existing issue, AGENTS.md, design/app guidelines, installed versions and native route extension; pin exact upstream reference and destination symbols before Ready.
+1. Inspect current Git source and dependencies (Graphify only for indexed legacy references), existing issue, AGENTS.md, design/app guidelines, installed versions and native route extension; pin exact upstream reference and destination symbols before Ready.
 2. Reuse shell and existing read contract; implement the listed filters and states. STOP if signed runtime cannot deliver customization or data authority is absent.
 3. Add only missing domain tool or composition; verify real native connected-agent rendering, context, fallback and follow-up. STOP on scope mismatch.
 4. Verify module-specific acceptance: Foreign brand deep link denied. Test mobile, keyboard, refresh, empty/error/denied states and AI-disabled browsing.
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
-## 7. Official implementation references
+## 7. Shared implementation references
 
-- ADAPT native shell and config: https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md and https://github.com/CopilotKit/OpenBot/blob/main/docs/configuration.md — existing app and config/ipix; no second runtime.
-- REFERENCE ONLY native framework and generic harness: https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md and https://github.com/CopilotKit/OpenBot/tree/main/agent-mastra — guidance and tools; no duplicate receiver.
-- MODEL visual evaluation: https://github.com/CopilotKit/OpenBot/tree/main/examples/business-intelligence — use scoring patterns, not fixture data.
-- ADAPT native catalog: https://docs.copilotkit.ai/generative-ui/components/standard-catalog and https://docs.copilotkit.ai/generative-ui/components — verify installed components; no second provider.
-- REFERENCE human review: https://mastra.ai/docs/workflows/human-in-the-loop — suspension pattern only; existing approval authority remains.
-- ADAPT data security: https://supabase.com/docs/guides/database/postgres/row-level-security and https://supabase.com/docs/guides/ai/rag-with-permissions — scoped reads; do not copy example ownership schema.
-- REFERENCE delivery: https://github.com/CopilotKit/OpenBot/blob/main/docs/development.md and https://github.com/CopilotKit/OpenBot/blob/main/docs/deployment.md — existing Bun checks and Railway path.
-
-Exact installed APIs, source commits, schema, runtime and test evidence remain Ready gates. No implementation or deployment claimed.
+Follow the [shared delivery playbook](00-delivery-playbook.md#6-official-references) for source classification, version pins and Ready gates. Module-specific contracts and acceptance above remain required.

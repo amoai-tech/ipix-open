@@ -1,25 +1,25 @@
 # Dashboard plans
 
-Shared foundation: [12-dashboards.md](../12-dashboards.md). Individual plans are proposed and inherit its security, reuse and delivery gates. Numbering is navigation, not delivery priority.
+Shared foundation: [15-dashboards.md](../15-dashboards.md). Individual plans are proposed and inherit its security, reuse and delivery gates. Numbering is navigation, not delivery priority.
 
 | Document | Phase | Existing ownership |
 | --- | --- | --- |
-| [01 — Overview](01-overview.md) | Core | IPI-1509, IPI-1451 |
-| [02 — Brands](02-brands.md) | Core | IPI-1494, IPI-1516 |
-| [03 — Brand Intelligence](03-brand-intelligence.md) | MVP | IPI-1518, IPI-1354, IPI-1527 |
-| [04 — Shoots](04-shoots.md) | Core | IPI-1517, IPI-1172 |
-| [05 — Production Planner](05-production-planner.md) | Core | IPI-1493, IPI-1494, IPI-1495, IPI-1454 |
-| [06 — Assets](06-assets.md) | MVP | IPI-1520, IPI-1069, IPI-1392 |
-| [07 — Campaigns](07-campaigns.md) | MVP | IPI-1521, IPI-42, IPI-158 |
-| [08 — Completed Shoots](08-completed-shoots.md) | MVP | IPI-1360, IPI-1120 |
-| [09 — Talent](09-talent.md) | MVP | IPI-1522, IPI-1071 |
-| [10 — CRM](10-crm.md) | MVP | IPI-1523, IPI-1070 |
-| [11 — Publishing](11-publishing.md) | Advanced | IPI-1525, IPI-195, IPI-338 |
-| [12 — Commerce](12-commerce.md) | Advanced | IPI-1524 |
-| [13 — Analytics](13-analytics.md) | Advanced | IPI-1526, IPI-1073 |
-| [14 — Settings](14-settings.md) | Core | IPI-1504, IPI-1492 |
+| [01 — Overview](01-overview.md) | Core | [IPI-1509](https://linear.app/amo100/issue/IPI-1509), [IPI-1451](https://linear.app/amo100/issue/IPI-1451) |
+| [02 — Brands](02-brands.md) | Core | [IPI-1494](https://linear.app/amo100/issue/IPI-1494), [IPI-1516](https://linear.app/amo100/issue/IPI-1516) |
+| [03 — Brand Intelligence](03-brand-intelligence.md) | MVP | [IPI-1518](https://linear.app/amo100/issue/IPI-1518), [IPI-1354](https://linear.app/amo100/issue/IPI-1354), [IPI-1527](https://linear.app/amo100/issue/IPI-1527) |
+| [04 — Shoots](04-shoots.md) | Core | [IPI-1517](https://linear.app/amo100/issue/IPI-1517), [IPI-1172](https://linear.app/amo100/issue/IPI-1172) |
+| [05 — Production Planner](05-production-planner.md) | Core | [IPI-1493](https://linear.app/amo100/issue/IPI-1493), [IPI-1494](https://linear.app/amo100/issue/IPI-1494), [IPI-1495](https://linear.app/amo100/issue/IPI-1495), [IPI-1454](https://linear.app/amo100/issue/IPI-1454) |
+| [06 — Assets](06-assets.md) | MVP | [IPI-1520](https://linear.app/amo100/issue/IPI-1520), [IPI-1069](https://linear.app/amo100/issue/IPI-1069), [IPI-1392](https://linear.app/amo100/issue/IPI-1392) |
+| [07 — Campaigns](07-campaigns.md) | MVP | [IPI-1521](https://linear.app/amo100/issue/IPI-1521), [IPI-42](https://linear.app/amo100/issue/IPI-42), [IPI-158](https://linear.app/amo100/issue/IPI-158) |
+| [08 — Completed Shoots](08-completed-shoots.md) | MVP | [IPI-1360](https://linear.app/amo100/issue/IPI-1360), [IPI-1120](https://linear.app/amo100/issue/IPI-1120) |
+| [09 — Talent](09-talent.md) | MVP | [IPI-1522](https://linear.app/amo100/issue/IPI-1522), [IPI-1071](https://linear.app/amo100/issue/IPI-1071) |
+| [10 — CRM](10-crm.md) | MVP | [IPI-1523](https://linear.app/amo100/issue/IPI-1523), [IPI-1070](https://linear.app/amo100/issue/IPI-1070) |
+| [11 — Publishing](11-publishing.md) | Advanced | [IPI-1525](https://linear.app/amo100/issue/IPI-1525), [IPI-195](https://linear.app/amo100/issue/IPI-195), [IPI-338](https://linear.app/amo100/issue/IPI-338) |
+| [12 — Commerce](12-commerce.md) | Advanced | [IPI-1524](https://linear.app/amo100/issue/IPI-1524) |
+| [13 — Analytics](13-analytics.md) | Advanced | [IPI-1526](https://linear.app/amo100/issue/IPI-1526), [IPI-1073](https://linear.app/amo100/issue/IPI-1073) |
+| [14 — Settings](14-settings.md) | Core | [IPI-1504](https://linear.app/amo100/issue/IPI-1504), [IPI-1492](https://linear.app/amo100/issue/IPI-1492) |
 
-Core pilot: Overview, Brands, Shoots, Planner and native Settings. MVP and Advanced remain gated. No new Linear tasks or schema changes.
+Core pilot: Overview, Brands, Shoots, Planner and native Settings. MVP and Advanced remain gated. No new dashboard epic or schema changes are authorized; separately justified upgrade tasks follow the foundation.
 
 ## Shared execution playbook
 
