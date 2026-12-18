@@ -72,7 +72,7 @@ Vector policy: Optional approved reference similarity later. No new vector store
 
 ### Module-specific release gate
 
-Read only approved Brand DNA revisions and authorized reference thumbnails; check IPI-1518 if required by the pilot and IPI-1520 for durable media references. Deny foreign brands and revoked usage rights.
+Read only approved Brand DNA revisions and optional authorized reference thumbnails; check IPI-1518 if required by the pilot and IPI-1520 for durable media references. Deny foreign brands and revoked usage rights.
 
 ## 7. Shared implementation references
 

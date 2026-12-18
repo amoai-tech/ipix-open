@@ -72,7 +72,7 @@ Vector policy: None for numerical aggregation. No new vector store or embeddings
 
 ### Module-specific release gate
 
-Validate current provider connection, account entitlement and scopes as well as tenant membership; reconcile source totals, denominator, currency, timezone and date. Source links are fallback; no unsupported Citation assumption. Read-only.
+Test disconnected, expired and insufficient-scope connections; validate current provider connection, account entitlement and scopes as well as tenant membership; reconcile source totals, units, denominator, currency, timezone and date. Source links are fallback; no unsupported Citation assumption. Read-only.
 
 ## 7. Shared implementation references
 

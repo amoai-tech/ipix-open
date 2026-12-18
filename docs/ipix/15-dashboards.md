@@ -56,7 +56,7 @@ No fake metrics. Unavailable metrics show unavailable, not zero. Drafts never co
 
 ## 4. Context and filters
 
-One typed page context concept: page/module, selected brand and record IDs, normalized filters, date window/timezone, visible record references, draft revision, permitted action hints. Browser context is a hint, not identity or authorization. Server derives actor and organization from verified session and membership; validates every supplied ID and filter against authorized scope. Never pass service credentials, arbitrary SQL, full customer datasets or private tokens into model context.
+One typed page context concept: page/module, selected brand and record IDs, normalized filters, date window/timezone, visible record references, draft revision, permitted action hints. Browser context is a hint, not identity or authorization. Forward the verified per-user credential through the trusted server connection to the business boundary; validate issuer, audience, signature and expiry server-side before access. Exact supported credential exchange remains a preflight gate; shared harness tokens cannot authorize business data. Server derives actor and organization from verified session and membership; validates every supplied ID and filter against authorized scope. Never pass service credentials, arbitrary SQL, full customer datasets or private tokens into model context.
 
 Use URL-safe validated filter state where native routing supports it; preserve on back/refresh; reset dependent selections on brand switch. Server-side pagination, stable sort and bounded query limits. Debounce search, cancel stale requests, key caches by verified tenant and filters, clear on logout/switch. Distinguish empty, denied, stale and unavailable. Ask iPix receives the same normalized filter snapshot and explicit date range; re-fetch authorized records rather than trusting rendered counts. Confirm scope changes before applying a draft to a different brand. A copied foreign URL or tampered orgId must not expose record existence.
 
@@ -96,7 +96,7 @@ Native OpenBot PostgreSQL remains separate from Supabase fashion business data. 
 
 | Phase | Data needs | Owner |
 | --- | --- | --- |
-| Core | Profiles, organizations, memberships, brands, shoot records, approved revisions and required authorized reference-media records | IPI-1516/1517/1532/1494/1495/1520 |
+| Core | Profiles, organizations, memberships, brands, shoot records, approved revisions, conditional approved Brand DNA and required authorized reference-media records | IPI-1516/1517/1532/1494/1495/1518/1520 |
 | MVP | Expanded Brand DNA and asset browsing, campaign/brief relationships, talent/CRM only for real consumers | IPI-1518/1520/1521/1522/1523 |
 | Advanced | Provider links/receipts, performance provenance, semantic research evidence | IPI-1524/1525/1526/1527 |
 
@@ -119,7 +119,7 @@ flowchart TD
  A --> J[Native OpenBot PostgreSQL]
 ```
 
-Core journey: sign in once → select owned brand → view real shoots → ask for six looks under USD 5,000 → Planner retrieves authorized references → native visual proposal → edit → approve exact revision → server validates actor, membership, revision hash and permissions → atomic idempotent save → dashboard read-back → refresh/restart → same record. Rejection, stale revision, foreign actor, revoked membership or invalid input produces no canonical write.
+Core journey: sign in once → select owned brand → view real shoots → ask for six looks under USD 5,000 → Planner retrieves authorized references → native visual proposal → edit → approve exact revision → atomic idempotent transaction revalidates actor, current membership/role, resource ownership, permissions and exact revision hash → save once → dashboard read-back → refresh/restart → same record. Rejection, stale revision, foreign actor, revoked membership or invalid input produces no canonical write.
 
 ```mermaid
 flowchart TD

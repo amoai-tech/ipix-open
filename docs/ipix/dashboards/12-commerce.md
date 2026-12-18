@@ -58,7 +58,7 @@ The write branch is future-gated for read-only modules and must not be implement
 
 ## 5. Supabase and pgvector
 
-Logical data dependencies (not verified table names): provider product/variant links proposed. Native OpenBot PostgreSQL stays separate from fashion records. Inspect existing schema, grants, RLS, constraints and RPCs before implementation. No migration authorized here. Use server identity and membership; test two synthetic QA organizations and users in approved nonproduction, anonymous and revoked access. Cloudinary remains media truth where relevant.
+Logical data dependencies (not verified table names): provider product/variant links proposed. Native OpenBot PostgreSQL stays separate from fashion records. Inspect existing schema, grants, RLS, constraints and RPCs before implementation. No migration authorized here. Use server identity and membership; test two synthetic QA organizations and users in approved nonproduction, anonymous and revoked access. Cloudinary owns bytes, versions, transforms and delivery; Supabase owns approval and access metadata.
 
 Vector policy: None for product truth. No new vector store or embeddings by default. Where justified, apply RLS and source visibility inside retrieval, retain provenance/model version, bound top-k and test filtered recall and revocation. Numerical facts and permissions never derive from similarity.
 

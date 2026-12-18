@@ -72,7 +72,7 @@ Vector policy: None; exact matching. No new vector store or embeddings by defaul
 
 ### Module-specific release gate
 
-Read approved deliverable requirements and exact approved asset versions, verify delivery evidence and missing items. No completion based on AI output or unapproved files; read-only.
+Read approved deliverable requirements and exact approved asset versions, verify canonical delivery status and evidence and missing items; authorize each media version before scoped delivery; a URL or public ID is not authorization. No completion based on AI output or unapproved files; read-only.
 
 ## 7. Shared implementation references
 

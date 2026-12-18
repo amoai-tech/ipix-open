@@ -51,15 +51,14 @@ flowchart TD
  F --> G[Existing specialist capability]
  G --> H[Authorized tool read]
  H --> I[Native visual answer or draft]
- I --> J{Consequential action requested}
- J -->|No| K[Show answer]
- J -->|Yes| L[Human exact revision review]
+ I --> J[Edit and stage exact revision]
+ J --> L{Human approves exact revision}
  L -->|Reject or stale| M[No business write]
- L -->|Approve| N[Required verified execution boundary]
- N --> O[Read back durable result]
+ L -->|Approve| N[Verified domain boundary rechecks authorization]
+ N --> O[Idempotent execution and durable read-back]
 ```
 
-The write branch is future-gated for read-only modules and must not be implemented without separately approved scope and a verified domain boundary. Verify guidance once per run and continuation; use native cancellation and retry policy.
+The write branch is required for the approved module journey but remains disabled until the owning domain boundary is verified. Verify guidance once per run and continuation; use native cancellation and retry policy.
 
 ## 5. Supabase and pgvector
 
@@ -77,7 +76,7 @@ Vector policy: Optional approved creative evidence. No new vector store or embed
 
 ### Module-specific release gate
 
-Compare concepts in MVP; draft brief is distinct from approved canonical brief. Stage exact revision, approve, validate actor and save once; link only authorized shoot and approved brief revision through verified owning contract, then read back.
+Compare concepts in MVP; draft brief is distinct from approved canonical brief. Stage exact revision, approve, revalidate actor, membership, permissions and exact revision inside the verified owning domain transaction and save once; link only authorized shoot and approved brief revision through verified owning contract, then read back.
 
 ## 7. Shared implementation references
 

@@ -51,12 +51,11 @@ flowchart TD
  F --> G[Existing specialist capability]
  G --> H[Authorized tool read]
  H --> I[Native visual answer or draft]
- I --> J{Consequential action requested}
- J -->|No| K[Show answer]
- J -->|Yes| L[Human exact revision review]
+ I --> J[Edit and stage exact revision]
+ J --> L{Human approves exact revision}
  L -->|Reject or stale| M[No business write]
- L -->|Approve| N[Required verified execution boundary]
- N --> O[Read back durable result]
+ L -->|Approve| N[Verified domain boundary rechecks authorization]
+ N --> O[Idempotent execution and durable read-back]
 ```
 
 The Planner requires the approved write branch in Core; verify the existing domain contract before enabling it. No new approval mechanism is implied. Verify guidance once per run and continuation; use native cancellation and retry policy.

@@ -7,9 +7,9 @@ Proposed execution guidance; documentation only. Read [foundation](../15-dashboa
 | Gate | Outcome | Existing owners | Evidence before proceeding |
 | --- | --- | --- | --- |
 | A | Native signed runtime, authenticated tenant and extension path | IPI-1490, IPI-1540, IPI-1504, IPI-1542, IPI-1492 | Exact deployed SHA, installed versions, two genuine accounts, approved extension |
-| B | One shared shell and authorized Brands/Shoots list | IPI-1509, IPI-1494 | Real rows, filters, deep links, AI-disabled browsing |
-| C | Native connected-agent chart/table/form | IPI-1508, IPI-1538 | Actual catalog, streaming, replay, text fallback |
-| D | Six-look Planner draft and exact approval/save | IPI-1493, IPI-1495, IPI-1496 | Reject/stale/foreign writes nothing; retry saves once |
+| B | One shared shell and authorized Brands/Shoots list | IPI-1509, IPI-1494, IPI-1517, IPI-1172 | Real rows, filters, deep links, AI-disabled browsing |
+| C | Native connected-agent chart/table/form | IPI-1508, IPI-1538, IPI-1541 | Actual catalog, streaming, replay, text fallback, delegation grants and continuation |
+| D | Six-look Planner draft and exact approval/save | IPI-1493, IPI-1494, IPI-1454, IPI-1495, IPI-1520 | Authorized reference persistence and read-back; reject/stale/foreign writes nothing; current session and membership plus exact-request validation before committed-result replay; no second save |
 | E | Private pilot acceptance | IPI-1497, IPI-1505 | Authenticated staging journey and isolation |
 | F | Expand approved MVP modules | Numbered plans and existing Linear owners | Consumer, schema, permission and provider proof |
 
@@ -94,7 +94,7 @@ flowchart LR
 
 ## 5. Shared acceptance and cost controls
 
-Supabase business membership is authoritative for business access; OpenBot workspace identity alone is insufficient. Verify trusted per-user actor propagation, not a shared harness credential. Revalidate membership and exact approved revision inside the authorized transaction; deny revoked or mismatched replay before returning any result. Provider and media permissions are independently checked. Native-first configuration follows IPI-1544–1547; no standalone skin application.
+Supabase business membership is authoritative for business access; OpenBot workspace identity alone is insufficient. Verify trusted per-user actor propagation, not a shared harness credential. Revalidate membership and exact approved revision inside the authorized transaction; deny revoked or mismatched replay before returning any result. Provider and media permissions are independently checked. Native-first configuration follows [IPI-1544](https://linear.app/amo100/issue/IPI-1544), [IPI-1545](https://linear.app/amo100/issue/IPI-1545), [IPI-1546](https://linear.app/amo100/issue/IPI-1546), [IPI-1547](https://linear.app/amo100/issue/IPI-1547); no standalone skin application.
 
 | Test | PASS evidence |
 | --- | --- |
