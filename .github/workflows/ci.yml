@@ -126,6 +126,9 @@ jobs:
       - run: bun run format:check
       - run: bun run lint
       - run: bun run typecheck
+      - run: bun install --frozen-lockfile
+        working-directory: services/ipix-planner
+      - run: bunx tsc -p services/ipix-planner/tsconfig.json
       - name: Desktop version tracks the release version
         run: bun desktop/scripts/desktop-version.ts check
       # What each recorded OpenBot Desktop launch hands Compose, read with this tree's
@@ -641,6 +644,8 @@ jobs:
       # tree.
       - run: bun install --frozen-lockfile
         working-directory: agent-mastra
+      - run: bun install --frozen-lockfile
+        working-directory: services/ipix-planner
       # Same for the desktop app: root test discovery imports its React tests, whose JSX runtime is
       # pinned by the desktop lockfile rather than the root one.
       - run: bun install --frozen-lockfile
@@ -722,6 +727,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile
         working-directory: agent-mastra
+      - run: bun install --frozen-lockfile
+        working-directory: services/ipix-planner
       - run: bun install --frozen-lockfile
         working-directory: desktop
       - name: Install Chromium
