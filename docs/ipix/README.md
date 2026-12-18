@@ -20,7 +20,7 @@ New iPix planning documents use a stable two-digit prefix and a descriptive keba
 | 09 | [OpenBot v1.2.7 upgrade](upgrade-v1.2.7.md) | Release evidence — recheck current pins and deployed revision. |
 | 10 | [Clean v1.2.2 foundation](clean-v122-foundation.md) | Historical foundation; not a current release instruction. |
 | 13 | [Production Planner compute core](13-planner-core.md) | Implemented draft service — private Mastra `production-planner`, deterministic compute and synthetic native-stream evidence; real readers, identity, approval/save, Chief of Staff handoff and staging remain unverified dependencies. |
-| 14 | [Roadmap V2 and progress tracker](14-roadmap-v2.md) | Historical delivery snapshot — IPI-1488; Dec 15, 2026, with Dec 16 evidence; Linear authoritative. |
+| 14 | [Roadmap V2 and progress tracker](14-roadmap-v2.md) | Historical delivery snapshot — IPI-1488; Dec 15, 2026, with Dec 16 evidence and Dec 18 addendum; Linear authoritative. |
 
 The owner accepted the dedicated Planner destination `services/ipix-planner/` on 2026-12-07 (IPI-1489). The ADR, engineering rules and Mastra skill record the same decision; implementation, independent review, identity, memory and tool isolation remain separate gates. Keep config/ipix/ canonical and upstream examples unchanged. OpenBot owns its operational database; Supabase owns business records and membership. No approved schema, customer-data transfer or hosted migration is implied by a merged plan.
 
