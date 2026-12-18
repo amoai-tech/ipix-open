@@ -624,3 +624,46 @@ Native OpenBot [routines](https://github.com/CopilotKit/OpenBot/blob/v1.2.22/doc
 P0: approval states, role/tool boundaries, request/result schemas, routing and trusted shared context. P1: dependency gates, evidence tracker, stakeholder permissions, deliverable coverage, project health, skill templates, eval dataset and performance budgets. P2: native routine proposals and human-reviewed learning loop. These are priorities for improving the plan, not changes to Linear priorities or the three-role Core scope. New functionality belongs to existing owners and separately approved phases.
 
 Review limitations: this document is based on current GitHub sources, live Linear IPI-1541 and earlier project audit, public releases, upstream docs at v1.2.22, Mastra Docs, CopilotKit Docs, Context7 (current-doc fallback), Firecrawl and industry workflow references. Railway, real two-customer access, hosted Supabase schema and external channel permissions were not independently recertified. Product quantities, estimates, roles, labels and future sequencing are proposed examples. No new production capabilities are certified by this plan.
+
+## CopilotKit ecosystem reuse — research update (2026-12-18)
+
+Status: proposed, documentation only. The approved three-role six-look pilot remains unchanged. Upstream README notices explicitly retire standalone OpenFuse, OpenDots and OpenDuet in favor of native OpenBot skins. Do not install, fork, or deploy their historical stacks. A skin changes presentation, not business authorization; historical demos do not prove parity.
+
+| Source | Decision | iPix example | MDE example |
+| --- | --- | --- | --- |
+| [OpenBot](https://github.com/CopilotKit/OpenBot) | REUSE native platform, settings, routines, tasks, computers and audit | Daily shoot readiness | Daily rental matches |
+| [CopilotKit](https://github.com/CopilotKit/CopilotKit) | REUSE bundled provider and controlled UI; evaluate A2UI, MCP Apps, voice and Channels only against installed exports | Editable shot list and budget | Rental cards and map filters |
+| [OpenDuet](https://github.com/CopilotKit/OpenDuet) | REFERENCE ONLY historical triage, morning brief and tenant package; use native skin | Missing asset and approval digest | Viewing follow-up draft |
+| [OpenDots](https://github.com/CopilotKit/OpenDots) | REFERENCE ONLY historical specialist workspace, pages and voice; use native skin | Chief of Staff and brand workspace | Relocation specialist |
+| [OpenFuse](https://github.com/CopilotKit/openfuse) | REFERENCE ONLY historical research, task tracking and browser takeover; use native skin | Sourced competitor report | Public listing research |
+
+Current iPix main source inspection confirms skin IDs in app/src/lib/api/generated/model/skinId.ts and labels in app/src/components/settings-tools/get-my-settings-card.tsx; app/src/skins/opendots/computer-pane.tsx explicitly notes a historical Brief tab is not implemented there. Do not assume every historical feature survived consolidation. Signed deployed version, actual settings, entitlement and feature parity remain NOT VERIFIED. Upstream moving references above are research only; before implementation pin the exact upstream commit, runtime image and installed package versions.
+
+### Core, MVP and Advanced (proposed, not new grants)
+
+| Phase | Capability / destination candidate | iPix outcome | MDE example | PASS / STOP |
+| --- | --- | --- | --- | --- |
+| Core | Existing app/src/lib/copilot/provider.tsx, a2ui.ts OPENBOT_UI, gallery registry; IPI-1508/1538 | One contextual chat, streamed cards, editable six-look draft | Contextual rental cards | PASS reload and stop, exact revision review, no duplicate provider; STOP missing native contract |
+| Core | Existing Chief of Staff and config/ipix/; IPI-1541/1493/1494/1495 | Authorized specialist handoff, one approved save | Authorized discovery specialist | PASS parent/child trace, A/B denial, one durable save; STOP missing identity |
+| MVP | Native settings skin selector, app/src/skins/; existing dashboard owner IPI-1509 | Compare native OpenDuet task triage, OpenDots workspace, OpenFuse activity with standard shell | Compare discovery and concierge usability | PASS same session, permissions and cards after switching; STOP regression or unavailable skin |
+| MVP | Native routines, suggestions and tasks (app/src/components/suggestions/proactive-panel.tsx, app/src/lib/tasks/groups.ts); existing Chief of Staff instructions | Read-only morning brief: overdue shoots, missing assets, approvals | Opt-in saved-search digest | PASS owner-scoped schedule, timezone, pause, dedupe, retry and revocation; STOP unknown actor or unsupported schedule |
+| MVP | Native artifacts and research skills, controlled cards/A2UI where supported | Sourced competitor brief, campaign report, content calendar draft | Neighborhood report | PASS source links, freshness, missing data and editable draft; STOP unsupported claims or unsafe renderer |
+| Advanced | Native isolated computer and connected apps; evaluate official voice/Channels/MCP Apps | Supplier research, draft email, calendar proposal, voice studio assistant | Listing research, viewing proposal, WhatsApp concierge | PASS least privilege, explicit approval, provider receipt, disconnect and isolation; STOP missing entitlement, uncontrolled network or unsafe writes |
+
+### Reuse and ownership
+
+- ADAPT existing config/ipix/ instructions and skills only after scope approval; preserve upstream examples. Do not add a second orchestrator, scheduler, task store, provider, memory system or renderer. Keep services/ipix-planner/ as the approved private Mastra service; generic agent-mastra is reference only.
+- REFERENCE ONLY https://github.com/CopilotKit/OpenDuet/tree/main/openbot/examples/openduet for historical role/skill configuration and https://github.com/CopilotKit/OpenDuet/tree/main/evals/triage for evaluation ideas; do not copy retired infrastructure, shared credentials or automatic write permissions.
+- REUSE https://docs.copilotkit.ai/mastra and https://docs.ag-ui.com/ with installed-version checks. Controlled UI for consequential operations; declarative UI for reports; sandboxed MCP Apps only after security review. Frontend tools may navigate or edit drafts, not authorize business writes.
+- Native operational PostgreSQL stays separate from Supabase business records. MDE examples are transfer patterns only; no MDE repo changes, shared customer memory or cross-product credentials. Cloudinary remains iPix media authority.
+- Hosted Intelligence, search, voice, connectors and model providers may receive data; confirm retention, region, entitlement and costs before enabling. No raw customer data in public search; no arbitrary shell access to host, secrets or production DB. Historical OpenFuse single-owner access key and OpenDots owner-based connector identity are not tenant authorization.
+- Native approval UI is not the iPix business approval contract. Every consequential operation requires human review of exact revision/recipient/parameters, server membership and permission recheck, idempotency and audit/readback. Reject or stale revision means zero writes; uncertain provider response requires reconciliation before retry. No autonomous publishing, payments, bookings or deletions.
+- Existing PR #50 owns integration architecture, #57 dashboard shell, #58 delivery roadmap; this section is research and Chief of Staff feature mapping, not a competing plan. Existing Linear IPI-1541 owns orchestration; IPI-1508/1538 UI, IPI-1492/1504 identity and tools, IPI-1495 save, IPI-1496 recovery, IPI-1497 hosted certification. Future routines/voice/channel scope requires owner approval and deduplication in Linear.
+
+### Verification sequence
+
+1. Inspect current signed runtime and release manifest, actual settings skin choices, native feature contracts and installed SDK exports; do not upgrade merely for a skin.
+2. On isolated staging with synthetic data, compare all native skins for the same conversation, task state, approvals, navigation, keyboard/mobile and refresh/restart. Keep default unchanged until owner chooses.
+3. Verify existing six-look pilot first; then one read-only morning brief with source-linked authorized facts and explicit missing inputs. Test duplicate schedules, pause/cancel, revoked access, failure and restart.
+4. Test two genuine isolated QA identities, tool allowlists, prompt injection in retrieved content, browser egress, external action approval and retry reconciliation before any real connector or computer access.
+5. Record exact source/runtime revision, test evidence, cost/latency baseline and rollback. No production deployment or migration for this documentation change. No runtime acceptance claimed.
