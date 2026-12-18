@@ -32,14 +32,14 @@ Mobile: header -> filter sheet -> records -> detail -> native chat
 
 ## 3. Context, chatbot and native components
 
-Send module, authorized record reference hints, normalized filters, date/timezone and revision when applicable to the existing Ask iPix conversation. Never trust browser identity or pass secrets. Re-fetch scoped records. Native GenUI candidates: ImageGrid, Carousel, Card, ChoicePicker. Verify actual catalog before use; text fallback mandatory. Keep permanent filters and records in deterministic React, not generated state.
+Apply the [shared context contract](../15-dashboards.md#4-context-and-filters). Native GenUI candidates: ImageGrid, Carousel, Card, ChoicePicker. Apply the shared native GenUI and fallback requirements.
 
-Core baseline: native conversation, streaming, Stop, follow-up, refresh and accessible read-only data. This module is deferred until its phase and data gates are met.
+Shared baseline (available at this module’s phase): native conversation, streaming, Stop, follow-up, refresh and accessible read-only data. This module is deferred until its phase and data gates are met.
 Advanced option: Hybrid search and visual comparison. Named surfaces are experimental/version-gated; no additional provider or renderer.
 
 ## 4. Agent, tools and workflow
 
-Proposed capability: Asset Intelligence capability; reuse existing Bot handoffs and private Planner where applicable, not a new agent by default. Tool contract: Search scoped metadata and preview exact versions. Typed inputs/outputs, bounded queries, trusted actor and membership checks every call. Native tool discovery only for granted tools; no arbitrary SQL. Consequential writes require a verified domain approval boundary; enforcement is not yet established by this plan.
+Proposed capability: Asset Intelligence capability; reuse existing Bot handoffs and private Planner where applicable, not a new agent by default. Tool contract: Search scoped metadata and preview exact versions. Typed inputs/outputs, bounded queries, trusted actor and membership checks every call. Native tool discovery only for granted tools; no arbitrary SQL. Follow the canonical foundation authorization and execution contract; enforcement remains unverified.
 
 ```mermaid
 flowchart TD
@@ -71,6 +71,8 @@ Vector policy: Optional authorized semantic metadata search. No new vector store
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
 ### Module-specific release gate
+
+Verify media visibility and approved asset version and rights before preview or shortlist.
 
 IPI-1520 persistence gate: authorize tenant, asset version and usage rights before issuing scoped short-lived private delivery URLs; Cloudinary owns media delivery, Supabase owns business metadata and approval. Shortlist remains local draft until approved durable save contract exists.
 

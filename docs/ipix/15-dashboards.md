@@ -60,6 +60,14 @@ One typed page context concept: page/module, selected brand and record IDs, norm
 
 Use URL-safe validated filter state where native routing supports it; preserve on back/refresh; reset dependent selections on brand switch. Server-side pagination, stable sort and bounded query limits. Debounce search, cancel stale requests, key caches by verified tenant and filters, clear on logout/switch. Distinguish empty, denied, stale and unavailable. Ask iPix receives the same normalized filter snapshot and explicit date range; re-fetch authorized records rather than trusting rendered counts. Confirm scope changes before applying a draft to a different brand. A copied foreign URL or tampered orgId must not expose record existence.
 
+### Canonical business authorization and execution contract
+
+OpenBot owns native account/workspace UI and conversation identity; Supabase Auth, current business membership, RLS and server-side resource checks own fashion-data authorization. Reuse the approved identity mapping and trusted credential exchange; fail closed until verified. No new authentication system, Mastra receiver, approval engine or database layer.
+
+Read-only answers, previews and draft comparisons do not stage an approval or write canonical records. Only an explicit consequential request may stage an immutable revision for native human review. Approval is not execution authority: the existing domain boundary must validate the current session, actor, membership, role, resource ownership, permission and exact approved revision inside the idempotent transaction. Serialize authorization/revocation and execution using the existing transactional contract; a preflight check alone is insufficient. For retries, first reauthorize the current actor and exact request (including tenant, resource, operation and revision). Return the matching committed result without another write even if a newer draft exists; deny revoked, foreign or mismatched requests. For a new execution, reject stale approval. External provider actions require a verified idempotency and receipt/reconciliation contract before activation; never claim atomicity across external systems. These are requirements, not proof of implemented enforcement.
+
+Cache keys include verified tenant/membership, module, brand/record, normalized filters, date range/timezone and revision. Invalidate on writes, membership or scope changes; cancel stale requests. Provider entitlements and media rights are independent authorization gates.
+
 ## 5. Native Ask iPix and CopilotKit / AG-UI
 
 Chief of Staff is the proposed single customer-facing Ask iPix Bot (IPI-1541). Native Bot handoffs delegate to approved specialists; no second top-level orchestrator, CopilotKit provider, custom AG-UI transport or duplicate memory. Verify actual native context forwarding, installed adapter/types and runtime capability before choosing hooks; do not blindly copy legacy useAgentContext/useCopilotReadable or newer SDK APIs.
@@ -114,7 +122,9 @@ flowchart TD
  E --> F[Supabase fashion records]
  E --> G[Cloudinary media]
  D --> H[Native AG-UI visual proposal]
- H --> I[Human revision review]
+ H --> Q{Consequential action requested}
+ Q -->|No| R[Answer only]
+ Q -->|Yes| I[Human revision review]
  I --> E
  A --> J[Native OpenBot PostgreSQL]
 ```

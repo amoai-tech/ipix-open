@@ -32,14 +32,14 @@ Mobile: header -> filter sheet -> records -> detail -> native chat
 
 ## 3. Context, chatbot and native components
 
-Send module, authorized record reference hints, normalized filters, date/timezone and revision when applicable to the existing Ask iPix conversation. Never trust browser identity or pass secrets. Re-fetch scoped records. Native GenUI candidates: Card, Image, TextArea, DateTimeInput. Verify actual catalog before use; text fallback mandatory. Keep permanent filters and records in deterministic React, not generated state.
+Apply the [shared context contract](../15-dashboards.md#4-context-and-filters). Native GenUI candidates: Card, Image, TextArea, DateTimeInput. Apply the shared native GenUI and fallback requirements.
 
-Core baseline: native conversation, streaming, Stop, follow-up, refresh and accessible read-only data. This module is deferred until its phase and data gates are met.
+Shared baseline (available at this module’s phase): native conversation, streaming, Stop, follow-up, refresh and accessible read-only data. This module is deferred until its phase and data gates are met.
 Advanced option: Native routine for reminders only. Named surfaces are experimental/version-gated; no additional provider or renderer.
 
 ## 4. Agent, tools and workflow
 
-Proposed capability: Publishing capability; reuse existing Bot handoffs and private Planner where applicable, not a new agent by default. Tool contract: Read approved assets; preview; approved provider execution. Typed inputs/outputs, bounded queries, trusted actor and membership checks every call. Native tool discovery only for granted tools; no arbitrary SQL. Consequential writes require a verified domain approval boundary; enforcement is not yet established by this plan.
+Proposed capability: Publishing capability; reuse existing Bot handoffs and private Planner where applicable, not a new agent by default. Tool contract: Read approved assets; preview; approved provider execution. Typed inputs/outputs, bounded queries, trusted actor and membership checks every call. Native tool discovery only for granted tools; no arbitrary SQL. Follow the canonical foundation authorization and execution contract; enforcement remains unverified.
 
 ```mermaid
 flowchart TD
@@ -51,10 +51,12 @@ flowchart TD
  F --> G[Existing specialist capability]
  G --> H[Authorized tool read]
  H --> I[Native visual answer or draft]
- I --> J[Edit and stage exact revision]
+ I --> P{Explicit consequential action requested}
+ P -->|No| K[Show answer; no business write]
+ P -->|Yes| J[Edit and stage exact revision]
  J --> L{Human approves exact revision}
  L -->|Reject or stale| M[No business write]
- L -->|Approve| N[Verified domain boundary rechecks authorization]
+ L -->|Approve| N[Canonical transactional authorization and retry contract]
  N --> O[Idempotent execution and durable read-back]
 ```
 
@@ -75,6 +77,8 @@ Vector policy: None for execution; optional evidence retrieval. No new vector st
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
 ### Module-specific release gate
+
+Bind exact approved media version, caption and target channel; preview is read-only. Provider execution and receipt reconciliation remain unverified gates.
 
 Bind exact approved media version, caption, destination account and channel to approval; verify provider entitlement and current actor, reconcile uncertain outcome before retry, persist provider receipt once.
 

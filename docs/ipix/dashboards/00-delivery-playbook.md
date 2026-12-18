@@ -71,9 +71,11 @@ Do not build speculative generic CRUD engine, separate chat provider, approval r
 
 ## 4. Shared context and agent contract
 
+The [canonical business authorization and execution contract](../15-dashboards.md#canonical-business-authorization-and-execution-contract) governs all fourteen plans. PR #17 proves reusable Planner compute only; registration, trusted identity and authorized save remain release gates.
+
 One Ask iPix entry point. Core reuses PR #17 Planner compute and native Bot role/tool grants; private Planner registration and authorized save remain pending; Brand Intelligence, Asset Intelligence and Business Intelligence are capability groupings, not mandatory new agents. Add specialist only for distinct instructions, permissions or tools. Prefer deterministic SQL/authorized API reads for counts, dates and filters; use AI for interpretation and proposals. No model call on ordinary page load.
 
-Context hints: module, selected record, brand, normalized filters, date/timezone, visible reference hints, revision. Server derives actor and membership from trusted identity, validates record scope every call, rejects foreign hints, clears stale context on org/brand change. No secrets or browser-supplied authorization. Bound queries, stable pagination, cancel stale requests, cache by verified tenant/membership, module, brand/record, normalized filters, date range and revision and invalidate on writes or membership change. Do not reuse private cached results across tenants.
+Context hints: module, selected record, brand, normalized filters, date/timezone, visible reference hints, revision. Server derives actor and membership from trusted identity, validates record scope every call, rejects foreign hints, clears stale context on org/brand change. No secrets or browser-supplied authorization. Bound queries, stable pagination, cancel stale requests, cache by verified tenant/membership, module, brand/record, normalized filters, date range/timezone and revision and invalidate on writes, membership or scope change. Do not reuse private cached results across tenants.
 
 Native discovery and guidance: verify installed search_tools/call_found_tool, capability negotiation, trusted ingress, exact-once guidance on initial run and continuation. No duplicate middleware. Structured search first; pgvector only after measured semantic gap, with permission-aware retrieval and provenance. AI output is never authority.
 

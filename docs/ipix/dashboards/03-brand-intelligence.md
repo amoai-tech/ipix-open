@@ -1,11 +1,11 @@
 # 03 — Brand Intelligence dashboard
 
-Status: proposed, documentation only. Phase: MVP. Existing ownership: [IPI-1518](https://linear.app/amo100/issue/IPI-1518), [IPI-1354](https://linear.app/amo100/issue/IPI-1354), [IPI-1527](https://linear.app/amo100/issue/IPI-1527). Legacy ownership transfer requires approval. Shared contracts: [15 dashboard foundation](../15-dashboards.md).
+Status: proposed, documentation only. Phase: MVP. Existing ownership: [IPI-1518](https://linear.app/amo100/issue/IPI-1518), [IPI-1354](https://linear.app/amo100/issue/IPI-1354); advanced research: [IPI-1527](https://linear.app/amo100/issue/IPI-1527). Legacy ownership transfer requires approval. Shared contracts: [15 dashboard foundation](../15-dashboards.md).
 
 ## 1. Purpose and real-world journey
 
-Strategist uses this page to review dna draft. Example Ask iPix request: "Compare positioning against approved evidence".
-Sign in → select authorized workspace/brand where applicable → filter records → inspect details → review dna draft → verify read-back. AI is optional; ordinary browsing remains functional without it.
+Strategist uses this page to review DNA draft. Example Ask iPix request: "Compare positioning against approved evidence".
+Sign in → select authorized workspace/brand where applicable → filter records → inspect details → review DNA draft → verify read-back. AI is optional; ordinary browsing remains functional without it.
 
 ## 2. Frontend and wireframe
 
@@ -32,14 +32,14 @@ Mobile: header -> filter sheet -> records -> detail -> native chat
 
 ## 3. Context, chatbot and native components
 
-Send module, authorized record reference hints, normalized filters, date/timezone and revision when applicable to the existing Ask iPix conversation. Never trust browser identity or pass secrets. Re-fetch scoped records. Native GenUI candidates: Card, Citation, Table, ImageGrid. Verify actual catalog before use; text fallback mandatory. Keep permanent filters and records in deterministic React, not generated state.
+Apply the [shared context contract](../15-dashboards.md#4-context-and-filters). Native GenUI candidates: Card, Citation, Table, ImageGrid. Apply the shared native GenUI and fallback requirements.
 
-Core baseline: native conversation, streaming, Stop, follow-up, refresh and accessible read-only data. This module is deferred until its phase and data gates are met.
+Shared baseline (available at this module’s phase): native conversation, streaming, Stop, follow-up, refresh and accessible read-only data. This module is deferred until its phase and data gates are met.
 Advanced option: Hybrid evidence retrieval and research routine. Named surfaces are experimental/version-gated; no additional provider or renderer.
 
 ## 4. Agent, tools and workflow
 
-Proposed capability: Brand Intelligence capability; reuse existing Bot handoffs and private Planner where applicable, not a new agent by default. Tool contract: Retrieve evidence and draft DNA. Typed inputs/outputs, bounded queries, trusted actor and membership checks every call. Native tool discovery only for granted tools; no arbitrary SQL. Consequential writes require a verified domain approval boundary; enforcement is not yet established by this plan.
+Proposed capability: Brand Intelligence capability; reuse existing Bot handoffs and private Planner where applicable, not a new agent by default. Tool contract: Retrieve evidence and draft DNA. Typed inputs/outputs, bounded queries, trusted actor and membership checks every call. Native tool discovery only for granted tools; no arbitrary SQL. Follow the canonical foundation authorization and execution contract; enforcement remains unverified.
 
 ```mermaid
 flowchart TD
@@ -51,10 +51,12 @@ flowchart TD
  F --> G[Existing specialist capability]
  G --> H[Authorized tool read]
  H --> I[Native visual answer or draft]
- I --> J[Edit and stage exact revision]
+ I --> P{Explicit consequential action requested}
+ P -->|No| K[Show answer; no business write]
+ P -->|Yes| J[Edit and stage exact revision]
  J --> L{Human approves exact revision}
  L -->|Reject or stale| M[No business write]
- L -->|Approve| N[Verified domain boundary rechecks authorization]
+ L -->|Approve| N[Canonical transactional authorization and retry contract]
  N --> O[Idempotent execution and durable read-back]
 ```
 
@@ -75,6 +77,8 @@ Vector policy: Semantic evidence retrieval with citations. No new vector store o
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
 ### Module-specific release gate
+
+IPI-1527 is advanced research, not MVP ownership. Keep DNA read-only until exact-revision approval and canonical read-back are verified.
 
 Stage a validated DNA draft, show provenance and exact revision, obtain human approval, validate current actor and save once through the owning approved boundary; read back canonical DNA. IPI-1527 advanced research is deferred.
 

@@ -32,14 +32,14 @@ Mobile: header -> filter sheet -> records -> detail -> native chat
 
 ## 3. Context, chatbot and native components
 
-Send module, authorized record reference hints, normalized filters, date/timezone and revision when applicable to the existing Ask iPix conversation. Never trust browser identity or pass secrets. Re-fetch scoped records. Native GenUI candidates: Form, Select, Table, Card; MVP option: ImageGrid. Verify actual catalog before use; text fallback mandatory. Keep permanent filters and records in deterministic React, not generated state.
+Apply the [shared context contract](../15-dashboards.md#4-context-and-filters). Native GenUI candidates: Form, Select, Table, Card; MVP option: ImageGrid. Apply the shared native GenUI and fallback requirements.
 
-Core baseline: native conversation, streaming, Stop, follow-up, refresh and accessible authorized data, exact-revision human approval and one durable idempotent save with read-back. Implement only pilot-required behavior.
+Shared baseline (available at this module’s phase): native conversation, streaming, Stop, follow-up, refresh and accessible authorized data, exact-revision human approval and one durable idempotent save with read-back. Implement only pilot-required behavior.
 Advanced option: Compare draft alternatives without saving. Named surfaces are experimental/version-gated; no additional provider or renderer.
 
 ## 4. Agent, tools and workflow
 
-Proposed capability: Existing private Production Planner; reuse existing Bot handoffs and private Planner where applicable, not a new agent by default. Tool contract: Read references, validate draft, invoke the required verified approved save boundary. Typed inputs/outputs, bounded queries, trusted actor and membership checks every call. Native tool discovery only for granted tools; no arbitrary SQL. Consequential writes require a verified domain approval boundary; enforcement is not yet established by this plan.
+Proposed capability: Existing private Production Planner; reuse existing Bot handoffs and private Planner where applicable, not a new agent by default. Tool contract: Read references, validate draft, invoke the required verified approved save boundary. Typed inputs/outputs, bounded queries, trusted actor and membership checks every call. Native tool discovery only for granted tools; no arbitrary SQL. Follow the canonical foundation authorization and execution contract; enforcement remains unverified.
 
 ```mermaid
 flowchart TD
@@ -51,10 +51,12 @@ flowchart TD
  F --> G[Existing specialist capability]
  G --> H[Authorized tool read]
  H --> I[Native visual answer or draft]
- I --> J[Edit and stage exact revision]
+ I --> P{Explicit consequential action requested}
+ P -->|No| K[Show answer; no business write]
+ P -->|Yes| J[Edit and stage exact revision]
  J --> L{Human approves exact revision}
  L -->|Reject or stale| M[No business write]
- L -->|Approve| N[Verified domain boundary rechecks authorization]
+ L -->|Approve| N[Canonical transactional authorization and retry contract]
  N --> O[Idempotent execution and durable read-back]
 ```
 
@@ -75,6 +77,8 @@ Vector policy: Optional reference similarity after structured search. No new vec
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
 ### Module-specific release gate
+
+PR #17 compute is reusable; private registration and authorized save are pending. Apply the canonical retry ordering before checking a newer draft.
 
 IPI-1494 and IPI-1454 input gates, IPI-1541 delegation proof and IPI-1495 save gate: edit and validate draft, stage immutable revision, approve exact hash, revalidate membership and resource permission inside transaction, save once and reopen. Revoked actor or mismatched retry denied; authorized exact replay returns committed result.
 

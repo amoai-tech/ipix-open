@@ -5,7 +5,7 @@ Status: proposed, documentation only. Phase: Core. Existing ownership: [IPI-1504
 ## 1. Purpose and real-world journey
 
 Workspace administrator uses this page to manage authorized workspace settings. Example Ask iPix request: "Help me configure my workspace".
-Sign in → select authorized workspace/brand where applicable → filter records → inspect details → manage authorized workspace settings → verify read-back. AI is optional; ordinary browsing remains functional without it.
+Sign in → select authorized workspace/brand where applicable → open native account or organization controls → manage authorized workspace settings → verify read-back. AI is optional; ordinary browsing remains functional without it.
 
 ## 2. Frontend and wireframe
 
@@ -25,21 +25,21 @@ Mobile: header -> filter sheet -> records -> detail -> native chat
 | Region | Content / behavior |
 | --- | --- |
 | Main workspace | Native account; organization; access; preferences |
-| Filters | Native controls only; validated server-side, bounded pagination, stable sort, reset on scope change |
+| Filters | Native controls only; no generic record filters or pagination |
 | Primary action | Manage authorized workspace settings; deterministic control, permission checked server-side |
 | Details | Source, status, last updated, relevant record and revision |
 | States | Loading, empty, denied, unavailable, stale, error and retry; no fake values |
 
 ## 3. Context, chatbot and native components
 
-Send module, authorized record reference hints, normalized filters, date/timezone and revision when applicable to the existing Ask iPix conversation. Never trust browser identity or pass secrets. Re-fetch scoped records. Native GenUI candidates: Text, Card; MVP option: LinkCard. Verify actual catalog before use; text fallback mandatory. Keep permanent filters and records in deterministic React, not generated state.
+Apply the [shared context contract](../15-dashboards.md#4-context-and-filters). Native GenUI candidates: Text, Card; MVP option: LinkCard. Apply the shared native GenUI and fallback requirements.
 
-Core baseline: native conversation, streaming, Stop, follow-up, refresh and accessible read-only data. Implement only pilot-required behavior.
+Shared baseline (available at this module’s phase): native conversation, streaming, Stop, follow-up, refresh and accessible read-only data. Implement only pilot-required behavior.
 Advanced option: Native setup guidance. Named surfaces are experimental/version-gated; no additional provider or renderer.
 
 ## 4. Agent, tools and workflow
 
-Proposed capability: Chief of Staff read-only help; reuse existing Bot handoffs and private Planner where applicable, not a new agent by default. Tool contract: Explain native settings; no privilege changes by AI. Typed inputs/outputs, bounded queries, trusted actor and membership checks every call. Native tool discovery only for granted tools; no arbitrary SQL. Consequential writes require a verified domain approval boundary; enforcement is not yet established by this plan.
+Proposed capability: Chief of Staff read-only help; reuse existing Bot handoffs and private Planner where applicable, not a new agent by default. Tool contract: Explain native settings; no privilege changes by AI. Typed inputs/outputs, bounded queries, trusted actor and membership checks every call. Native tool discovery only for granted tools; no arbitrary SQL. Follow the canonical foundation authorization and execution contract; enforcement remains unverified.
 
 ```mermaid
 flowchart TD
@@ -58,7 +58,7 @@ The write branch is future-gated for read-only modules and must not be implement
 
 ## 5. Supabase and pgvector
 
-Logical data dependencies (not verified table names): native account and membership authority; Supabase identity mapping. Native OpenBot PostgreSQL stays separate from fashion records. Inspect existing schema, grants, RLS, constraints and RPCs before implementation. No migration authorized here. Use server identity and membership; test two synthetic QA organizations and users in approved nonproduction, anonymous and revoked access. Cloudinary remains media truth where relevant.
+Logical data dependencies (not verified table names): native account and organization UI; Supabase business identity mapping and membership authority. Native OpenBot PostgreSQL stays separate from fashion records. Inspect existing schema, grants, RLS, constraints and RPCs before implementation. No migration authorized here. Use server identity and membership; test two synthetic QA organizations and users in approved nonproduction, anonymous and revoked access. Cloudinary remains media truth where relevant.
 
 Vector policy: None. No new vector store or embeddings by default. Where justified, apply RLS and source visibility inside retrieval, retain provenance/model version, bound top-k and test filtered recall and revocation. Numerical facts and permissions never derive from similarity.
 
@@ -71,6 +71,8 @@ Vector policy: None. No new vector store or embeddings by default. Where justifi
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
 ### Module-specific release gate
+
+Native OpenBot account and organization controls only; Supabase business membership and RLS remain authoritative for fashion data. No generic record filters or pagination.
 
 Use native OpenBot settings and account controls, not a custom dashboard or AI privilege changes. Verify denied admin actions, logout and organization switch clear context.
 

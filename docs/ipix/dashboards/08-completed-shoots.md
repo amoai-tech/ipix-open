@@ -32,14 +32,14 @@ Mobile: header -> filter sheet -> records -> detail -> native chat
 
 ## 3. Context, chatbot and native components
 
-Send module, authorized record reference hints, normalized filters, date/timezone and revision when applicable to the existing Ask iPix conversation. Never trust browser identity or pass secrets. Re-fetch scoped records. Native GenUI candidates: Table, Badge, ImageGrid. Verify actual catalog before use; text fallback mandatory. Keep permanent filters and records in deterministic React, not generated state.
+Apply the [shared context contract](../15-dashboards.md#4-context-and-filters). Native GenUI candidates: Table, Badge, ImageGrid. Apply the shared native GenUI and fallback requirements.
 
-Core baseline: native conversation, streaming, Stop, follow-up, refresh and accessible read-only data. This module is deferred until its phase and data gates are met.
+Shared baseline (available at this module’s phase): native conversation, streaming, Stop, follow-up, refresh and accessible read-only data. This module is deferred until its phase and data gates are met.
 Advanced option: Read-only delivery exception routine. Named surfaces are experimental/version-gated; no additional provider or renderer.
 
 ## 4. Agent, tools and workflow
 
-Proposed capability: Production Planner capability; reuse existing Bot handoffs and private Planner where applicable, not a new agent by default. Tool contract: Compare approved deliverables to actual asset versions. Typed inputs/outputs, bounded queries, trusted actor and membership checks every call. Native tool discovery only for granted tools; no arbitrary SQL. Consequential writes require a verified domain approval boundary; enforcement is not yet established by this plan.
+Proposed capability: Production Planner capability; reuse existing Bot handoffs and private Planner where applicable, not a new agent by default. Tool contract: Compare approved deliverables to actual asset versions. Typed inputs/outputs, bounded queries, trusted actor and membership checks every call. Native tool discovery only for granted tools; no arbitrary SQL. Follow the canonical foundation authorization and execution contract; enforcement remains unverified.
 
 ```mermaid
 flowchart TD
@@ -71,6 +71,8 @@ Vector policy: None; exact matching. No new vector store or embeddings by defaul
 5. If writes are in approved scope, prove exact revision, rejection, stale approval, retries and idempotency; otherwise assert no write. Run focused tests then existing CI and authenticated staging journey; report evidence and exact SHA. No production rollout from this plan.
 
 ### Module-specific release gate
+
+Completion requires canonical approved deliverables, authorized asset/version references and delivery evidence; missing or foreign references are incomplete.
 
 Read approved deliverable requirements and exact approved asset versions, verify canonical delivery status and evidence and missing items; authorize each media version before scoped delivery; a URL or public ID is not authorization. No completion based on AI output or unapproved files; read-only.
 
