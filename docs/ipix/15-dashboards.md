@@ -1,0 +1,254 @@
+# 15 — iPix AI-native dashboards
+
+Status: Proposed product and engineering plan · 2026-12-15. Documentation only; not authorization to migrate legacy tasks, change schema, deploy or enable multi-customer production.
+
+## 1. Outcome and scope
+
+One secure fashion workspace: Brand → Intelligence → Campaign → Brief → Shoot → Assets → Commerce/Publishing → Analytics → Learning. Core pilot is deliberately smaller: an authenticated producer selects an authorized brand, plans six looks, reviews the exact revision, saves once and reopens the shoot. The dashboard must work for ordinary business browsing even if AI is unavailable.
+
+Reuse the existing OpenBot shell, native conversations, Bots, routines, tools, approvals and generative UI. Adapt legacy presentation and pure logic only; never depend on legacy ipixai at runtime. The historical AI-native dashboards plan informs the human-first center workspace and contextual assistant pattern; its old routes, hooks, stack and task statuses are not current implementation authority.
+
+Linear: https://linear.app/amo100/project/ipix-openbot-d956647af610. IPI-1488 owns the pilot; IPI-1509 owns the shell; IPI-1508 owns native visual responses. As of 2026-12-19, main pins v1.2.25 (IPI-1549) in [runtime configuration](../../config/openbot-runtime.json), managed Mastra Core 1.82.0 and migration target 0319. Deployment and acceptance remain unverified here; IPI-1540 owns predecessor reconciliation. Integrated source and signed runtime may differ. Confirm actual capability negotiation and approved architecture before coding.
+
+Deliver Overview, Brands, Shoots and Production Planner as one Core vertical slice; reuse native Settings. Do not implement all fourteen plans before pilot acceptance. Brand Intelligence, Assets, Campaigns, Completed Shoots, Talent and CRM are subsequent MVP surfaces; Publishing, Commerce and Analytics are Advanced. Core approved Brand DNA and reference-media persistence may be needed independently of their full dashboards (IPI-1518/1520); do not defer required data or authorization. System architecture follows [ADR 001](adr/001-migrate-ipix-into-openbot.md) and engineering rules. [PR #50](https://github.com/amoai-tech/ipix-open/pull/50) merged on Dec 19 as an integration plan; runtime acceptance remains separate.
+
+## 2. Foundation shell and reusable frontend
+
+Desktop: existing native navigation and organization switcher → human-first center workspace → native contextual conversation surface, collapsible where supported. Mobile web: single content column, filters in accessible sheet, native chat reachable without losing page state. Do not build a second native phone app or a second chat provider. Proposed information architecture, not approved route names: Overview, Brands, Intelligence, Shoots, Planner, Assets; reveal Campaigns, Talent, CRM, Publishing, Commerce, Analytics as their capabilities become available. Settings uses native account and workspace controls.
+
+| Region | Content and interactions | Reuse first |
+| --- | --- | --- |
+| Workspace navigation | Authorized organization, brand selector, module links, breadcrumbs | Native shell, sidebar, navigation and account controls |
+| Page header | Title, description, current brand, primary action, contextual Ask iPix | Existing page layout and buttons |
+| KPI strip | Real counts, time window, source, last updated; click to filter | Existing card and chart primitives |
+| Filter bar | Search, status, date range, sort, clear, active chips | Existing input, select, popover, sheet |
+| Content | List/table/grid, pagination, row detail, empty state | Existing UI primitives; reusable domain compositions |
+| Detail/editor | Record fields, source evidence, draft revision, validation | Native dialog/sheet/form primitives |
+| AI surface | Streaming, suggested prompts, tool progress, files, approvals | Native OpenBot conversation and GenUI |
+| Feedback | Loading, empty, denied, stale, error, retry, offline | Existing status and alert patterns |
+
+Use React/TypeScript and existing app stack, not a new frontend framework. Follow [app guidelines](../app-guidelines.md), [design system](../design-system.md) and [engineering rules](engineering-rules.md). Use tokens only, shadcn-compatible Base UI primitives, light/dark, Figtree and existing icon set. Keyboard focus, labels, reduced motion, readable mobile layout and meaningful status text are mandatory. No decorative color overrides. Read openbot-screen-layout skill before implementation.
+
+Reusable domain compositions (proposed names, not existing symbols): DashboardHeader, FilterBar, MetricSummary, RecordList, EvidenceCard, AssetPreview, RevisionReview. First inspect native equivalents; only extract a shared composition after a real consumer demonstrates need. Keep distribution config in config/ipix/; upstream examples untouched. Locate actual route registration and extension points before selecting destination files; a signed image may not contain source modifications, so prove supported delivery mechanism before building pages.
+
+## 3. Dashboard inventory: content, filters, actions and intelligence
+
+Core = pilot; MVP = after pilot; Advanced = separately gated. Routes and agents below are logical concepts, not claims of installed implementations.
+
+| Dashboard / phase | Content and primary action | Filters | Ask iPix / visual output | Data / existing task |
+| --- | --- | --- | --- | --- |
+| Overview / Core | Owned brands, upcoming shoots, missing inputs, pending approvals; open next action | Brand, date, status | What needs attention? Priority cards and brief | Authorized brands/shoots; native approval read model; IPI-1509, IPI-1451 |
+| Brands / Core | Brand profile, approved identity, references; select brand | Search, status | Summarize this brand; evidence cards | Identity and brand records; IPI-1494, IPI-1516 |
+| Brand Intelligence / MVP | Brand DNA, audience, palette, positioning, sources, gaps; review draft | Brand, source, date, approval | Compare positioning; evidence table and draft | IPI-1518, IPI-1354; approved research only |
+| Shoots / Core | Schedule, status, deliverables, readiness; open shoot | Brand, date, status | Compare upcoming shoots; table | IPI-1517, IPI-1172 |
+| Production Planner / Core | Brief, six-look plan, references, budget, missing inputs, revision; review and save | Brand, shoot type, budget, deliverable | Plan six looks under USD 5,000; editable proposal | IPI-1493/1494/1495, IPI-1454 |
+| Assets / MVP | Authorized images, thumbnails, metadata, versions, rights; shortlist | Brand, shoot, type, tags, rights, status | Find similar approved images; gallery | Cloudinary + business references; IPI-1520, IPI-1069, IPI-1392 |
+| Campaigns / MVP | Objective, brief, moodboard, linked shoots, status; review strategy | Brand, season, channel, status | Compare creative concepts; cards | IPI-1521, IPI-42, IPI-158 |
+| Completed shoots / MVP | Approved deliverables, outstanding items, delivery evidence | Brand, date, completion | Explain missing deliverables | IPI-1360, IPI-1120 |
+| Talent / MVP | Profiles, availability, consent, shortlist; request booking review | Location, role, dates, availability | Compare eligible talent | IPI-1522, IPI-1071 |
+| CRM / MVP | Companies, contacts, deals, activities; draft follow-up | Stage, owner, brand, date | Summarize deal and suggest next step | IPI-1523, IPI-1070 |
+| Publishing / Advanced | Calendar, exact approved media/caption, channel, provider receipt | Channel, date, status | Draft content and preview; human approves publish | IPI-1525, IPI-195, IPI-338 |
+| Commerce / Advanced | Linked product/variant, approved imagery, provider status | Brand, product, channel | Identify missing product imagery | IPI-1524; provider scope decision required |
+| Analytics / Advanced | Provider-confirmed metrics, period comparison, provenance | Brand, campaign, channel, date | Explain performance with chart and sources | IPI-1526, IPI-1073 |
+| Settings / Core | Native account, organization, access and preferences | Applicable native controls | Help with workspace setup | IPI-1504, IPI-1492 |
+
+No fake metrics. Unavailable metrics show unavailable, not zero. Drafts never count as approved records. No fabricated availability, rights, provider receipts or campaign performance. Legacy dashboard issues are migration references only until owner approves transfer; no redirect of active legacy PRs.
+
+## 4. Context and filters
+
+One typed page context concept: page/module, selected brand and record IDs, normalized filters, date window/timezone, visible record references, draft revision, permitted action hints. Browser context is a hint, not identity or authorization. Forward the verified per-user credential through the trusted server connection to the business boundary; validate issuer, audience, signature and expiry server-side before access. Exact supported credential exchange remains a preflight gate; shared harness tokens cannot authorize business data. Server derives actor and organization from verified session and membership; validates every supplied ID and filter against authorized scope. Never pass service credentials, arbitrary SQL, full customer datasets or private tokens into model context.
+
+Use URL-safe validated filter state where native routing supports it; preserve on back/refresh; reset dependent selections on brand switch. Server-side pagination, stable sort and bounded query limits. Debounce search, cancel stale requests, key caches by verified tenant and filters, clear on logout/switch. Distinguish empty, denied, stale and unavailable. Ask iPix receives the same normalized filter snapshot and explicit date range; re-fetch authorized records rather than trusting rendered counts. Confirm scope changes before applying a draft to a different brand. A copied foreign URL or tampered orgId must not expose record existence.
+
+### Canonical business authorization and execution contract
+
+OpenBot owns native account/workspace UI and conversation identity; Supabase Auth, current business membership, RLS and server-side resource checks own fashion-data authorization. Reuse the approved identity mapping and trusted credential exchange; fail closed until verified. No new authentication system, Mastra receiver, approval engine or database layer.
+
+Read-only answers, previews and draft comparisons do not stage an approval or write canonical records. Only an explicit consequential request may stage an immutable revision for native human review. Approval is not execution authority: the existing domain boundary must validate the current session, actor, membership, role, resource ownership, permission and exact approved revision inside the idempotent transaction. Serialize authorization/revocation and execution using the existing transactional contract; a preflight check alone is insufficient. For retries, first reauthorize the current actor and exact request (including tenant, resource, operation and revision). Return the matching committed result without another write even if a newer draft exists; deny revoked, foreign or mismatched requests. For a new execution, reject stale approval. External provider actions require a verified idempotency and receipt/reconciliation contract before activation; never claim atomicity across external systems. These are requirements, not proof of implemented enforcement. [IPI-1551](https://linear.app/amo100/issue/IPI-1551) owns the save RPC security gap; IPI-1495 integrates only after actor-bound and request-key/hash-bound replay is proven.
+
+Cache keys include verified tenant/membership, module, brand/record, normalized filters, date range/timezone and revision. Invalidate on writes, membership or scope changes; cancel stale requests. Provider entitlements and media rights are independent authorization gates.
+
+## 5. Native Ask iPix and CopilotKit / AG-UI
+
+Chief of Staff is the proposed single customer-facing Ask iPix Bot (IPI-1541). Native Bot handoffs delegate to approved specialists; no second top-level orchestrator, CopilotKit provider, custom AG-UI transport or duplicate memory. Verify actual native context forwarding, installed adapter/types and runtime capability before choosing hooks; do not blindly copy legacy useAgentContext/useCopilotReadable or newer SDK APIs.
+
+| Capability | Core | MVP | Advanced |
+| --- | --- | --- | --- |
+| Chat | Stream text, tool progress, follow-up, Stop, refresh/history | Contextual suggestions | Governed feedback |
+| GenUI | Native cards, tables, editable proposal fields, text fallback; Chart only if supported and needed | Images, galleries and source links | Named surfaces and domain-specific catalog entries only if necessary |
+| Files | Authorized conversation attachment and preview where supported | Moodboards and source links | PDF/CSV reports; durable media stays in Cloudinary |
+| Approvals | Exact revision review, edit, approve/reject, save once | Selective rejection if supported | Independent approved workflows |
+| Routines | No required routine | Opt-in read-only brief after auth proof | Scheduled reports, reminders and recovery |
+
+Capabilities to verify on the current signed runtime (IPI-1549): automatic visual responses for connected AG-UI agents, standing instructions, file/link browsing, conversation updates, selective rejection, interruption recovery and organization-aware links. Verify each on the signed candidate and actual Mastra connection; do not infer support from release notes or frontend package version. Use native renderer first; constrain model-generated UI to supported safe components/actions. Never execute arbitrary generated HTML/script or treat UI action payload as trusted authorization. Accessible text/table fallback for failed rendering. Native files are not a digital asset management system.
+
+## 6. Mastra agents, tools and workflows
+
+Approved private Planner destination is services/ipix-planner/; agent-mastra/ is reference only for this migration. Inspect existing specialist implementation before adding anything. Proposed capabilities below may be tools/workflows in one specialist rather than separate agents.
+
+| Capability | Tools (conceptual contracts) | Workflow / output |
+| --- | --- | --- |
+| Chief of Staff | Authorized specialist delegation, read-only overview | Route request, return one coordinated answer |
+| Production Planner (Core) | Read owned brand, approved shot references, validate draft | Collect inputs → generate structured plan → review → approved save |
+| Brand Intelligence (MVP) | Retrieve authorized evidence, approved research tools | Research → cite sources → draft Brand DNA → review |
+| Creative Director (MVP) | Read brand/campaign, draft brief and moodboard | Compare concepts → human chooses |
+| Asset Intelligence (MVP) | Authorized metadata/semantic search, preview | Search → compare → shortlist draft |
+| Talent/CRM (MVP) | Read authorized profiles, availability, deals | Compare or draft; no automatic booking/outreach |
+| Publishing/Commerce/Analytics (Advanced) | Provider-specific scoped read and approved execution | Preview → approval → idempotent provider call → receipt; analytics read-only |
+
+Tool inputs/outputs validated with installed schema tooling; bounded calls, timeouts, cancellation, retry only where safe, explicit missing-data errors. Server verifies actor on every call, including continuation and retries. Standing instructions and tool guidance must reach the model once per run and remain effective after tool results. Native memory is conversational context, not business truth; scope by verified actor/tenant/thread and never use thread ID as authorization. Log redacted run/tool outcomes, latency, errors and approval correlation; no secrets or unnecessary PII.
+
+## 7. Supabase, PostgreSQL, Cloudinary and pgvector
+
+Native OpenBot PostgreSQL remains separate from Supabase fashion business data. Supabase Auth, RLS, grants and server membership checks are required; verify active enforcement before customer-data access; Cloudinary owns media transforms/delivery. Verify actual schema, constraints, grants and RPCs read-only before any migration. Existing Linear records describe identity and shoot schema and pending reference-media work; they are not independent live proof. Follow [API and migrations](../api-and-migrations.md). No schema changes in this plan.
+
+| Phase | Data needs | Owner |
+| --- | --- | --- |
+| Core | Profiles, organizations, memberships, brands, shoot records, approved revisions, conditional approved Brand DNA and required authorized reference-media records | IPI-1516/1517/1532/1494/1495/1518/1520 |
+| MVP | Expanded Brand DNA and asset browsing, campaign/brief relationships, talent/CRM only for real consumers | IPI-1518/1520/1521/1522/1523 |
+| Advanced | Provider links/receipts, performance provenance, semantic research evidence | IPI-1524/1525/1526/1527 |
+
+pgvector is optional, not a Core dependency. Start with structured SQL filters and text search. Add embeddings only for proven semantic needs (similar editorial references, Brand DNA evidence, asset discovery). Verify extension availability, existing tables and embedding model/dimension; propose a reviewed additive migration only if needed. Store source ID, tenant scope, content/version hash, model version, provenance and retention metadata. Enforce tenant and visibility filters inside the authorized query/RPC before results reach model; test actual RLS and grants, including service-role paths. Use bounded top-k, similarity threshold and structured filters; benchmark exact search before choosing HNSW/IVFFlat, and verify recall with filtered queries. Hybrid keyword/vector ranking only after measured benefit. Re-embed changed sources, remove revoked/deleted sources and derived vectors under approved retention policy. Return source links and honest no-match; never use vector similarity as permission or canonical facts. No second vector store by default.
+
+## 8. Architecture and user journeys
+
+```mermaid
+flowchart TD
+ A[Native OpenBot workspace] --> B[Human-first dashboard]
+ A --> C[Ask iPix Chief of Staff]
+ C --> D[Private Mastra Planner]
+ B --> E[Authorized business boundary]
+ D --> E
+ E --> F[Supabase fashion records]
+ E --> G[Cloudinary media]
+ D --> H[Native AG-UI visual proposal]
+ H --> Q{Consequential action requested}
+ Q -->|No| R[Answer only]
+ Q -->|Yes| I[Human revision review]
+ I --> E
+ A --> J[Native OpenBot PostgreSQL]
+```
+
+Core journey: sign in once → select owned brand → view real shoots → ask for six looks under USD 5,000 → Planner retrieves authorized references → native visual proposal → edit → approve exact revision → atomic idempotent transaction revalidates actor, current membership/role, resource ownership, permissions and exact revision hash → save once → dashboard read-back → refresh/restart → same record. Rejection, stale revision, foreign actor, revoked membership or invalid input produces no canonical write.
+
+```mermaid
+flowchart TD
+ A[Draft proposal] --> B[Human review]
+ B -->|Edit| A
+ B -->|Reject| C[No business write]
+ B -->|Approve| D[Validate exact revision and actor]
+ D -->|Invalid| C
+ D -->|Valid| E[Atomic idempotent save]
+ E --> F[Read back canonical shoot]
+ F --> G[Refresh and verify]
+```
+
+MVP journey: select brand → review evidence → approve Brand DNA → draft campaign brief → compare moodboards → approve direction → plan shoot → review deliverables → shortlist assets. Advanced journey: select exact approved media and caption → preview channel → human approves publication → validate and execute once → provider receipt → analytics with provenance → suggested improvements. No autonomous publish, pay, delete or self-approval.
+
+## 9. Delivery sequence and existing Linear ownership
+
+| Step | Existing owner | Outcome / PASS / STOP |
+| --- | --- | --- |
+| 0 | IPI-1540, IPI-1490, IPI-1549 | Reconcile predecessor acceptance; certify current v1.2.25 pin via signed updater, staging and compatibility. The pin declares rollback incompatible: require backup and isolated restore proof before migration; STOP on unverified recovery. |
+| 1 | IPI-1504, IPI-1492, IPI-1505, IPI-1542 | Genuine actor forwarding and two-customer isolation; respect approved single-customer pilot topology. STOP customer data access on any mismatch. |
+| 2 | IPI-1509 | One native shell and reusable dashboard composition; prepare independent fixture UI while auth is pending. PASS responsive states and authorized read-back. |
+| 3 | IPI-1538, IPI-1508, IPI-1541 | Native chat, GenUI and delegation; PASS real connected-agent rendering, context, follow-up and fallback. |
+| 4 | IPI-1493, IPI-1494, IPI-1551, IPI-1495 | Real six-look Planner and exact approval/save. IPI-1551 must prove actor/request-bound save replay before integrated save; PASS one durable record, lost-response recovery and unauthorized replay denial. |
+| 5 | IPI-1496, IPI-1497 | Recovery, authenticated browser and Railway certification. STOP pilot if any required gate fails. |
+| 6 | Existing legacy dashboard tasks | Owner approves transfer and actual consumer scope; reuse proven shell, tools and data contracts. |
+
+No new dashboard epic needed. Reuse IPI-1549 for signed OpenBot v1.2.25 and IPI-1514 for standalone Mastra compatibility, pins and upgrade automation, consistent with [document 11](11-openbot-postgres-supabase-mastra-plan.md). IPI-1550 is the subsequent standalone Mastra 1.91.0 release upgrade, blocked by IPI-1514 and IPI-1549; it does not replace foundation ownership. Do not override managed pins. Parallelize platform, shell and Planner work on non-overlapping paths; follow development.md and issue-specific worktrees. No estimates are commitments until current code and dependencies are inspected.
+
+## 10. Implementation reference map
+
+| Reference and classification | Destination / use | Do not copy / verify |
+| --- | --- | --- |
+| https://github.com/CopilotKit/OpenBot/tree/e0fd8e72519c9cd28cda3f15e1651a509e409dc2 — REFERENCE ONLY | Native shell, Bots, routines, conversation/GenUI; config/ipix distribution and supported extension points | No upstream example as production app; resolve exact commit, paths and symbols before Ready; prove signed runtime supports customization |
+| https://github.com/CopilotKit/OpenBot/releases/tag/v1.2.25 — MODEL | Existing upgrade owner; capability test matrix | Release notes are not deployed proof |
+| https://docs.copilotkit.ai/mastra and https://github.com/CopilotKit/CopilotKit/tree/main/examples/integrations/mastra — ADAPT | Existing native adapter and services/ipix-planner/ | No second provider/runtime; pin compatible example commit and inspect installed types |
+| https://docs.ag-ui.com/ — REFERENCE ONLY | Existing streaming and action contracts | No custom transport; verify event continuation, Stop and replay |
+| https://mastra.ai/docs — ADAPT | Existing specialist tools/workflows | No duplicate Planner or memory; pin installed version |
+| https://supabase.com/docs/guides/database/postgres/row-level-security — ADAPT | Existing authorized business queries and RPCs | No browser orgId authorization; prove ordinary actor access and denial |
+| https://supabase.com/docs/guides/ai — REFERENCE ONLY | Optional pgvector retrieval under IPI-1527 | No premature schema/index; verify model dimensions, tenant filter and recall |
+| https://cloudinary.com/documentation — ADAPT | Existing media references and authorized previews | No public exposure of private media; prove exact version and rights |
+| https://ui.shadcn.com/ — COPY+CLEAN only if native primitive missing | app/src/components/ui per design system | No second kit or token overrides; verify Base UI flavor and both themes |
+
+Exact implementation files/functions, pinned commit links and installed API signatures are a Ready gate for each owning task, not invented in this planning document.
+
+## 11. Acceptance and verification
+
+- Core shell works with AI disabled; real data, pagination, filters, deep links, loading/empty/error/denied states.
+- Two genuine accounts: own records allowed, foreign IDs/URLs/search/vector/files/approvals denied; anonymous and revoked access denied.
+- Native streaming, cards/forms, tool continuation, Stop, refresh/restart, context switching and fallback verified with real connected agent.
+- Exact revision approval, rejection, stale approval, retry/lost response and concurrent duplicate tests; one durable save and audit evidence.
+- Responsive web, keyboard/focus, accessible labels, light/dark, no overflow; mobile chat and filters preserve context.
+- Existing Bun scripts and focused tests first; then applicable lint/types/build, integration/RLS/RPC, authenticated browser E2E and exact-head CI. Discover actual script names before running.
+- Railway staging then separately approved production pilot: exact deployed SHA/image, health, redacted logs, authenticated journey and recovery. No deployment for this documentation PR.
+- Report PASS/FAIL/BLOCKED/NOT VERIFIED with exact SHA, test counts, URLs, screenshots/logs and next action. Fixtures are not live proof.
+
+## 12. Decisions and open questions
+
+Proposed: Core first (Overview, Brands, Shoots, Planner); Brand Intelligence and Assets follow actual data readiness. Confirm native extension/signed-image delivery, approved identity topology, current schema and release compatibility. Confirm migration ownership of legacy dashboard issues, provider entitlement and semantic search consumer. No code, API, migration, model, task status or production configuration change is authorized by this document.
+
+
+## 13. Official OpenBot reuse review — implementation guidance
+
+Reviewed upstream main documentation and the BI evaluation README on 2026-12-15; these are reference snapshots, not proof of the installed iPix release. Resolve immutable upstream commits and compare the signed release before implementation.
+
+| Official reference | Reuse / destination | Verification and limits |
+| --- | --- | --- |
+| [Architecture](https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md) | REFERENCE: existing React/Vite shell, Hono server, native runtime, organization REST API, Intelligence threads/realtime | No Next.js runtime or duplicate provider. Native cursor/limit, Idempotency-Key and generated API client patterns; server membership remains mandatory for Supabase. Native notifications trigger read-back, not canonical state. |
+| [Configuration](https://github.com/CopilotKit/OpenBot/blob/main/docs/configuration.md) | ADAPT: config/ipix tenant package and existing deployment configuration | Verify Intelligence entitlement, compatibility and browser gateway; do not rotate working keys or reprovision services. Names only, never secret values. |
+| [Deployment](https://github.com/CopilotKit/OpenBot/blob/main/docs/deployment.md) | REFERENCE: existing Railway signed-image rollout | Native server owns migrations, routines and attachment sweep; no duplicate workers. Verify TLS, auth, private Planner and computer isolation. Shared computer is not a tenant boundary. |
+| [Development](https://github.com/CopilotKit/OpenBot/blob/main/docs/development.md) | ADAPT: existing worktree and Bun checks | Local app is Vite against server image; frontend source changes do not prove signed-image delivery. Confirm supported distribution path. API changes require bundled spec and generated client, compatibility tests. |
+| [Agent frameworks](https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md) | ADAPT: services/ipix-planner existing AG-UI receiver | Native role/tool guidance exactly once on initial and continuation runs. Use trusted authenticated ingress; no duplicate guidance processor. |
+| [Mastra example](https://github.com/CopilotKit/OpenBot/tree/main/agent-mastra) / [package manifest](https://github.com/CopilotKit/OpenBot/blob/main/agent-mastra/package.json) | REFERENCE: existing private Planner | Main manifest declares @ag-ui/mastra 2.1.0 in devDependencies; not proof of installed or bundled version. Inspect lockfile and actual receiver before changes. |
+| [Business Intelligence eval](https://github.com/CopilotKit/OpenBot/tree/main/examples/business-intelligence) / [README](https://github.com/CopilotKit/OpenBot/blob/main/examples/business-intelligence/README.md) | MODEL: dashboard visual acceptance tests under IPI-1508/1509 | Evaluation harness, not production dashboard. Reuse scoring approach, not demo SQLite data or simulated server. |
+| [Components and surfaces](https://docs.copilotkit.ai/generative-ui/components) / [standard catalog](https://docs.copilotkit.ai/generative-ui/components/standard-catalog) | ADAPT: existing OpenBot GenUI provider/catalog | Upstream docs label A2UI 1.0 implementation experimental. Verify installed support matrix; no second provider, no blanket SDK upgrade. |
+
+### Native tools and agent setup
+
+Core: configure existing Bot role and narrowly granted tools in native setup. Prefer native tool discovery (search_tools, call_found_tool) for granted apps; use typed authorized business reads for brand/shoot data, not arbitrary SQL or browser scraping. Use native cards/forms, plan and subagent tools where the installed release supports them. Native tool gateway authorizes and audits its own calls; private Mastra business tools must separately verify actor, membership and record scope. Do not grant shell/browser/file tools to a business Bot merely because they exist.
+
+For supported Mastra receivers, capability custom["openbot.runGuidance"] version 1 negotiates context-based guidance instead of duplicate system messages. Check `GET <address>/<agent id>/capabilities` using the configured trusted connection. Verify actual installed @ag-ui/mastra, role and granted-tool instructions once per run after tool results, questions, approval and role edits. A private IP alone does not establish trusted ingress. When using OpenBot model gateway, follow upstream maxRetries: 0 on Agent and StreamErrorRetryProcessor to avoid stacked retries; do not change unrelated direct-provider retry policy. Verify Stop, cancellation and continuation.
+
+MVP: native routines for read-only daily briefs, artifacts for reports, research tools for approved public research, native handoffs for specialists. Advanced: Learning/Skills only after tenant scope, entitlement, provenance, review and retention are verified; no autonomous changes to canonical fashion records. Native computer isolation is mandatory before granting browser or shell access across mutually untrusted tenants.
+
+### Component adoption matrix
+
+The documented standard catalog includes the following names; availability in iPix is a release-specific gate.
+
+| Phase | Standard components | Fashion use |
+| --- | --- | --- |
+| Core | Card, Grid, Row, Column, Title, Text, Badge | Shoot readiness and brand summary |
+| Core | Table, TableRow, TableCell, List, Chart (if supported and needed) | Shoot schedule, budget breakdown, trend |
+| Core | Form, TextField, TextArea, Select, CheckBox, DateTimeInput, Button | Collect brief inputs and edit draft; server validates submission |
+| MVP | Image, ImageGrid, Carousel, Tabs, LinkCard; Citation only if supported, otherwise source links | Moodboard, asset comparison, research sources |
+| MVP | Slider, SegmentedControl, ChoicePicker, Modal | Compare options and refine draft filters |
+| Advanced | Named surfaces and validated app-state/actions | Update a report area in place; never authorize writes from generated UI |
+
+Keep permanent navigation, filters, record tables and editing workflows deterministic React UI. Use native GenUI for contextual reports and proposals. Do not let generated UI replace canonical dashboard state. Prefer Card + Title + Text for KPI and ordinary Select controls for filters until a missing composition is proven. The BI README explicitly identifies KpiCard, FilterBar and SourceNote as eval stand-ins when missing; do not assume they ship. If absent, use native primitives plus source/date/unit text; add a narrow domain catalog entry only after a real gap is demonstrated. Exclude HtmlView and arbitrary executable content from business reporting unless separately security-reviewed.
+
+### Business Intelligence pattern and acceptance
+
+The upstream eval imports BUSINESS_INTELLIGENCE_INSTRUCTIONS from shared/bot-templates.ts, captures the native catalog in eval/capture.ts, exercises GenerativeUIMiddleware and scores accepted operations in eval/score.ts. MODEL these patterns for iPix, not the RevOps demo or fixture database. Verify the installed product has chat/canvas targets before relying on them; named page surfaces are an advanced compatibility-gated option.
+
+Example: user asks "Compare this brand's shoot budgets this month." Authorized query returns actual rows and units; native canvas displays ranked horizontal bars and a table, with source and date range. Follow-up "Only approved shoots" updates the same report surface after a fresh authorized query. No result means a clear empty explanation, not invented zero or chart. Trend uses chronological line chart; headline uses a verified KPI composition. No model-selected colors overriding design tokens.
+
+Acceptance for IPI-1508/1509: every displayed number matches authorized query results; source/date/units visible; correct chart type/order; no rejected catalog operations; follow-up updates existing surface; no fabricated data or cross-tenant access; text fallback on renderer failure. Test refresh/replay, filter changes, denied access and malformed actions. Use Inspector where supported to inspect catalog, prompt, surface and rejected operations. Native UI guide and render_ui must reach connected agent; no duplicate middleware.
+
+Upstream focused reference command (run only if present in pinned checkout): `bun test ./examples/business-intelligence/eval/eval.test.ts`. It uses scripted models and fixtures, not live production proof. Adapt the existing iPix test suite and add a real authenticated Mastra run separately. Upstream development checks: `bun run format:check`, `bun run lint`, `bun run typecheck`, `bun run test`, `bun run build`; verify local scripts first. No commands were executed by this documentation review.
+
+### Smallest implementation order
+
+1. IPI-1509: prove native shell and one authorized Brands/Shoots list, deterministic filters and context.
+2. IPI-1508/1538: prove native chart/table/form in an existing conversation and canvas if supported; use BI scoring.
+3. IPI-1493/1495: connect existing Planner draft and exact-revision approval/save.
+4. IPI-1541: grant only required tools and verify delegation and guidance continuation.
+5. Reuse proven pattern for other dashboards; add routines, Learning, semantic retrieval and named surfaces only after consumer and compatibility proof.
+
+STOP if signed runtime cannot deliver the customization, actual catalog lacks required safe behavior, or identity/approval proof fails. No new runtime, worker, dashboard framework, vector store or duplicate task is authorized. This review did not inspect the complete upstream Mastra implementation, local lockfile, live Railway or Supabase; these remain Ready gates.
+
+## 14. Individual dashboard implementation plans
+
+See [numbered dashboard plans](dashboards/README.md). This master defines dashboard-specific guidance subordinate to ADR 001 and engineering rules; individual plans expand screen content and acceptance without changing task ownership. Additional documentation review confirmed standard catalog composition, Mastra suspend/resume patterns (not a second approval authority), and Supabase permission-aware retrieval. Context7 documents catalog extension and restricted named surfaces; installed support remains unverified.
