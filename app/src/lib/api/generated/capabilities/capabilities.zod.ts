@@ -631,13 +631,25 @@ export const PreviewCapabilityChangesResponse = zod.object({
                     initiatorKind: zod
                       .string()
                       .describe(
-                        "What started it: person, deployment, routine, responsibility, memory or handoff. Read back as it was written, so an event from a later release may name another.",
+                        "What started it: person, deployment, routine, responsibility, memory, handoff, directory (a company's directory, by SCIM) or unknown (nothing recorded what started it, which is never a person). Read back as it was written, so an event from a later release may name another.",
                       ),
                     initiatorId: zod
                       .string()
                       .nullable()
                       .describe(
-                        "Which routine, responsibility, memory or Bot started it. Null when a person or the deployment did.",
+                        "Which routine, responsibility, memory, Bot or directory started it. Null when a person or the deployment did, or nothing recorded what did.",
+                      ),
+                    credentialKind: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        "What signed in the request it was written in: session (a person signed in to OpenBot), api-key or app-token (one of OpenBot's own apps). Read back as it was written, so an event from a later release may name another. Null where no request was signed in, such as a routine or a sweep, and on events from before it was recorded. Absent from servers older than this field.",
+                      ),
+                    credentialId: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        "Which API key, by its id, or which app, by its client id, made the call; for a session, the session's id. Never a key or a token. Null where credentialKind is.",
                       ),
                     eventType: zod
                       .string()
@@ -663,6 +675,20 @@ export const PreviewCapabilityChangesResponse = zod.object({
                     createdAt: zod.iso
                       .datetime({ offset: true })
                       .describe("When it happened."),
+                    conversation: zod
+                      .object({
+                        id: zod.string(),
+                        name: zod
+                          .string()
+                          .nullable()
+                          .describe(
+                            "The conversation's name, or null when it has none.",
+                          ),
+                      })
+                      .optional()
+                      .describe(
+                        "The shared conversation a Bot's run worked for, when it worked for one. Absent for every other event.",
+                      ),
                   })
                   .describe(
                     "One thing that happened, as the trail recorded it. Secrets are redacted from the payload before it is written.",
