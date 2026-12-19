@@ -413,7 +413,7 @@ export function createPlanner(authorize: Authorize, gatewayBase?: URL) {
   const draft = createTool({
     id: "composeShootPlan",
     description:
-      "Propose a sourced shoot draft. Missing coverage and costs require review. Never saves.",
+      "Propose a sourced shoot draft. Only channels is required. Omit unknown optional fields rather than sending null, empty strings, or invented product references. Missing coverage and costs require review. Never saves.",
     inputSchema: ComposeShootPlanInputSchema,
     outputSchema: ShootPlanSchema,
     execute: async (input, context) => {
