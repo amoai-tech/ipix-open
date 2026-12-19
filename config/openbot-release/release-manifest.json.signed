@@ -5,87 +5,87 @@
     "repository": "CopilotKit/OpenBot",
     "channel": "stable"
   },
-  "version": "v1.2.25",
+  "version": "v1.3.0",
   "source": {
-    "commit": "e0fd8e72519c9cd28cda3f15e1651a509e409dc2",
+    "commit": "7165e4020aebaf0b17558483e682bba416cb10b2",
     "upstreamRepository": "CopilotKit/openbot",
-    "upstreamCommit": "e0fd8e72519c9cd28cda3f15e1651a509e409dc2",
+    "upstreamCommit": "7165e4020aebaf0b17558483e682bba416cb10b2",
     "modified": false
   },
   "artifacts": {
     "source": {
-      "url": "https://github.com/CopilotKit/OpenBot/releases/download/v1.2.25/openbot-source.tar.gz",
-      "sha256": "60e8dcad4df33f12bbaf54619f0c6cb262e10fa2f1e2268673e8f0c24c5749d8"
+      "url": "https://github.com/CopilotKit/OpenBot/releases/download/v1.3.0/openbot-source.tar.gz",
+      "sha256": "093e66effdeb03f32c989e55bac0b769f199b129ecafbdf048b47beeee587f93"
     },
     "images": {
       "agent-adk": {
-        "reference": "ghcr.io/copilotkit/openbot-agent-adk@sha256:b189a3228a127700d9c23c02212d198912c0bdfd7da5b5d80c1fd711a51df01a"
+        "reference": "ghcr.io/copilotkit/openbot-agent-adk@sha256:19c5abd8d731d769f4895b49937b47b7264d6175fd1df96b19370ba5a38d2c94"
       },
       "agent-ag2": {
-        "reference": "ghcr.io/copilotkit/openbot-agent-ag2@sha256:0d6eb22a8570c551056f5069bf317c4b7b4866ce84294be8d3dd4508f0d326c4"
+        "reference": "ghcr.io/copilotkit/openbot-agent-ag2@sha256:25d5c2002fd99824165ff67364d4bf3c5379c5d75875ed8e926866670f557cdc"
       },
       "agent-agno": {
-        "reference": "ghcr.io/copilotkit/openbot-agent-agno@sha256:a680cdb3e268a722d489c6c05327038c280720137dfc7abd536acc8aeeabeb16"
+        "reference": "ghcr.io/copilotkit/openbot-agent-agno@sha256:c99d868b05601274be28609b3281bfd8460c36592954ece4310f3e4296e34282"
       },
       "agent-antigravity": {
-        "reference": "ghcr.io/copilotkit/openbot-agent-antigravity@sha256:5baf5aee1017a4e27ef899a93478370a25066224fd6fb0f8d14f1991f96b58d4"
+        "reference": "ghcr.io/copilotkit/openbot-agent-antigravity@sha256:42481f260527607f6796534c56dd7ec0a3f07af48e36e8ee76e41290769939d6"
       },
       "agent-claude-sdk": {
-        "reference": "ghcr.io/copilotkit/openbot-agent-claude-sdk@sha256:05479e39404383cd260ba2a143e17a92ff9e0a373212e86076a4a24b6894d3cf"
+        "reference": "ghcr.io/copilotkit/openbot-agent-claude-sdk@sha256:3301dbe84103a8a2411867dfce59e16eafd742f328c55f4504e8e9f4fbd99ca7"
       },
       "agent-crewai": {
-        "reference": "ghcr.io/copilotkit/openbot-agent-crewai@sha256:ed2dc26821b79e842619e26256d518ec68c67d8edccc193a4b203e418411c1b1"
+        "reference": "ghcr.io/copilotkit/openbot-agent-crewai@sha256:f9b6df5a6c74a9e07d9108b0cbd062e4ba0215f13fc4612a24f0b6ab0ca4ca75"
       },
       "agent-langgraph-agui": {
-        "reference": "ghcr.io/copilotkit/openbot-agent-langgraph-agui@sha256:d4a71aa541db3fc518d3105d076fe419ae48b7f390e52c0658c05860f6a56173"
+        "reference": "ghcr.io/copilotkit/openbot-agent-langgraph-agui@sha256:0d8bd6f8f51f25d2073c4d58be449fbd8de0275537ca5cb19eeec54d3512de19"
       },
       "agent-langgraph-ts": {
-        "reference": "ghcr.io/copilotkit/openbot-agent-langgraph-ts@sha256:b2a0434a378f8236ac2625a0835d3c614fee5cee700c60262c660b1d8e196964"
+        "reference": "ghcr.io/copilotkit/openbot-agent-langgraph-ts@sha256:ab37c4082b99f04aa9c6ca35b616cf741c2aa8fbb03d0b306cda69fb28ae318a"
       },
       "agent-langroid": {
-        "reference": "ghcr.io/copilotkit/openbot-agent-langroid@sha256:ebb5521bf3d49a975666a9507e91ada7de6c8e97b99b0643b24b0453eeef0c88"
+        "reference": "ghcr.io/copilotkit/openbot-agent-langroid@sha256:e6ac5f43e8009c678bd1f7efd28fb0a522f2df3db502192e60945580981c858f"
       },
       "agent-llamaindex": {
-        "reference": "ghcr.io/copilotkit/openbot-agent-llamaindex@sha256:a7467f3fa0c1d5f2e24438a9d4fbfd926586e0b0ba06c2bc2c56c227c03958a1"
+        "reference": "ghcr.io/copilotkit/openbot-agent-llamaindex@sha256:686486c48f8dc14a91d06dea7d740182264f0c661ff603e64a5facc25f49bbe2"
       },
       "agent-mastra": {
-        "reference": "ghcr.io/copilotkit/openbot-agent-mastra@sha256:b98f513e93ea47a3ac05b056b8009f9689f406e03fcad05bab3e49bb3e51e88d"
+        "reference": "ghcr.io/copilotkit/openbot-agent-mastra@sha256:95d4d03c9df2f4334ca72c7cf17bb48ee3b29562e94a76d0577e8464f9369ddc"
       },
       "agent-microsoft": {
-        "reference": "ghcr.io/copilotkit/openbot-agent-microsoft@sha256:1c73a65a181b593c76f1efd4801cc6c68981be2a26185019c4fef49694b6f5a4"
+        "reference": "ghcr.io/copilotkit/openbot-agent-microsoft@sha256:1ecee39762ece1e6519b1295c270f93fda25ab88cf60dd3c26f9fc30241da87c"
       },
       "agent-pydantic-ai": {
-        "reference": "ghcr.io/copilotkit/openbot-agent-pydantic-ai@sha256:b8fb490322f8d6fc9fc92aad6b7dad9e988007cad1609d8c1ed3e03e17ecfe90"
+        "reference": "ghcr.io/copilotkit/openbot-agent-pydantic-ai@sha256:5b0e784f58161e3468e7c165175c5f80e40a2185a7ce9fc93c16ee96df8740a0"
       },
       "agent-strands-harness": {
-        "reference": "ghcr.io/copilotkit/openbot-agent-strands-harness@sha256:df12dc6ce31ecf46c2feeb7047204e28d4941e68bcb8ac35b69a144e99644603"
+        "reference": "ghcr.io/copilotkit/openbot-agent-strands-harness@sha256:f76e94bc11c37899bbffaadeb2fa97635889a78c587cac870eea1ab8107038e6"
       },
       "agent-strands": {
-        "reference": "ghcr.io/copilotkit/openbot-agent-strands@sha256:e73ab9cba30687f3ec85787fbc79def63ec33a2c3ab0a9afd57e955ee4c755d4"
+        "reference": "ghcr.io/copilotkit/openbot-agent-strands@sha256:0ce57ffeafd1a8625a821e3b4ee9d0202af554f70a5d5dddacb0d773544974ac"
       },
       "openbot": {
-        "reference": "ghcr.io/copilotkit/openbot@sha256:ce615d77c45076a32619c936861fa40cee2ad01d3f55d4c3ec5359cec39b978e"
+        "reference": "ghcr.io/copilotkit/openbot@sha256:3945ccf2c64aa9446f9dca65b37f92042cef678d593952a721a71df69fcc288d"
       },
       "supervisor": {
-        "reference": "ghcr.io/copilotkit/openbot-supervisor@sha256:61f6389eee7821562f253371d47bee7c45c9a15066c1a3ddf283c505f07969b3"
+        "reference": "ghcr.io/copilotkit/openbot-supervisor@sha256:c74e7ade4d7db4b7319a08f43ec0b1e5c2e5254e9ff90f903906d9b49a17a051"
       },
       "server": {
-        "reference": "ghcr.io/copilotkit/openbot@sha256:ce615d77c45076a32619c936861fa40cee2ad01d3f55d4c3ec5359cec39b978e"
+        "reference": "ghcr.io/copilotkit/openbot@sha256:3945ccf2c64aa9446f9dca65b37f92042cef678d593952a721a71df69fcc288d"
       },
       "agent-computer": {
-        "reference": "ghcr.io/copilotkit/openbot@sha256:ce615d77c45076a32619c936861fa40cee2ad01d3f55d4c3ec5359cec39b978e"
+        "reference": "ghcr.io/copilotkit/openbot@sha256:3945ccf2c64aa9446f9dca65b37f92042cef678d593952a721a71df69fcc288d"
       },
       "agent-bot": {
-        "reference": "ghcr.io/copilotkit/openbot@sha256:ce615d77c45076a32619c936861fa40cee2ad01d3f55d4c3ec5359cec39b978e"
+        "reference": "ghcr.io/copilotkit/openbot@sha256:3945ccf2c64aa9446f9dca65b37f92042cef678d593952a721a71df69fcc288d"
       },
       "agent-langgraph": {
-        "reference": "ghcr.io/copilotkit/openbot@sha256:ce615d77c45076a32619c936861fa40cee2ad01d3f55d4c3ec5359cec39b978e"
+        "reference": "ghcr.io/copilotkit/openbot@sha256:3945ccf2c64aa9446f9dca65b37f92042cef678d593952a721a71df69fcc288d"
       }
     },
     "chart": {
-      "version": "1.2.25",
-      "url": "https://github.com/CopilotKit/OpenBot/releases/download/v1.2.25/openbot-1.2.25.tgz",
-      "sha256": "051ad4e760d5b68fea39547b20160c0df75f58f5b528d28ad01e1fa83b914179"
+      "version": "1.3.0",
+      "url": "https://github.com/CopilotKit/OpenBot/releases/download/v1.3.0/openbot-1.3.0.tgz",
+      "sha256": "2e25be504a6fd29756d727417f6fe362dc80b755e3926024a2d9ae7ab4430c63"
     }
   },
   "compatibility": {
@@ -94,6 +94,7 @@
     "extensionApi": 1,
     "database": {
       "from": [
+        "0319_support_access_goes_with_organization",
         "0290_shared_conversations",
         "0289_artifacts_source_conversation_index",
         "0285_brokered_connect_starts",
@@ -127,13 +128,14 @@
         "0082_routine_goal",
         "0077_channel_opening"
       ],
-      "to": "0319_support_access_goes_with_organization",
+      "to": "0322_item_work_conversation_index",
       "rollbackCompatible": false
     },
     "intelligenceCapabilities": []
   },
   "upgrade": {
     "fromVersions": [
+      "v1.2.25",
       "v1.2.24",
       "v1.2.23",
       "v1.2.22",
