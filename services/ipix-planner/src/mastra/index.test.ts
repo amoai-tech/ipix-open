@@ -10,6 +10,8 @@ import {
   plannerId,
 } from "./index";
 
+import { verifyDraftResult } from "./qa-results";
+
 const headers = { authorization: "Bearer fixture-key" };
 const stream = `/api/agents/${plannerId}/stream`;
 
@@ -191,6 +193,29 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
                   arguments: JSON.stringify({
                     channels: ["shopify"],
                     shootName: "Maaji",
+                    shootType: "ecommerce_pdp",
+                    objective: "Launch a fashion collection",
+                    crewCount: 3,
+                    studioType: "rental",
+                    shootDays: 1,
+                    currency: "EUR",
+                    mediaType: "photo",
+                    location: "Studio A",
+                    lighting: "Softboxes",
+                    setBackground: "White",
+                    talent: "One model",
+                    crew: "Photographer and stylist",
+                    studio: "Rental studio",
+                    equipment: "Camera kit",
+                    scheduleStartDate: "2027-01-10",
+                    scheduleEndDate: "2027-01-10",
+                    rates: {
+                      crewDayRate: 100,
+                      studioDayRate: 200,
+                      equipmentDayRate: 10,
+                      postPerAsset: 5,
+                    },
+                    budgetCeiling: 1000,
                   }),
                 },
               },
@@ -238,7 +263,15 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
             ],
         readers: {
           loadChannelSpecs: () => Promise.resolve(new Map()),
-          loadTrustedShotReferences: () => Promise.resolve([]),
+          loadTrustedShotReferences: () =>
+            Promise.resolve([
+              {
+                id: "00000000-0000-4000-8000-000000000001",
+                angle: "Front",
+                description: "Full outfit",
+                channelFit: ["shopify_pdp"],
+              },
+            ]),
         },
       };
     }, gateway.url);
@@ -395,7 +428,15 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
         expect(prompt.split(probe)).toHaveLength(2);
     }
     expect(events.join(" ")).toContain("TOOL_CALL_RESULT");
-    expect(events.join(" ")).toContain("needs_input");
+    const draft = verifyDraftResult(
+      events.map((e) => JSON.parse(e)),
+      prompts.flatMap((p) => JSON.parse(p)),
+    );
+    expect(draft.status).toBe("needs_input");
+    expect(draft.budgetResult.total).toBeUndefined();
+    expect(draft.budgetResult.missingInputs).toContain(
+      "Provide all rates in EUR (USD defaults cannot be used for non-USD currencies)",
+    );
     expect(events.join(" ")).toContain("RUN_FINISHED");
     // Require an actual gateway disconnect, not just a client-side final event.
     const second = agent.runAgent({}).catch((error: unknown) => {

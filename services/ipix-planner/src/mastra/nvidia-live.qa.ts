@@ -3,10 +3,13 @@ import { getRemoteAgents } from "@ag-ui/mastra";
 import { MastraClient } from "@mastra/client-js";
 import { createHonoServer } from "@mastra/deployer/server";
 import type { ChannelSpec } from "../planning";
-import { createPlanner, plannerId } from "./index";
+import { createPlanner } from "./index";
+import { cancelOnce, requireLiveQA } from "./qa-guards";
+import { verifyDraftResult, verifyMissingDraft } from "./qa-results";
+import { createDeadline, withTimeout } from "./qa-timeout";
 
-const key = process.env.NVIDIA_API_KEY;
-assert(key?.startsWith("nvapi-"), "Approved NVIDIA credential required");
+// Run explicitly with an approved NVIDIA credential; never load a project .env here.
+const key = requireLiveQA(process.env);
 const model = "nvidia/nemotron-3.5-lightning-30b-a3b";
 const endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
 const old = process.env.BOT_KEY;
@@ -15,10 +18,10 @@ let phase = "A";
 let reads = 0,
   references = 0;
 let hold = false;
-const readerStarted = Promise.withResolvers<void>();
-const readerStopped = Promise.withResolvers<void>();
-const modelStarted = Promise.withResolvers<void>();
-const modelStopped = Promise.withResolvers<void>();
+const readerStarted = Promise.withResolvers<boolean>();
+const readerStopped = Promise.withResolvers<boolean>();
+const modelStarted = Promise.withResolvers<boolean>();
+const modelStopped = Promise.withResolvers<boolean>();
 const calls: {
   phase: string;
   messages: {
@@ -28,6 +31,47 @@ const calls: {
     tool_calls?: { id: string }[];
   }[];
 }[] = [];
+async function holdProviderStream(
+  body: ReadableStream<Uint8Array>,
+  signal: AbortSignal,
+) {
+  const reader = body.getReader();
+  const first = await reader.read();
+  assert(!first.done && first.value.length > 0, "No active provider stream");
+  const cancel = cancelOnce(() => reader.cancel());
+  const observeCancellation = async () => {
+    try {
+      await cancel();
+      modelStopped.resolve(true);
+    } catch {
+      modelStopped.reject(new Error("Provider reader cancellation failed"));
+    } finally {
+      signal.removeEventListener("abort", onRequestAbort);
+    }
+  };
+  // Attach a handler immediately, including before the test awaits this signal.
+  void modelStopped.promise.catch(() => {
+    console.error("Provider cancellation failed");
+  });
+  const onRequestAbort = () => {
+    void observeCancellation();
+  };
+  signal.addEventListener("abort", onRequestAbort, { once: true });
+  if (signal.aborted) onRequestAbort();
+  modelStarted.resolve(true);
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(first.value);
+      },
+      cancel() {
+        return observeCancellation();
+      },
+    }),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}
+
 const gateway = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -41,7 +85,7 @@ const gateway = Bun.serve({
       return new Response(null, { status: 403 });
     const body = await req.json();
     assert.equal(body.model, model);
-    assert(calls.length < 12, "QA request budget exceeded");
+    assert(calls.length < 15, "QA request budget exceeded");
     calls.push({ phase, messages: body.messages });
     const response = await fetch(endpoint, {
       method: "POST",
@@ -51,38 +95,15 @@ const gateway = Bun.serve({
         "content-type": "application/json",
       },
       body: JSON.stringify({ ...body, max_tokens: 2048 }),
-      signal: AbortSignal.any([req.signal, AbortSignal.timeout(45000)]),
+      signal: AbortSignal.any([
+        req.signal,
+        deadline.signal,
+        AbortSignal.timeout(45000),
+      ]),
     });
     console.log("Provider HTTP", response.status);
     if (phase === "D" && response.ok && response.body) {
-      const reader = response.body.getReader();
-      const first = await reader.read();
-      assert(
-        !first.done && first.value.length > 0,
-        "No active provider stream",
-      );
-      req.signal.addEventListener(
-        "abort",
-        () => {
-          void reader
-            .cancel()
-            .catch(() => {})
-            .finally(() => modelStopped.resolve());
-        },
-        { once: true },
-      );
-      modelStarted.resolve();
-      return new Response(
-        new ReadableStream({
-          start(controller) {
-            controller.enqueue(first.value);
-          },
-          cancel() {
-            return reader.cancel().finally(() => modelStopped.resolve());
-          },
-        }),
-        { headers: { "content-type": "text/event-stream" } },
-      );
+      return holdProviderStream(response.body, req.signal);
     }
     if (!response.ok)
       return new Response("Provider rejected QA request", {
@@ -96,11 +117,70 @@ const gateway = Bun.serve({
     });
   },
 });
-let server: ReturnType<typeof Bun.serve> | undefined;
-const deadline = setTimeout(() => {
-  console.error("QA deadline exceeded");
-  process.exit(1);
-}, 240000);
+let server: { stop(closeActiveConnections?: boolean): void } | undefined;
+let abortActive: (() => void) | undefined;
+const deadline = createDeadline(300000, () => {
+  try {
+    abortActive?.();
+  } finally {
+    try {
+      server?.stop(true);
+    } finally {
+      gateway.stop(true);
+    }
+  }
+});
+async function fresh(
+  client: MastraClient,
+  prompt = "Call composeShootPlan with only shootName Solara Swim and channels [shopify]. Omit all other optional fields; do not invent product references. After the result, return only JSON with status, budgetTotal (null if unavailable), and productRefs copied from the actual result. Never save.",
+) {
+  const agent = (
+    await getRemoteAgents({ mastraClient: client, resourceId: "resource" })
+  )["production-planner"];
+  agent.threadId = "thread";
+  agent.messages = [{ id: crypto.randomUUID(), role: "user", content: prompt }];
+  return agent;
+}
+async function run(client: MastraClient) {
+  const agent = await fresh(client);
+  const events: {
+    type: string;
+    toolCallId?: string;
+    toolCallName?: string;
+    content?: string;
+    delta?: string;
+  }[] = [];
+  abortActive = () => {
+    agent.abortRun();
+  };
+  await agent.runAgent(
+    {},
+    {
+      onEvent: ({ event }) => {
+        events.push(event);
+      },
+    },
+  );
+  assert(
+    events.some((e) => e.type === "RUN_FINISHED") &&
+      !events.some((e) => e.type === "RUN_ERROR"),
+    "Run not completed",
+  );
+  const plan = verifyDraftResult(
+    events,
+    calls.filter((c) => c.phase === phase).flatMap((c) => c.messages),
+  );
+  const final = events
+    .filter((e) => e.type === "TEXT_MESSAGE_CONTENT")
+    .map((e) => e.delta ?? "")
+    .join("");
+  verifyMissingDraft(plan, final);
+  console.log(
+    "PASS native tool call, exact successful result identity and grounded status",
+    phase,
+  );
+}
+
 try {
   const fixture = createPlanner(
     () => ({
@@ -123,21 +203,27 @@ try {
         loadChannelSpecs: async (_channels, signal) => {
           reads++;
           if (hold) {
-            readerStarted.resolve();
+            readerStarted.resolve(true);
             await new Promise<void>((resolve) => {
               if (signal?.aborted) resolve();
               else
-                signal?.addEventListener("abort", () => resolve(), {
-                  once: true,
-                });
+                signal?.addEventListener(
+                  "abort",
+                  () => {
+                    resolve();
+                  },
+                  {
+                    once: true,
+                  },
+                );
             });
-            readerStopped.resolve();
+            readerStopped.resolve(true);
           }
           return new Map<string, ChannelSpec>();
         },
-        loadTrustedShotReferences: async () => {
+        loadTrustedShotReferences: () => {
           references++;
-          return [];
+          return Promise.resolve([]);
         },
       },
     }),
@@ -147,100 +233,19 @@ try {
     tools: {},
     browserStream: false,
   });
-  server = Bun.serve({
+  const listener = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     idleTimeout: 60,
     fetch: (req) => app.fetch(req),
   });
+  server = listener;
   const client = new MastraClient({
-    baseUrl: server.url.origin,
+    baseUrl: listener.url.origin,
     headers: { authorization: "Bearer local-qa-fixture" },
     retries: 0,
   });
-  async function fresh(
-    prompt = "Call composeShootPlan with only shootName Solara Swim and channels [shopify]. Omit all other optional fields; do not invent product references. After the result, explicitly report its status needs_input if that is the actual status. Never save.",
-  ) {
-    const agent = (
-      await getRemoteAgents({ mastraClient: client, resourceId: "resource" })
-    )[plannerId];
-    agent.threadId = "thread";
-    agent.messages = [
-      { id: crypto.randomUUID(), role: "user", content: prompt },
-    ];
-    return agent;
-  }
-  async function run() {
-    const agent = await fresh();
-    const events: {
-      type: string;
-      toolCallId?: string;
-      toolCallName?: string;
-      content?: string;
-      delta?: string;
-    }[] = [];
-    await agent.runAgent(
-      {},
-      {
-        onEvent: ({ event }) => {
-          events.push(event);
-        },
-      },
-    );
-    const wire = JSON.stringify(events);
-    assert(wire.includes("TOOL_CALL_START"), "Native tool call missing");
-    assert(
-      wire.includes("TOOL_CALL_RESULT") && wire.includes("needs_input"),
-      "Actual draft result missing",
-    );
-    assert(
-      wire.includes("RUN_FINISHED") && !wire.includes("RUN_ERROR"),
-      "Run not completed",
-    );
-    const successful = events.filter(
-      (e) =>
-        e.type === "TOOL_CALL_RESULT" &&
-        JSON.stringify(e).includes("needs_input"),
-    );
-    assert.equal(successful.length, 1, "Expected one successful draft result");
-    const id = successful[0].toolCallId;
-    assert(
-      id &&
-        events.some(
-          (e) =>
-            e.type === "TOOL_CALL_START" &&
-            e.toolCallId === id &&
-            e.toolCallName === "composeShootPlan",
-        ),
-      "Successful tool identity mismatch",
-    );
-    assert(
-      calls
-        .filter((c) => c.phase === phase)
-        .some((c) =>
-          c.messages.some(
-            (m) =>
-              m.role === "tool" &&
-              m.tool_call_id === id &&
-              JSON.stringify(m.content).includes("needs_input"),
-          ),
-        ),
-      "Successful result not sent to model",
-    );
-    const final = events
-      .filter((e) => e.type === "TEXT_MESSAGE_CONTENT")
-      .map((e) => e.delta ?? "")
-      .join("");
-    assert(
-      /needs[_ -]input/i.test(final),
-      "Final response did not report actual draft status",
-    );
-    console.log(
-      "PASS native tool call, exact successful result identity and grounded status",
-      phase,
-    );
-  }
-  await run();
+  await run(client);
   assert.equal(reads, 1);
   assert.equal(references, 1);
   const first = calls.filter((c) => c.phase === "A");
@@ -261,73 +266,71 @@ try {
   console.log("PASS actual tool execution and matching continuation");
   phase = "B";
   hold = true;
-  const agent = await fresh();
+  const agent = await fresh(client);
+  abortActive = () => {
+    agent.abortRun();
+  };
   const running = agent.runAgent({}).catch((e) => {
     if (e?.name !== "AbortError") throw e;
   });
-  await Promise.race([
-    readerStarted.promise,
-    running.then(() => {
-      throw Error("Reader not reached");
-    }),
-    Bun.sleep(50000).then(() => {
-      throw Error("Reader timeout");
-    }),
-  ]);
+  await withTimeout(
+    Promise.race([
+      readerStarted.promise,
+      running.then(() => {
+        throw Error("Reader not reached");
+      }),
+    ]),
+    50000,
+    "Reader timeout",
+  );
   agent.abortRun();
-  await Promise.race([
-    readerStopped.promise,
-    Bun.sleep(3000).then(() => {
-      throw Error("Reader abort not observed");
-    }),
-  ]);
-  await Promise.race([
-    running,
-    Bun.sleep(3000).then(() => {
-      throw Error("Run not settled");
-    }),
-  ]);
+  await withTimeout(readerStopped.promise, 3000, "Reader abort not observed");
+  await withTimeout(running, 3000, "Run not settled");
   assert.equal(references, 1);
   console.log(
     "PASS live-triggered tool cancellation; no subsequent reference read",
   );
   phase = "C";
   hold = false;
-  await run();
+  await run(client);
   assert.equal(reads, 3);
   assert.equal(references, 2);
   phase = "D";
   const active = await fresh(
+    client,
     "Write a long fictional fashion campaign description. Do not call tools.",
   );
+  abortActive = () => {
+    active.abortRun();
+  };
   const activeRun = active.runAgent({}).catch((e) => {
     if (e?.name !== "AbortError") throw e;
   });
-  await Promise.race([
-    modelStarted.promise,
-    activeRun.then(() => {
-      throw Error("Model stream not reached");
-    }),
-    Bun.sleep(50000).then(() => {
-      throw Error("Model start timeout");
-    }),
-  ]);
+  await withTimeout(
+    Promise.race([
+      modelStarted.promise,
+      activeRun.then(() => {
+        throw Error("Model stream not reached");
+      }),
+    ]),
+    50000,
+    "Model start timeout",
+  );
   active.abortRun();
-  await Promise.race([
+  await withTimeout(
     modelStopped.promise,
-    Bun.sleep(3000).then(() => {
-      throw Error("Upstream reader cancellation missing");
-    }),
-  ]);
-  await Promise.race([
-    activeRun,
-    Bun.sleep(3000).then(() => {
-      throw Error("Active model run not settled");
-    }),
-  ]);
+    3000,
+    "Upstream reader cancellation missing",
+  );
+  await withTimeout(activeRun, 3000, "Active model run not settled");
   assert.equal(reads, 3);
   assert.equal(references, 2);
   console.log("PASS active live provider stream cancellation");
+  phase = "E";
+  await run(client);
+  assert.equal(reads, 4);
+  assert.equal(references, 3);
+  console.log("PASS recovery after active model cancellation");
   for (const call of calls) {
     const system = JSON.stringify(
       call.messages.filter((m) => m.role === "system"),
@@ -338,21 +341,60 @@ try {
         2,
         "Guidance missing or duplicated",
       );
-      for (const other of ["A", "B", "C", "D"].filter((x) => x !== call.phase))
+      for (const other of ["A", "B", "C", "D", "E"].filter(
+        (x) => x !== call.phase,
+      ))
         assert(!system.includes(marker + other), "Stale guidance");
     }
   }
+  assert(!deadline.signal.aborted, "QA deadline exceeded");
   console.log(
     "PASS changed guidance exactly once per model request and recovery; calls",
     calls.length,
   );
-} catch {
-  console.error("FAIL live QA; inspect sanitized checkpoints above");
+} catch (error) {
+  // Only report fixed assertion messages from this source, never provider details.
+  const message = error instanceof Error ? error.message : "";
+  const safeMessages = new Set([
+    "QA deadline exceeded",
+    "Structured draft mismatch",
+    "Missing draft contains invented values",
+    "Final draft summary mismatch",
+    "Reader not reached",
+    "Reader timeout",
+    "Reader abort not observed",
+    "Run not settled",
+    "Model stream not reached",
+    "Model start timeout",
+    "Upstream reader cancellation missing",
+    "Provider reader cancellation failed",
+    "Active model run not settled",
+    "Native tool call missing",
+    "Actual draft result missing",
+    "Run not completed",
+    "Expected one successful draft result",
+    "Successful tool identity mismatch",
+    "Successful result not sent to model",
+    "Final response did not report actual draft status",
+    "Matching tool continuation missing",
+    "Guidance missing or duplicated",
+    "Stale guidance",
+  ]);
+  console.error(
+    "FAIL live QA",
+    phase,
+    safeMessages.has(message)
+      ? message
+      : "Unexpected error or assertion; inspect sanitized checkpoints",
+  );
   process.exitCode = 1;
 } finally {
-  clearTimeout(deadline);
-  server?.stop(true);
-  gateway.stop(true);
+  deadline.dispose();
+  abortActive?.();
+  if (!deadline.signal.aborted) {
+    server?.stop(true);
+    gateway.stop(true);
+  }
   if (old === undefined) delete process.env.BOT_KEY;
   else process.env.BOT_KEY = old;
 }
