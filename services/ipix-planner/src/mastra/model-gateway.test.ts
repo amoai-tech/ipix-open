@@ -132,14 +132,16 @@ test("unsupported policy is denied", () => {
 test("malformed renewal fails without replay", async () => {
   let calls = 0;
   const mock = Object.assign(
-    async () => {
+    () => {
       calls++;
-      return calls === 1
-        ? new Response(null, {
-            status: 401,
-            headers: { "x-openbot-pass": "expired" },
-          })
-        : new Response("invalid JSON");
+      return Promise.resolve(
+        calls === 1
+          ? new Response(null, {
+              status: 401,
+              headers: { "x-openbot-pass": "expired" },
+            })
+          : new Response("invalid JSON"),
+      );
     },
     { preconnect: fetch.preconnect },
   );
