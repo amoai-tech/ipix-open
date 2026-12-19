@@ -67,7 +67,7 @@ Use [live Linear](https://linear.app/amo100/view/ipix-open-e511a4531c9d) for req
 
 ## 5. Maintain this index
 
-- Add new numbered planning docs using the next unused navigation number that no merged document or open PR claims (currently 16; 11 is claimed by PR #50, 12 by PR #55, 13 by PR #17, 14 by PR #58, and 15 by PR #57), with purpose, status, owner, source snapshot and exact reference links. Maintain one canonical document per topic.
+- Add new numbered planning docs using the next unused navigation number that no merged document or open PR claims (11–13 are merged; 14 is reserved by PR #58 and 15 by PR #57; next candidate 16, recheck live inventory), with purpose, status, owner, source snapshot and exact reference links. Maintain one canonical document per topic.
 - Add or move links in the same PR; preserve compatibility paths and all external references. Numbered navigation is preferred over renaming a stable runbook.
 - Classify current policy, proposed plan, historical evidence and runtime status. Use current Linear and GitHub rather than duplicating stale task status. Refresh the feature catalog only when a release changes a relevant capability.
 - Validate tracked relative links, code fences and staged whitespace; preserve upstream docs, avoid publishing credentials/customer records or local-only notes. Root README onboarding remains owned by its existing PR.
