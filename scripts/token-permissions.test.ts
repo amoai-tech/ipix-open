@@ -1,6 +1,7 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { HELD_WORKFLOWS, workflowPath } from "./ipix-workflows";
 
 // It reads a directory tree, which grows with the repository (scripts/test-timeouts.ts).
 setDefaultTimeout(15_000);
@@ -180,11 +181,13 @@ function grants(permissions: Permissions, scope: string): boolean {
 describe("the run's token has a scope for every call made with it", () => {
   test("every call's scope is in its job's permissions", () => {
     const missing = new Set<string>();
-    for (const file of readdirSync(workflowsDir).filter((f) =>
-      /\.ya?ml$/.test(f),
-    )) {
+    // iPix: with the workflows it holds back (scripts/ipix-workflows.ts), held to the same rule.
+    for (const file of [
+      ...readdirSync(workflowsDir),
+      ...readdirSync(join(root, HELD_WORKFLOWS)),
+    ].filter((f) => /\.ya?ml$/.test(f))) {
       const w = Bun.YAML.parse(
-        readFileSync(join(workflowsDir, file), "utf8"),
+        readFileSync(workflowPath(root, file), "utf8"),
       ) as Workflow;
       for (const [id, job] of Object.entries(w.jobs ?? {}))
         for (const step of job.steps ?? [])

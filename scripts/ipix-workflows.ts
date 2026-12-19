@@ -48,3 +48,11 @@ export function ipixRunner(label: string): string {
 export function runnerIn(root: string, file: string, label: string): string {
   return isHeldWorkflow(root, file) ? label : ipixRunner(label);
 }
+
+/** A path in the tree, as upstream names it: `.github/workflows/<file>` is read where iPix keeps it. */
+export function treePath(root: string, path: string): string {
+  const prefix = `${WORKFLOWS}/`;
+  return path.startsWith(prefix)
+    ? workflowPath(root, path.slice(prefix.length))
+    : join(root, path);
+}

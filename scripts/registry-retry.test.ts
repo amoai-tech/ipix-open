@@ -17,6 +17,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { workflowPath } from "./ipix-workflows";
 
 // Starts processes.
 setDefaultTimeout(15_000);
@@ -159,7 +160,7 @@ describe("every workflow and action", () => {
 
   test("the image workflow's joins and read-backs are among them", () => {
     const steps = stepsOf(
-      readFileSync(join(root, ".github/workflows/images.yml"), "utf8"),
+      readFileSync(workflowPath(root, "images.yml"), "utf8"),
     );
     const lines = steps
       .flatMap((s) => (s.run ?? "").split("\n"))

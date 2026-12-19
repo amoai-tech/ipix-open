@@ -33,6 +33,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { covered, needs } from "./checkout-needs";
+import { workflowPath } from "./ipix-workflows";
 
 // It starts git and bun (scripts/test-timeouts.ts).
 setDefaultTimeout(30_000);
@@ -101,7 +102,7 @@ const workflows = () =>
     .filter((name) => /\.ya?ml$/.test(name))
     .map((name) => ({
       where: `.github/workflows/${name}`,
-      text: readFileSync(join(ROOT, ".github", "workflows", name), "utf8"),
+      text: readFileSync(workflowPath(ROOT, name), "utf8"),
     }));
 
 describe("a job runs its scripts from the commit its workflow came from", () => {
@@ -276,7 +277,7 @@ describe("main moved on between the workflow and the checkout", () => {
     try {
       // main-is-green.yml's own step, as this repository has it.
       const steps: Step[] = parse(
-        readFileSync(join(ROOT, ".github/workflows/main-is-green.yml"), "utf8"),
+        readFileSync(workflowPath(ROOT, "main-is-green.yml"), "utf8"),
       ).jobs.check.steps;
       const fetch = steps.find((step) => step.run?.includes(LIST))?.run;
       expect(fetch).toBeDefined();

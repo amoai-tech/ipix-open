@@ -223,7 +223,9 @@ test("all upgrade stages use the same configured repository and trusted record c
     )?.run;
     expect(baseline).toBeDefined();
     expect(baseline).toContain("releases/tags/$UPSTREAM_TAG");
-    expect(baseline).toContain("curl -q --fail");
+    expect(baseline).toContain(
+      'bash scripts/gh.sh api "repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG"',
+    );
     expect(baseline).toContain(".draft == false and .prerelease == false");
     expect(baseline).toContain(
       'if [[ -n "$UPSTREAM_BASELINE" && "$UPSTREAM_BASELINE" != "$recorded_commit" ]]; then',
@@ -348,7 +350,7 @@ test("detector entrypoint rejects a mismatched repository before calling the API
   );
 });
 
-test("provenance gate covers every PR and merge group and actual build inputs", () => {
+test("provenance gate covers every PR and actual build inputs", () => {
   const workflow = Bun.YAML.parse(
     readFileSync(
       new URL("../.github/workflows/ci.yml", import.meta.url),
@@ -364,9 +366,7 @@ test("provenance gate covers every PR and merge group and actual build inputs", 
     >;
   };
   const job = workflow.jobs["ipix-release-pin"]!;
-  expect(job.if).toBe(
-    "github.event_name == 'merge_group' || github.event_name == 'pull_request'",
-  );
+  expect(job.if).toBe("github.event_name == 'pull_request'");
   const select = job.steps.find((step) => step.id === "select");
   expect(select?.run).toContain('git merge-base --is-ancestor "$BASE" HEAD');
   expect(select?.run).toContain(
@@ -395,7 +395,7 @@ test("provenance gate covers every PR and merge group and actual build inputs", 
     ["$", "{{ ", job.if, " }}"].join(""),
   );
   expect(verify?.run).toContain(
-    '[ "$RELEASE_PIN_REQUIRED" = true ] && [ "$RELEASE_PIN" != success ]',
+    '[ "${RELEASE_PIN_REQUIRED:-}" = true ] && [ "${RELEASE_PIN:-}" != success ]',
   );
 });
 

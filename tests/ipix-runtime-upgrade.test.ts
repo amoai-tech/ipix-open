@@ -115,8 +115,8 @@ test("publication mints a scoped App token only after independent verification",
     (s) => s.env?.GH_TOKEN === expression("steps.app-token.outputs.token"),
   );
   expect(privileged).toHaveLength(1);
-  expect(privileged[0]?.run).toContain("gh pr create");
-  expect(privileged[0]?.run).toContain("gh pr list");
+  expect(privileged[0]?.run).toContain("bash scripts/gh.sh pr create");
+  expect(privileged[0]?.run).toContain("bash scripts/gh.sh pr list");
   expect(privileged[0]?.run).toContain(
     'test "$(git write-tree)" = "$EXPECTED_TREE"',
   );

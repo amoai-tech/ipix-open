@@ -10,6 +10,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { workflowPath } from "./ipix-workflows";
 import { type Gh, type Run, watch } from "./main-red";
 
 // Imports a script that starts `gh` (scripts/test-timeouts.ts): the 15-second floor, for a busy runner.
@@ -160,7 +161,7 @@ describe("a red scheduled run on main is on the main-red issue until it is green
   test("the CI sweep runs it every tick, with only the issues it needs", () => {
     const sweep = parse(
       readFileSync(
-        join(import.meta.dir, "..", ".github/workflows/ci-sweep.yml"),
+        workflowPath(join(import.meta.dir, ".."), "ci-sweep.yml"),
         "utf8",
       ),
     ) as {

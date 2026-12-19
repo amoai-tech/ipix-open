@@ -11,6 +11,7 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { workflowPath } from "./ipix-workflows";
 
 // It reads a directory tree, which grows with the repository (scripts/test-timeouts.ts).
 setDefaultTimeout(15_000);
@@ -26,7 +27,7 @@ type Workflow = {
   jobs: Record<string, Job>;
 };
 const workflow = (file: string) =>
-  Bun.YAML.parse(readFileSync(join(WORKFLOWS, file), "utf8")) as Workflow;
+  Bun.YAML.parse(readFileSync(workflowPath(ROOT, file), "utf8")) as Workflow;
 const triggers = (wf: Workflow): Record<string, unknown> =>
   typeof wf.on === "string"
     ? { [wf.on]: null }

@@ -17,6 +17,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { browserFilesAt, discoveryLine } from "./browser-files";
 import {
   buildLibrary,
   clockEnv,
@@ -46,8 +47,8 @@ import {
   startOffset,
   writeOffset,
 } from "./date-bomb-time-of-day";
-import { browserFilesAt, discoveryLine } from "./browser-files";
 import { readableBunEnv } from "./flaky-tests";
+import { isHeldWorkflow, treePath, workflowPath } from "./ipix-workflows";
 import { laneSchedule } from "./test-ci-lanes";
 
 // It launches a browser (scripts/test-timeouts.ts): at least 30 s, Playwright's own test default.
@@ -939,7 +940,7 @@ console.log(JSON.stringify({ reads, bad: [...bad] }));
     };
     const job = (file: string, name: string) =>
       (
-        Bun.YAML.parse(readFileSync(join(ROOT, file), "utf8")) as {
+        Bun.YAML.parse(readFileSync(treePath(ROOT, file), "utf8")) as {
           jobs: Record<string, Job>;
         }
       ).jobs[name] as Job;
@@ -964,14 +965,19 @@ console.log(JSON.stringify({ reads, bad: [...bad] }));
       expect(bombFlags).toContain(flag);
     expect(bomb.env?.TEST_TIMEOUT_MS).toBe(ci.env?.TEST_TIMEOUT_MS);
     // CI's own value on a pull request from this repository: the last of its expression's choices.
-    expect(bomb.env?.TEST_CONCURRENCY).toBe(
-      ci.env?.TEST_CONCURRENCY?.match(/'(\d+)' \}\}$/)?.[1],
-    );
+    // iPix holds date-bomb.yml back (scripts/ipix-workflows.ts) and runs CI's browser list one at a
+    // time on GitHub's standard runners, so there CI's value is a plain number.
+    if (isHeldWorkflow(ROOT, "date-bomb.yml"))
+      expect(ci.env?.TEST_CONCURRENCY).toMatch(/^\d+$/);
+    else
+      expect(bomb.env?.TEST_CONCURRENCY).toBe(
+        ci.env?.TEST_CONCURRENCY?.match(/'(\d+)' \}\}$/)?.[1],
+      );
   });
 
   test("the issue expects one result from every leg the workflow runs, the times of day included", () => {
     const workflow = Bun.YAML.parse(
-      readFileSync(join(ROOT, ".github/workflows/date-bomb.yml"), "utf8"),
+      readFileSync(workflowPath(ROOT, "date-bomb.yml"), "utf8"),
     ) as {
       jobs: Record<
         string,
@@ -1009,7 +1015,7 @@ console.log(JSON.stringify({ reads, bad: [...bad] }));
     const runs = (path: string, job: string) =>
       (
         (
-          Bun.YAML.parse(readFileSync(join(ROOT, path), "utf8")) as {
+          Bun.YAML.parse(readFileSync(treePath(ROOT, path), "utf8")) as {
             jobs: Record<string, { steps?: { run?: string }[] }>;
           }
         ).jobs[job]?.steps ?? []

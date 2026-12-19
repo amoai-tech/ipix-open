@@ -20,6 +20,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { treePath } from "./ipix-workflows";
 
 // Each test starts processes (scripts/test-timeouts.test.ts): a loaded runner's spawns take longer than bun's 5 s.
 setDefaultTimeout(30_000);
@@ -46,7 +47,7 @@ type Step = {
 };
 const stepsOf = (file: string) =>
   (
-    Bun.YAML.parse(readFileSync(join(ROOT, file), "utf8")) as {
+    Bun.YAML.parse(readFileSync(treePath(ROOT, file), "utf8")) as {
       jobs: Record<string, { steps: Step[] }>;
     }
   ).jobs.zizmor?.steps ?? [];

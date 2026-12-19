@@ -8,6 +8,7 @@
  * script against a stand-in for GitHub that answers from those recordings, as `gh api` does. The last
  * holds the workflows to the one list of watched workflows.
  */
+
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
@@ -19,6 +20,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { workflowPath } from "./ipix-workflows";
 import {
   answer,
   CHECK_NAME,
@@ -507,9 +509,7 @@ type Workflow = {
   >;
 };
 const workflow = (file: string) =>
-  Bun.YAML.parse(
-    readFileSync(join(root, ".github/workflows", file), "utf8"),
-  ) as Workflow;
+  Bun.YAML.parse(readFileSync(workflowPath(root, file), "utf8")) as Workflow;
 
 describe("one list of watched workflows", () => {
   test(`the check is the job \`${CHECK_NAME}\`, on every pull request into main`, () => {

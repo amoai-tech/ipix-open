@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, setDefaultTimeout } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { HELD_WORKFLOWS, workflowPath } from "./ipix-workflows";
 
 // It starts real processes (scripts/test-timeouts.ts): 5x its slowest test (351 ms on a laptop), at least 15 s, not bun's default 5 s.
 setDefaultTimeout(15_000);
@@ -63,6 +64,10 @@ function workflowFiles(): string[] {
   const workflows = join(ROOT, ".github", "workflows");
   for (const file of readdirSync(workflows))
     if (/\.ya?ml$/.test(file)) files.push(join(".github", "workflows", file));
+  // iPix: the workflows it holds back (scripts/ipix-workflows.ts) stay held to the rule.
+  // under upstream's own names; allSteps reads them where iPix keeps them.
+  for (const file of readdirSync(join(ROOT, HELD_WORKFLOWS)))
+    if (/\.ya?ml$/.test(file)) files.push(join(".github", "workflows", file));
   const actions = join(ROOT, ".github", "actions");
   for (const dir of existsSync(actions) ? readdirSync(actions) : [])
     for (const name of ["action.yml", "action.yaml"])
@@ -74,7 +79,10 @@ function workflowFiles(): string[] {
 function allSteps(): Located[] {
   const found: Located[] = [];
   for (const file of workflowFiles()) {
-    const doc = parse(readFileSync(join(ROOT, file), "utf8")) as {
+    const path = file.startsWith(".github/workflows/")
+      ? workflowPath(ROOT, file.slice(".github/workflows/".length))
+      : join(ROOT, file);
+    const doc = parse(readFileSync(path, "utf8")) as {
       jobs?: Record<string, { steps?: Step[] }>;
       runs?: { steps?: Step[] };
     };
@@ -141,6 +149,9 @@ const diagnostic = (step: Step) => step.env?.CI_STEP === "diagnostic";
 
 // Readers that are the job's real work, not a report on it: a failure here is a real failure.
 const REQUIRED: Record<string, string> = {
+  // iPix's upstream integration: the evidence a reviewer checks the upgrade pull request against.
+  ".github/workflows/upstream-upgrade.yml | integrate | actions/upload-artifact upstream-integration-${{ github.run_id }}":
+    "the integration report and candidate the upgrade pull request is reviewed against",
   ".github/actions/flaky-tests-quarantine/action.yml | (action) | The tests set aside, as the first job read them":
     "the tests set aside; without them a known flaky test fails the job",
   ".github/workflows/ci.yml | test-total | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333":

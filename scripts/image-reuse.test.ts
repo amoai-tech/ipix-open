@@ -9,11 +9,11 @@
  */
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
-  mkdirSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +27,7 @@ import {
   sameInputs,
   type Verified,
 } from "./image-reuse";
+import { workflowPath } from "./ipix-workflows";
 
 // It runs git (a real repository): 5x its slowest test, at least 15 s.
 setDefaultTimeout(15_000);
@@ -235,9 +236,9 @@ describe("the images workflow builds only what it cannot reuse", () => {
     strategy?: { matrix: { image: string } };
   };
   const jobs = (
-    Bun.YAML.parse(
-      readFileSync(join(ROOT, ".github/workflows/images.yml"), "utf8"),
-    ) as { jobs: Record<string, Job> }
+    Bun.YAML.parse(readFileSync(workflowPath(ROOT, "images.yml"), "utf8")) as {
+      jobs: Record<string, Job>;
+    }
   ).jobs;
   // A job's `if:` as GitHub evaluates it: without a status function it is `success() && (...)`.
   const runs = (
@@ -360,7 +361,7 @@ describe("the images workflow builds only what it cannot reuse", () => {
 
   test("main builds its commit's images on every push, so a release finds them", () => {
     const commit = Bun.YAML.parse(
-      readFileSync(join(ROOT, ".github/workflows/commit-images.yml"), "utf8"),
+      readFileSync(workflowPath(ROOT, "commit-images.yml"), "utf8"),
     ) as {
       on: { push: { branches: string[] } };
       jobs: { images: { uses: string; with: Record<string, unknown> } };

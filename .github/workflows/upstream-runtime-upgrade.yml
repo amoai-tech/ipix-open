@@ -97,6 +97,14 @@ jobs:
       EXPECTED_TREE: ${{ needs.prepare.outputs.tree }}
       BASE_SHA: ${{ github.sha }}
     steps:
+      # The upgrade App's key, named before anything runs when it is not set (scripts/secrets-preflight.test.ts).
+      - name: Secrets this job reads are set
+        uses: $/.github/actions/secrets-preflight
+        timeout-minutes: 1
+        with:
+          required: OPENBOT_UPGRADE_ENV_PRIVATE_KEY
+        env:
+          OPENBOT_UPGRADE_ENV_PRIVATE_KEY: ${{ secrets.OPENBOT_UPGRADE_ENV_PRIVATE_KEY != '' }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}

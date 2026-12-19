@@ -10,6 +10,7 @@ import {
   runsGo,
   toolchainDirective,
 } from "./go-pins";
+import { HELD_WORKFLOWS, workflowPath } from "./ipix-workflows";
 
 // It reads every workflow and asks git for the tree's go.mod files (scripts/test-timeouts.ts).
 setDefaultTimeout(15_000);
@@ -32,12 +33,16 @@ const UNPINNED: Record<string, string> = {
     "a release's changed tests; an older Go passes the go fixture over",
 };
 
-const jobs: [string, Job][] = readdirSync(WORKFLOWS)
+// iPix: with the workflows it holds back (scripts/ipix-workflows.ts), held to the same pin.
+const jobs: [string, Job][] = [
+  ...readdirSync(WORKFLOWS),
+  ...readdirSync(join(ROOT, HELD_WORKFLOWS)),
+]
   .filter((file) => /\.ya?ml$/.test(file))
   .flatMap((file) =>
     Object.entries(
       (
-        Bun.YAML.parse(readFileSync(join(WORKFLOWS, file), "utf8")) as {
+        Bun.YAML.parse(readFileSync(workflowPath(ROOT, file), "utf8")) as {
           jobs?: Record<string, Job>;
         }
       ).jobs ?? {},

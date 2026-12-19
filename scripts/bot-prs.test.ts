@@ -1,6 +1,7 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { HELD_WORKFLOWS, workflowPath } from "./ipix-workflows";
 
 // A pull request a workflow pushes or opens with GITHUB_TOKEN starts no workflow: GitHub drops the
 // events its own token causes, and the pull_request runs of a pull request it opens wait for a
@@ -43,6 +44,8 @@ const BOT_PR_JOBS: Record<string, string[]> = {
  */
 const OTHER_PR_JOBS: Record<string, string[]> = {
   "upstream-upgrade.yml": ["publish"],
+  // iPix: the signed runtime upgrade, with the same downstream upgrade App.
+  "upstream-runtime-upgrade.yml": ["publish"],
 };
 
 const APP_ACTION =
@@ -69,13 +72,17 @@ interface Workflow {
   jobs: Record<string, Job>;
 }
 
+// iPix: with the workflows it holds back (scripts/ipix-workflows.ts), so upstream's own stay held to these rules.
 function workflows(): Workflow[] {
-  return readdirSync(workflowsDir)
+  return [
+    ...readdirSync(workflowsDir),
+    ...readdirSync(join(root, HELD_WORKFLOWS)),
+  ]
     .filter((f) => /\.ya?ml$/.test(f))
     .sort()
     .map((file) => {
       const doc = (Bun.YAML.parse(
-        readFileSync(join(workflowsDir, file), "utf8"),
+        readFileSync(workflowPath(root, file), "utf8"),
       ) ?? {}) as {
         on?: unknown;
         env?: Record<string, unknown>;

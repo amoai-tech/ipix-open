@@ -144,7 +144,7 @@ test("upgrade regressions run only for relevant PRs; historical runs are explici
   expect(from).toContain("RELEASE=v1.1.2");
   expect(from).toContain("8826a0fe3827b80c519b6b8a274e74efbaef7868");
   expect(from).toContain('echo "repository=$repository"');
-  expect(from).toContain('gh release view "$RELEASE"');
+  expect(from).toContain('bash scripts/gh.sh release view "$RELEASE"');
   expect(
     upgrade.jobs.upgrade?.steps?.find((step) =>
       step.name?.startsWith("The upgrade from"),

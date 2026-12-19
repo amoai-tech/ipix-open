@@ -1,5 +1,5 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   chartTagsToDate,
@@ -13,9 +13,9 @@ import {
   npmReleases,
   planIssue,
   type Release,
+  type RenovateConfig,
   type Report,
   readState,
-  type RenovateConfig,
   renovateManagerOf,
   renovateProposes,
   renovatePullFor,
@@ -24,6 +24,7 @@ import {
   upstreamOf,
 } from "./behind-upstream";
 import { type Pin, shippedPins } from "./check-stable-pins";
+import { isHeldWorkflow, workflowPath } from "./ipix-workflows";
 
 setDefaultTimeout(15_000);
 
@@ -383,7 +384,7 @@ test("Renovate proposes every pin this check watches, so a pin that goes red alw
   ) as RenovateConfig;
   // The prefixes the workflow leaves out of the check (its `ignore:` input).
   const workflow = readFileSync(
-    join(ROOT, ".github/workflows/behind-upstream.yml"),
+    workflowPath(ROOT, "behind-upstream.yml"),
     "utf8",
   );
   const ignored = [...workflow.matchAll(/^\s+ignore:\s*(\S+)\s*$/gm)].map(
@@ -404,7 +405,15 @@ test("Renovate proposes every pin this check watches, so a pin that goes red alw
       "package.json",
     ]),
   );
+  // iPix holds behind-upstream.yml back (scripts/ipix-workflows.ts): the pins in OpenBot's own files
+  // move with the OpenBot upgrade, which upstream-upgrade.yml proposes. The pins in iPix's own
+  // files still need Renovate.
+  const upgradeMoves = (file: string) =>
+    isHeldWorkflow(ROOT, "behind-upstream.yml") &&
+    existsSync(join(ROOT, ".github/workflows/upstream-upgrade.yml")) &&
+    !file.startsWith("services/ipix-");
   const unproposed = watched
+    .filter((pin) => !upgradeMoves(pin.file))
     .filter(
       (pin) =>
         !renovateProposes(renovate, pin, renovateManagerOf(ROOT, pin.file)),
@@ -417,7 +426,7 @@ test("the check runs once a month and by hand, never daily", () => {
   // December 2026: a daily run was noise, so it runs on the 1st of each month. Run it by hand to
   // check sooner.
   const workflow = readFileSync(
-    join(ROOT, ".github/workflows/behind-upstream.yml"),
+    workflowPath(ROOT, "behind-upstream.yml"),
     "utf8",
   );
   const crons = [...workflow.matchAll(/^\s+- cron:\s*"([^"]+)"\s*$/gm)].map(

@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { workflowPath } from "./ipix-workflows";
 
 // It starts real processes (scripts/test-timeouts.ts): 5x its slowest test (about 700 ms on a laptop), at least 15 s, not bun's default 5 s.
 setDefaultTimeout(15_000);
@@ -39,7 +40,7 @@ const expression = (inner: string) => `\${{ ${inner} }}`;
 const SEED = expression("needs.seed.outputs.seed");
 
 const read = (file: string) =>
-  Bun.YAML.parse(readFileSync(join(WORKFLOWS, file), "utf8")) as Workflow;
+  Bun.YAML.parse(readFileSync(workflowPath(ROOT, file), "utf8")) as Workflow;
 
 describe("the nightly shuffled run", () => {
   const workflow = read(SHUFFLED);
@@ -95,7 +96,7 @@ test("every other workflow, and every bunfig, keeps the written order", () => {
   const offenders: string[] = [];
   for (const file of readdirSync(WORKFLOWS))
     if (file !== SHUFFLED && /\.ya?ml$/.test(file))
-      if (shuffles.test(readFileSync(join(WORKFLOWS, file), "utf8")))
+      if (shuffles.test(readFileSync(workflowPath(ROOT, file), "utf8")))
         offenders.push(`.github/workflows/${file}`);
   // The root's and each top-level package's: where `bun test` reads its [test] settings.
   const packages = readdirSync(ROOT, { withFileTypes: true })

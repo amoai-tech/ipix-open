@@ -21,6 +21,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { workflowPath } from "./ipix-workflows";
 import {
   digestOf,
   imageIndex,
@@ -196,7 +197,7 @@ describe("ghcr.io itself (live, read-only)", () => {
 
 describe("every reader of the images reads them here", () => {
   const workflow = (file: string) =>
-    parse(readFileSync(join(root, ".github/workflows", file), "utf8")) as {
+    parse(readFileSync(workflowPath(root, file), "utf8")) as {
       jobs: Record<
         string,
         { steps: { name?: string; run?: string; if?: string }[] }
@@ -223,8 +224,8 @@ describe("every reader of the images reads them here", () => {
       "desktop-upgrade.yml",
       "release-freeze-check.yml",
     ])
-      expect(
-        readFileSync(join(root, ".github/workflows", file), "utf8"),
-      ).not.toMatch(/imagetools inspect[^\n]*openbot/);
+      expect(readFileSync(workflowPath(root, file), "utf8")).not.toMatch(
+        /imagetools inspect[^\n]*openbot/,
+      );
   });
 });

@@ -30,6 +30,8 @@
   ],
   "notRunEverything": {
     ".gitignore": "Git's own list of untracked files: no build, test or job reads it.",
+    "services/ipix-planner/.gitignore": "Git's own list of untracked files for the iPix Planner: no build, test or job reads it.",
+    "supabase/.gitignore": "Git's own list of untracked files for the Supabase project: no build, test or job reads it.",
     ".gitattributes": "Git's line-ending and diff settings: no build, test or job reads it.",
     ".dockerignore": "Read only by the image builds, which `component dockerfiles` runs whenever it changes (scripts/ci-changes.ts, the components rule).",
     "desktop/.gitignore": "Git's own list of untracked files: no build, test or job reads it.",

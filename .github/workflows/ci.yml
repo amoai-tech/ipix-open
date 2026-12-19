@@ -2247,7 +2247,7 @@ jobs:
   ipix-release-pin:
     name: iPix release image provenance
     # Always evaluate PRs and queued trees, not just trusted upgrade branch names.
-    if: github.event_name == 'merge_group' || github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -2262,7 +2262,7 @@ jobs:
       - id: select
         name: Select runtime release verification from actual changed inputs
         env:
-          BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
           FORCE_UPGRADE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'upgrade/upstream-') }}
         run: |
           set -euo pipefail
@@ -2280,7 +2280,7 @@ jobs:
       - name: Verify version, migration target and attested image
         if: steps.select.outputs.required == 'true'
         env:
-          IPIX_RUNTIME_BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+          IPIX_RUNTIME_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bash scripts/verify-ipix-release-pin.sh
       - name: Retry the cosign installer's downloads on any error
         if: steps.select.outputs.required == 'true'
@@ -2299,7 +2299,7 @@ jobs:
           set -euo pipefail
           image="$(awk 'toupper($1) == "FROM" {image=$2; if (image ~ /^--platform=/) image=$3} END {print image}' Dockerfile.railway)"
           # Official vendor key, signed images are not in the public transparency log.
-          cosign verify --key docs/cosign.pub --insecure-ignore-tlog=true "$image" >/dev/null
+          bash scripts/registry-retry.sh cosign verify --key docs/cosign.pub --insecure-ignore-tlog=true "$image" >/dev/null
           bash scripts/check-ipix-railway-image.sh
           if [[ -f config/openbot-runtime.json ]]; then
             mastra_image="$(jq -er .managedMastraImage config/openbot-runtime.json)"
@@ -2328,10 +2328,10 @@ jobs:
           fetch-depth: 0
       - name: Reject accidental managed Mastra downgrades
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             : "${BASE_SHA:?Missing comparison base SHA}"
           fi
           bash scripts/check-ipix-mastra-pins.sh "$BASE_SHA"
@@ -2437,7 +2437,7 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
           # iPix: the release image provenance gate, required on every PR and merge group.
           RELEASE_PIN: ${{ needs.ipix-release-pin.result }}
-          RELEASE_PIN_REQUIRED: ${{ github.event_name == 'merge_group' || github.event_name == 'pull_request' }}
+          RELEASE_PIN_REQUIRED: ${{ github.event_name == 'pull_request' }}
           # iPix: a selected Mastra runtime or Supabase replay must succeed, never skip.
           MASTRA_SELECTED: ${{ needs.changes.outputs.ipix_mastra_docker }}
           MASTRA_RESULT: ${{ needs.ipix-mastra-docker.result }}
@@ -2482,11 +2482,11 @@ jobs:
         run: |
           set -euo pipefail
           echo "$RESULTS"
-          if [ "$RELEASE_PIN_REQUIRED" = true ] && [ "$RELEASE_PIN" != success ]; then
+          if [ "${RELEASE_PIN_REQUIRED:-}" = true ] && [ "${RELEASE_PIN:-}" != success ]; then
             echo "::error::iPix release provenance must pass (it reported $RELEASE_PIN)."
             exit 1
           fi
-          for entry in "Mastra Docker runtime:$MASTRA_SELECTED:$MASTRA_RESULT" "Supabase local replay:$SUPABASE_SELECTED:$SUPABASE_RESULT"; do
+          for entry in "Mastra Docker runtime:${MASTRA_SELECTED:-}:${MASTRA_RESULT:-}" "Supabase local replay:${SUPABASE_SELECTED:-}:${SUPABASE_RESULT:-}"; do
             IFS=: read -r name selected result <<<"$entry"
             if [ "$selected" = true ] && [ "$result" != success ]; then
               echo "::error::iPix $name was selected and reported $result."

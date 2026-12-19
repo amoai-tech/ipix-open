@@ -14,6 +14,7 @@ import {
   noteFor,
   sweptTo,
 } from "./ci-sweep";
+import { HELD_WORKFLOWS, WORKFLOWS, workflowPath } from "./ipix-workflows";
 
 // It imports the CI sweep, whose helpers start processes.
 setDefaultTimeout(15_000);
@@ -139,9 +140,10 @@ function callsApi(path: string, seen = new Set<string>()): boolean {
 
 describe("every caller declares its cost", () => {
   const perRun = perRunOf(ROOT);
-  const workflows = readdirSync(join(ROOT, ".github/workflows")).filter(
-    (file) => /\.ya?ml$/.test(file),
-  );
+  // iPix: the workflows it holds back (scripts/ipix-workflows.ts) keep their upstream lines.
+  const workflows = [WORKFLOWS, HELD_WORKFLOWS]
+    .flatMap((dir) => readdirSync(join(ROOT, dir)))
+    .filter((file) => /\.ya?ml$/.test(file));
 
   test("every workflow file has a `per run` line, and no line names a workflow that is gone", () => {
     // A tick prices every run it saw; a workflow with no line is one it cannot (`undeclared`).
@@ -242,7 +244,7 @@ describe("every caller declares its cost", () => {
       },
     };
     const workflow = Bun.YAML.parse(
-      readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"),
+      readFileSync(workflowPath(ROOT, "ci.yml"), "utf8"),
     ) as {
       jobs: Record<
         string,

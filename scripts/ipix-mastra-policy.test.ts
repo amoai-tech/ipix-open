@@ -10,12 +10,12 @@ import config from "../renovate.json";
 setDefaultTimeout(15_000);
 
 const guardSource = new URL("./check-ipix-mastra-pins.sh", import.meta.url);
-test("Renovate only opts in the managed Mastra Bun family and disables inherited automerge", () => {
+test("Renovate only opts in the managed Mastra Bun family and the Planner's AG-UI, and disables inherited automerge", () => {
   expect(config.enabledManagers).toEqual(["github-actions", "bun"]);
   expect(config.automerge).toBe(false);
   expect(config.dependencyDashboard.enabled).toBe(true);
-  expect(config.packageRules).toHaveLength(3);
-  const [actions, deny, allow] = config.packageRules;
+  expect(config.packageRules).toHaveLength(4);
+  const [actions, deny, allow, planner] = config.packageRules;
   expect(actions).toMatchObject({
     matchManagers: ["github-actions"],
     automerge: false,
@@ -31,6 +31,20 @@ test("Renovate only opts in the managed Mastra Bun family and disables inherited
     separateMajorMinor: true,
     minimumReleaseAge: "3 days",
     internalChecksFilter: "strict",
+    automerge: false,
+  });
+  // The Planner's own AG-UI pins, reviewed; OpenBot's move with the OpenBot upgrade.
+  expect(planner).toMatchObject({
+    matchManagers: ["bun"],
+    matchFileNames: [
+      "services/ipix-planner/package.json",
+      "services/ipix-planner/bun.lock",
+    ],
+    matchPackageNames: ["@ag-ui/**"],
+    enabled: true,
+    rangeStrategy: "pin",
+    ignoreUnstable: true,
+    minimumReleaseAge: "3 days",
     automerge: false,
   });
 });
@@ -102,11 +116,10 @@ test("merge-queue pin check compares against the event base and fails without it
     (item) => item.name === "Reject accidental managed Mastra downgrades",
   );
   expect(step?.env?.BASE_SHA).toBe(
-    "$" +
-      "{{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}",
+    "$" + "{{ github.event.pull_request.base.sha }}",
   );
   const result = spawnSync("bash", ["-c", step?.run ?? ""], {
-    env: { ...process.env, GITHUB_EVENT_NAME: "merge_group", BASE_SHA: "" },
+    env: { ...process.env, GITHUB_EVENT_NAME: "pull_request", BASE_SHA: "" },
     encoding: "utf8",
   });
   expect(result.status).not.toBe(0);

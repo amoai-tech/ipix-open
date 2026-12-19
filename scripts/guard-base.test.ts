@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { workflowPath } from "./ipix-workflows";
 
 // Starts processes (scripts/test-timeouts.ts): a few dozen git runs and a local fetch a test.
 setDefaultTimeout(30_000);
@@ -72,7 +73,7 @@ const SCRIPTS = ["scripts/guard-base.sh", "scripts/retry.sh"];
 /** guards.yml's own step that merges the pull request onto its base, whole. */
 function guardStep(): string {
   const wf = Bun.YAML.parse(
-    readFileSync(join(ROOT, ".github/workflows/guards.yml"), "utf8"),
+    readFileSync(workflowPath(ROOT, "guards.yml"), "utf8"),
   ) as { jobs: { guards: { steps: { id?: string; run?: string }[] } } };
   const step = wf.jobs.guards.steps.find((s) => s.id === "tip");
   expect(step?.run).toContain("guard-base.sh");

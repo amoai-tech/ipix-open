@@ -12,6 +12,7 @@
  * does. The third holds the release workflows to switching the freeze on at the cut and off at
  * Latest.
  */
+
 import {
   afterAll,
   beforeAll,
@@ -32,14 +33,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
 import { triggersAsGitHub } from "./github-yaml";
+import { workflowPath } from "./ipix-workflows";
 import {
   decide,
   lifts,
   lsRemoteRefs,
   markerVersion,
-  rateLimitWait,
   type Pull,
   type Run,
+  rateLimitWait,
   stale,
   verdict,
 } from "./release-freeze";
@@ -864,9 +866,7 @@ type Workflow = {
   jobs: Record<string, Job>;
 };
 const workflow = (file: string) =>
-  Bun.YAML.parse(
-    readFileSync(join(root, ".github/workflows", file), "utf8"),
-  ) as Workflow;
+  Bun.YAML.parse(readFileSync(workflowPath(root, file), "utf8")) as Workflow;
 
 function evaluate(
   expression: string,
@@ -939,7 +939,7 @@ describe("the release turns the freeze on at its cut and off at Latest", () => {
     // As GitHub reads the options when it takes a dispatch, not as YAML 1.2 does: an unquoted on
     // and off are true and false to GitHub, which refused `action=on` for 1.2.17.
     const triggers = triggersAsGitHub(
-      readFileSync(join(root, ".github/workflows/release-freeze.yml"), "utf8"),
+      readFileSync(workflowPath(root, "release-freeze.yml"), "utf8"),
     ) as Workflow["on"];
     expect(triggers.workflow_dispatch?.inputs?.action?.options).toEqual(
       expect.arrayContaining(["on", "off", "sync"]),

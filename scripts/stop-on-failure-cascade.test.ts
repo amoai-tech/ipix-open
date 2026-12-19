@@ -23,6 +23,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
+import { HELD_WORKFLOWS, workflowPath } from "./ipix-workflows";
 
 // It reads a directory tree, which grows with the repository (scripts/test-timeouts.ts).
 setDefaultTimeout(15_000);
@@ -51,7 +52,7 @@ type Workflow = { on: unknown; jobs: Record<string, Job> };
 
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 const workflow = (file: string) =>
-  Bun.YAML.parse(read(`${WORKFLOWS}/${file}`)) as Workflow;
+  Bun.YAML.parse(readFileSync(workflowPath(ROOT, file), "utf8")) as Workflow;
 const action = Bun.YAML.parse(
   read(".github/actions/stop-on-failure/action.yml"),
 ) as {
@@ -101,7 +102,9 @@ const carriesStop = (file: string) =>
  * Every workflow a pull request's push starts, but an advisory one that carries no stop at all (the
  * model lock, the release note). A workflow whose failure stops the head is always held to it.
  */
-const ALL_PUSHED = readdirSync(join(ROOT, WORKFLOWS))
+// iPix: with the workflows it holds back (scripts/ipix-workflows.ts), held to the same rules.
+const ALL_PUSHED = [WORKFLOWS, HELD_WORKFLOWS]
+  .flatMap((dir) => readdirSync(join(ROOT, dir)))
   .filter((name) => /\.ya?ml$/.test(name))
   .filter(onPush)
   .sort();
@@ -312,14 +315,11 @@ const stopping = working.filter(([, , , job]) => isStop(job.steps?.at(-1)));
 
 describe("every job a pull request starts stops the head's checks at its own failure", () => {
   test("the workflows and jobs are found", () => {
-    for (const file of [
-      "ci.yml",
-      "desktop.yml",
-      "desktop-upgrade.yml",
-      "desktop-macos-signing.yml",
-      "desktop-signing.yml",
-    ])
+    for (const file of ["ci.yml", "desktop.yml", "desktop-upgrade.yml"])
       expect(PUSHED).toContain(file);
+    // iPix signs Desktop only from a release or a run by hand: no pull request starts signing.
+    for (const file of ["desktop-macos-signing.yml", "desktop-signing.yml"])
+      expect(PUSHED).not.toContain(file);
     expect(stopping.map(([name]) => name)).toContain("ci.yml: test-total");
     expect(stopping.length).toBeGreaterThan(20);
   });

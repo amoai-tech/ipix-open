@@ -17,6 +17,7 @@
  * jobs were recorded after it ended; `verify`'s own entry is as it was when it read them (in progress
  * at "Require every check"), every other job as recorded.
  */
+
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import {
   chmodSync,
@@ -29,6 +30,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { workflowPath } from "./ipix-workflows";
 
 // It starts real processes (scripts/test-timeouts.ts): each takes well under a second.
 setDefaultTimeout(15_000);
@@ -272,9 +274,9 @@ type Step = {
   run?: string;
 };
 const verifySteps = (
-  Bun.YAML.parse(
-    readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"),
-  ) as { jobs: { verify: { steps: Step[] } } }
+  Bun.YAML.parse(readFileSync(workflowPath(ROOT, "ci.yml"), "utf8")) as {
+    jobs: { verify: { steps: Step[] } };
+  }
 ).jobs.verify.steps;
 const step = (name: string) => {
   const found = verifySteps.find((s) => s.name === name);

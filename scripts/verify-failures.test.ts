@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test, setDefaultTimeout } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   chmodSync,
   mkdtempSync,
@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { workflowPath } from "./ipix-workflows";
 
 // It starts real processes (scripts/test-timeouts.ts): 5x its slowest test (49 ms on a laptop), at least 15 s, not bun's default 5 s.
 setDefaultTimeout(15_000);
@@ -27,7 +28,7 @@ const FIXTURES = join(import.meta.dir, "verify-failures.fixtures");
 type Step = { name?: string; run?: string; env?: Record<string, string> };
 type Job = { name?: string; steps?: Step[] };
 const ci = Bun.YAML.parse(
-  readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"),
+  readFileSync(workflowPath(ROOT, "ci.yml"), "utf8"),
 ) as { jobs: Record<string, Job> };
 const step = ci.jobs.verify?.steps?.find(
   (candidate) => candidate.name === "Require every check",

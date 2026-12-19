@@ -19,6 +19,7 @@ import {
   relayed,
   sweepTargets,
 } from "./guards-on-tip";
+import { workflowPath } from "./ipix-workflows";
 
 // It starts real processes (git, to find the guards; scripts/test-timeouts.ts): 15 s, not bun's 5 s.
 setDefaultTimeout(15_000);
@@ -319,9 +320,7 @@ type Workflow = {
   jobs: Record<string, Job>;
 };
 const workflow = (file: string) =>
-  Bun.YAML.parse(
-    readFileSync(join(ROOT, ".github/workflows", file), "utf8"),
-  ) as Workflow;
+  Bun.YAML.parse(readFileSync(workflowPath(ROOT, file), "utf8")) as Workflow;
 
 describe("guards.yml and guards-sweep.yml", () => {
   const guardsWf = workflow("guards.yml");
