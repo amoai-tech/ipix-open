@@ -11,6 +11,7 @@ New iPix planning documents use a stable two-digit prefix and a descriptive keba
 | 00 | [Engineering rules](engineering-rules.md) | Mandatory — worktrees, security, reuse, release rules. Read first. |
 | 01 | [OpenBot feature catalog](01-openbot-feature-catalog.md) | Research — current and candidate native capabilities, core/MVP/advanced use cases, scores, sources and proof. |
 | 02 | [iPix implementation roadmap](02-openbot-implementation-roadmap.md) | Proposed — first secure journey, task impact, reuse, gates and roadmap. |
+| 02a | [Master prompt acceptance checklist](phases/01-iPix%20Native%20OpenBot%20Implementation%20Roadmap.md) | Reference only — sections 1–18 used to audit the canonical roadmap. |
 | 03 | [Supabase business schema plan](supa/03-Supabase-business-schema-plan.md) | Proposed — first 10 candidate business tables, expand toward 27 after dependency closure; RLS, grants and saves ([PR #31](https://github.com/amoai-tech/ipix-open/pull/31)). |
 | 04 | [ADR 001 — OpenBot-first architecture](adr/001-migrate-ipix-into-openbot.md) | Decision record — service and data ownership; downstream certification pending. |
 | 05 | [Phase 2 — Upgradeable architecture](phase-2-upgradeable-architecture.md) | Proposed — service isolation, upgrade strategy and implementation sequence ([PR #30](https://github.com/amoai-tech/ipix-open/pull/30)). |

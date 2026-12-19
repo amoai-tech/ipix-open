@@ -22,7 +22,9 @@ Use the [feature catalog](01-openbot-feature-catalog.md) for the full historical
 | Core / IPI-1551,1495 | ADAPT app/src/lib/copilot/approval-tools.tsx; domain RPC in supabase/schemas/05_shoot_functions.sql and security in 06_shoot_security.sql | Review exact revision; reject, stale, duplicate and revoked retries tested |
 | Core / IPI-1496 | REUSE native conversations, Stop, activity and recovery | Reload and restart without losing approved records; no duplicate memory store |
 | MVP / IPI-1510,1544 | CONFIGURE config/ipix/skills.yaml, knowledge.yaml, catalog/ | Research and approved brand documents; consent, grants, evidence, missing-source behavior |
-| MVP / IPI-1509,1508 | REUSE native shell, canvas, artifacts and gallery subject to supported storage/origin | Campaign brief and moodboard; authorized versions and accessibility |
+| Core / IPI-1541 | REUSE native Chief of Staff specialist delegation | Authorized specialist handoff, bounded execution and no cross-tenant access |
+| Core / IPI-1509 | REUSE native shell and contextual dashboard | One secure shoot dashboard slice before pilot certification; responsive and accessible |
+| MVP / IPI-1509,1508 (extension only) | REUSE native canvas, artifacts and gallery subject to supported storage/origin | Campaign brief and moodboard; authorized versions and accessibility |
 | MVP / IPI-1545,1546 | CONFIGURE native routines and Bots | Weekly trend brief, shoot reminder; verify owner, cost cap and disable |
 | Advanced / IPI-1547 | CONFIGURE governed computer/browser only when API unavailable | Supplier research; isolate execution, human takeover, no shared customer secrets |
 | Advanced / IPI-1527 | ADAPT reviewed learning and pgvector only after retrieval evaluation | Similar references; tenant-filtered retrieval, citations and human review |
@@ -50,7 +52,7 @@ Source: [release notes](https://github.com/CopilotKit/OpenBot/releases/tag/v1.3.
 | allowedDecisions on approvals | Core review / IPI-1495 | Verify exact installed API; still validate domain revision |
 | Provider mid-stream recovery and parallel tool arguments | Core reliability / IPI-1496 | Verify no duplicated tool or write; connected Mastra separately |
 | parts-not-loaded AG-UI event | Core diagnostics / IPI-1538 | Verify actual UI consumer and missing-tool behavior |
-| Chief of Staff links, approvals and check-ins | MVP / IPI-1541,1545 | Verify native routing and cost limits |
+| Chief of Staff links, approvals and check-ins | Core delegation / IPI-1541; MVP routines / IPI-1545 | Verify native routing and cost limits; candidate features are not Core upgrade prerequisites |
 | Bounded busy-conversation retry and context cleanup | Operations / IPI-1490 | Migration 0320, recovery, load and retention proof |
 | Reasoning object storage and version deletion permission | Conditional operations | Verify storage configuration, lifecycle and least privilege; no bucket change here |
 
@@ -64,10 +66,10 @@ Do not upgrade as part of roadmap work. Review the full release and signed manif
 | 2 | IPI-1505,1504 | Collect existing QA results; verify native identity mapping | Customer proof outstanding |
 | 3 | IPI-1491,1492 | Native workspace and authorized reads | Integration outstanding |
 | 4 | IPI-1514,1552,1542 | Reconcile PR61/62/63; finish isolated gateway/tool QA and private connectivity | Draft PRs; no new live test |
-| 5 | IPI-1493,1494 | Native delegation and authorized fashion references | Compute exists; integrated proof outstanding |
-| 6 | IPI-1508,1551 | Native UI and actor-bound replay | Prepare independently; prove before save |
-| 7 | IPI-1495,1496,1497 | Exact approval, recovery, isolated customer pilot | Not certified |
-| 8 | IPI-1518,1521,1509 | MVP brand, campaign, brief and shared dashboard | Follow accepted Core dependencies |
+| 5 | IPI-1493,1494 | Planner connection and authorized fashion references | Compute exists; integrated proof outstanding |
+| 6 | IPI-1541,1508,1551 | Secure native specialist delegation, native UI and actor-bound replay | Prepare independently; prove before save |
+| 7 | IPI-1495,1509,1496,1497 | Exact approval, Core dashboard slice, recovery, then isolated customer pilot certification | Not certified |
+| 8 | IPI-1518,1521 | MVP brand, campaign and brief; extend accepted shared dashboard | Follow accepted Core dependencies |
 | 9 | IPI-1520,1522,1523 | Assets, casting and CRM as approved | Separate domain acceptance |
 | 10 | IPI-1524–1528 | Advanced commerce, publishing, analytics and learning | Deferred until relevant MVP gates |
 
@@ -216,7 +218,7 @@ Sources: [official current docs index](https://github.com/CopilotKit/OpenBot/tre
 
 ## 8. Master prompt coverage and release review (2026-12-19)
 
-The master prompt in docs/ipix/phases/01-iPix Native OpenBot Implementation Roadmap.md is the acceptance checklist, not a second execution roadmap. This PR is documentation only. Sections 1–7 contain historical baseline details; v1.2.12 is no longer the upgrade target. Section 0 governs current release selection.
+The [master prompt](phases/01-iPix%20Native%20OpenBot%20Implementation%20Roadmap.md) is the acceptance checklist, not a second execution roadmap. This PR is documentation only. Sections 1–7 contain historical baseline details; v1.2.12 is no longer the upgrade target. Section 0 governs current release selection.
 
 | Prompt section | Evidence / remaining gate |
 | --- | --- |
@@ -228,7 +230,7 @@ The master prompt in docs/ipix/phases/01-iPix Native OpenBot Implementation Road
 | 12 | Six target diagrams below; renderer validation pending |
 | 13 | Dependency sequence exists; verified acceptance denominator and per-task percentages pending |
 | 14–15 | Reuse decisions documented; full Graphify/vendor/Linear review pending |
-| 16–18 | Canonical roadmap and PR64 exist; index cross-reference, full URL validation, CI and independent review pending |
+| 16–18 | Canonical roadmap and PR64 exist; index cross-reference added; full URL validation, CI and independent review pending |
 
 ### Additional v1.3.0 release changes to evaluate
 
