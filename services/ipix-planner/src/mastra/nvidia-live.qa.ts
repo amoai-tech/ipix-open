@@ -193,6 +193,18 @@ async function run(client: MastraClient) {
       !events.some((e) => e.type === "RUN_ERROR"),
     "Run not completed",
   );
+  const draftCall = events.find(
+    (e) =>
+      e.type === "TOOL_CALL_START" && e.toolCallName === "composeShootPlan",
+  );
+  assert(draftCall?.toolCallId, "Native tool call missing");
+  const draftCallId = draftCall.toolCallId;
+  assert(
+    events.some(
+      (e) => e.type === "TOOL_CALL_RESULT" && e.toolCallId === draftCallId,
+    ),
+    "Actual draft result missing",
+  );
   const plan = verifyDraftResult(
     events,
     calls.filter((c) => c.phase === phase).map((c) => c.messages),
@@ -412,6 +424,7 @@ try {
     "Duplicate valid structured drafts",
     "Structured draft tool identity mismatch",
     "Structured draft continuation missing",
+    "Duplicate structured draft continuations",
     "Missing draft contains invented values",
     "Final draft summary mismatch",
     "Reader not reached",
