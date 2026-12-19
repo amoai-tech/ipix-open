@@ -15,7 +15,7 @@
   "recovery": "restore-backup",
   "localSourceExceptions": {
     "scripts/generate-app-config.ts": "a9a23f6778b91f79c241b0c817d140ac06f78b5f34654a157ae7f2e6a3a9b91d",
-    "shared/harnesses.json": "458361063d161676861c5d2500da32337f98b5e6d1c7543faa27ccbd01535e57",
+    "shared/harnesses.json": "2abcfb9a239ee6425a231115d2ae262f93ebf85d48f125364dd54580e408bc79",
     "shared/harnesses.ts": "f5b3c072428bfee9a248ff99c2fbc738faae38fd241a0c2f929012bd090e6948",
     "shared/model-lock.json": "be738b6a9c7ddd6ec145b711aaeb742eacb9a5642f33e2a966af8e138add1602"
   },
