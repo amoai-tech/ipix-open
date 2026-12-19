@@ -22,6 +22,7 @@ New iPix planning documents use a stable two-digit prefix and a descriptive keba
 | 11 | [Native OpenBot, PostgreSQL, Supabase and Mastra plan](11-openbot-postgres-supabase-mastra-plan.md) | Proposed integration guide — current release baseline, Chief of Staff, native UI and tools, fashion journeys, isolated SaaS rollout and release gates. |
 | 12 | [Chief of Staff and fashion AI team](12-chief-of-staff-agent-plan.md) | Proposed — agent roles, shot/content planning, stakeholder journeys, native features, approvals and phased verification ([IPI-1541](https://linear.app/amo100/issue/IPI-1541)). |
 | 13 | [Production Planner compute core](13-planner-core.md) | Implemented draft service — private Mastra `production-planner`, deterministic compute and synthetic native-stream evidence; real readers, identity, approval/save, Chief of Staff handoff and staging remain unverified dependencies. |
+| 14 | [Roadmap V2 and progress tracker](14-roadmap-v2.md) | Historical delivery snapshot — IPI-1488; Dec 15, 2026, with Dec 16 evidence, Dec 18 addendum and Dec 19 update; Linear authoritative. |
 | 15 | [AI-native dashboards](15-dashboards.md) | Proposed — shared dashboard foundation and fourteen module plans; IPI-1509/1508; [PR #57](https://github.com/amoai-tech/ipix-open/pull/57), source snapshot 2026-12-16. |
 
 The owner accepted the dedicated Planner destination `services/ipix-planner/` on 2026-12-07 (IPI-1489). The ADR, engineering rules and Mastra skill record the same decision; implementation, independent review, identity, memory and tool isolation remain separate gates. Keep config/ipix/ canonical and upstream examples unchanged. OpenBot owns its operational database; Supabase owns business records and membership. No approved schema, customer-data transfer or hosted migration is implied by a merged plan.
@@ -30,7 +31,7 @@ The owner accepted the dedicated Planner destination `services/ipix-planner/` on
 
 | Reader | Read in order |
 | --- | --- |
-| Product / coordinator | 00 → 01 → 02 → 03 → 04 → live Linear |
+| Product / coordinator | 00 → 01 → 02 → 03 → 04 → 14 → live Linear |
 | AI/UI engineer | 00 → 01 → 02 → 04 → 05 → CopilotKit and Mastra skills |
 | Database/security engineer | 00 → [API/migration rules](../api-and-migrations.md) → 03 → 04 → 02 |
 | Release operator | 00 → 06 → 07 → 09 → native deployment guide |
