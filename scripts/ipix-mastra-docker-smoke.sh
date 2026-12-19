@@ -9,7 +9,7 @@ trap cleanup EXIT
 expected="$(jq -er '.dependencies["@mastra/core"]' agent-mastra/package.json)"
 cli="$(jq -er '.dependencies.mastra' agent-mastra/package.json)"
 # The vendor runtime is a separate immutable artifact; never relax local harness version checks.
-expected_bun=1.4.3
+expected_bun=1.4.5
 case "${2:-}" in
   '') [[ "$#" == 1 ]] ;;
   --vendor-runtime)
