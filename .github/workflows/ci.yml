@@ -2303,7 +2303,7 @@ jobs:
           bash scripts/check-ipix-railway-image.sh
           if [[ -f config/openbot-runtime.json ]]; then
             mastra_image="$(jq -er .managedMastraImage config/openbot-runtime.json)"
-            docker pull "$mastra_image"
+            bash scripts/pull-image.sh "$mastra_image"
             bash scripts/ipix-mastra-docker-smoke.sh "$mastra_image" --vendor-runtime
           fi
       - if: failure()

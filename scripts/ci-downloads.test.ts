@@ -128,6 +128,8 @@ export const ACTIONS: Record<string, string> = {
   "oven-sh/setup-bun":
     "@actions/tool-cache downloadTool: 3 tries (src/action.ts)",
   "azure/login": "downloads nothing (signs in to Azure)",
+  "supabase/setup-cli":
+    "npm view and npm install (npm's fetch-retries: 3 tries), then the CLI's GitHub release with its checksums when npm fails (src/main.ts installCli)",
   "aws-actions/configure-aws-credentials":
     "downloads nothing; retries its STS call",
   "docker/setup-buildx-action":
@@ -1266,8 +1268,9 @@ info=$(retry gh api "repos/$REPOSITORY/actions/runs/$RUN_ID")`,
     );
     expect(unmarked).toEqual([]);
     expect(copies.sort()).toEqual([
+      // iPix holds supersede.yml back (scripts/ipix-workflows.ts); its copy is still held to the words.
+      ".github/upstream-held-workflows/supersede.yml",
       ".github/workflows/stop-run.yml",
-      ".github/workflows/supersede.yml",
       "desktop/scripts/signed-build.ts",
       // For a script with a retry loop of its own (scripts/release-freeze.ts).
       "scripts/gh.ts",
@@ -1572,7 +1575,7 @@ export function checkoutProblems(where: string, text: string): string[] {
 describe("a checkout actions/checkout cannot retry is tried again", () => {
   test("every partial or submodule checkout, and every checkout with a step limit, in every workflow and composite action, has its second try", () => {
     const files = tracked().filter((path) =>
-      /^\.github\/(workflows|actions)\/.+\.ya?ml$/.test(path),
+      /^\.github\/(workflows|actions|upstream-held-workflows)\/.+\.ya?ml$/.test(path),
     );
     expect(files.length).toBeGreaterThan(10);
     let partial = 0;
@@ -1597,7 +1600,7 @@ describe("a checkout actions/checkout cannot retry is tried again", () => {
       mkdirSync(join(sub, ".git"), { recursive: true });
       const steps = tracked()
         .filter((path) =>
-          /^\.github\/(workflows|actions)\/.+\.ya?ml$/.test(path),
+          /^\.github\/(workflows|actions|upstream-held-workflows)\/.+\.ya?ml$/.test(path),
         )
         .flatMap((path) => {
           const doc = (Bun.YAML.parse(readFileSync(join(ROOT, path), "utf8")) ??

@@ -36,15 +36,15 @@ trap 'cleanup $?' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 get() {
-  curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --max-time 120 "$@"
+  curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 5 --retry-all-errors --retry-connrefused --retry-max-time 600 --connect-timeout 20 --max-time 120 "$@"
 }
 verify() {
-  GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 gh attestation verify "$@"
+  GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 bash scripts/gh.sh attestation verify "$@"
 }
 repo=CopilotKit/OpenBot
 get "https://api.github.com/repos/$repo/releases/tags/$tag" |
   jq -e --arg tag "$tag" '.tag_name==$tag and .draft==false and .prerelease==false and (.published_at|type=="string")' >/dev/null
-refs="$(git ls-remote --exit-code "https://github.com/$repo.git" "refs/tags/$tag" "refs/tags/$tag^{}")"
+refs="$(bash scripts/retry.sh git ls-remote --exit-code "https://github.com/$repo.git" "refs/tags/$tag" "refs/tags/$tag^{}")"
 tagged="$(awk -v ref="refs/tags/$tag" '$2==ref {print $1}' <<<"$refs")"
 peeled="$(awk -v ref="refs/tags/$tag^{}" '$2==ref {print $1}' <<<"$refs")"
 test "${peeled:-$tagged}" = "$commit"

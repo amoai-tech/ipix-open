@@ -121,14 +121,14 @@ jobs:
           set -euo pipefail
           [[ "$EXPECTED_TREE" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$BASE_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$BASE_SHA"
+          test "$(bash scripts/gh.sh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$BASE_SHA"
           bun scripts/ipix-upstream-repository.ts
           bash scripts/prepare-ipix-runtime.sh "$UPSTREAM_TAG" "$UPSTREAM_COMMIT"
           git add -- Dockerfile.railway config/openbot-runtime.json config/openbot-release/release-manifest.json.signed config/openbot-release/release-provenance.sigstore.json.signed config/openbot-release/managed-mastra-provenance.jsonl.signed
           git diff --quiet
           test -z "$(git ls-files --others --exclude-standard)"
           test "$(git write-tree)" = "$EXPECTED_TREE"
-          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,title,url --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"
+          existing="$(bash scripts/gh.sh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,title,url --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"
           test -z "$existing" || { echo "An upgrade PR already exists; stop."; exit 1; }
       - name: Require configured scoped App
         env:
@@ -155,8 +155,8 @@ jobs:
           set -euo pipefail
           test -n "$GH_TOKEN"
           test "$(git write-tree)" = "$EXPECTED_TREE"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$BASE_SHA"
-          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,title,url --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"
+          test "$(bash scripts/gh.sh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$BASE_SHA"
+          existing="$(bash scripts/gh.sh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,title,url --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"
           test -z "$existing" || { echo "An upgrade PR already exists; stop."; exit 1; }
           # A push may succeed before PR creation fails. Never force-push or
           # overwrite an orphaned attempt; a rerun gets its own branch.
@@ -165,8 +165,8 @@ jobs:
           git -c user.name="iPix OpenBot Updater" -c user.email="ipix-openbot-updater@users.noreply.github.com" -c commit.gpgsign=false commit -m "Upgrade OpenBot runtime to $UPSTREAM_TAG"
           test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
           git push origin "HEAD:refs/heads/$branch"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$BASE_SHA"
-          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,title,url --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"
+          test "$(bash scripts/gh.sh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$BASE_SHA"
+          existing="$(bash scripts/gh.sh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,title,url --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"
           test -z "$existing" || { echo "An upgrade PR already exists; stop."; exit 1; }
           {
             echo "Signed runtime-only upgrade to $UPSTREAM_TAG."
@@ -179,4 +179,4 @@ jobs:
             echo "Required: exact-head CI including actual Docker build and managed Mastra smoke, human review, isolated migration/restore, fresh backup and separate production authorization."
             echo "No automatic merge or deployment."
           } > "$RUNNER_TEMP/runtime-pr.md"
-          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --title "Upgrade iPix OpenBot runtime to $UPSTREAM_TAG" --body-file "$RUNNER_TEMP/runtime-pr.md"
+          bash scripts/gh.sh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --title "Upgrade iPix OpenBot runtime to $UPSTREAM_TAG" --body-file "$RUNNER_TEMP/runtime-pr.md"

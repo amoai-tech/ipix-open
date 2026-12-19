@@ -37,6 +37,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { type StandIn, startGitHubStandIn } from "./github-api-stand-in";
 import { misreadByGitHub, triggersAsGitHub } from "./github-yaml";
+import { HELD_WORKFLOWS, workflowPath } from "./ipix-workflows";
 
 // Each test starts gh processes (scripts/test-timeouts.test.ts): a loaded runner's spawns take
 // longer than bun's 5 s.
@@ -137,7 +138,11 @@ describe("Create release PR starts the release freeze", () => {
     // The tree as 1.2.17 had it: Release freeze's options unquoted.
     const old = join(scratch, "v1.2.17");
     cpSync(WORKFLOWS, join(old, ".github/workflows"), { recursive: true });
-    const file = join(old, ".github/workflows/release-freeze.yml");
+    // iPix holds release-freeze.yml back (scripts/ipix-workflows.ts); the stand-in serves it there.
+    cpSync(join(ROOT, HELD_WORKFLOWS), join(old, HELD_WORKFLOWS), {
+      recursive: true,
+    });
+    const file = workflowPath(old, "release-freeze.yml");
     writeFileSync(
       file,
       readFileSync(file, "utf8").replace(
@@ -393,7 +398,7 @@ describe("every dispatch in .github/ and scripts/ is one GitHub takes", () => {
     const refused: string[] = [];
     for (const d of found) {
       const declared = (
-        triggersAsGitHub(readFileSync(join(WORKFLOWS, d.file), "utf8"))
+        triggersAsGitHub(readFileSync(workflowPath(ROOT, d.file), "utf8"))
           .workflow_dispatch as {
           inputs?: Record<string, { type?: string; options?: unknown[] }>;
         } | null

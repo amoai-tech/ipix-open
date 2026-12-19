@@ -63,11 +63,13 @@ jobs:
       - uses: $/.github/actions/setup-bun
       - id: baseline
         name: Resolve recorded upstream baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           bun scripts/ipix-upstream-repository.ts
           [[ "$UPSTREAM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --max-time 30 "https://api.github.com/repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
+          bash scripts/gh.sh api "repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
             jq -e --arg tag "$UPSTREAM_TAG" '.tag_name == $tag and .draft == false and .prerelease == false and (.published_at | type == "string")' >/dev/null ||
             { echo "::error::Exact tag must have a published stable upstream release."; exit 1; }
           recorded_commit="$(jq -er .upstreamCommit .openbot-upstream.json)"
@@ -178,11 +180,13 @@ jobs:
           path: ${{ runner.temp }}/upstream-bundle
       # iPix requires a repository-scoped App token; no default-token write fallback.
       - name: Resolve baseline again from trusted main
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           bun scripts/ipix-upstream-repository.ts
           [[ "$UPSTREAM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --max-time 30 "https://api.github.com/repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
+          bash scripts/gh.sh api "repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
             jq -e --arg tag "$UPSTREAM_TAG" '.tag_name == $tag and .draft == false and .prerelease == false and (.published_at | type == "string")' >/dev/null ||
             { echo "::error::Exact tag must have a published stable upstream release."; exit 1; }
           recorded_commit="$(jq -er .upstreamCommit .openbot-upstream.json)"
@@ -197,7 +201,7 @@ jobs:
           current="v$(jq -er .version package.json)"
           [[ "$current" != "$UPSTREAM_TAG" ]]
           [[ "$(printf '%s\n' "$current" "$UPSTREAM_TAG" | sort -V | tail -1)" == "$UPSTREAM_TAG" ]]
-          refs="$(git ls-remote --exit-code "https://github.com/$UPSTREAM_REPOSITORY.git" "refs/tags/$UPSTREAM_TAG" "refs/tags/$UPSTREAM_TAG^{}")"
+          refs="$(bash scripts/retry.sh git ls-remote --exit-code "https://github.com/$UPSTREAM_REPOSITORY.git" "refs/tags/$UPSTREAM_TAG" "refs/tags/$UPSTREAM_TAG^{}")"
           tagged="$(printf '%s\n' "$refs" | awk -v ref="refs/tags/$UPSTREAM_TAG" '$2 == ref {print $1}')"
           peeled="$(printf '%s\n' "$refs" | awk -v ref="refs/tags/$UPSTREAM_TAG^{}" '$2 == ref {print $1}')"
           [[ "${peeled:-$tagged}" == "$UPSTREAM_COMMIT" ]]
@@ -234,7 +238,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ -n "$GH_TOKEN" ]] || { echo "::error::Scoped App token required"; exit 1; }
-          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,url,title --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"
+          existing="$(bash scripts/gh.sh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,url,title --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"
           if [[ -n "$existing" ]]; then
             printf 'An upgrade PR already exists:\n%s\n' "$existing" >> "$GITHUB_STEP_SUMMARY"
             echo "::error::Finish the existing upgrade PR before publishing another."
@@ -281,11 +285,11 @@ jobs:
             echo "Before publishing a release from this, review migration and configuration changes and write that release's version, starting versions, database transition, downtime and recovery into \`release-policy.json\`."
           } > "$RUNNER_TEMP/upstream-pr.md"
           verified_base="$(jq -er .startCommit "$RUNNER_TEMP/verified.json")"
-          remote_main="$(git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)"
+          remote_main="$(bash scripts/retry.sh git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)"
           if [[ "$remote_main" != "$verified_base" ]]; then
             echo "::error::Main advanced after candidate push. Do not propose this stale branch; retry manually against current main."
             exit 1
           fi
-          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$UPGRADE_BRANCH" \
+          bash scripts/gh.sh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$UPGRADE_BRANCH" \
             --title "Integrate upstream $UPSTREAM_TAG" --body-file "$RUNNER_TEMP/upstream-pr.md"
           echo "Upgrade PR proposed with the scoped GitHub App." >> "$GITHUB_STEP_SUMMARY"

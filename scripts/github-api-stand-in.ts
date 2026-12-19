@@ -28,6 +28,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { asGitHubString, triggersAsGitHub } from "./github-yaml";
+import { workflowPath } from "./ipix-workflows";
 
 export type Recorded = {
   method: string;
@@ -80,7 +81,7 @@ export function answerDispatch(
   if (Object.keys(inputs).length > 25)
     return refuse("Invalid request.\n\nNo more than 25 inputs are allowed.");
   const triggers = triggersAsGitHub(
-    readFileSync(join(root, ".github/workflows", file), "utf8"),
+    readFileSync(workflowPath(root, file), "utf8"),
   );
   if (!("workflow_dispatch" in triggers))
     return refuse("Workflow does not have 'workflow_dispatch' trigger");
@@ -158,9 +159,7 @@ export function startGitHubStandIn(
       if (url.pathname.startsWith(prefix)) {
         const [target, action] = url.pathname.slice(prefix.length).split("/");
         const file =
-          [target ?? ""].find((name) =>
-            existsSync(join(root, ".github/workflows", name)),
-          ) ??
+          [target ?? ""].find((name) => existsSync(workflowPath(root, name))) ??
           (target && /^\d+$/.test(target)
             ? known.get(Number(target))
             : undefined);

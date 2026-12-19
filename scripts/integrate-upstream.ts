@@ -586,13 +586,27 @@ export function publishCandidateBundle(
   if (!options.remote || options.remote.startsWith("-"))
     throw new Error("Invalid remote");
   const verified = verifyCandidateBundle(options);
-  const remoteMain = git(
-    resolve(options.repositoryRoot),
-    "ls-remote",
-    "--exit-code",
-    options.remote,
-    "refs/heads/main",
-  ).split(/\s+/)[0];
+  // Over the network, through scripts/retry.sh, like the upstream fetch above.
+  const remoteMain = execFileSync(
+    "bash",
+    [
+      resolve(import.meta.dir, "retry.sh"),
+      "git",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "ls-remote",
+      "--exit-code",
+      options.remote,
+      "refs/heads/main",
+    ],
+    {
+      cwd: resolve(options.repositoryRoot),
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  )
+    .trim()
+    .split(/\s+/)[0];
   if (remoteMain !== verified.startCommit)
     throw new Error("Candidate is stale: main advanced before publishing");
   git(
