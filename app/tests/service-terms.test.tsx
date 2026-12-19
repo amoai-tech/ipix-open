@@ -1340,7 +1340,10 @@ describe.skipIf(!asked)("Onboarding after accepting terms", () => {
           window,
         );
         try {
-          await heading(page, "Bring OpenBot to your organization");
+          await heading(
+            page,
+            `Bring ${appConfig.brand.productName} to your organization`,
+          );
           await style(page);
           const workspace = page.locator("[data-workspace-preview]");
           await expectSettled(() => workspace.isVisible()).toBe(

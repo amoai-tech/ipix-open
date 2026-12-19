@@ -9,6 +9,9 @@
  * `TURN_TOKEN` the server token and, behind OpenBot's model gateway, `TURN_ROUTE` the run's route.
  * Prints the two threads as one line of JSON.
  */
+// Before any import that loads Mastra: its bundled OpenAI client is built at load and refuses an
+// empty base URL, which these turns set to clear an inherited one (index.ts does the same).
+import "../src/mastra/provider-env.ts";
 import type { Message } from "@ag-ui/client";
 import { getRemoteAgents } from "@ag-ui/mastra";
 import { createHonoServer } from "@mastra/deployer/server";
