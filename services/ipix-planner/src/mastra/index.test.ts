@@ -161,6 +161,7 @@ test("native discovery is protected and service credentials alone cannot run or 
 test("isolated native AG-UI stream carries guidance once per model call and returns a draft", async () => {
   const old = process.env.BOT_KEY;
   const prompts: string[] = [];
+  const schemas: unknown[] = [];
   let reads = 0;
   let outage = false;
   const started = Promise.withResolvers<boolean>();
@@ -169,7 +170,9 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
     hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
-      prompts.push(JSON.stringify((await req.json()).messages));
+      const request = await req.json();
+      prompts.push(JSON.stringify(request.messages));
+      schemas.push(request.tools);
       if (outage || prompts.length === 5)
         return new Response("fixture unavailable", { status: 502 });
       if (prompts.length === 7) {
@@ -213,6 +216,9 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
                       : {
                           channels: ["shopify"],
                           shootName: "Maaji",
+                          brief: null,
+                          productRefs: null,
+                          risks: null,
                           shootType: "ecommerce_pdp",
                           objective: "Launch a fashion collection",
                           crewCount: 3,
@@ -447,6 +453,22 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
     );
 
     expect(prompts).toHaveLength(3);
+    expect(schemas[0]).toEqual([
+      expect.objectContaining({
+        type: "function",
+        function: expect.objectContaining({
+          name: "composeShootPlan",
+          parameters: expect.objectContaining({
+            required: expect.arrayContaining([
+              "channels",
+              "shootName",
+              "crewCount",
+            ]),
+            "x-optional": expect.arrayContaining(["shootName", "crewCount"]),
+          }),
+        }),
+      }),
+    ]);
     expect(reads).toBe(1);
     for (const prompt of prompts) {
       for (const probe of ["ROLE_PROBE", "TOOLS_PROBE"])

@@ -5,6 +5,7 @@ import { createHonoServer } from "@mastra/deployer/server";
 import type { ChannelSpec } from "../planning";
 import { createPlanner } from "./index";
 import { cancelOnce, cancelProviderReader, requireLiveQA } from "./qa-guards";
+import { nvidiaQARequest } from "./qa-nvidia";
 import { verifyDraftResult, verifyMissingDraft } from "./qa-results";
 import { createDeadline, withTimeout } from "./qa-timeout";
 
@@ -102,7 +103,7 @@ const gateway = Bun.serve({
         authorization: `Bearer ${key}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({ ...body, max_tokens: 2048 }),
+      body: JSON.stringify(nvidiaQARequest(body, phase === "D")),
       signal: upstream,
     });
     console.log("Provider HTTP", response.status);
@@ -136,7 +137,7 @@ const deadline = createDeadline(300000, () => {
 });
 async function fresh(
   client: MastraClient,
-  prompt = "Call composeShootPlan with only shootName Solara Swim and channels [shopify]. Omit all other optional fields; do not invent product references. After the result, return only JSON with status, budgetTotal (null if unavailable), and productRefs copied from the actual result. Never save.",
+  prompt = "Call composeShootPlan with only shootName Solara Swim and channels [shopify]. For every other field required by the transmitted schema, use null if nullable; otherwise omit optional fields. Do not invent product references. After the result, return only JSON with status, budgetTotal (null if unavailable), and productRefs copied from the actual result. Never save.",
 ) {
   const agent = (
     await getRemoteAgents({ mastraClient: client, resourceId: "resource" })
@@ -276,19 +277,41 @@ try {
   abortActive = () => {
     agent.abortRun();
   };
-  const running = agent.runAgent({}).catch((e) => {
-    if (e?.name !== "AbortError") throw e;
-  });
+  let toolAttempted = false;
+  const running = agent
+    .runAgent(
+      {},
+      {
+        onEvent: ({ event }) => {
+          if (event.type === "TOOL_CALL_START") toolAttempted = true;
+        },
+      },
+    )
+    .catch((e) => {
+      if (e?.name !== "AbortError") throw e;
+    });
   await withTimeout(
     Promise.race([
       readerStarted.promise,
       running.then(() => {
-        throw Error("Reader not reached");
+        throw Error(
+          toolAttempted
+            ? "Tool attempted but reader not reached"
+            : "Reader not reached",
+        );
       }),
     ]),
     50000,
     "Reader timeout",
-  );
+  ).catch((error: unknown) => {
+    if (
+      toolAttempted &&
+      error instanceof Error &&
+      error.message === "Reader timeout"
+    )
+      throw new Error("Tool attempted but reader not reached");
+    throw error;
+  });
   agent.abortRun();
   await withTimeout(readerStopped.promise, 3000, "Reader abort not observed");
   await withTimeout(running, 3000, "Run not settled");
@@ -371,6 +394,7 @@ try {
     "Missing draft contains invented values",
     "Final draft summary mismatch",
     "Reader not reached",
+    "Tool attempted but reader not reached",
     "Reader timeout",
     "Reader abort not observed",
     "Run not settled",
