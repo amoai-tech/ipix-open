@@ -189,7 +189,8 @@
       "credential": "any-provider",
       "maintainer": "first-party",
       "mark": "strands",
-      "webCreate": true
+      "webCreate": true,
+      "localInstall": false
     },
     {
       "id": "ag2",
