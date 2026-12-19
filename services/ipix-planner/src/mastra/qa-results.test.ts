@@ -55,6 +55,25 @@ test("wrong tool identity and duplicate results are rejected", () => {
   expect(() => verifyDraftResult([...events, events[1]], [[message]])).toThrow(
     "Duplicate valid structured drafts",
   );
+  expect(() =>
+    verifyDraftResult(
+      [...events, { ...events[1], content: "{}" }],
+      [[message]],
+    ),
+  ).toThrow("Duplicate structured draft results");
+  expect(
+    verifyDraftResult(
+      [
+        ...events,
+        {
+          type: "TOOL_CALL_RESULT",
+          toolCallId: "failed-call",
+          content: "{}",
+        },
+      ],
+      [[message]],
+    ),
+  ).toEqual(plan);
   expect(verifyDraftResult(events, [[message], [message]])).toEqual(plan);
 });
 test("missing-input summary cannot invent budget or products", () => {
