@@ -19,6 +19,8 @@ New iPix planning documents use a stable two-digit prefix and a descriptive keba
 | 08 | [Development workflow](development.md) | Operating rules — Linear, shared PRs, independent workstreams and safe integration. |
 | 09 | [OpenBot v1.2.7 upgrade](upgrade-v1.2.7.md) | Release evidence — recheck current pins and deployed revision. |
 | 10 | [Clean v1.2.2 foundation](clean-v122-foundation.md) | Historical foundation; not a current release instruction. |
+| 11 | Architecture integration guide (reserved) | Proposed in [PR #50](https://github.com/amoai-tech/ipix-open/pull/50). |
+| 12 | [Chief of Staff and fashion AI team](12-chief-of-staff-agent-plan.md) | Proposed — agent roles, shot/content planning, stakeholder journeys, native features, approvals and phased verification ([IPI-1541](https://linear.app/amo100/issue/IPI-1541)). |
 | 13 | [Production Planner compute core](13-planner-core.md) | Implemented draft service — private Mastra `production-planner`, deterministic compute and synthetic native-stream evidence; real readers, identity, approval/save, Chief of Staff handoff and staging remain unverified dependencies. |
 | 14 | [Roadmap V2 and progress tracker](14-roadmap-v2.md) | Historical delivery snapshot — IPI-1488; Dec 15, 2026, with Dec 16 evidence and Dec 18 addendum; Linear authoritative. |
 
