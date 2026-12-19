@@ -1,8 +1,8 @@
 {
   "version": "v1.2.25",
   "sourceBaseline": {
-    "version": "v1.2.7",
-    "commit": "843b8029f210eee732b52f9458e4b23582111d44"
+    "version": "v1.3.0",
+    "commit": "7165e4020aebaf0b17558483e682bba416cb10b2"
   },
   "releaseSourceCommit": "e0fd8e72519c9cd28cda3f15e1651a509e409dc2",
   "imageBuildCommit": null,
@@ -14,10 +14,10 @@
   "rollbackCompatible": false,
   "recovery": "restore-backup",
   "localSourceExceptions": {
-    "scripts/generate-app-config.ts": "11c192595cb325928c6ad429d8fb7feafff0a0c066e118640572377e82b4e807",
-    "shared/harnesses.json": "01a2aa27166a41573eaf99b2344fcaadeaa34f9608c4b79f9a0cdaf7fd85d3e9",
-    "shared/harnesses.ts": "1eb12b1b134fe95b9cf691cbf20ee555612d4e1eee3785f0013b6e2f3ec432e8",
-    "shared/model-lock.json": "12b3e354fba30eea6131740c26e9d75c54aba8622a7f400cb388f585086b1be6"
+    "scripts/generate-app-config.ts": "a9a23f6778b91f79c241b0c817d140ac06f78b5f34654a157ae7f2e6a3a9b91d",
+    "shared/harnesses.json": "458361063d161676861c5d2500da32337f98b5e6d1c7543faa27ccbd01535e57",
+    "shared/harnesses.ts": "f5b3c072428bfee9a248ff99c2fbc738faae38fd241a0c2f929012bd090e6948",
+    "shared/model-lock.json": "61cf96b982ae6b552ee6e3cf832ce936a2fd4e37ee5324ac9ac23b79969579c3"
   },
   "managedMastraCore": "1.82.0",
   "managedMastraCli": "1.38.0",
