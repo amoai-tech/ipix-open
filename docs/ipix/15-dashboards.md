@@ -157,7 +157,7 @@ MVP journey: select brand → review evidence → approve Brand DNA → draft ca
 | 5 | IPI-1496, IPI-1497 | Recovery, authenticated browser and Railway certification. STOP pilot if any required gate fails. |
 | 6 | Existing legacy dashboard tasks | Owner approves transfer and actual consumer scope; reuse proven shell, tools and data contracts. |
 
-No new dashboard epic needed. Reuse IPI-1549 for signed OpenBot and IPI-1550 for standalone Mastra; do not override managed pins. Parallelize platform, shell and Planner work on non-overlapping paths; follow development.md and issue-specific worktrees. No estimates are commitments until current code and dependencies are inspected.
+No new dashboard epic needed. Reuse IPI-1549 for signed OpenBot v1.2.25 and IPI-1514 for standalone Mastra compatibility, pins and upgrade automation, consistent with [document 11](11-openbot-postgres-supabase-mastra-plan.md). IPI-1550 is the subsequent standalone Mastra 1.91.0 release upgrade, blocked by IPI-1514 and IPI-1549; it does not replace foundation ownership. Do not override managed pins. Parallelize platform, shell and Planner work on non-overlapping paths; follow development.md and issue-specific worktrees. No estimates are commitments until current code and dependencies are inspected.
 
 ## 10. Implementation reference map
 
