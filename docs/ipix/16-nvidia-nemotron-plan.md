@@ -174,11 +174,13 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
 - **Live run (once, owner-authorized, synthetic data, ≤15 requests, 300 s deadline):**
   ```bash
   cd /home/sk/ipix-open-wt/ipi-1514-nvidia-certification   # existing worktree
-  env -i PATH="$PATH" HOME="$HOME" IPIX_LIVE_QA=1 \
-    NVIDIA_API_KEY="$(op read 'op://<vault>/<nvidia-item>/credential')" \
+  # The env file holds only a 1Password reference, never the key itself.
+  printf 'IPIX_LIVE_QA=1\nNVIDIA_API_KEY=op://<vault>/<nvidia-item>/credential\n' > /tmp/nvidia-qa.env
+  env -u NVIDIA_API_KEY -u OPENAI_API_KEY \
+    op run --env-file=/tmp/nvidia-qa.env -- \
     bun --no-env-file services/ipix-planner/src/mastra/nvidia-live.qa.ts
   ```
-  The 1Password item path is **NOT VERIFIED**; use the existing item the owner approved.
+  `op run` puts the key in the child's environment, not on the command line, so `ps` cannot show it. The 1Password item path is **NOT VERIFIED**; use the existing item the owner approved.
 - **PASS:** exit 0; phases A (tool call + exact result + grounded status), B (Stop during tool), C (fresh recovery), D (Stop during active model stream), E (recovery after model Stop) all print PASS; every request HTTP 200; no invalid tool arguments; result recorded with SHA in IPI-1514.
 - **Failure:** 403 → key or model access (check in NVIDIA dashboard, not by retrying). 429 → wait, one rerun only. Invalid arguments → fix tool description or profile, never weaken the schema. Two failed paid runs → stop and report.
 
@@ -196,8 +198,8 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
 - **References (REFERENCE/ADAPT):** OpenBot [agent-frameworks.md#run-on-this-openbots-models @ `e0fd8e72`](https://github.com/CopilotKit/OpenBot/blob/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/docs/agent-frameworks.md#run-on-this-openbots-models); [OpenBot agent-mastra @ `e0fd8e72`](https://github.com/CopilotKit/OpenBot/tree/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/agent-mastra) (ADAPT model route and error processor, not its process-wide token); installed `StreamErrorRetryProcessor` from `@mastra/core/processors` 1.89.0; [AG-UI Mastra README @ `96caee88`](https://github.com/ag-ui-protocol/ag-ui/blob/96caee88f5e441d4901d626b5d199a3e9de7c667/integrations/mastra/typescript/README.md).
 - **Do:**
   1. Declare `openbot.modelGateway` v1 next to `registerMastraRunGuidanceCapabilities(plannerId)`.
-  2. Read the `OpenBot model route` context entry server-side into `grant.gateway` (token + model); accept only a fixed, configured HTTPS gateway root and call exactly `/v1/chat/completions`, no redirects.
-  3. Renew once on `401` + `x-openbot-pass: expired`; stop on `403 openbot_connected_bot_off`.
+  2. Read the `OpenBot model route` context entry server-side into `grant.gateway` (token + model). The Planner keeps its own configured HTTPS gateway root. It compares the route's `url` with that root and refuses the run if they differ; it never uses the route's `url` as the address. Call exactly `<configured root>/v1/chat/completions`, no redirects.
+  3. Renew once on `401` + `x-openbot-pass: expired` by posting to `<configured root>/pass`; stop on `403 openbot_connected_bot_off`.
   4. Add `errorProcessors: [new StreamErrorRetryProcessor({ maxRetries: 0 })]`; map failures to `RUN_ERROR` metadata (`refusalKind`, `retryCount: 0`).
   5. Keep `createPlanner(() => null)` as the default export until T5 lands.
 - **Don't:** accept a URL from the request, forward the route token anywhere but the gateway, or send internal tokens to NVIDIA.
