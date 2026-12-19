@@ -24,6 +24,7 @@ New iPix planning documents use a stable two-digit prefix and a descriptive keba
 | 13 | [Production Planner compute core](13-planner-core.md) | Implemented draft service — private Mastra `production-planner`, deterministic compute and synthetic native-stream evidence; real readers, identity, approval/save, Chief of Staff handoff and staging remain unverified dependencies. |
 | 14 | [Roadmap V2 and progress tracker](14-roadmap-v2.md) | Historical delivery snapshot — IPI-1488; Dec 15, 2026, with Dec 16 evidence, Dec 18 addendum and Dec 19 update; Linear authoritative. |
 | 15 | [AI-native dashboards](15-dashboards.md) | Proposed — shared dashboard foundation and fourteen module plans; IPI-1509/1508; [PR #57](https://github.com/amoai-tech/ipix-open/pull/57), source snapshot 2026-12-16. |
+| 16 | [Secure customer and Mastra pilot](16-secure-customer-mastra-pilot.md) | Proposed execution roadmap — IPI-1553; security gates, evidence and tracker, 2026-12-19. |
 
 The owner accepted the dedicated Planner destination `services/ipix-planner/` on 2026-12-07 (IPI-1489). The ADR, engineering rules and Mastra skill record the same decision; implementation, independent review, identity, memory and tool isolation remain separate gates. Keep config/ipix/ canonical and upstream examples unchanged. OpenBot owns its operational database; Supabase owns business records and membership. No approved schema, customer-data transfer or hosted migration is implied by a merged plan.
 
@@ -68,7 +69,7 @@ Use [live Linear](https://linear.app/amo100/view/ipix-open-e511a4531c9d) for req
 
 ## 5. Maintain this index
 
-- Add new numbered planning docs using the next unused navigation number that no merged document or open PR claims (11–13 are merged; 14 is reserved by PR #58 and 15 by PR #57; next candidate 16, recheck live inventory), with purpose, status, owner, source snapshot and exact reference links. Maintain one canonical document per topic.
+- Add new numbered planning docs using the next unused navigation number that no merged document or open PR claims (11–13 are merged; 14 is reserved by PR #58 and 15 by PR #57; 16 is the secure customer pilot roadmap; next candidate 17, recheck live inventory), with purpose, status, owner, source snapshot and exact reference links. Maintain one canonical document per topic.
 - Add or move links in the same PR; preserve compatibility paths and all external references. Numbered navigation is preferred over renaming a stable runbook.
 - Classify current policy, proposed plan, historical evidence and runtime status. Use current Linear and GitHub rather than duplicating stale task status. Refresh the feature catalog only when a release changes a relevant capability.
 - Validate tracked relative links, code fences and staged whitespace; preserve upstream docs, avoid publishing credentials/customer records or local-only notes. Root README onboarding remains owned by its existing PR.
