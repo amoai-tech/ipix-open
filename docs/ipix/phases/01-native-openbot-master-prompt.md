@@ -37,7 +37,7 @@ Do not rebuild functionality that OpenBot, CopilotKit, Mastra or existing iPix m
 
 - Documentation: [https://github.com/amoai-tech/ipix-open/tree/main/docs/ipix](https://github.com/amoai-tech/ipix-open/tree/main/docs/ipix)
 
-- Documentation index: [https://github.com/amoai-tech/ipix-open/blob/main/docs/README.md](https://github.com/amoai-tech/ipix-open/blob/main/docs/README.md)
+- Documentation index: [https://github.com/amoai-tech/ipix-open/blob/main/docs/ipix/README.md](https://github.com/amoai-tech/ipix-open/blob/main/docs/ipix/README.md)
 
 - Linear: [https://linear.app/amo100/view/ipix-open-e511a4531c9d](https://linear.app/amo100/view/ipix-open-e511a4531c9d)
 
@@ -580,13 +580,7 @@ Load only relevant skills. Do not install unnecessary tools.
 
 ## 16. Documentation deliverable
 
-Review existing files under `docs/ipix/` before selecting the destination.
-
-Update the existing canonical roadmap if appropriate.
-
-Otherwise, create:
-
-`docs/ipix/core-mvp-advanced-roadmap.md`
+Update the canonical roadmap at `docs/ipix/02-openbot-implementation-roadmap.md`. If unsuitable, stop and report rather than create a competing roadmap.
 
 Include:
 
