@@ -29,7 +29,6 @@ export function nativeRouteMatches(
       : undefined;
   const configuredRoot = normalizedGatewayRoot(root.href);
   return (
-    route.via === "openai" &&
     routeRoot !== undefined &&
     routeRoot === configuredRoot &&
     root.pathname.replace(/\/$/, "").endsWith("/api/model-provider") &&
@@ -55,6 +54,7 @@ export function scopedGatewayFetch(
 ) {
   const prefix = root.href.replace(/\/+$/, "");
   let token = initial;
+  let generation = 0;
   let renewing: Promise<string | undefined> | undefined;
   async function renew(signal: AbortSignal) {
     if (!refresh) return undefined;
@@ -68,9 +68,9 @@ export function scopedGatewayFetch(
       await response.body?.cancel();
       return undefined;
     }
-    const body = (await response.json().catch(() => undefined)) as {
-      token?: unknown;
-    };
+    const body = (await response.json().catch(() => undefined)) as
+      | { token?: unknown }
+      | undefined;
     return typeof body?.token === "string" &&
       body.token.length > 0 &&
       body.token.length <= 16000 &&
@@ -94,6 +94,7 @@ export function scopedGatewayFetch(
       });
     };
     const sent = token;
+    const sentGeneration = generation;
     const response = await send(sent);
     if (
       response.status !== 401 ||
@@ -103,11 +104,14 @@ export function scopedGatewayFetch(
     )
       return response;
     signal.throwIfAborted();
-    if (token === sent) {
+    if (generation === sentGeneration) {
       renewing ??= renew(signal)
         .catch(() => undefined)
         .then((fresh) => {
-          if (fresh) token = fresh;
+          if (fresh) {
+            token = fresh;
+            generation += 1;
+          }
           return fresh;
         })
         .finally(() => {

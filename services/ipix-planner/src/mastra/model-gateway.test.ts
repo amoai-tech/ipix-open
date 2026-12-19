@@ -38,9 +38,9 @@ for (const status of [401, 403, 502]) {
   test(`no renewal for ordinary HTTP ${status}`, async () => {
     let calls = 0;
     const mock = Object.assign(
-      async () => {
+      () => {
         calls++;
-        return new Response(null, { status });
+        return Promise.resolve(new Response(null, { status }));
       },
       { preconnect: fetch.preconnect },
     );
@@ -58,16 +58,20 @@ for (const status of [401, 403, 502]) {
 test("expired pass renews once and carries new token to later calls", async () => {
   const calls: string[] = [];
   const mock = Object.assign(
-    async (input: RequestInfo | URL, init?: RequestInit) => {
+    (input: RequestInfo | URL, init?: RequestInit) => {
       expect(init?.redirect).toBe("error");
-      calls.push(`${input} ${new Headers(init?.headers).get("authorization")}`);
+      const url = input instanceof Request ? input.url : String(input);
+      calls.push(`${url} ${new Headers(init?.headers).get("authorization")}`);
       if (calls.length === 1)
-        return new Response(null, {
-          status: 401,
-          headers: { "x-openbot-pass": "expired" },
-        });
-      if (calls.length === 2) return Response.json({ token: "fresh-fixture" });
-      return new Response(null, { status: 200 });
+        return Promise.resolve(
+          new Response(null, {
+            status: 401,
+            headers: { "x-openbot-pass": "expired" },
+          }),
+        );
+      if (calls.length === 2)
+        return Promise.resolve(Response.json({ token: "fresh-fixture" }));
+      return Promise.resolve(new Response(null, { status: 200 }));
     },
     { preconnect: fetch.preconnect },
   );
@@ -149,9 +153,9 @@ test("malformed renewal fails without replay", async () => {
 test("separate runs retain separate credentials", async () => {
   const seen: string[] = [];
   const mock = Object.assign(
-    async (_input: RequestInfo | URL, init?: RequestInit) => {
+    (_input: RequestInfo | URL, init?: RequestInit) => {
       seen.push(new Headers(init?.headers).get("authorization") ?? "");
-      return new Response(null);
+      return Promise.resolve(new Response(null));
     },
     { preconnect: fetch.preconnect },
   );

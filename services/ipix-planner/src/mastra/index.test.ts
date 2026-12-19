@@ -15,6 +15,56 @@ import { verifyDraftResult } from "./qa-results";
 const headers = { authorization: "Bearer fixture-key" };
 const stream = `/api/agents/${plannerId}/stream`;
 
+function renewalGateway(seen: string[]) {
+  return Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req) {
+      const url = new URL(req.url);
+      if (
+        req.method === "POST" &&
+        url.pathname === "/api/model-provider/pass"
+      ) {
+        if (req.headers.get("authorization") !== "Bearer refresh-fixture")
+          return new Response(null, { status: 403 });
+        return Response.json({ token: "fresh-fixture" });
+      }
+      if (
+        req.method !== "POST" ||
+        url.pathname !== "/api/model-provider/v1/chat/completions"
+      )
+        return new Response(null, { status: 404 });
+      const authorization = req.headers.get("authorization") ?? "";
+      seen.push(authorization);
+      const body = await req.json();
+      if (authorization === "Bearer fixture")
+        return new Response(null, {
+          status: 401,
+          headers: { "x-openbot-pass": "expired" },
+        });
+      if (authorization !== "Bearer fresh-fixture")
+        return new Response(null, { status: 403 });
+      const frame = (choice: object) =>
+        `data: ${JSON.stringify({
+          id: "fixture",
+          created: 1,
+          model: body.model,
+          object: "chat.completion.chunk",
+          choices: [{ index: 0, ...choice }],
+        })}\n\n`;
+      return new Response(
+        frame({
+          delta: { role: "assistant", content: "Draft received" },
+          finish_reason: null,
+        }) +
+          frame({ delta: {}, finish_reason: "stop" }) +
+          "data: [DONE]\n\n",
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+  });
+}
+
 test("oversized request is rejected before the authorizer can read its body", async () => {
   const old = process.env.BOT_KEY;
   process.env.BOT_KEY = "fixture-key";
@@ -593,53 +643,7 @@ test("advertises the native model gateway only when its fixed gateway is configu
 test("native route uses the fixed gateway and renews an expired pass once through middleware", async () => {
   const old = process.env.BOT_KEY;
   const seen: string[] = [];
-  const gateway = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    async fetch(req) {
-      const url = new URL(req.url);
-      if (
-        req.method === "POST" &&
-        url.pathname === "/api/model-provider/pass"
-      ) {
-        if (req.headers.get("authorization") !== "Bearer refresh-fixture")
-          return new Response(null, { status: 403 });
-        return Response.json({ token: "fresh-fixture" });
-      }
-      if (
-        req.method !== "POST" ||
-        url.pathname !== "/api/model-provider/v1/chat/completions"
-      )
-        return new Response(null, { status: 404 });
-      const authorization = req.headers.get("authorization") ?? "";
-      seen.push(authorization);
-      const body = await req.json();
-      if (authorization === "Bearer fixture")
-        return new Response(null, {
-          status: 401,
-          headers: { "x-openbot-pass": "expired" },
-        });
-      if (authorization !== "Bearer fresh-fixture")
-        return new Response(null, { status: 403 });
-      const frame = (choice: object) =>
-        `data: ${JSON.stringify({
-          id: "fixture",
-          created: 1,
-          model: body.model,
-          object: "chat.completion.chunk",
-          choices: [{ index: 0, ...choice }],
-        })}\n\n`;
-      return new Response(
-        frame({
-          delta: { role: "assistant", content: "Draft received" },
-          finish_reason: null,
-        }) +
-          frame({ delta: {}, finish_reason: "stop" }) +
-          "data: [DONE]\n\n",
-        { headers: { "content-type": "text/event-stream" } },
-      );
-    },
-  });
+  const gateway = renewalGateway(seen);
   let server: ReturnType<typeof Bun.serve> | undefined;
   try {
     process.env.BOT_KEY = "fixture-key";
