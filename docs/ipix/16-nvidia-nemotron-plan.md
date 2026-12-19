@@ -1,0 +1,329 @@
+# 16 — NVIDIA Nemotron for the iPix Production Planner
+
+- **Goal:** one NVIDIA model and one complete fashion workflow working reliably before any advanced feature.
+- **Model:** `nvidia/nemotron-3.5-lightning-30b-a3b` on NVIDIA's hosted API.
+- **Workflow:** a producer asks for a swimwear shoot, the private Mastra `production-planner` calls `composeShootPlan`, streams a draft with real calculated costs, asks for anything missing, can be stopped, and saves nothing until a person approves the exact revision.
+- **Status:** Proposed plan. Snapshot 2026-12-19 at `main` `b5c87f2af`. Linear stays the task authority; this document maps to existing tasks and PRs and creates no new ones.
+- **Owners:** [IPI-1552](https://linear.app/amo100/issue/IPI-1552) (Planner service and gateway), [IPI-1514](https://linear.app/amo100/issue/IPI-1514) (NVIDIA certification), epic [IPI-1553](https://linear.app/amo100/issue/IPI-1553).
+
+> **Where this file lives.** The request named `docs/ipix/mastra/`, but that folder does not exist on `main` or any open branch. This plan follows the established `docs/ipix/NN-kebab-name.md` convention (next free number 16) and is listed in the [index](README.md).
+
+## 1. Executive summary and verified status
+
+**In one sentence:** NVIDIA already answers, streams and calls the Planner tool in local QA; what is missing is a passing, repeatable certification (PR #62) and the production path where OpenBot, not the Planner, holds the NVIDIA key and the customer identity.
+
+Think of it like a new kitchen supplier. We have tasted the ingredients in the test kitchen (local QA runs worked). We have not yet put them on the restaurant menu (signed-in customers on staging), because the front door (customer identity) is not finished.
+
+**Fastest safe path:** finish PR #61 → fix and certify PR #62 with one bounded live run → wire the OpenBot model gateway into the existing Planner → verify on staging with synthetic data. Customer data waits for the identity gate (IPI-1504/1492).
+
+### What was checked for this plan
+
+| Item | Evidence (this review) | Result |
+| --- | --- | --- |
+| Planner tests on `main` | `bun install --frozen-lockfile && bun test src` in `services/ipix-planner` | **PASS** 45/45, 228 assertions |
+| Planner tests on PR #62 head `0ff4f731` (includes PR #61) | same commands | **PASS** 64/64, 280 assertions |
+| TypeScript on PR #62 head | `bunx tsc -p services/ipix-planner/tsconfig.json` | **NOT VERIFIED** — this container lacks root `bun` types (`TS2688`); CI "format, lint, types" passed |
+| PR #61 CI `04fc564e` | GitHub check runs | Codacy, lint/types, 5 test shards, Chromium **PASS**; WebKit and desktop setup window **pending** |
+| PR #62 CI `0ff4f731` | GitHub check runs | lint/types, changed tests **PASS**; Codacy **action required**; browser jobs pending |
+| PR #62 review threads | `pulls/62/ccr/review_threads` | 2 unresolved (Autosana: deadline reported as unrelated failure, line 380; request-budget assertion lost in gateway handler, line 96) |
+| Railway staging | Railway deployments | `ipix-planner` and `ipix-open-staging` both **SUCCESS** at `b5c87f2af` (07:35 and 08:46 UTC) |
+| Installed versions | `services/ipix-planner/package.json` + lock | Mastra Core 1.89.0, CLI 1.43.0, `@ag-ui/mastra` 2.1.0, `@ai-sdk/openai` 4.0.109, Zod 4.6.7, Bun 1.4.3 pin |
+| NVIDIA hosted API | [API reference](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference), read 2026-12-19 | See §3 |
+| Production provider | Not inspected (variable values are secrets) | **NOT VERIFIED**. Project notes say the owner switched production to NVIDIA under PR #48; PR #48 itself says production chat was refused for its key. Do not change production in this plan. |
+
+### Earlier evidence recorded in Linear (not re-run here)
+
+- IPI-1514: two live QA runs exit 0 (6–7 real NVIDIA requests, HTTP 200): native tool call, exact tool result, tool cancellation and recovery, role/tool guidance exactly once per model call.
+- IPI-1514: later runs **FAILED** — phase C (invalid optional tool fields, HTTP 502, draft mismatch) and phase D ("Provider reader cancellation failed"). The tool description fix in PR #61 targets the first; PR #62 targets the second.
+- IPI-1552: staging health 200, anonymous discovery 401, service-only run 403 (fail-closed `createPlanner(() => null)`).
+
+### Verified gaps
+
+1. **No production model path.** `createPlanner(() => null)` (`services/ipix-planner/src/mastra/index.ts:548`) has no authorizer and no gateway URL, so every live run is 403 by design.
+2. **The Planner does not declare `openbot.modelGateway`.** Only run guidance is registered (`index.ts:541`). Without it OpenBot never sends the model route.
+3. **Retry ownership is half done.** `maxRetries: 0` is set (`index.ts:458`), but OpenBot's guide also requires a `StreamErrorRetryProcessor` with `maxRetries: 0` in `errorProcessors`. It is installed (`@mastra/core/dist/processors/index.d.ts:930`) and not used.
+4. **QA profile breaks the hosted API range.** PR #62 `qa-nvidia.ts:14` sends `temperature: 0` for the non-thinking profile; the hosted reference says temperature must be **greater than 0** (max 1). Use a small positive value or omit it.
+5. **Customer identity is not wired** (IPI-1504 Todo, IPI-1492 In Review). This blocks real data, not the NVIDIA work.
+
+### Unnecessary complexity to avoid
+
+- PR #48 (personal NVIDIA keys, provider picker) — **deferred**. It is about chat for every Bot, not the Planner.
+- No new SDK: keep `@ai-sdk/openai` `.chat()`; do not add `@ai-sdk/openai-compatible`, LangChain or the NVIDIA SDK.
+- No new gateway, Railway service, database, memory store or second Planner.
+- No self-hosted NIM. Hosted API parameters are not assumed to match NIM.
+
+## 2. Core architecture
+
+Two paths, used in order:
+
+- **QA path (now):** a loopback relay inside `nvidia-live.qa.ts` calls NVIDIA directly with a 1Password key. Synthetic data only. Proves the model, tools, streaming and Stop.
+- **Product path (next):** OpenBot keeps the NVIDIA key. The Planner declares `openbot.modelGateway`; OpenBot sends a short-lived token and the gateway URL in the `OpenBot model route` context entry; the Planner calls `<url>/v1/chat/completions`. The Planner never sees the NVIDIA key.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant P as Producer (browser)
+  participant O as OpenBot (CopilotKit UI)
+  participant M as Private Mastra Planner
+  participant G as OpenBot model gateway
+  participant N as NVIDIA hosted API
+  participant S as Supabase (RLS)
+  P->>O: "Plan a Shopify swimwear shoot"
+  O->>M: AG-UI run + signed run assertion + model route (Bot Key)
+  M->>S: Verify actor and current membership
+  alt Denied
+    M-->>O: 403 before any model call
+  else Allowed
+    M->>G: chat/completions (route token, stream)
+    G->>N: Nemotron Lightning (OpenBot's NVIDIA key)
+    N-->>G: text deltas + tool call
+    G-->>M: stream
+    M-->>O: TEXT_MESSAGE_* and TOOL_CALL_START/ARGS/END
+    M->>S: Authorized reads (channel specs, shot references)
+    M-->>O: TOOL_CALL_RESULT (validated ShootPlan)
+    M->>G: continuation with the exact tool result
+    G->>N: continuation
+    N-->>M: final draft text
+    M-->>O: RUN_FINISHED (draft only, no save)
+    P->>O: Approve exact revision
+    O->>S: Idempotent save (IPI-1495), never from the model
+  end
+  Note over P,M: Stop aborts the run, the tool readers and the upstream fetch
+```
+
+## 3. NVIDIA configuration reference
+
+Source: hosted [API reference](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference) and [model card](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b), read 2026-12-19 (card updated 2026-08-11).
+
+| Setting | Hosted API value | Where it goes in iPix | Status |
+| --- | --- | --- | --- |
+| Endpoint | `POST https://integrate.api.nvidia.com/v1/chat/completions` | QA: `ENDPOINT` in `nvidia-live.qa.ts`. Product: OpenBot shared provider, never the Planner | Verified (docs + QA runs) |
+| Auth | `Authorization: Bearer $NVIDIA_API_KEY` (`nvapi-` prefix) | QA: `NVIDIA_API_KEY` from 1Password, one process only. Product: OpenBot's Railway variable | Verified |
+| Model | `nvidia/nemotron-3.5-lightning-30b-a3b` | QA: `model` constant. Product: OpenBot model choice → `openbotModel.model` | Verified |
+| `temperature` | default 1, range (0, 1] | Recommended 1.0 with thinking; for tool calls try 0.6 (assumption, measure in §6 T3) | **Gap:** PR #62 sends 0 |
+| `top_p` | default 0.95, range (0, 1] | Keep 0.95; NVIDIA advises not to change both | Verified docs |
+| `max_tokens` | default 16384, 1–32768 | 4096 non-thinking, 8192 thinking (PR #62) | Verified docs |
+| Thinking on/off | `chat_template_kwargs.enable_thinking` (true/false) | QA profile only for now | Verified docs; product path **NOT VERIFIED** (does the gateway pass it?) |
+| `reasoning_budget` | default 16384, −1…32768; `chat_template_kwargs.reasoning_budget` wins if both set | 4096 when thinking | Verified docs |
+| Reasoning output | `message.reasoning_content` / delta | Not shown to users yet (advanced) | NOT VERIFIED with AI SDK 4.0.109 |
+| `seed` | default 42 | Leave default | Verified docs |
+| `stream` | default true, SSE ending `data: [DONE]` | Always stream | Verified (QA) |
+| Tools | Not listed in the 9 documented body fields; model trained for tool calling | OpenAI `tools` format via AI SDK | Works in live QA; not in hosted docs — keep certifying |
+| Context | up to 1M tokens | Planner bounds requests at 256 KB (`MAX_REQUEST_BODY_BYTES`) | Verified |
+| Licence | OpenMDW 1.1; trial under NVIDIA API Trial Terms | Confirm paid/production terms before customers | **Open question** |
+
+**Gateway (product path) settings** — from [OpenBot agent-frameworks.md @ `e0fd8e72`](https://github.com/CopilotKit/OpenBot/blob/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/docs/agent-frameworks.md#run-on-this-openbots-models):
+
+| Setting | Value |
+| --- | --- |
+| Capability | `custom["openbot.modelGateway"] = { "version": 1 }` |
+| Admin switch | **Use this OpenBot's models** on the Bot's Setup (off by default; changing the Bot address turns it off) |
+| Route | context entry `OpenBot model route`: `{ via, token, refresh, policy, url }`; call `<url>/v1/chat/completions` with `token` |
+| Renewal | only on `401` + `x-openbot-pass: expired`: `POST <url>/pass` with `refresh`, retry once; never past 2 hours |
+| Switch off | `403 openbot_connected_bot_off` — stop, do not retry |
+| Retries | gateway retries (up to 10 with backoff); Planner sets `maxRetries: 0` **and** `StreamErrorRetryProcessor({ maxRetries: 0 })` |
+| Errors | emit `RUN_ERROR` with `metadata.refusalKind` / `retryCount: 0` so OpenBot owns retries |
+
+## 4. Required versus optional
+
+| Required now (P0) | Optional later (§7) |
+| --- | --- |
+| One model, hosted API, streaming | Showing reasoning to users |
+| `composeShootPlan` tool call → result → continuation | Thinking vs non-thinking per request |
+| Calculated budget from the tool, never from the model | Rich generative UI cards (IPI-1508) |
+| Ask for missing rates / products | Memory and context tuning |
+| Stop, timeout, bounded retry, recovery | Token and cost dashboards |
+| Trusted identity, tenant isolation (Maaji ≠ Agua Bendita) | Benchmarks and evals |
+| Exact-revision approval and one save | Provider switching / fallback (PR #48) |
+| Sanitized errors, latency, health | Multi-agent workflows (IPI-1541) |
+
+**Tools in use (no new ones):** Bun, Mastra Core + CLI, `@ag-ui/mastra`, `@ai-sdk/openai`, Zod, OpenBot/CopilotKit UI, Supabase, Railway, 1Password CLI (`op`), GitHub CI, Codacy.
+
+## 5. Dependency-ordered tasks
+
+Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read only · **CUSTOM** new code (avoid).
+
+### T1 — Land the core Planner QA (PR #61, IPI-1552)
+
+- **Purpose:** a reliable base. Example: a fictional brand asks for Shopify shots; the tool runs once and the draft reports missing looks instead of inventing them.
+- **Current / gap:** CI green except WebKit and desktop setup window (pending). One open review thread per project notes.
+- **Files:** `services/ipix-planner/src/mastra/{index.ts,qa-guards.ts,qa-results.ts,qa-timeout.ts}` and tests. Reuse: existing.
+- **Do:** wait for browser jobs, resolve valid findings, get human approval of the exact head. **Don't:** add NVIDIA code here.
+- **Test:**
+  ```bash
+  bun install --frozen-lockfile
+  (cd services/ipix-planner && bun install --frozen-lockfile && bun test src && bun run build)
+  bunx tsc -p services/ipix-planner/tsconfig.json
+  bun --no-env-file test agent-mastra/src/mastra/index.test.ts
+  ```
+- **PASS:** all required checks green on the exact head; reviewer approval of that head; merged SHA recorded in IPI-1552.
+- **Rollback:** revert the merge commit; no schema or deployment change.
+
+### T2 — Fix and certify NVIDIA QA (PR #62, IPI-1514) — depends on T1
+
+- **Purpose:** prove the real model, not a mock. Example: "Solara Swim" swimwear shoot, Shopify only.
+- **Current / gap:** 2 open Autosana threads, Codacy action required, `temperature: 0` out of range, earlier live failures in phases C and D.
+- **Files:** `services/ipix-planner/src/mastra/{nvidia-live.qa.ts,qa-nvidia.ts,qa-nvidia.test.ts}`.
+- **Reference:** [NVIDIA API reference](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference) (REFERENCE); OpenBot `agent-frameworks.md#errors-and-retries` @ `e0fd8e72` (REFERENCE).
+- **Do (ADAPT):**
+  1. Change the non-thinking profile to a positive temperature (for example 0.6) or omit it; add a unit test that rejects 0.
+  2. Report deadline expiry as "Deadline exceeded" (thread at line 380) and surface the request-budget breach as its own label (thread at line 96).
+  3. Read the actual Codacy findings and fix the valid ones.
+  4. After T1 merges, retarget PR #62 to `main` and check the diff is still the three files.
+- **Don't:** use this relay in production, load a project `.env`, print the key or run it in CI.
+- **Live run (once, owner-authorized, synthetic data, ≤15 requests, 300 s deadline):**
+  ```bash
+  cd /home/sk/ipix-open-wt/ipi-1514-nvidia-certification   # existing worktree
+  env -i PATH="$PATH" HOME="$HOME" IPIX_LIVE_QA=1 \
+    NVIDIA_API_KEY="$(op read 'op://<vault>/<nvidia-item>/credential')" \
+    bun --no-env-file services/ipix-planner/src/mastra/nvidia-live.qa.ts
+  ```
+  The 1Password item path is **NOT VERIFIED**; use the existing item the owner approved.
+- **PASS:** exit 0; phases A (tool call + exact result + grounded status), B (Stop during tool), C (fresh recovery), D (Stop during active model stream), E (recovery after model Stop) all print PASS; every request HTTP 200; no invalid tool arguments; result recorded with SHA in IPI-1514.
+- **Failure:** 403 → key or model access (check in NVIDIA dashboard, not by retrying). 429 → wait, one rerun only. Invalid arguments → fix tool description or profile, never weaken the schema. Two failed paid runs → stop and report.
+
+### T3 — Pick the model parameters — part of T2
+
+- **Purpose:** steady tool calls. Example: the model must send `channels: ["shopify"]` and nothing invented.
+- **Do:** run the existing `qa-nvidia.test.ts` profiles; in the single live run compare non-thinking (tool steps) against thinking (final text) only if the budget allows. Record temperature, top_p, max_tokens and thinking per phase.
+- **PASS:** zero schema rejections across phases A–E. **Not required:** a benchmark (see §7).
+
+### T4 — Native model gateway in the existing Planner (IPI-1552 step 4) — depends on T1; parallel with T2
+
+- **Purpose:** the Planner uses OpenBot's NVIDIA connection with no key of its own.
+- **Current / gap:** gaps 1–3 in §1. `PlannerGrant.gateway` (`index.ts:34`) and `resolveGatewayEndpoint` (`index.ts:386`) already exist — reuse them.
+- **Files:** `services/ipix-planner/src/mastra/index.ts` (+ `index.test.ts`).
+- **References (REFERENCE/ADAPT):** OpenBot [agent-frameworks.md#run-on-this-openbots-models @ `e0fd8e72`](https://github.com/CopilotKit/OpenBot/blob/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/docs/agent-frameworks.md#run-on-this-openbots-models); [OpenBot agent-mastra @ `e0fd8e72`](https://github.com/CopilotKit/OpenBot/tree/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/agent-mastra) (ADAPT model route and error processor, not its process-wide token); installed `StreamErrorRetryProcessor` from `@mastra/core/processors` 1.89.0; [AG-UI Mastra README @ `96caee88`](https://github.com/ag-ui-protocol/ag-ui/blob/96caee88f5e441d4901d626b5d199a3e9de7c667/integrations/mastra/typescript/README.md).
+- **Do:**
+  1. Declare `openbot.modelGateway` v1 next to `registerMastraRunGuidanceCapabilities(plannerId)`.
+  2. Read the `OpenBot model route` context entry server-side into `grant.gateway` (token + model); accept only a fixed, configured HTTPS gateway root and call exactly `/v1/chat/completions`, no redirects.
+  3. Renew once on `401` + `x-openbot-pass: expired`; stop on `403 openbot_connected_bot_off`.
+  4. Add `errorProcessors: [new StreamErrorRetryProcessor({ maxRetries: 0 })]`; map failures to `RUN_ERROR` metadata (`refusalKind`, `retryCount: 0`).
+  5. Keep `createPlanner(() => null)` as the default export until T5 lands.
+- **Don't:** accept a URL from the request, forward the route token anywhere but the gateway, or send internal tokens to NVIDIA.
+- **Test:** loopback gateway fixture in `index.test.ts` for: success, expired → one renewal, generic 401 → no renewal, 403 off → stop, 429 → one `RUN_ERROR`, Stop mid-stream cancels the fetch.
+- **PASS:** focused tests and build pass; no credential in logs; CI green.
+- **Rollback:** revert the PR; the default export still denies every run.
+
+### T5 — Trusted identity and tenant isolation (IPI-1504 → IPI-1492 → IPI-1494) — blocks real data
+
+- **Purpose:** Maaji's producer can never read Agua Bendita's shots.
+- **Current / gap:** IPI-1552 STOP note: the signed run assertion's issuer, keys, audience and replay rules are not yet verified.
+- **Do:** follow the existing IPI-1504/1492 plans; ADAPT `Authorize`/`PlannerGrant`; real readers through existing `list_shoot_references` RPC.
+- **PASS:** two genuine QA accounts (IPI-1505); foreign brand, revoked member, forged assertion and Bot-Key-only requests denied **before** any model call.
+
+### T6 — Staging certification (IPI-1542 / IPI-1497) — depends on T2, T4, T5
+
+- **Do:** deploy only through the existing Railway GitHub flow with Wait for CI; admin turns on **Use this OpenBot's models** for the Planner Bot in staging (approval needed); run §6 tests in the browser.
+- **Check:** Railway deployment SHA equals merged SHA; `GET /health` 200; anonymous `/api/agents` 401; sanitized logs show model id, latency and status only.
+- **Rollback:** Railway rollback to the last good deployment; turn the admin switch off.
+
+### T7 — Approval and save (IPI-1495 / IPI-1551) — depends on T5
+
+- Save only the exact approved revision once; rejection writes nothing. Not NVIDIA-specific; listed so the journey is complete.
+
+## 6. Tests and acceptance
+
+### Feature tests (synthetic fixtures first)
+
+| # | Feature | Real-world test | Mock (CI) | Live QA (T2) | Staging (T6) |
+| --- | --- | --- | --- | --- | --- |
+| F1 | Chat | "Write a swimwear campaign brief for Solara Swim" | ✓ | ✓ | ✓ |
+| F2 | Streaming | Text appears word by word, no long blank wait | ✓ | ✓ | ✓ |
+| F3 | Tool call | `composeShootPlan` returns a Shopify shoot plan | ✓ | ✓ | ✓ |
+| F4 | Budget | Total equals tool output (fixture: USD 4,440 + 444 = 4,884); text quotes the same numbers | ✓ | ✓ | ✓ |
+| F5 | Missing info | No rates → asks for rates; status `needs_input` | ✓ | ✓ | ✓ |
+| F6 | Continuation | After the result, the model refines the draft using it | ✓ | ✓ | ✓ |
+| F7 | Stop | Stop mid-answer; no later reads | ✓ | ✓ | ✓ |
+| F8 | Recovery | New request succeeds right after Stop | ✓ | ✓ | ✓ |
+| F9 | Isolation | Maaji session cannot see Agua Bendita data | — | — | ✓ (after T5) |
+| F10 | Approval | Only the approved revision is saved, once | — | — | ✓ (after T7) |
+
+### Success checklist
+
+- [ ] Frozen dependency installation passes (root and `services/ipix-planner`).
+- [ ] TypeScript, lint and build pass.
+- [ ] Core Mastra regression tests pass.
+- [ ] Required GitHub CI and Codacy pass.
+- [ ] Native NVIDIA authentication and inference work.
+- [ ] Streaming and tool-result continuation work.
+- [ ] Structured results match actual tool output.
+- [ ] Stop, timeout, bounded retries and recovery work.
+- [ ] No unintended provider fallback.
+- [ ] Trusted customer identity and tenant isolation pass.
+- [ ] Human approval and exact-revision persistence pass.
+- [ ] Railway staging health, deployed commit and logs verified.
+- [ ] Complete authenticated customer journey works.
+
+Order: deterministic tests → one bounded live NVIDIA run → authenticated staging. Never use real customer data or expose credentials before T5 passes.
+
+## 7. Advanced features — deferred
+
+| Feature | Business value | Depends on | Effort | Needed now? |
+| --- | --- | --- | --- | --- |
+| Show reasoning events | Producers see "why" | T6; AI SDK support for `reasoning_content` | Medium | No |
+| Thinking vs non-thinking profiles | Faster tool steps, better final text | T3 data | Low | Only if T3 shows a need |
+| Generative UI cards | Editable shot cards | IPI-1508, T6 | High | No |
+| Context / memory tuning | Lower cost on long chats | Real usage data | Medium | No (1M context, 256 KB cap) |
+| Token and cost monitoring | Budget control | Gateway usage data | Low–Medium | After pilot |
+| Benchmarks and evals | Pick best model | Fixtures from §6 | Medium | No |
+| Provider switching / fallback | Resilience | PR #48 (deferred) | High | No — fallback hides failures |
+| Multi-agent (Chief of Staff) | One front door | IPI-1541 | High | No |
+
+## 8. PR and Linear mapping
+
+| Task | Linear | PR | Notes |
+| --- | --- | --- | --- |
+| T1 core QA | IPI-1552 | [#61](https://github.com/amoai-tech/ipix-open/pull/61) | Base for #62 |
+| T2/T3 NVIDIA certification | IPI-1514 | [#62](https://github.com/amoai-tech/ipix-open/pull/62) | Stacked on #61 |
+| T4 model gateway | IPI-1552 step 4 | none yet | One PR from the IPI-1552 worktree |
+| T5 identity and isolation | IPI-1504, IPI-1492, IPI-1494, IPI-1505 | [#15](https://github.com/amoai-tech/ipix-open/pull/15), [#16](https://github.com/amoai-tech/ipix-open/pull/16) | Existing plans |
+| T6 staging | IPI-1542, IPI-1497 | — | Existing Railway service |
+| T7 approval/save | IPI-1495, IPI-1551 | — | Existing migrations |
+| Deferred | IPI-1535 | [#48](https://github.com/amoai-tech/ipix-open/pull/48) | Has conflicts; leave |
+
+**Missing tasks:** none required. Gaps 2–4 belong to IPI-1552 step 4 and IPI-1514. Add "sanitized model latency and usage logging" to IPI-1552 acceptance rather than opening a new issue.
+
+## 9. Progress tracker (2026-12-19)
+
+| Item | State | Evidence |
+| --- | --- | --- |
+| Planner tests on main | **PASS** | 45/45 this review |
+| Planner tests with #61 + #62 | **PASS** | 64/64 this review |
+| PR #61 required CI | **NOT VERIFIED** | WebKit, desktop window pending |
+| PR #62 Codacy and review | **FAIL** | Codacy action required; 2 open threads |
+| QA profile parameters | **FAIL** | temperature 0 outside (0, 1] |
+| NVIDIA hosted inference + streaming | **PASS** (earlier) | IPI-1514 live runs |
+| Live tool call + continuation | **PASS** (earlier), latest **FAIL** | IPI-1514 phases A–C; later phase C/D failures |
+| Stop during active model stream | **FAIL** (latest) | IPI-1514 phase D |
+| Model gateway in Planner | **NOT STARTED** | gap 2 |
+| Retry processor | **NOT STARTED** | gap 3 |
+| Trusted identity | **BLOCKED** | IPI-1504 Todo; IPI-1552 STOP |
+| Tenant isolation | **BLOCKED** | depends on identity |
+| Staging deploy at main | **PASS** | Railway SUCCESS `b5c87f2af` |
+| Staging authenticated journey | **BLOCKED** | T4, T5 |
+| Approval and save | **BLOCKED** | IPI-1495 Backlog |
+| Production provider state | **NOT VERIFIED** | not inspected |
+
+## 10. Official references
+
+- NVIDIA model card and API reference: https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b · https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
+- NVIDIA NIM LLM docs (self-hosted; do not assume same parameters): https://docs.nvidia.com/nim/large-language-models/
+- Model weights: https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
+- OpenBot agent frameworks, pinned: https://github.com/CopilotKit/OpenBot/blob/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/docs/agent-frameworks.md (sections: Run on this OpenBot's models; Errors and retries; Turn off your model client's own retries; Mastra)
+- OpenBot Mastra harness, pinned: https://github.com/CopilotKit/OpenBot/tree/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/agent-mastra
+- AG-UI Mastra integration, pinned: https://github.com/ag-ui-protocol/ag-ui/blob/96caee88f5e441d4901d626b5d199a3e9de7c667/integrations/mastra/typescript/README.md
+- Mastra Core 1.89.0 release: https://github.com/mastra-ai/mastra/releases/tag/@mastra%2Fcore@1.89.0 · docs https://mastra.ai/docs
+- CopilotKit Mastra: https://docs.copilotkit.ai/mastra · human-in-the-loop https://docs.copilotkit.ai/mastra/human-in-the-loop/index
+- AI SDK OpenAI-compatible providers (reference only; we keep `@ai-sdk/openai`): https://ai-sdk.dev/providers/openai-compatible-providers
+- Supabase RLS: https://supabase.com/docs/guides/database/postgres/row-level-security
+- Railway Wait for CI: https://docs.railway.com/deployments/github-autodeploys#wait-for-ci · private networking https://docs.railway.com/guides/private-networking
+
+## 11. Recommended next action
+
+1. **Today:** fix PR #62 — positive temperature, the two Autosana threads, valid Codacy findings (T2). Small, local, no live cost.
+2. **In parallel:** let PR #61 finish browser CI and ask for approval of its exact head (T1).
+3. **Then:** one authorized live NVIDIA run on the fixed #62 head and record the result in IPI-1514.
+4. **Next PR:** model gateway + retry processor in the existing Planner (T4), while identity (T5) continues in its own tasks.
+
+No merge, production deployment, production variable change or migration happens without explicit human approval.
