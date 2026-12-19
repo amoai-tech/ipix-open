@@ -695,7 +695,9 @@ describe("a pull request push", () => {
       PR,
       deps({
         passed: { c2: ALL_CI },
-        changes: { c2: [".github/workflows/desktop.yml"] },
+        // An app change: not Mastra's inputs. (A workflow edit such as desktop.yml is on
+        // .github/ci-run-everything.json since v1.3.0, so it runs everything.)
+        changes: { c2: ["app/src/components/ui/button.tsx"] },
       }),
     );
     expect(unrelated.run.ipix_mastra_docker).toBe(false);
@@ -3034,7 +3036,13 @@ function jobNames(workflow: string): string[] {
     let total = 1;
     for (const [key, listed] of dimensions) {
       // The image matrix is dynamic; its source is the published-image list.
-      const values: unknown = listed;
+      // iPix: the startup matrix is `fromJSON(inputs.cross_platform_startup == true && '[...]' ||
+      // '[...]')`; a pull request gets the last list.
+      const ipixDefault =
+        typeof listed === "string" && listed.includes("cross_platform_startup")
+          ? (JSON.parse(listed.match(/'(\[[^']*\])'\) \}\}$/)?.[1] ?? "[]") as unknown[])
+          : undefined;
+      const values: unknown = ipixDefault ?? listed;
       // The cross-browser list's engines come from `changes`: both, at most.
       const choices =
         typeof values === "string" &&
@@ -3198,12 +3206,17 @@ describe("the rules name the jobs the workflows run", () => {
     // And every other place any workflow names the image (the changed tests, the release's tests,
     // the scheduled date-bomb run), so a bump that misses one workflow fails here, not on a
     // schedule weeks later.
-    const workflows = readdirSync(join(ROOT, ".github/workflows")).filter(
-      (file) => file.endsWith(".yml") || file.endsWith(".yaml"),
+    // iPix: the upstream workflows held out of .github/workflows (README there) are read too, so
+    // one moved back in is already on the pinned image.
+    const workflowDirs = [".github/workflows", ".github/upstream-held-workflows"];
+    const workflows = workflowDirs.flatMap((dir) =>
+      readdirSync(join(ROOT, dir))
+        .filter((file) => file.endsWith(".yml") || file.endsWith(".yaml"))
+        .map((file) => ({ dir, file })),
     );
     const naming: string[] = [];
-    for (const file of workflows) {
-      const text = readFileSync(join(ROOT, ".github/workflows", file), "utf8");
+    for (const { dir, file } of workflows) {
+      const text = readFileSync(join(ROOT, dir, file), "utf8");
       const named = [
         ...text.matchAll(
           /(?:PLAYWRIGHT_IMAGE: |image: )(mcr\.microsoft\.com\/playwright\S*)/g,
@@ -3553,7 +3566,8 @@ describe("the rules name the jobs the workflows run", () => {
       "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository";
     // A fork's standard runner, and otherwise the other browser jobs' runner (its class is
     // scripts/runner-class.test.ts's).
-    expect(job?.["runs-on"]).toStartWith(`\${{ ${fork} && 'ubuntu-latest' || `);
+    // iPix: no larger runners, so every run takes GitHub's standard runner, as a fork's does.
+    expect(job?.["runs-on"]).toBe("ubuntu-latest");
     expect(job?.["runs-on"]).toBe(parsed.jobs["app-browser"]?.["runs-on"]);
     // One file per two of the runner's cores, whatever its size, as browserParallel
     // (scripts/ci-run-tests.ts): a fixed eight on 8 cores timed tests out.
@@ -3561,9 +3575,9 @@ describe("the rules name the jobs the workflows run", () => {
     // A fork's 15 s on every runner now: a loaded larger runner failed tests at 5
     // (scripts/browser-test-timeout.ts).
     expect(job?.env?.TEST_TIMEOUT_MS).toBe("15000");
-    expect(String(job?.["timeout-minutes"])).toBe(
-      `\${{ ${fork} && 60 || 30 }}`,
-    );
+    // iPix: the standard runner's budget on every run.
+    expect(String(job?.["timeout-minutes"])).toBe("60");
+    expect(fork).toContain("head.repo.full_name");
     const list = (job?.steps ?? [])
       .map((step) => step.run ?? "")
       .find((run) => /\bbun test --parallel\b/.test(run));
@@ -3573,7 +3587,8 @@ describe("the rules name the jobs the workflows run", () => {
     );
     // A file that marks its groups `describe.concurrent` runs four of its tests at a time on the
     // larger runners, and one at a time on a fork's 4 cores, where two files at once fill them.
-    expect(job?.env?.TEST_CONCURRENCY).toBe(`\${{ ${fork} && '1' || '4' }}`);
+    // iPix: the standard runner's one test at a time on every run.
+    expect(job?.env?.TEST_CONCURRENCY).toBe("1");
   });
 
   test("desktop.yml: core, each platform the shared build makes, and the live tests beside them", () => {

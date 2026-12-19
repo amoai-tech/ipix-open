@@ -27,8 +27,15 @@ on:
       - "backend-images.env"
       - "release-policy.json"
       - ".github/workflows/desktop-upgrade.yml"
-  # iPix: no nightly schedule; dispatch by hand for the release window.
+  # iPix: no nightly schedule. By hand: the previous release, or every supported release.
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Upgrade from the previous release or every supported release
+        type: choice
+        options: [previous, window]
+        default: previous
+        required: true
 
 permissions:
   contents: read
@@ -50,7 +57,8 @@ jobs:
   # previous release, and its upgrade job finds that itself: one runner to wait for, not two in a row.
   legs:
     name: releases to upgrade from
-    if: github.event_name != 'pull_request'
+    # iPix: discover the release window only when asked for it.
+    if: github.event_name == 'workflow_dispatch' && inputs.scope == 'window'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -115,7 +123,7 @@ jobs:
       contents: read
       # To stop the pull request's checks at a failure (.github/actions/stop-on-failure).
       actions: write
-    if: ${{ !cancelled() && needs.draft.outputs.draft != 'true' && (github.event_name == 'pull_request' || (needs.legs.result == 'success' && needs.legs.outputs.releases != '[]')) }}
+    if: ${{ !cancelled() && needs.draft.outputs.draft != 'true' && (github.event_name == 'pull_request' || inputs.scope == 'previous' || (needs.legs.result == 'success' && needs.legs.outputs.releases != '[]')) }}
     # Depot's 4 cores: 2.6 minutes there, 1.5 on 16, beside a pull request's CI that takes longer
     # (trial runs 49018466007 and 49018662815, 12 December 2026). By its label: never a self-hosted pool, and no repository variable
     # picks another runner. A fork's pull request takes GitHub's standard runner.
@@ -126,7 +134,7 @@ jobs:
       max-parallel: ${{ github.event_name == 'pull_request' && 16 || 256 }}
       fail-fast: false
       matrix:
-        release: ${{ fromJSON(github.event_name == 'pull_request' && '["previous"]' || needs.legs.outputs.releases) }}
+        release: ${{ fromJSON((github.event_name == 'pull_request' || inputs.scope == 'previous') && '["previous"]' || needs.legs.outputs.releases || '[]') }}
     env:
       # The commit GitHub serves this tree's source archive for: the pull request's head, or main's.
       COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -151,11 +159,23 @@ jobs:
           RELEASE: ${{ matrix.release }}
         run: |
           set -euo pipefail
+          repository="$GITHUB_REPOSITORY"
           if [ "$RELEASE" = previous ]; then
-            bash scripts/retry.sh gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --json tagName,publishedAt,isPrerelease > "$RUNNER_TEMP/releases.json"
+            bash scripts/retry.sh gh release list --repo "$repository" --limit 1000 --exclude-drafts --json tagName,publishedAt,isPrerelease > "$RUNNER_TEMP/releases.json"
             RELEASE="$(bun desktop/scripts/upgrade-legs.ts previous --releases "$RUNNER_TEMP/releases.json" | jq -r '.[0] // empty')"
+            # iPix: before the first iPix release, migrate from the pinned upstream baseline.
+            if [ -z "$RELEASE" ]; then
+              repository=CopilotKit/OpenBot
+              RELEASE=v1.1.2
+              # Explicit migration baseline from ADR 001; fail rather than report a false pass.
+              gh release view "$RELEASE" --repo "$repository" --json isDraft,isPrerelease,assets | jq -e '(.isDraft | not) and (.isPrerelease | not) and any(.assets[]; .name == "container-images.json")' >/dev/null
+              # The ADR's inspected source baseline; reject a moved tag.
+              baseline="$(gh api "repos/$repository/commits/$RELEASE" --jq '.sha')"
+              test "$baseline" = "8826a0fe3827b80c519b6b8a274e74efbaef7868"
+            fi
           fi
-          echo "Upgrading from: ${RELEASE:-no earlier release, nothing to upgrade}"
+          echo "Upgrading from: $repository@$RELEASE"
+          echo "repository=$repository" >> "$GITHUB_OUTPUT"
           echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
       # Rust from the runner's own rustup, as zizmor's superfluous-actions audit advises: no setup
       # action, so no tag upstream can move under a pin (scripts/action-pins.test.ts).
@@ -204,6 +224,8 @@ jobs:
         working-directory: desktop/src-tauri
         env:
           OPENBOT_UPGRADE_FROM: ${{ steps.from.outputs.release }}
+          OPENBOT_UPGRADE_FROM_REPOSITORY: ${{ steps.from.outputs.repository }}
+          OPENBOT_RELEASE_REPOSITORY: ${{ github.repository }}
           OPENBOT_UPGRADE_TO_COMMIT: ${{ env.COMMIT }}
         run: |
           set -euo pipefail

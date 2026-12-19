@@ -891,7 +891,8 @@ jobs:
       # In a file that marks its groups `describe.concurrent` (its tests each open their own page
       # and server), four of its tests at a time: a long file run one test after another ended its
       # job minutes after the rest.
-      TEST_CONCURRENCY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '1' || '4' }}
+      # iPix: every run is on a standard 4-core runner, so the fork setting applies to all.
+      TEST_CONCURRENCY: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1149,14 +1150,16 @@ jobs:
     if: needs.changes.outputs.app_browser_webkit == 'true' && needs.changes.outputs.draft != 'true' && !cancelled() && needs.changes.result == 'success' && (needs.settle.result == 'success' || needs.settle.result == 'skipped') && (needs.static.result == 'success' || needs.static.result == 'skipped')
     runs-on: ubuntu-latest
     # Usually about 5 minutes on the larger runners, and 35 on a fork's runner.
-    timeout-minutes: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 60 || 30 }}
+    # iPix: every run is on a standard 4-core runner, so the fork budget applies to all.
+    timeout-minutes: 60
     permissions:
       contents: read
       # To cancel this run at its first failure (.github/actions/stop-on-failure).
       actions: write
     env:
       PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
-      TEST_CONCURRENCY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '1' || '4' }}
+      # iPix: every run is on a standard 4-core runner, so the fork setting applies to all.
+      TEST_CONCURRENCY: '1'
       # A browser test's default time, on every runner (scripts/browser-test-timeout.ts).
       TEST_TIMEOUT_MS: '15000'
       # Eight shards per engine; strategy.job-total counts all sixteen engine/shard jobs.
@@ -2423,6 +2426,14 @@ jobs:
       - name: Require every check
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          # iPix: the release image provenance gate, required on every PR and merge group.
+          RELEASE_PIN: ${{ needs.ipix-release-pin.result }}
+          RELEASE_PIN_REQUIRED: ${{ github.event_name == 'merge_group' || github.event_name == 'pull_request' }}
+          # iPix: a selected Mastra runtime or Supabase replay must succeed, never skip.
+          MASTRA_SELECTED: ${{ needs.changes.outputs.ipix_mastra_docker }}
+          MASTRA_RESULT: ${{ needs.ipix-mastra-docker.result }}
+          SUPABASE_SELECTED: ${{ needs.changes.outputs.ipix_supabase_local }}
+          SUPABASE_RESULT: ${{ needs.ipix-supabase-local.result }}
           CHANGES: ${{ needs.changes.result }}
           GH_TOKEN: ${{ github.token }}
           GH_RATE_LIMIT_MAX_WAIT: "0"
@@ -2462,6 +2473,17 @@ jobs:
         run: |
           set -euo pipefail
           echo "$RESULTS"
+          if [ "$RELEASE_PIN_REQUIRED" = true ] && [ "$RELEASE_PIN" != success ]; then
+            echo "::error::iPix release provenance must pass (it reported $RELEASE_PIN)."
+            exit 1
+          fi
+          for entry in "Mastra Docker runtime:$MASTRA_SELECTED:$MASTRA_RESULT" "Supabase local replay:$SUPABASE_SELECTED:$SUPABASE_RESULT"; do
+            IFS=: read -r name selected result <<<"$entry"
+            if [ "$selected" = true ] && [ "$result" != success ]; then
+              echo "::error::iPix $name was selected and reported $result."
+              exit 1
+            fi
+          done
           # What failed, named before every red exit (NAME_FAILURES above says how), on the job and
           # at the top of the run's summary. Through scripts/gh.sh (checked out at the top of this
           # job): a blip is tried again, and a rate limit gives up at once as a warning.
