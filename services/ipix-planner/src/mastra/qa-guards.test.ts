@@ -118,3 +118,20 @@ test("open provider response remains eligible for cancellation", async () => {
   activity.assertActive();
   expect(cancelled).toBe(1);
 });
+
+test("provider failure concurrent with Stop is not a successful cancellation", async () => {
+  const stop = new AbortController();
+  const provider = new AbortController();
+  const upstream = AbortSignal.any([provider.signal, stop.signal]);
+  const providerFailure = new DOMException("provider failed", "AbortError");
+  provider.abort(providerFailure);
+  stop.abort(new DOMException("Stop", "AbortError"));
+  const reader = new ReadableStream<Uint8Array>({
+    cancel() {
+      throw providerFailure;
+    },
+  }).getReader();
+  await expect(
+    cancelProviderReader(reader, upstream, stop.signal),
+  ).rejects.toThrow("provider failed");
+});

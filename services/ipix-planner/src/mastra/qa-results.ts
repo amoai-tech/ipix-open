@@ -24,7 +24,10 @@ function decode(value: unknown): unknown {
   return value;
 }
 
-export function verifyDraftResult(events: Event[], messages: Message[]): Plan {
+export function verifyDraftResult(
+  events: Event[],
+  requests: Message[][],
+): Plan {
   const results = events
     .filter((e) => e.type === "TOOL_CALL_RESULT")
     .flatMap((e) => {
@@ -45,10 +48,15 @@ export function verifyDraftResult(events: Event[], messages: Message[]): Plan {
       ),
     "Structured draft tool identity mismatch",
   );
-  const matching = messages.filter(
-    (m) => m.role === "tool" && m.tool_call_id === e.toolCallId,
+  const matchingByRequest = requests.map((request) =>
+    request.filter((m) => m.role === "tool" && m.tool_call_id === e.toolCallId),
   );
+  const matching = matchingByRequest.flat();
   assert(matching.length > 0, "Structured draft continuation missing");
+  assert(
+    matchingByRequest.every((request) => request.length <= 1),
+    "Duplicate structured draft continuations",
+  );
   assert(
     matching.every((m) => isDeepStrictEqual(decode(m.content), raw)),
     "Structured draft mismatch",

@@ -477,7 +477,7 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
     expect(events.join(" ")).toContain("TOOL_CALL_RESULT");
     const draft = verifyDraftResult(
       events.map((e) => JSON.parse(e)),
-      prompts.flatMap((p) => JSON.parse(p)),
+      prompts.map((p) => JSON.parse(p)),
     );
     expect(draft.status).toBe("needs_input");
     expect(draft.budgetResult.total).toBeUndefined();

@@ -195,7 +195,7 @@ async function run(client: MastraClient) {
   );
   const plan = verifyDraftResult(
     events,
-    calls.filter((c) => c.phase === phase).flatMap((c) => c.messages),
+    calls.filter((c) => c.phase === phase).map((c) => c.messages),
   );
   const final = finalDraftText(events);
   verifyMissingDraft(plan, final);
