@@ -24,7 +24,7 @@ test("deadline and budget failures override incidental errors", () => {
 });
 test("cleanup attempts every action even after failure", () => {
   const actions: string[] = [];
-  expect(() =>
+  expect(() => {
     cleanupQA([
       () => {
         throw new Error("abort failed");
@@ -35,7 +35,7 @@ test("cleanup attempts every action even after failure", () => {
       () => {
         actions.push("environment");
       },
-    ]),
-  ).toThrow("QA cleanup failed");
+    ]);
+  }).toThrow("QA cleanup failed");
   expect(actions).toEqual(["server", "environment"]);
 });

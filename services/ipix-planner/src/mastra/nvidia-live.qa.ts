@@ -4,7 +4,12 @@ import { MastraClient } from "@mastra/client-js";
 import { createHonoServer } from "@mastra/deployer/server";
 import type { ChannelSpec } from "../planning";
 import { createPlanner } from "./index";
-import { cancelOnce, cancelProviderReader, requireLiveQA } from "./qa-guards";
+import {
+  cancelOnce,
+  cancelProviderReader,
+  observeActiveReader,
+  requireLiveQA,
+} from "./qa-guards";
 import { cleanupQA, createRequestBudget, qaFailure } from "./qa-live-control";
 import { nvidiaQARequest } from "./qa-nvidia";
 import {
@@ -14,7 +19,8 @@ import {
 } from "./qa-results";
 import { createDeadline, withTimeout } from "./qa-timeout";
 
-// Run explicitly with an approved NVIDIA credential; never load a project .env here.
+// Approved live QA only: IPIX_LIVE_QA=1 bun --no-env-file src/mastra/nvidia-live.qa.ts
+// Inject NVIDIA_API_KEY securely; never load a project .env here.
 const key = requireLiveQA(process.env);
 const model = "nvidia/nemotron-3.5-lightning-30b-a3b";
 const endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
@@ -46,12 +52,19 @@ async function holdProviderStream(
   const reader = body.getReader();
   const first = await reader.read();
   assert(!first.done && first.value.length > 0, "No active provider stream");
+  const activity = observeActiveReader(reader, signal);
+  void activity.observation.catch(() => {
+    modelStopped.reject(new Error("Provider reader cancellation failed"));
+  });
   const cancel = cancelOnce(() =>
     cancelProviderReader(reader, upstream, signal),
   );
   const observeCancellation = async () => {
     try {
+      activity.assertActive();
       await cancel();
+      await activity.observation;
+      activity.assertActive();
       modelStopped.resolve(true);
     } catch {
       modelStopped.reject(new Error("Provider reader cancellation failed"));
@@ -433,8 +446,12 @@ try {
 } finally {
   try {
     cleanupQA([
-      () => deadline.dispose(),
-      () => abortActive?.(),
+      () => {
+        deadline.dispose();
+      },
+      () => {
+        abortActive?.();
+      },
       () => {
         if (!deadline.signal.aborted) stopServer?.();
       },

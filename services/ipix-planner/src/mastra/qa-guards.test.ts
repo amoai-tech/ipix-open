@@ -86,3 +86,35 @@ test("unrelated abort and unexpected cancellation errors fail closed", async () 
     ).rejects.toThrow("fixture");
   }
 });
+
+test("completed provider response cannot certify active cancellation", async () => {
+  const { observeActiveReader } = await import("./qa-guards");
+  const reader = new ReadableStream<Uint8Array>({
+    start(c) {
+      c.close();
+    },
+  }).getReader();
+  const stopped = new AbortController();
+  const activity = observeActiveReader(reader, stopped.signal);
+  await activity.observation;
+  stopped.abort();
+  expect(() => {
+    activity.assertActive();
+  }).toThrow("Provider completed before Stop");
+});
+test("open provider response remains eligible for cancellation", async () => {
+  const { observeActiveReader } = await import("./qa-guards");
+  let cancelled = 0;
+  const reader = new ReadableStream<Uint8Array>({
+    cancel() {
+      cancelled++;
+    },
+  }).getReader();
+  const stopped = new AbortController();
+  const activity = observeActiveReader(reader, stopped.signal);
+  stopped.abort();
+  await reader.cancel();
+  await activity.observation;
+  activity.assertActive();
+  expect(cancelled).toBe(1);
+});

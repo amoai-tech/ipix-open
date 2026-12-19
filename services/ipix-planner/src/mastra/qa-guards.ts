@@ -45,3 +45,27 @@ export async function cancelProviderReader(
     });
   }
 }
+
+// Drain upstream while downstream is held, so EOF cannot masquerade as Stop.
+export function observeActiveReader(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  stopped: AbortSignal,
+) {
+  let completed = false;
+  const observation = (async () => {
+    try {
+      while (!(await reader.read()).done) {
+        if (stopped.aborted) return;
+      }
+      completed = !stopped.aborted;
+    } catch (error) {
+      if (!stopped.aborted) throw error;
+    }
+  })();
+  return {
+    observation,
+    assertActive() {
+      if (completed) throw new Error("Provider completed before Stop");
+    },
+  };
+}
