@@ -213,3 +213,117 @@ Record PASS/FAIL/BLOCKED/NOT VERIFIED and exact evidence in Linear and GitHub. D
 Review this roadmap when a new upstream stable release is considered, not every day. Update [01 catalog](01-openbot-feature-catalog.md) version/source/status only where new behavior affects an existing task. Keep this roadmap short and link the owning technical plan instead of duplicating it. Follow [documentation index](README.md), preserve the [engineering rules](engineering-rules.md) and current ADR. Update existing issues after owner approves scope; no automated ticket creation.
 
 Sources: [official current docs index](https://github.com/CopilotKit/OpenBot/tree/main/docs), [release list](https://github.com/CopilotKit/OpenBot/releases), [version-pinned feature references](01-openbot-feature-catalog.md#6-official-reference-map-version-pinned), [Linear roadmap](https://linear.app/amo100/view/ipix-open-e511a4531c9d).
+
+## 8. Master prompt coverage and release review (2026-12-19)
+
+The master prompt in docs/ipix/phases/01-iPix Native OpenBot Implementation Roadmap.md is the acceptance checklist, not a second execution roadmap. This PR is documentation only. Sections 1–7 contain historical baseline details; v1.2.12 is no longer the upgrade target. Section 0 governs current release selection.
+
+| Prompt section | Evidence / remaining gate |
+| --- | --- |
+| 1–4 | Objective, native-first rules and pinned references in sections 0–2; full vendor/version audit pending |
+| 5–6 | Catalog and example mappings exist; installed capability-by-capability runtime proof and exact BI/Fintech symbols still pending |
+| 7–9 | Phases mapped; MVP includes product association, content draft and basic budget metrics before external commerce/publishing automation |
+| 10 | Existing owner tasks and PASS/STOP gates mapped; individual live criteria, effort, commands and symbols not fully reconciled |
+| 11 | Security design documented; fresh two-account, RLS, approval and runtime proof pending |
+| 12 | Six target diagrams below; renderer validation pending |
+| 13 | Dependency sequence exists; verified acceptance denominator and per-task percentages pending |
+| 14–15 | Reuse decisions documented; full Graphify/vendor/Linear review pending |
+| 16–18 | Canonical roadmap and PR64 exist; index cross-reference, full URL validation, CI and independent review pending |
+
+### Additional v1.3.0 release changes to evaluate
+
+Source: [official release](https://github.com/CopilotKit/OpenBot/releases/tag/v1.3.0). These are release-note claims, not iPix acceptance evidence. Keep NVIDIA and connected Mastra tests separate from built-in GPT/Claude behavior.
+
+| Candidate / owner | Fashion use | Required proof |
+| --- | --- | --- |
+| Organization-scoped queues and app removal / IPI-1497 | Brand A removes an app without breaking Brand B | Switch organizations; verify questions, notices, counts and app access |
+| Approval decision parity across channels / IPI-1495 | Manager can reject a shoot without being offered unauthorized permanent permission | Compare allowedDecisions and server denial; exact domain revision remains mandatory |
+| Source citation correction / IPI-1510 | Never cite an unread competitor page | Unreachable source excluded; accessible evidence linked |
+| Tool discovery restrictions / IPI-1492 | Research assistant sees only authorized fashion tools | Search and execution deny ungranted tools |
+| Helper cancellation and failure propagation / IPI-1496 | Stop a campaign research run and its helpers | Reload shows stopped state; no subsequent side effects |
+| Provider quota errors and failed-run status / IPI-1538 | Explain exhausted AI credit rather than wrong key | Inject quota and terminal failures; no false success |
+| Context compaction and cache / IPI-1496 | Long campaign retains early facts | Repeat compaction; verify guidance and earlier facts; measure cost rather than promise savings |
+| Deployment notSetUp / IPI-1490 | Explain unavailable artifact or messaging feature | Distinguish missing setup from permission denial |
+| Time zone normalization / IPI-1493 | Cartagena shoot schedule shown on operator clock | Preserve original timestamp and verify local time |
+| Artifact author anonymization / IPI-1520 | Account removal retains approved asset history without former author identity | Isolated retention and deletion-policy test; no production deletion |
+| Gemini Helium picker / IPI-1507 | Optional model evaluation | Verify entitlement, actual provider and tool support; no default switch |
+| Built-in GPT/Claude harness changes | Potential research quality gains | Not evidence for NVIDIA or connected Planner; defer separate benchmark |
+
+### Official documentation review
+
+Retrieved v1.3.0 architecture, configuration, development, deployment and agent-frameworks headings through GitHub; inspected reserved context and trusted ingress text. Full body and installed source verification remains a gate. [Architecture](https://github.com/CopilotKit/OpenBot/blob/v1.3.0/docs/architecture.md), [configuration](https://github.com/CopilotKit/OpenBot/blob/v1.3.0/docs/configuration.md), [development](https://github.com/CopilotKit/OpenBot/blob/v1.3.0/docs/development.md), [deployment](https://github.com/CopilotKit/OpenBot/blob/v1.3.0/docs/deployment.md), [agent frameworks](https://github.com/CopilotKit/OpenBot/blob/v1.3.0/docs/agent-frameworks.md). The upstream example directory lists business-intelligence, fintech, langgraph-bot, mastra-bot, personal and pydantic-ai-bot. Prefer [mastra-bot](https://github.com/CopilotKit/OpenBot/tree/v1.3.0/examples/mastra-bot) for comparison; do not add another framework. OpenMuse/OpenDot not established by this inventory.
+
+For IPI-1552: reserved Mastra context includes signed run assertion and model route. Trusted ingress requires exclusive network reachability, not merely a private IP; shared bearer authenticates the transport, not the human. Inspect [native index.ts](https://github.com/CopilotKit/OpenBot/blob/v1.3.0/agent-mastra/src/mastra/index.ts) and index.test.ts against the installed v1.2.25 contract before adapting. No configuration change authorized here.
+
+### Six target diagrams
+
+Existing native surfaces are reused; arrows describe target integration, not production certification.
+
+```mermaid
+flowchart LR
+ U[Brand operator] --> O[OpenBot and CopilotKit]
+ O --> M[Private Mastra]
+ M --> S[Supabase domain records]
+ S --> C[Cloudinary asset references]
+ O --> R[Railway runtime]
+```
+
+```mermaid
+sequenceDiagram
+ participant O as OpenBot
+ participant M as Private Mastra
+ participant S as Supabase
+ O->>M: Authenticated run and scoped assertion
+ M->>M: Validate actor and tool grant
+ M->>S: Authorized domain read
+ S-->>M: Tenant-scoped records
+ M-->>O: Structured draft and progress
+```
+
+```mermaid
+flowchart TD
+ R[Release acceptance] --> I[Identity contract]
+ R --> G[Private gateway QA]
+ I --> T[Authorized tools]
+ G --> P[Planner integration]
+ T --> P
+ P --> U[Native review UI]
+ U --> A[Exact approval and save]
+ A --> E[Two-account end-to-end proof]
+```
+
+```mermaid
+flowchart LR
+ B[Brand] --> I[Intelligence]
+ I --> C[Campaign]
+ C --> F[Brief]
+ F --> S[Shoot]
+ S --> A[Approved assets]
+ A --> P[Product association]
+ P --> D[Content draft]
+ D --> K[Basic metrics]
+```
+
+```mermaid
+flowchart TD
+ D[Draft revision] --> H{Human approves}
+ H -->|No| N[No final write]
+ H -->|Yes| V[Server validates actor and exact revision]
+ V --> Q{Authorized matching replay}
+ Q -->|Yes| R[Return existing record]
+ Q -->|No| C{New valid approved request}
+ C -->|Yes| W[Atomic save]
+ C -->|No| X[Deny without write]
+ W --> R
+```
+
+```mermaid
+flowchart TD
+ M[Verified MVP] --> K[Governed knowledge retrieval]
+ M --> A[Provider-confirmed analytics]
+ M --> P[Approved publishing integration]
+ M --> C[Commerce and billing]
+ K --> S[Specialist collaboration]
+ A --> T[Scheduled reports]
+ P --> N[Consented notifications]
+```
