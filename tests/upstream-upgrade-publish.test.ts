@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
@@ -13,6 +20,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 // A namespace import, so each test fails on its own if a function it drives is missing.
 import * as upstreamIntegration from "../scripts/integrate-upstream";
+
+// Each test starts processes or reads trees: room for a loaded runner.
+setDefaultTimeout(15_000);
 
 /** A GitHub Actions expression, written so the linter does not read it as a template literal. */
 const expression = (value: string) => ["$", "{{ ", value, " }}"].join("");

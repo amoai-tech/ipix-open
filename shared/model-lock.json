@@ -1013,8 +1013,7 @@
             "gpt-6.2-sol",
             "gpt-6.2-sol-healthcare",
             "gpt-6.3-astra",
-            "gpt-6.3-astra-healthcare",
-            "o3"
+            "gpt-6.3-astra-healthcare"
           ],
           "refused": {
             "gpt-5": "This model has been retired, by its provider's catalogue (2026-12-11): not in OpenAI's model list (GET /v1/models); deprecations page: Dec 11, 2026; replacement: `gpt-6.2-sol`",

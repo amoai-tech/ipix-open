@@ -5,6 +5,7 @@
     "enabled": true
   },
   "enabledManagers": ["github-actions", "bun"],
+  "constraints": { "bun": "1.4.5" },
   "automerge": false,
   "packageRules": [
     {

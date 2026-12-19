@@ -22,6 +22,10 @@ concurrency:
   group: openbot-upstream-upgrade
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   prepare:
     if: vars.OPENBOT_UPSTREAM_UPGRADES == 'true' && github.ref == 'refs/heads/main'
@@ -41,9 +45,7 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.3
+      - uses: $/.github/actions/setup-bun
       - name: Retry the cosign installer's downloads on any error
         run: |
           mkdir -p "$RUNNER_TEMP/cosign-curl"
@@ -100,9 +102,7 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.3
+      - uses: $/.github/actions/setup-bun
       - name: Retry the cosign installer's downloads on any error
         run: |
           mkdir -p "$RUNNER_TEMP/cosign-curl"

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import {
   mkdirSync,
   mkdtempSync,
@@ -11,6 +11,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as detector from "../scripts/ipix-upstream-check";
 import { resolveUpstreamRepository } from "../scripts/ipix-upstream-repository";
+
+// Each test starts processes or reads trees: room for a loaded runner.
+setDefaultTimeout(15_000);
 
 function readFixtureRuntime(cwd: string) {
   return Bun.spawnSync(

@@ -18,7 +18,8 @@ tmp="$(mktemp -d)"
 # Keep original bytes and modes until all five tracked files are promoted.
 promoting=false
 cleanup() {
-  local status=$? restored=true path
+  # The exit status is handed in by the trap (errexit-safe: never read as `$?` here).
+  local status=$1 restored=true path
   if [[ "$promoting" == true ]]; then
     for path in "${inputs[@]}"; do
       cp -p -- "$tmp/original/$path" "$path" || restored=false
@@ -31,7 +32,7 @@ cleanup() {
   rm -rf "$tmp"
   return "$status"
 }
-trap cleanup EXIT
+trap 'cleanup $?' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 get() {

@@ -9,10 +9,14 @@ import {
 } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { appConfig } from "@/lib/generated/application-config";
 import { queryClient } from "@/query-client";
 import { serveOnboarding } from "./onboarding-api";
 import { atStep, type OnboardingView, openOnboarding } from "./onboarding-open";
 import { settleReactWork } from "./settle-react-work";
+
+// iPix: the onboarding screens name the configured brand, not OpenBot.
+const PRODUCT = appConfig.brand.productName;
 
 /**
  * Book a demo opens the calendar beside the offer. Not now moves on from either state. After
@@ -80,7 +84,7 @@ async function arrive() {
   const view = openOnboarding("/onboarding?step=business");
   await view.findByRole("heading", {
     level: 1,
-    name: "Bring OpenBot to your organization",
+    name: `Bring ${PRODUCT} to your organization`,
   });
   await view.findByRole("button", { name: "Not now" });
   return view;
@@ -95,14 +99,14 @@ test("the Business offer keeps the workspace with the prism behind it", async ()
   expect(workspace.closest("[inert]")).not.toBeNull();
   expect(workspace.textContent).toContain("Your first app");
   expect(workspace.textContent).toContain("Activity");
-  expect(workspace.textContent).not.toContain("Your OpenBot, so far");
-  expect(workspace.textContent).not.toContain("OpenBot for Business");
+  expect(workspace.textContent).not.toContain(`Your ${PRODUCT}, so far`);
+  expect(workspace.textContent).not.toContain(`${PRODUCT} for Business`);
   const light = workspace.querySelector(
     "[data-business-art] canvas",
   )?.parentElement;
   expect(light?.getAttribute("aria-hidden")).toBe("true");
-  expect(card.textContent).toContain("OpenBot for Business");
-  await view.findByText(/Run OpenBot on your own infrastructure/);
+  expect(card.textContent).toContain(`${PRODUCT} for Business`);
+  await view.findByText(`Run ${PRODUCT} on your own infrastructure.`);
   expect(buttons(view)).toEqual(["Back", "Not now", "Book a demo"]);
   expect(view.container.querySelector("iframe")).toBeNull();
 });

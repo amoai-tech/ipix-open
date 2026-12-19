@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # Build the exact authenticated release frontend, not the older integrated checkout.
 # CI verifies the publisher signature and binds this archive hash to the immutable image.
-FROM oven/bun@sha256:14a223fa35747ec728bce300ef85888bc5f7958164d15bbba6a54b22b52a3288 AS release-source
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS release-source
 WORKDIR /src
 ADD --checksum=sha256:093e66effdeb03f32c989e55bac0b769f199b129ecafbdf048b47beeee587f93 https://github.com/CopilotKit/OpenBot/releases/download/v1.3.0/openbot-source.tar.gz /tmp/openbot-source.tar.gz
 RUN tar -xzf /tmp/openbot-source.tar.gz --strip-components=1 -C /src && rm /tmp/openbot-source.tar.gz
 # Explicitly copy the lockfile from the checksum-pinned release, not from the old fork.
-FROM oven/bun@sha256:14a223fa35747ec728bce300ef85888bc5f7958164d15bbba6a54b22b52a3288 AS frontend
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS frontend
 WORKDIR /src
 COPY --from=release-source /src/ /src/
 COPY --from=release-source /src/bun.lock /src/bun.lock

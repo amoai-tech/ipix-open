@@ -113,18 +113,18 @@ Run in a cloud checkout of the candidate:
 | Planner tests and build (`services/ipix-planner`) | PASS, 45 tests |
 | Mastra harness tests (`bun test agent-mastra/src`, from the root) | PASS, 73 tests |
 | `tests/ipix-live-verifier.test.ts` | PASS, 9 tests |
-| All upstream `scripts/` tests | 2223 pass, 147 fail (see blockers) |
+| All upstream `scripts/` tests | Mostly pass; the CI-of-CI tests fail (see blockers) |
 | Full `app`, `tests`, desktop, browser and Docker suites | NOT VERIFIED locally; left to CI |
 
 ## Blockers and known gaps
 
-1. **147 upstream "CI of CI" tests fail.** They test CopilotKit's own CI: most expect Depot runners
+1. **Upstream "CI of CI" tests fail.** They test CopilotKit's own CI. Most expect Depot runners
    (`runner-class`, `ci-runners`) or read the held workflows (`verify-failures`, `release-freeze`,
-   `main-is-green`, `date-bomb` and others). A smaller group applies new upstream rules that some
-   iPix files don't meet yet: `setDefaultTimeout` in 10 iPix test files, `shell: bash` defaults in
-   four iPix workflows, a secrets preflight for the upgrade key, two `set -e` status reads in iPix
-   scripts, a pinned Go in three jobs, and the Planner's Bun pin (1.4.3). Follow-up: fix the iPix
-   files, and give the runner tests an iPix runner policy.
+   `main-is-green`, `date-bomb`, `go-pins`, `behind-upstream` and others). The new upstream rules
+   that applied to iPix files are now met: test time limits, `shell: bash` defaults, the cached
+   Bun action, errexit-safe traps, jittered waits and one Bun (1.4.5) everywhere, including the
+   Planner and the Railway build stages. Follow-up: give the runner tests an iPix runner policy, and
+   decide which held workflows to adopt.
 2. **Signature verification was not re-run in the cloud.** The cloud container cannot reach the
    Sigstore trust roots. It ran on the device (IPI-1548) and runs again in the `ipix-release-pin`
    CI job.
@@ -134,7 +134,7 @@ Run in a cloud checkout of the candidate:
 ## Before merge
 
 - [ ] Required CI green on the current head, including `ipix-release-pin`.
-- [ ] Decision on the 147 upstream CI-of-CI failures (fix now or track).
+- [ ] Decision on the upstream CI-of-CI failures (runner policy, held workflows).
 - [ ] Local migration test from 0319 to 0322 passes.
 - [ ] A person reviews the adapted files and approves this exact head.
 

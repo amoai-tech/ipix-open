@@ -33,6 +33,9 @@ function wrapper(skills: Record<string, (typeof standup)[]>) {
     pluginKeys.skillsForAgents(Object.keys(skills).sort()),
     skills,
   );
+  // iPix: and each Bot's own, as a coworker's composer reads them (`agentSkillsQueryOptions`).
+  for (const [agentId, own] of Object.entries(skills))
+    client.setQueryData(pluginKeys.skillsForAgent(agentId), own);
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );

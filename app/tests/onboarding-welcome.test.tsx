@@ -18,12 +18,16 @@ import {
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { MotionConfig } from "motion/react";
+import { appConfig } from "@/lib/generated/application-config";
 import { queryClient } from "@/query-client";
 import type { RouterContext } from "@/router-context";
 import { Route as OnboardingRoute } from "@/routes/_authed/onboarding";
 import { Route as TermsRoute } from "@/routes/_authed/terms";
 import { serveOnboarding } from "./onboarding-api";
 import { settleReactWork } from "./settle-react-work";
+
+// iPix: the onboarding screens name the configured brand, not OpenBot.
+const PRODUCT = appConfig.brand.productName;
 
 /**
  * The first screen a person sees. On OpenBot Cloud, the terms page: "Welcome to OpenBot", the
@@ -102,7 +106,7 @@ test("Get started reveals the unchecked agreement with the same example", async 
     terms: { version: "2026-12-01", accepted: null },
   });
   const view = open("/terms");
-  await view.findByRole("heading", { name: "Welcome to OpenBot" });
+  await view.findByRole("heading", { name: `Welcome to ${PRODUCT}` });
   expect(view.queryByRole("checkbox")).toBeNull();
   const preview = view.container.querySelector("[data-workspace-preview]");
   fireEvent.click(await view.findByRole("button", { name: "Get started" }));
@@ -162,7 +166,7 @@ test("a changed version shows only the card, under a heading that says the terms
   await view.findByRole("checkbox", {
     name: "I agree to the Terms of Service and Acceptable Use Policy",
   });
-  expect(view.queryByLabelText("Welcome to OpenBot")).toBeNull();
+  expect(view.queryByLabelText(`Welcome to ${PRODUCT}`)).toBeNull();
   expect(view.container.querySelector("del")).toBeNull();
   expect(view.queryByLabelText(PROMISE)).toBeNull();
 });
@@ -170,7 +174,7 @@ test("a changed version shows only the card, under a heading that says the terms
 test("Welcome on OpenBot Desktop says the data stays on this computer", async () => {
   serveOnboarding("desktop");
   const view = open("/onboarding?step=welcome");
-  await view.findByRole("heading", { level: 1, name: "Welcome to OpenBot" });
+  await view.findByRole("heading", { level: 1, name: `Welcome to ${PRODUCT}` });
   await view.findByText("Your data stays on this computer.");
   expect(
     view.queryByText("Your data stays on your company's servers."),
@@ -187,7 +191,7 @@ test("the team edition run by one person alone keeps its data on this computer",
     },
   });
   const view = open("/onboarding?step=welcome");
-  await view.findByRole("heading", { level: 1, name: "Welcome to OpenBot" });
+  await view.findByRole("heading", { level: 1, name: `Welcome to ${PRODUCT}` });
   await view.findByText("Your data stays on this computer.");
   expect(
     view.queryByText("Your data stays on your company's servers."),
