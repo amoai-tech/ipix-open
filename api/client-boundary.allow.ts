@@ -210,6 +210,30 @@ export const ALLOWED: Allowed[] = [
     why: "Better Auth's own address for the organization a session works in, which switching sets",
   },
   {
+    file: "app/src/artifacts-host/host-page.tsx",
+    what: "/api/auth/artifacts-host/start?{}",
+    rule: "sign-in-protocol",
+    why: "signing in on the artifacts host: a page that leaves for the app's own sign-in and comes back to the artifact with a session of the artifacts host's own",
+  },
+  {
+    file: "mobile/src/api/request.ts",
+    what: "/api/auth/hosted/sign-in",
+    rule: "sign-in-protocol",
+    why: "where the phone renews a hosted OpenBot's sign-in when the server names no other, opened in the in-app browser",
+  },
+  {
+    file: "app/src/lib/auth/hosted.ts",
+    what: "/api/auth/hosted/sign-in",
+    rule: "sign-in-protocol",
+    why: "a hosted OpenBot's sign-in, opened as a page that leaves for OpenBot by CopilotKit's own sign-in and comes back",
+  },
+  {
+    file: "app/src/lib/auth/hosted.ts",
+    what: "/api/auth/hosted/sign-out",
+    rule: "sign-in-protocol",
+    why: "a hosted OpenBot's sign-out, opened as a page that leaves for OpenBot by CopilotKit's own sign-out and comes back to the sign-in screen",
+  },
+  {
     file: "app/src/lib/auth/resume.ts",
     what: "/api/plugins/arcade/verify",
     rule: "sign-in-protocol",
@@ -230,9 +254,16 @@ export const ALLOWED: Allowed[] = [
   },
   {
     file: "app/src/lib/copilot/thread-messages.ts",
-    what: "/api/copilotkit/threads/{}/messages?agentId={}",
+    // The last slot is `&after=<id>` when the screen already has the history up to that message.
+    what: "/api/copilotkit/threads/{}/messages?agentId={}{}",
     rule: "runtime",
     why: "a conversation's stored runs, read back from the runtime to replay them",
+  },
+  {
+    file: "app/src/lib/copilot/carried-turn.ts",
+    what: "/api/copilotkit/agent/{}/stop/{}",
+    rule: "runtime",
+    why: "the runtime's stop for a thread, which also takes the person's turn the server is carrying on off its queue, between runs included",
   },
   {
     file: "shared/recorder-api.ts",
@@ -250,6 +281,7 @@ export const ALLOWED: Allowed[] = [
     "app/src/lib/channels/use-channel-events.ts",
     "app/src/components/computer/live-screen.tsx",
     "app/src/components/computer/live-terminal.tsx",
+    "app/src/lib/artifacts/events.ts",
   ].map(
     (file): Allowed => ({
       file,
@@ -277,6 +309,13 @@ export const ALLOWED: Allowed[] = [
     what: "/api/recorder/connect-codes",
     rule: "installed-client",
     why: "where released Desktop shells, 1.0.2 and 1.0.3, ask for the connect code they hand a Recorder",
+  },
+  // The app's own page.
+  {
+    file: "app/src/lib/chunk-recovery.ts",
+    what: "fetch()",
+    rule: "before-sign-in",
+    why: "reads the app's own page, `/`, which answers anybody, to learn which build the OpenBot serves before loading it again; it calls nothing of the API",
   },
   // Desktop's native side.
   {
@@ -328,6 +367,18 @@ export const ALLOWED: Allowed[] = [
     why: "the Recorder host's handoff, from Rust, which has no generated client",
   },
   {
+    file: "desktop/src-tauri/src/move_to_cloud.rs",
+    what: /^\/api\/v2\/(people\/me\/organizations|organizations\/\{\}\{path\})$/,
+    rule: "hand-built-v2",
+    why: "the move to OpenBot Cloud, from Rust, which has no generated client: the export from the OpenBot on this computer and the import into OpenBot Cloud, in the organization each answers for the person",
+  },
+  {
+    file: "desktop/src-tauri/src/move_to_cloud/tests.rs",
+    what: /^\/api\/v2\/(people\/me\/organizations|organizations\/(default|org_mine|org_acme|\{\})\/((exports|imports)(\/[a-z0-9_]+)*\/?|export-estimate|people\/me(\/ai-connection)?))$/,
+    rule: "hand-built-v2",
+    why: "the move's tests, against an OpenBot here and an OpenBot Cloud that answer as the API describes, in each organization a person may choose",
+  },
+  {
     file: "desktop/src-tauri/src/install_token.rs",
     what: "/api/install/enter",
     rule: "sign-in-protocol",
@@ -353,6 +404,18 @@ export const ALLOWED: Allowed[] = [
     why: "OAuth's discovery document, which names the sign-in's addresses",
   },
   {
+    file: "desktop/src-tauri/src/connected/about.rs",
+    what: "/health",
+    rule: "before-sign-in",
+    why: "whether the OpenBot the app is connected to answers, for Get Troubleshooting Logs…, asked with no credential",
+  },
+  {
+    file: "desktop/src-tauri/src/connected/about.rs",
+    what: /^\/api\/v2\/(people\/me\/organizations|organizations\/\{organization\}\/(people\/me|deployment))$/,
+    rule: "hand-built-v2",
+    why: "what the OpenBot the app is connected to says about itself for Get Troubleshooting Logs… (getPerson, getDeployment), from Rust, which has no generated client",
+  },
+  {
     file: "desktop/src-tauri/src/connected/sign_in.rs",
     what: "/api/copilotkit/info",
     rule: "runtime",
@@ -373,12 +436,6 @@ export const ALLOWED: Allowed[] = [
       why: "today's browser addresses, which the server registers from here and no client calls since the browsers moved onto the generated client",
     }),
   ),
-  {
-    file: "desktop/src-tauri/src/provider_oauth.rs",
-    what: /^\/api\/oauth\/(device_authorization|token)$/,
-    rule: "third-party",
-    why: "a model provider's own sign-in, at the provider's address",
-  },
   // Third parties.
   {
     file: "app/src/lib/voice/websocket.ts",
@@ -405,10 +462,47 @@ export const ALLOWED: Allowed[] = [
     why: "image registries, never OpenBot's server",
   },
   {
+    file: "scripts/ci-watch.ts",
+    what: "fetch()",
+    rule: "third-party",
+    why: "GitHub's API, for a CI job's log, never OpenBot's server",
+  },
+  {
+    file: "scripts/ci-stop.ts",
+    what: "fetch()",
+    rule: "third-party",
+    why: "GitHub's API, to read a pull request's runs and cancel them, never OpenBot's server",
+  },
+  {
     file: "scripts/model-compat.ts",
     what: /^(fetch\(\)|\/health|\/api\/agents\/openbot\/generate)$/,
     rule: "third-party",
     why: "model providers' listings and the harness images the model check starts on this machine, never OpenBot's server",
+  },
+  // Read-only deployment verification, with no authenticated session.
+  {
+    file: "scripts/verify-ipix-live.sh",
+    what: /^(\/health|\/release)$/,
+    rule: "before-sign-in",
+    why: "verify health and upstream release identity of the deployed server",
+  },
+  {
+    file: "scripts/verify-ipix-live.sh",
+    what: "/api/auth/get-session",
+    rule: "sign-in-protocol",
+    why: "verify the sign-in protocol returns no anonymous session",
+  },
+  {
+    file: "scripts/verify-ipix-live.sh",
+    what: "/api/v2/organizations/00000000-0000-0000-0000-000000000000/bots",
+    rule: "hand-built-v2",
+    why: "read-only shell smoke without a generated client verifies anonymous access to the documented listBots operation is refused",
+  },
+  {
+    file: "scripts/ipix-mastra-docker-smoke.sh",
+    what: /^(\/health|\/api\/agents)$/,
+    rule: "third-party",
+    why: "the disposable no-network Mastra container's native HTTP endpoints, never OpenBot's server",
   },
   // Scripts that run and stop a server on this machine.
   {

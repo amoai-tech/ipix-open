@@ -848,7 +848,7 @@ export const ListBotAppsResponse = zod.object({
               "owner_grantable",
             ])
             .describe(
-              "ready: usable now. not_connected and reconnect: waiting on an account the person connects (see accountHolder). shared_not_connected: waiting on the shared account. shared_not_approved: an administrator hasn't approved who may use the shared account through this Bot. disabled: turned off (see unavailable). not_granted: the Bot wasn't given it. owner_grantable: the same, and the person may give it themselves.",
+              "ready: usable now. not_connected and reconnect: waiting on an account the person connects (see accountHolder). shared_not_connected: waiting on the shared account. shared_not_approved: an administrator hasn't approved who may use the shared account through this Bot, which happens only where the organization's apps are locked down. disabled: turned off (see unavailable). not_granted: the Bot wasn't given it. owner_grantable: the same, and the person may give it themselves.",
             ),
           unavailable: zod
             .union([
@@ -908,7 +908,7 @@ export const ListBotAppsResponse = zod.object({
               zod.null(),
             ])
             .describe(
-              "What a request would ask an administrator for in this state (createAppAccessRequest), or null where the next step is the person's own.",
+              "What a request would ask an administrator for in this state (createAppAccessRequest), or null where the next step is the person's own. While the organization's apps are open, adding and giving an app are the person's own steps.",
             ),
           pendingRequest: zod
             .union([
@@ -925,6 +925,18 @@ export const ListBotAppsResponse = zod.object({
             ])
             .describe(
               "The person's own waiting request of that kind, or null.",
+            ),
+          restrictedBy: zod
+            .union([
+              zod
+                .string()
+                .describe(
+                  "Why a step on an app is an administrator's. bot_ownerless: nobody owns the Bot, as with a Bot shared with the whole organization, so only an administrator can give it apps. bot_not_yours: the Bot is somebody else's, so its owner or an administrator gives it apps. app_admins_only: an administrator kept the app to administrators. apps_locked_down: the organization's apps are locked down, so adding and giving apps are an administrator's. owner_apps_off: an administrator's rule, for the organization, a role or a team, stops this person giving apps to their own Bots. needs_admin_setup: the app needs something only an administrator can add, such as a key or an OAuth client. shared_account: the app uses the organization's shared account, which only an administrator connects or opens to more people. A later OpenBot may add reasons; read one you don't know as an administrator's step.",
+                ),
+              zod.null(),
+            ])
+            .describe(
+              "Why only an administrator can take the next step, or null where the step is the person's own or nothing is needed. A client picks the sentence it shows from this.",
             ),
         })
         .describe(
@@ -943,7 +955,7 @@ export const ListBotAppsResponse = zod.object({
 });
 
 /**
- * Return one app as it stands for the person asking on this Bot, whether or not the Bot was given it, so a client can say it is turned off or not given and offer the step that fixes it. The app's name is read too, as well as its id. Anybody who can use the Bot may read it.
+ * Return one app as it stands for the person asking on this Bot, whether or not the Bot was given it, so a client can say it is turned off or not given and offer the step that fixes it. The app's name is read too, as well as its id. With actions, the app is read for those actions: a Bot that was given the app but not every one of them reads as not_granted, or owner_grantable where the person asking may give them, and requestKind is grant. Anybody who can use the Bot may read it.
  * @summary Read one app as a Bot has it
  */
 
@@ -971,6 +983,28 @@ export const GetBotAppParams = zod.object({
     .regex(getBotAppPathAppIdRegExp)
     .describe(
       "The app's id, as listApps answers it. Percent-encode it in the path.",
+    ),
+});
+
+export const getBotAppQueryActionsItemMax = 300;
+
+export const getBotAppQueryActionsItemRegExp = new RegExp("\\S");
+export const getBotAppQueryActionsMax = 50;
+
+export const GetBotAppQueryParams = zod.object({
+  actions: zod
+    .array(
+      zod
+        .string()
+        .min(1)
+        .max(getBotAppQueryActionsItemMax)
+        .regex(getBotAppQueryActionsItemRegExp),
+    )
+    .min(1)
+    .max(getBotAppQueryActionsMax)
+    .optional()
+    .describe(
+      "Actions of the app the Bot needs, written <app id>/<action name>, at most 50. One the app doesn't offer is left out.",
     ),
 });
 
@@ -1009,7 +1043,7 @@ export const GetBotAppResponse = zod
         "owner_grantable",
       ])
       .describe(
-        "ready: usable now. not_connected and reconnect: waiting on an account the person connects (see accountHolder). shared_not_connected: waiting on the shared account. shared_not_approved: an administrator hasn't approved who may use the shared account through this Bot. disabled: turned off (see unavailable). not_granted: the Bot wasn't given it. owner_grantable: the same, and the person may give it themselves.",
+        "ready: usable now. not_connected and reconnect: waiting on an account the person connects (see accountHolder). shared_not_connected: waiting on the shared account. shared_not_approved: an administrator hasn't approved who may use the shared account through this Bot, which happens only where the organization's apps are locked down. disabled: turned off (see unavailable). not_granted: the Bot wasn't given it. owner_grantable: the same, and the person may give it themselves.",
       ),
     unavailable: zod
       .union([
@@ -1069,7 +1103,7 @@ export const GetBotAppResponse = zod
         zod.null(),
       ])
       .describe(
-        "What a request would ask an administrator for in this state (createAppAccessRequest), or null where the next step is the person's own.",
+        "What a request would ask an administrator for in this state (createAppAccessRequest), or null where the next step is the person's own. While the organization's apps are open, adding and giving an app are the person's own steps.",
       ),
     pendingRequest: zod
       .union([
@@ -1085,13 +1119,25 @@ export const GetBotAppResponse = zod
         zod.null(),
       ])
       .describe("The person's own waiting request of that kind, or null."),
+    restrictedBy: zod
+      .union([
+        zod
+          .string()
+          .describe(
+            "Why a step on an app is an administrator's. bot_ownerless: nobody owns the Bot, as with a Bot shared with the whole organization, so only an administrator can give it apps. bot_not_yours: the Bot is somebody else's, so its owner or an administrator gives it apps. app_admins_only: an administrator kept the app to administrators. apps_locked_down: the organization's apps are locked down, so adding and giving apps are an administrator's. owner_apps_off: an administrator's rule, for the organization, a role or a team, stops this person giving apps to their own Bots. needs_admin_setup: the app needs something only an administrator can add, such as a key or an OAuth client. shared_account: the app uses the organization's shared account, which only an administrator connects or opens to more people. A later OpenBot may add reasons; read one you don't know as an administrator's step.",
+          ),
+        zod.null(),
+      ])
+      .describe(
+        "Why only an administrator can take the next step, or null where the step is the person's own or nothing is needed. A client picks the sentence it shows from this.",
+      ),
   })
   .describe(
     "One app as it stands for the person asking, on one Bot. state is OpenBot's: a client draws it and never works it out from the other fields.",
   );
 
 /**
- * Give a Bot you own one of your apps: the actions that only read, or every action of Routines. They run on the account of whoever asks the Bot. The app must be turned on and open to owners, and an administrator must not have turned this off for you. A Bot that already has the app gets nothing more, and given is empty. Recorded on the audit trail.
+ * Give a Bot you own one of your apps: every action it has, or where the organization's apps are locked down (getAppsSetting), the actions that only read, or every action of Routines. Actions that change something still ask first wherever the approval rules say so. They run on the account of whoever asks the Bot. The app must be turned on and open to owners, which it is unless an administrator closed it, and an administrator must not have turned this off for you. A Bot that already has the app gets nothing more, and given is empty. With actions, the Bot is given those actions of the app instead, and only the ones it doesn't have yet are listed in given. Recorded on the audit trail.
  * @summary Give your own app to a Bot you own
  */
 
@@ -1131,6 +1177,28 @@ export const GiveBotAppHeader = zod.object({
     .max(giveBotAppHeaderIdempotencyKeyMax)
     .describe(
       "Generated by the caller for each write it means to make once. Reuse the same key and the same request for 24 hours after an uncertain response; the same key with a different request is a conflict.",
+    ),
+});
+
+export const giveBotAppBodyActionsItemMax = 300;
+
+export const giveBotAppBodyActionsItemRegExp = new RegExp("\\S");
+export const giveBotAppBodyActionsMax = 50;
+
+export const GiveBotAppBody = zod.object({
+  actions: zod
+    .array(
+      zod
+        .string()
+        .min(1)
+        .max(giveBotAppBodyActionsItemMax)
+        .regex(giveBotAppBodyActionsItemRegExp),
+    )
+    .min(1)
+    .max(giveBotAppBodyActionsMax)
+    .optional()
+    .describe(
+      "The actions of the app to give the Bot, written <app id>/<action name>. Left out, the Bot gets every action of the app, or the actions that only read where the organization's apps are locked down.",
     ),
 });
 
@@ -1193,7 +1261,7 @@ export const TakeBackBotAppResponse = zod.object({
 });
 
 /**
- * Do in one step what approving a request for this app on this Bot would do: turn the app on if it is off, give the Bot the actions that only read, or confirm the app's shared account is connected. The audit trail reads as a request filed and approved by the same administrator. When it can't be done here, nothing is left waiting and the answer says what is missing. Only an administrator may do it.
+ * Do in one step what approving a request for this app on this Bot would do: turn the app on if it is off, give the Bot every action of it (the actions that only read where the organization's apps are locked down), or confirm the app's shared account is connected. With actions, the Bot is given those actions of the app instead, including to a Bot that already has some of the app. The audit trail reads as a request filed and approved by the same person. When it can't be done here, nothing is left waiting and the answer says what is missing. An administrator may do it for any Bot. While the organization's apps are open (getAppsSetting), so may anybody who may give that Bot its apps, as with giveBotApp; connecting a shared account stays an administrator's.
  * @summary Turn an app on and give it to a Bot
  */
 
@@ -1236,6 +1304,30 @@ export const ApproveBotAppHeader = zod.object({
     ),
 });
 
+export const approveBotAppBodyActionsItemMax = 300;
+
+export const approveBotAppBodyActionsItemRegExp = new RegExp("\\S");
+export const approveBotAppBodyActionsMax = 50;
+
+export const ApproveBotAppBody = zod.object({
+  actions: zod
+    .array(
+      zod
+        .string()
+        .min(1)
+        .max(approveBotAppBodyActionsItemMax)
+        .regex(approveBotAppBodyActionsItemRegExp),
+    )
+    .min(1)
+    .max(approveBotAppBodyActionsMax)
+    .optional()
+    .describe(
+      "The actions of the app to give the Bot, written <app id>/<action name>. Left out, the Bot gets every action of the app, or the actions that only read where the organization's apps are locked down.",
+    ),
+});
+
+export const approveBotAppResponseAppAccessRequestNoteMax = 500;
+
 export const ApproveBotAppResponse = zod.object({
   appAccessRequest: zod
     .object({
@@ -1250,8 +1342,14 @@ export const ApproveBotAppResponse = zod.object({
       status: zod
         .string()
         .describe(
-          "Read only: waiting, approved, dismissed, or withdrawn by the person who asked. Answering a request is approveAppAccessRequest or dismissAppAccessRequest.",
+          "Read only: waiting, approved, dismissed, withdrawn by the person who asked, or superseded: closed by OpenBot because nothing is left for an administrator to do, such as an app somebody added since, or one the person can now add or give themselves. Answering a request is approveAppAccessRequest or dismissAppAccessRequest.",
         ),
+      note: zod
+        .string()
+        .max(approveBotAppResponseAppAccessRequestNoteMax)
+        .nullable()
+        .describe("What the person said they need the app for, or null."),
+      urgent: zod.boolean().describe("The person marked the request urgent."),
       botId: zod
         .string()
         .nullable()
@@ -1268,6 +1366,11 @@ export const ApproveBotAppResponse = zod.object({
         .string()
         .nullable()
         .describe("The id of the person who answered or withdrew it."),
+      actions: zod
+        .array(zod.string())
+        .describe(
+          "The actions asked for, written <app id>/<action name>. Empty for a request that names none, which asks for the app itself.",
+        ),
     })
     .describe(
       "A person's request to an administrator about one app, as the person and the administrator both read it.",

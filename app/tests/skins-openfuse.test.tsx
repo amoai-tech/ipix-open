@@ -918,7 +918,7 @@ describe("every OpenBot surface stays reachable", () => {
     [/^Home$/, "/"],
     // OpenBot's own destinations, from the shared navigation list its sidebar draws.
     [/^Bots$/, "/bots"],
-    [/^Connections$/, "/connections"],
+    [/^Apps$/, "/connections"],
     [/^Admin$/, "/admin"],
     [/^Settings$/, "/settings"],
   ];
@@ -1050,7 +1050,7 @@ describe("each tab is OpenBot's own sections for the centre Bot", () => {
         calls.some(
           (call) =>
             call.method === "POST" &&
-            call.path === `${CHECK_IN_ITEMS_PATH}/s-fuse/start`,
+            call.path === `${CHECK_IN_ITEMS_PATH}/s-fuse/work-on`,
         ),
       ).toBe(true),
     );

@@ -12,7 +12,6 @@ import {
   PROVIDERS,
   parseCapabilities,
   providersFor,
-  probedHarnesses,
   renderTable,
   usableModels,
 } from "./model-compat";
@@ -399,30 +398,12 @@ test("every published harness is one the matrix can run", () => {
   for (const image of published) {
     const harness = known.find((row) => row.image === image);
     expect(harness, image).toBeDefined();
+    // A ChatGPT plan's engine runs only on a plan's sign-in, which no key in the matrix is: the
+    // end-to-end suite's live ChatGPT-plan lane checks it instead.
+    if (harness?.credential === "chatgpt-plan") {
+      expect(providersFor(harness)).toEqual([]);
+      continue;
+    }
     expect(providersFor(harness!).length, image).toBeGreaterThan(0);
   }
-});
-
-test("retired local engines are not probed even if historical image or lock data names them", () => {
-  const known = [
-    {
-      image: "agent-crewai",
-      credential: "any-provider",
-      port: 4202,
-      runPath: "",
-      localInstall: false,
-    },
-    {
-      image: "agent-langgraph-ts",
-      credential: "any-provider",
-      port: 4215,
-      runPath: "",
-    },
-  ];
-  expect(
-    probedHarnesses(known, ["agent-crewai", "agent-langgraph-ts"], undefined),
-  ).toEqual([known[1]!]);
-  expect(
-    probedHarnesses(known, ["agent-crewai"], undefined, ["agent-crewai"]),
-  ).toEqual([]);
 });

@@ -1355,7 +1355,7 @@ async function connected(token = "obr_fixture") {
 
 test("the keep-alive uses the organization session twice a day and forgets only a signed-out connection", async () => {
   await connected();
-  await writeLocal("lastKeepAliveAt", clock);
+  await writeLocal("lastKeepAliveAt", clock - 1000);
   installConnection();
   await settle();
   expect(fake.alarms.created.get("recorder-session-keepalive")).toEqual({
@@ -1363,8 +1363,13 @@ test("the keep-alive uses the organization session twice a day and forgets only 
   });
   expect(hits.filter((hit) => hit.includes("/me"))).toEqual([]);
 
-  fake.alarms.fire("recorder-session-keepalive");
-  await settle();
+  // A slow response must finish before the fake clock or server answer changes.
+  const me = holdAnswer("/api/v2/organizations/default/recorder/me");
+  const completed = fake.alarms.fireAndWait("recorder-session-keepalive");
+  await me.arrived;
+  expect(await readLocal("lastKeepAliveAt")).toBe(clock - 1000);
+  me.release();
+  await completed;
   expect(hits.filter((hit) => hit.includes("/me"))).toEqual([
     "GET /api/v2/organizations/default/recorder/me Bearer obr_fixture",
   ]);
@@ -1375,8 +1380,8 @@ test("the keep-alive uses the organization session twice a day and forgets only 
     status: 503,
     body: { detail: "Try again.", code: "RECORDER_AUTHORITY_UNAVAILABLE" },
   };
-  fake.alarms.fire("recorder-session-keepalive");
-  await settle();
+  await fake.alarms.fireAndWait("recorder-session-keepalive");
+  expect(hits.filter((hit) => hit.includes("/me"))).toHaveLength(2);
   expect(await currentConnection()).not.toBeNull();
   expect(await readLocal("lastKeepAliveAt")).toBe(clock - 1000);
 
@@ -1388,8 +1393,8 @@ test("the keep-alive uses the organization session twice a day and forgets only 
       reason: "organization",
     },
   };
-  fake.alarms.fire("recorder-session-keepalive");
-  await settle();
+  await fake.alarms.fireAndWait("recorder-session-keepalive");
+  expect(hits.filter((hit) => hit.includes("/me"))).toHaveLength(3);
   expect(await currentConnection()).toBeNull();
   expect(await readLocal("notice")).toMatchObject({
     kind: "signed-out",

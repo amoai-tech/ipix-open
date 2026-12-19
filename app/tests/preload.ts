@@ -33,10 +33,38 @@
 import "./react-teardown";
 import { beforeEach, mock } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { forgetTranscripts } from "../src/lib/copilot/kept-transcripts";
 import { setCurrentOrganization } from "../src/lib/organizations/current";
 
 setCurrentOrganization("default");
 beforeEach(() => setCurrentOrganization("default"));
+
+/*
+ * NOTHING KEPT OF A CONVERSATION FROM ONE TEST TO THE NEXT. What a conversation showed is kept in
+ * memory for the page (src/lib/copilot/kept-transcripts.ts), and every test file here is one page:
+ * a conversation one test opened would be drawn, from memory, in the next test that opens it, before
+ * that test's own history answered. Each test starts as a page just loaded, with nothing kept.
+ */
+beforeEach(() => forgetTranscripts());
+
+/*
+ * msw's `HttpResponse` extends its `FetchResponse`, and `setupServer().listen()` re-parents that
+ * class onto whatever `Response` is global at the time; `close()` puts back the one it found then.
+ * A DOM test that listens while happy-dom is registered leaves every later file's `HttpResponse`
+ * built on that file's happy-dom `Response`, whose window is gone: its `json()` reads an empty body
+ * ("JSON Parse error: Unexpected EOF" in app/workbench/api on a CI shard, passing on its own). So
+ * before each test, a `FetchResponse` that is not on the global `Response` (a listening server put
+ * it there) goes back on the platform's, as a test file run alone has it.
+ */
+const PLATFORM_RESPONSE = globalThis.Response;
+const FETCH_RESPONSE = Object.getPrototypeOf(
+  (await import("msw")).HttpResponse,
+) as typeof Response;
+beforeEach(() => {
+  if (Object.getPrototypeOf(FETCH_RESPONSE) === globalThis.Response) return;
+  Object.setPrototypeOf(FETCH_RESPONSE, PLATFORM_RESPONSE);
+  Object.setPrototypeOf(FETCH_RESPONSE.prototype, PLATFORM_RESPONSE.prototype);
+});
 
 GlobalRegistrator.register();
 /* `@base-ui/utils` is not a dependency of this package; the react package that owns it is. */

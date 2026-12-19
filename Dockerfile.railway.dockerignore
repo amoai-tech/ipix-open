@@ -1,0 +1,13 @@
+# Exact release source is downloaded with a pinned checksum; only tracked tenant inputs are needed.
+*
+!Dockerfile.railway
+!config/
+!config/ipix/
+!config/ipix/**
+**/.env
+**/.env.*
+**/.npmrc
+**/.git
+**/node_modules
+**/dist
+**/*.log

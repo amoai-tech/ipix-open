@@ -4,7 +4,7 @@ import {
   IconLock,
   IconPlus,
   IconShieldCheck,
-} from "@tabler/icons-react";
+} from "@/components/icons";
 import { type UseMutationResult, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,7 @@ import {
   type HostFolderGrant,
   hostAccessQueryOptions,
 } from "@/lib/computers/host-access";
+import { failureSaid } from "@/lib/load-failure";
 
 /**
  * The tool pattern the rule form shows as its example. It has to match real tool names, which start
@@ -350,7 +351,7 @@ export function RuleForm({
             </form>
             {save.error ? (
               <p className="mt-4 text-destructive text-sm" role="alert">
-                {save.error.message}
+                {failureSaid(save.error)}
               </p>
             ) : null}
           </DialogBody>

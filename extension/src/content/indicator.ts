@@ -16,7 +16,7 @@
  * never moves while the person points at it or it has the keyboard, and never for nothing: it stays where it is while
  * it covers nothing there, or while no spot covers less.
  *
- * Drawn like the notice: OpenBot's colours copied from app/src/theme.css (notice.ts), marked `data-copilotkit-ignore` so
+ * Drawn like the notice: OpenBot's colours, from its scheme (notice.ts), marked `data-copilotkit-ignore` so
  * a click on it is never one of the person's steps, and acting only on trusted events, so a page script cannot press its
  * button.
  *
@@ -207,7 +207,7 @@ const STYLE = `
   background: var(--card);
   color: var(--card-foreground);
   box-shadow: 0 4px 12px oklch(0 0 0 / 12%), 0 1px 3px oklch(0 0 0 / 8%);
-  font-family: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Figtree Variable", Figtree, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 13px;
   line-height: 1;
   white-space: nowrap;

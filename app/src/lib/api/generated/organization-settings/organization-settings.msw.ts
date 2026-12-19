@@ -5,13 +5,19 @@ import { HttpResponse, http } from "msw";
 import type { HttpResponseResolver, RequestHandlerOptions } from "msw";
 
 import type {
+  AppsSetting,
+  ArtifactCollaborationSetting,
   ComputerActionPage,
   Deployment,
   InactiveComputersStopped,
   ModelUsage,
   OrganizationSettings,
   SetupChecklist,
+  UpdateAppsSettingRequest,
+  UpdateArtifactCollaborationSettingRequest,
   UpdateOrganizationSettingsRequest,
+  UpdateWindowsAllowlistRequest,
+  WindowsAllowlist,
 } from "../model";
 
 export const getGetDeploymentResponseMock = (): Deployment => ({
@@ -115,6 +121,26 @@ export const getStopInactiveComputersResponseMock =
     skipped: null,
   });
 
+export const getGetAppsSettingResponseMock = (): AppsSetting => ({
+  lockedDown: false,
+});
+
+export const getUpdateAppsSettingResponseMock = (): AppsSetting => ({
+  lockedDown: true,
+});
+
+export const getGetWindowsAllowlistResponseMock = (): WindowsAllowlist => ({
+  enabled: false,
+  apps: [],
+  available: true,
+});
+
+export const getUpdateWindowsAllowlistResponseMock = (): WindowsAllowlist => ({
+  enabled: true,
+  apps: ["notepad.exe"],
+  available: true,
+});
+
 export const getGetModelUsageResponseMock = (): ModelUsage => ({
   days: 30,
   summary: [
@@ -206,6 +232,12 @@ export const getCheckSetupResponseMock = (): SetupChecklist => ({
     },
   ],
 });
+
+export const getGetArtifactCollaborationSettingResponseMock =
+  (): ArtifactCollaborationSetting => ({ presence: true, appsInPages: true });
+
+export const getUpdateArtifactCollaborationSettingResponseMock =
+  (): ArtifactCollaborationSetting => ({ presence: false, appsInPages: true });
 
 export const getGetDeploymentMockHandler = (
   overrideResponse?:
@@ -324,6 +356,130 @@ export const getStopInactiveComputersMockHandler = (
   );
 };
 
+export const getGetAppsSettingMockHandler = (
+  overrideResponse?:
+    | AppsSetting
+    | ((
+        info: Parameters<HttpResponseResolver<{ organizationId: string }>>[0],
+      ) => Promise<AppsSetting> | AppsSetting),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ organizationId: string }>(
+    "*/api/v2/organizations/:organizationId/settings/apps",
+    async (
+      info: Parameters<HttpResponseResolver<{ organizationId: string }>>[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAppsSettingResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getUpdateAppsSettingMockHandler = (
+  overrideResponse?:
+    | AppsSetting
+    | ((
+        info: Parameters<
+          HttpResponseResolver<
+            { organizationId: string },
+            UpdateAppsSettingRequest
+          >
+        >[0],
+      ) => Promise<AppsSetting> | AppsSetting),
+  options?: RequestHandlerOptions,
+) => {
+  return http.patch<{ organizationId: string }, UpdateAppsSettingRequest>(
+    "*/api/v2/organizations/:organizationId/settings/apps",
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { organizationId: string },
+          UpdateAppsSettingRequest
+        >
+      >[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getUpdateAppsSettingResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetWindowsAllowlistMockHandler = (
+  overrideResponse?:
+    | WindowsAllowlist
+    | ((
+        info: Parameters<HttpResponseResolver<{ organizationId: string }>>[0],
+      ) => Promise<WindowsAllowlist> | WindowsAllowlist),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ organizationId: string }>(
+    "*/api/v2/organizations/:organizationId/settings/windows-allowlist",
+    async (
+      info: Parameters<HttpResponseResolver<{ organizationId: string }>>[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetWindowsAllowlistResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getUpdateWindowsAllowlistMockHandler = (
+  overrideResponse?:
+    | WindowsAllowlist
+    | ((
+        info: Parameters<
+          HttpResponseResolver<
+            { organizationId: string },
+            UpdateWindowsAllowlistRequest
+          >
+        >[0],
+      ) => Promise<WindowsAllowlist> | WindowsAllowlist),
+  options?: RequestHandlerOptions,
+) => {
+  return http.patch<{ organizationId: string }, UpdateWindowsAllowlistRequest>(
+    "*/api/v2/organizations/:organizationId/settings/windows-allowlist",
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { organizationId: string },
+          UpdateWindowsAllowlistRequest
+        >
+      >[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getUpdateWindowsAllowlistResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetModelUsageMockHandler = (
   overrideResponse?:
     | ModelUsage
@@ -427,13 +583,88 @@ export const getCheckSetupMockHandler = (
     options,
   );
 };
+
+export const getGetArtifactCollaborationSettingMockHandler = (
+  overrideResponse?:
+    | ArtifactCollaborationSetting
+    | ((
+        info: Parameters<HttpResponseResolver<{ organizationId: string }>>[0],
+      ) =>
+        | Promise<ArtifactCollaborationSetting>
+        | ArtifactCollaborationSetting),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ organizationId: string }>(
+    "*/api/v2/organizations/:organizationId/settings/artifact-collaboration",
+    async (
+      info: Parameters<HttpResponseResolver<{ organizationId: string }>>[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetArtifactCollaborationSettingResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getUpdateArtifactCollaborationSettingMockHandler = (
+  overrideResponse?:
+    | ArtifactCollaborationSetting
+    | ((
+        info: Parameters<
+          HttpResponseResolver<
+            { organizationId: string },
+            UpdateArtifactCollaborationSettingRequest
+          >
+        >[0],
+      ) =>
+        | Promise<ArtifactCollaborationSetting>
+        | ArtifactCollaborationSetting),
+  options?: RequestHandlerOptions,
+) => {
+  return http.patch<
+    { organizationId: string },
+    UpdateArtifactCollaborationSettingRequest
+  >(
+    "*/api/v2/organizations/:organizationId/settings/artifact-collaboration",
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { organizationId: string },
+          UpdateArtifactCollaborationSettingRequest
+        >
+      >[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getUpdateArtifactCollaborationSettingResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
 export const getOrganizationSettingsMock = () => [
   getGetDeploymentMockHandler(),
   getGetOrganizationSettingsMockHandler(),
   getUpdateOrganizationSettingsMockHandler(),
   getStopInactiveComputersMockHandler(),
+  getGetAppsSettingMockHandler(),
+  getUpdateAppsSettingMockHandler(),
+  getGetWindowsAllowlistMockHandler(),
+  getUpdateWindowsAllowlistMockHandler(),
   getGetModelUsageMockHandler(),
   getListComputerActionsMockHandler(),
   getGetSetupChecklistMockHandler(),
   getCheckSetupMockHandler(),
+  getGetArtifactCollaborationSettingMockHandler(),
+  getUpdateArtifactCollaborationSettingMockHandler(),
 ];

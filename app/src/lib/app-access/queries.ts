@@ -8,6 +8,7 @@ import {
 } from "@/lib/api/generated/bot-grants/bot-grants";
 import type {
   AppAccessRequest as ApiAppAccessRequest,
+  AppRestriction,
   BotApp,
 } from "@/lib/api/generated/model";
 import { organizationId } from "@/lib/api/request";
@@ -108,6 +109,16 @@ export type AppAccess = {
   requestKind: AppAccessRequestKind | null;
   /** This person's pending request of exactly that kind — drawn as "Requested". */
   request: { id: string; kind: AppAccessRequestKind; createdAt: string } | null;
+  /**
+   * Why only an admin can take the next step, for the person looking (the server's verdict, which
+   * the screens pick their sentence and button from): a Bot nobody owns (`bot_ownerless`), somebody
+   * else's Bot, an app kept to admins, apps locked down, an admin's rule on giving one's own Bots
+   * apps, an admin's set-up, or the shared account. Null where the step is the person's own or
+   * nothing is needed, as it always is for an admin. A reason this browser doesn't know is an admin's
+   * step all the same. Undefined from an OpenBot from before the server said: the screens then
+   * decide from the state and the Bot, as they did.
+   */
+  restrictedBy?: AppRestriction | null;
 };
 
 /** A request as the person who filed it and the administrator answering it both read it. */
@@ -116,8 +127,15 @@ export type AppAccessRequest = {
   appKey: string;
   appTitle: string;
   kind: AppAccessRequestKind;
-  /** `pending`, `approved`, `dismissed` or `cancelled`. The list can grow. */
+  /**
+   * `pending`, `approved`, `dismissed`, `cancelled`, or `superseded` (closed by OpenBot once nothing
+   * was left for an admin to do). The list can grow.
+   */
   status: string;
+  /** What the person said they need the app for, for the admin who answers, or null. */
+  note: string | null;
+  /** Whether the person marked it urgent. */
+  urgent: boolean;
   agentId: string | null;
   botName: string | null;
   requestedBy: string;
@@ -126,6 +144,8 @@ export type AppAccessRequest = {
   createdAt: string;
   resolvedAt: string | null;
   resolvedBy: string | null;
+  /** The actions asked for, written `<app id>/<action name>`. Empty asks for the app itself. */
+  actions: string[];
 };
 
 /** The administrator's inbox: the requests asked for, and a count per app for the Plugins list. */
@@ -146,6 +166,7 @@ export const appAccessKeys = {
     ["plugins", "app-access", "bot", agentId, "app", app] as const,
   inbox: (app?: string) =>
     ["plugins", "app-access", "inbox", { app: app ?? null }] as const,
+  mine: ["plugins", "app-access", "mine"] as const,
   giveable: ["plugins", "app-access", "giveable"] as const,
 };
 
@@ -169,6 +190,10 @@ export function appAccessOf(app: BotApp): AppAccess {
     connectedAt: app.connectedAt,
     requestKind: app.requestKind,
     request: app.pendingRequest,
+    // An OpenBot from before it said answers without the field: left undefined, not read as null.
+    ...(app.restrictedBy !== undefined
+      ? { restrictedBy: app.restrictedBy }
+      : {}),
   };
 }
 
@@ -182,6 +207,9 @@ export function accessRequestOf(
     appTitle: request.appTitle,
     kind: request.kind,
     status: request.status,
+    // A server from before requests carried a note answers without either.
+    note: request.note?.trim() ? request.note : null,
+    urgent: request.urgent === true,
     agentId: request.botId,
     botName: request.botName,
     requestedBy: request.requestedBy,
@@ -190,6 +218,8 @@ export function accessRequestOf(
     createdAt: request.createdAt,
     resolvedAt: request.resolvedAt,
     resolvedBy: request.resolvedBy,
+    // A server from before requests named actions answers without the field.
+    actions: request.actions ?? [],
   };
 }
 
@@ -253,18 +283,62 @@ export function botAppsQueryOptions(agentId: string) {
 
 /**
  * One app, by key or by name, whether or not this Bot holds it — what a card in a conversation
- * asks, so it never draws a stale state.
+ * asks, so it never draws a stale state. With `actions`, the app as it stands for those actions: a
+ * Bot that holds the app but not all of them reads as not given (getBotApp's `actions`).
  */
-export function botAppQueryOptions(agentId: string, app: string) {
+export function botAppQueryOptions(
+  agentId: string,
+  app: string,
+  actions?: readonly string[],
+) {
+  const named = actions && actions.length > 0 ? [...actions] : undefined;
   return queryOptions({
-    queryKey: appAccessKeys.app(agentId, app),
+    queryKey: named
+      ? ([...appAccessKeys.app(agentId, app), { actions: named }] as const)
+      : appAccessKeys.app(agentId, app),
     queryFn: async ({ signal }): Promise<AppAccess> =>
       appAccessOf(
-        await getBotApp(organizationId(), agentId, app, {
-          signal,
-          fallback: `What ${app} is for this Bot could not be loaded.`,
-        }),
+        await getBotApp(
+          organizationId(),
+          agentId,
+          app,
+          named ? { actions: named } : undefined,
+          {
+            signal,
+            fallback: `What ${app} is for this Bot could not be loaded.`,
+          },
+        ),
       ),
+  });
+}
+
+/**
+ * The apps this person has asked an admin to add, still waiting: their own requests with no Bot named
+ * (`botId` null, kind `enable`), by the app each names. A member's list holds only their own, so this
+ * is read by a member, never an admin, whose list is everybody's.
+ */
+export function myAppRequestsQueryOptions(enabled: boolean) {
+  return queryOptions({
+    queryKey: appAccessKeys.mine,
+    queryFn: async ({ signal }): Promise<AppAccessRequest[]> => {
+      const requests = await everyPage(async (cursor) => {
+        const page = await listAppAccessRequests(
+          organizationId(),
+          { limit: 100, ...(cursor ? { cursor } : {}) },
+          { signal, fallback: "Couldn't load your requests." },
+        );
+        return { items: page.appAccessRequests, nextCursor: page.nextCursor };
+      });
+      return requests
+        .map(accessRequestOf)
+        .filter(
+          (request) =>
+            request.status === "pending" &&
+            request.kind === "enable" &&
+            request.agentId === null,
+        );
+    },
+    enabled,
   });
 }
 
@@ -303,5 +377,23 @@ export function appAccessInboxQueryOptions(enabled: boolean, app?: string) {
       };
     },
     enabled,
+  });
+}
+
+/** How often an admin's open OpenBot asks whether a request has arrived. */
+export const INBOX_POLL_MS = 30_000;
+
+/**
+ * Every waiting request, kept fresh for as long as OpenBot is open: read again on a timer, out of
+ * sight too, and when the window comes back to the front. The same key as the whole inbox, so the
+ * Admin sidebar's count, the Requests on Admin, Apps, and the notice for a new request read one
+ * answer. One watcher holds it (`AccessRequestWatch`); everything else reads what it keeps.
+ */
+export function liveAppAccessInboxQueryOptions(enabled: boolean) {
+  return queryOptions({
+    ...appAccessInboxQueryOptions(enabled),
+    refetchInterval: INBOX_POLL_MS,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
   });
 }

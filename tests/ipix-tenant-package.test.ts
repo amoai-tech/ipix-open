@@ -1,0 +1,86 @@
+import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parse } from "yaml";
+
+const root = join(import.meta.dir, "..");
+const dir = join(root, "config/ipix");
+const read = (file: string) => parse(readFileSync(join(dir, file), "utf8"));
+
+describe("explicit iPix tenant package", () => {
+  test("ships required tenant files and preserves the existing seed identity", () => {
+    for (const file of [
+      "brand.yaml",
+      "agents.yaml",
+      "channels.yaml",
+      "model.yaml",
+      "knowledge.yaml",
+      "skills.yaml",
+    ]) {
+      expect(read(file)).toBeTruthy();
+    }
+    expect(read("brand.yaml").tenant).toEqual({
+      id: "openbot",
+      product_name: "iPix",
+    });
+    expect(readFileSync(join(root, ".env.example"), "utf8")).toContain(
+      "TENANT_PACKAGE_DIR=../config/ipix\n",
+    );
+  });
+
+  test("ships only two built-in coworkers and no remote Planner or grants", () => {
+    const { agents } = read("agents.yaml");
+    const { skills } = read("skills.yaml");
+    const { channels } = read("channels.yaml");
+    const slugs = new Set(skills.map((s: { slug: string }) => s.slug));
+    const ids = new Set(agents.map((a: { id: string }) => a.id));
+    expect(ids.size).toBe(agents.length);
+    expect(slugs.size).toBe(skills.length);
+    expect(
+      agents
+        .filter((a: { type: string }) => a.type === "built-in")
+        .map((a: { name: string }) => a.name),
+    ).toEqual(["Production Assistant", "Brand Knowledge"]);
+    const remote = agents.filter(
+      (a: { type: string }) => a.type !== "built-in",
+    );
+    expect(remote).toHaveLength(0);
+    expect(agents).toHaveLength(2);
+    expect(ids.has("ipix-production-planner")).toBe(false);
+    expect(
+      channels.flatMap(
+        (c: { permitted_agents: string[] }) => c.permitted_agents,
+      ),
+    ).not.toContain("ipix-production-planner");
+    for (const a of agents) {
+      for (const slug of a.skills ?? []) expect(slugs.has(slug)).toBe(true);
+    }
+    for (const c of channels) {
+      for (const id of c.permitted_agents) expect(ids.has(id)).toBe(true);
+    }
+    expect(
+      readdirSync(join(dir, "agents")).filter((f) => f.endsWith(".yaml")),
+    ).toEqual([]);
+    for (const slug of ["creative-brief", "shoot-plan"]) {
+      expect(
+        skills.find((s: { slug: string }) => s.slug === slug).tools,
+      ).toEqual([]);
+    }
+  });
+
+  test("default assistants have no authoring grants and knowledge metadata is not OneDrive", () => {
+    for (const slug of ["bot-creator", "skill-creator"]) {
+      const skill = read("skills.yaml").skills.find(
+        (s: { slug: string }) => s.slug === slug,
+      );
+      expect(skill.summary).toContain("Requires an explicit operator grant");
+    }
+    for (const agent of read("agents.yaml").agents) {
+      expect(agent.skills ?? []).not.toContain("bot-creator");
+      expect(agent.skills ?? []).not.toContain("skill-creator");
+    }
+    expect(
+      read("knowledge.yaml").sources.map((s: { type: string }) => s.type),
+    ).toEqual(["google-drive"]);
+  });
+});

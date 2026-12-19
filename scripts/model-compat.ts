@@ -232,7 +232,6 @@ export function usableModels(
 /** A row of shared/harnesses.json, the fields this reads. */
 export type Harness = {
   image: string | null;
-  localInstall?: boolean;
   credential: string;
   port: number | null;
   runPath: string;
@@ -328,8 +327,12 @@ export const PROVIDERS: readonly Provider[] = [
  */
 export const NOT_CHECKED: readonly { baseUrl: string; why: string }[] = [
   {
-    baseUrl: "https://api.unbiased.ai/v1",
-    why: "Unbiased AI is a gateway serving its own `pareto` model, not a provider's listing",
+    baseUrl: "https://api.trustedrouter.com/v1",
+    why: "TrustedRouter is a gateway in front of many providers, not a provider's own listing",
+  },
+  {
+    baseUrl: "https://proxyless-api.privatemode.ai/v1",
+    why: "Privatemode's model list needs a key",
   },
 ];
 
@@ -371,7 +374,6 @@ export function probedHarnesses(
   const locked = Object.keys(lock?.engines ?? {});
   return known.filter(
     (row) =>
-      row.localInstall !== false &&
       !!row.image &&
       (published.includes(row.image) || locked.includes(row.image)) &&
       (!only || only.includes(row.image)),

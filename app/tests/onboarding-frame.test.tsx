@@ -14,6 +14,7 @@ import {
   type OnboardingStep,
   OnboardingWizard,
 } from "@/components/onboarding/onboarding-wizard";
+import { appConfig } from "@/lib/generated/application-config";
 import { settleReactWork } from "./settle-react-work";
 
 /**
@@ -209,7 +210,7 @@ test("a single step has no step list and no dashes, since there is nowhere else 
   expect(desktopBack(view)).toBeNull();
   // The product's name still heads the desktop's pane.
   expect(view.container.querySelector("header")?.textContent).toContain(
-    "OpenBot",
+    appConfig.brand.productName,
   );
 });
 
@@ -346,7 +347,7 @@ test("a done primary reads green with a check", () => {
   expect(footerButtons(view)).toHaveLength(1);
   expect(done?.textContent).toBe("Notifications on");
   expect(done?.hasAttribute("data-done")).toBe(true);
-  expect(done?.className).toContain("bg-emerald-500/10");
+  expect(done?.className).toContain("bg-success/10");
 });
 
 test("an optional step keeps Not now's place when it goes, so the primary doesn't move", () => {

@@ -26,6 +26,7 @@ import type {
 import { idempotencyKey, organizationId } from "@/lib/api/request";
 import { ClientError } from "@/lib/client";
 import { desktopShell } from "@/lib/desktop/shell";
+import { enterpriseKeys } from "@/lib/enterprise/queries";
 import { confirmOnReturn } from "./confirm-on-return";
 import { pluginKeys } from "./queries";
 import type { SharedUseApproval } from "./shared-use";
@@ -78,7 +79,14 @@ export type PluginKind = "mcp" | "skill";
  * the exemption is structural rather than a decision this comment has to be trusted about.
  */
 export function invalidatePlugins(queryClient: QueryClient) {
-  return queryClient.invalidateQueries({ queryKey: pluginKeys.all });
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: pluginKeys.all }),
+    /*
+     * Connectors on Admin, Apps lists every app added, and the server approves one an admin adds,
+     * connects or gives a Bot while the allowlist is on. Asked again, it shows both.
+     */
+    queryClient.invalidateQueries({ queryKey: enterpriseKeys.overview() }),
+  ]);
 }
 
 /**
@@ -479,12 +487,16 @@ export function disconnectBrokeredMutationOptions(
 ) {
   return mutationOptions({
     mutationKey: disconnectBrokeredMutationKey,
-    mutationFn: async (serverId: string) => {
+    /*
+     * Answers what the server said: whether the app itself was asked to end the access. A page for
+     * an app OpenBot signs the person in to reads it, to say what is still standing at the app.
+     */
+    mutationFn: (serverId: string) => {
       const headers = { "Idempotency-Key": idempotencyKey() };
       const options = { fallback: "Couldn't disconnect that account." };
-      await (shared
+      return shared
         ? disconnectSharedApp(organizationId(), serverId, headers, options)
-        : disconnectApp(organizationId(), "me", serverId, headers, options));
+        : disconnectApp(organizationId(), "me", serverId, headers, options);
     },
     /*
      * In `onSettled`, which a screen's own `onSuccess` and `onError` cannot shadow. A person's own
