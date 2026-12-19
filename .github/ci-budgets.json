@@ -6,6 +6,7 @@
     "run": 12,
     "matrix legs": {
       "ci.yml/app-browser-webkit": 16,
+      "ci.yml/startup": 3,
       "desktop-build.yml/app": 3,
       "desktop-upgrade.yml/upgrade": 1,
       "model-lock.yml/check": 15
@@ -69,10 +70,9 @@
       "server serves this commit": 8,
       "budget (cost of a push)": 2,
       "watched workflows": 1,
-      "component dockerfile (*)": 10,
       "iPix release image provenance": 3,
       "iPix Mastra Docker runtime": 5,
-      "iPix Supabase local replay": 10,
+      "iPix Supabase local replay": 8,
       "verify": 1
     }
   },

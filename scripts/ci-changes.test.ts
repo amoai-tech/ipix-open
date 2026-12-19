@@ -3581,8 +3581,9 @@ describe("the rules name the jobs the workflows run", () => {
     // A fork's 15 s on every runner now: a loaded larger runner failed tests at 5
     // (scripts/browser-test-timeout.ts).
     expect(job?.env?.TEST_TIMEOUT_MS).toBe("15000");
-    // iPix: the standard runner's budget on every run.
-    expect(String(job?.["timeout-minutes"])).toBe("60");
+    expect(String(job?.["timeout-minutes"])).toBe(
+      `\${{ ${fork} && 60 || 30 }}`,
+    );
     expect(fork).toContain("head.repo.full_name");
     const list = (job?.steps ?? [])
       .map((step) => step.run ?? "")

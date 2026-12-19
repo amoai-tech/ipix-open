@@ -135,12 +135,27 @@ const MOST_LEGS: Record<string, () => number> = {
       ),
     ),
   // A pull request's run upgrades from the previous release only (`'["previous"]'`).
+  // iPix: so does a run by hand with scope previous, in the same condition.
   "desktop-upgrade.yml/upgrade": () =>
-    /github\.event_name == 'pull_request' && '\["previous"\]'/.test(
+    /github\.event_name == 'pull_request'(?: \|\| inputs\.scope == 'previous'\))? && '\["previous"\]'/.test(
       readFileSync(join(WORKFLOWS, "desktop-upgrade.yml"), "utf8"),
     )
       ? 1
       : Number.POSITIVE_INFINITY,
+  // iPix: startup runs on Ubuntu alone, or on every platform a caller asks for
+  // (cross_platform_startup): the longest list its matrix reads.
+  "ci.yml/startup": () =>
+    Math.max(
+      ...[
+        ...readFileSync(join(WORKFLOWS, "ci.yml"), "utf8").matchAll(
+          /^\s*os: \$\{\{ fromJSON\(.*?'(\[[^']*\])' \|\| '(\[[^']*\])'\) \}\}$/gm,
+        ),
+      ].flatMap((m) =>
+        [m[1], m[2]].map(
+          (list) => (JSON.parse(list as string) as unknown[]).length,
+        ),
+      ),
+    ),
 };
 
 describe("a matrix known only once the run starts is capped at no fewer legs than its list has", () => {

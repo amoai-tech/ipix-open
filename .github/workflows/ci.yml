@@ -1150,8 +1150,9 @@ jobs:
     if: needs.changes.outputs.app_browser_webkit == 'true' && needs.changes.outputs.draft != 'true' && !cancelled() && needs.changes.result == 'success' && (needs.settle.result == 'success' || needs.settle.result == 'skipped') && (needs.static.result == 'success' || needs.static.result == 'skipped')
     runs-on: ubuntu-latest
     # Usually about 5 minutes on the larger runners, and 35 on a fork's runner.
-    # iPix: every run is on a standard 4-core runner, so the fork budget applies to all.
-    timeout-minutes: 60
+    # iPix: every run is on a standard runner; eight shards keep each well inside 30 minutes, and
+    # a fork keeps upstream's 60 (.github/ci-budgets.json holds every other job to 30).
+    timeout-minutes: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 60 || 30 }}
     permissions:
       contents: read
       # To cancel this run at its first failure (.github/actions/stop-on-failure).
