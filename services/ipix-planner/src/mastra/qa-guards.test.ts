@@ -103,3 +103,18 @@ test("provider failure concurrent with Stop is not a successful cancellation", a
     cancelProviderReader(reader, upstream, stop.signal),
   ).rejects.toThrow("provider failed");
 });
+
+test("provider failure before Stop is preserved even when Stop reasons match", async () => {
+  const stop = new AbortController();
+  const upstream = AbortSignal.any([stop.signal]);
+  const providerFailure = new DOMException("provider failed", "AbortError");
+  const reader = new ReadableStream<Uint8Array>({
+    cancel() {
+      throw providerFailure;
+    },
+  }).getReader();
+  stop.abort();
+  await expect(
+    cancelProviderReader(reader, upstream, stop.signal),
+  ).rejects.toThrow("provider failed");
+});

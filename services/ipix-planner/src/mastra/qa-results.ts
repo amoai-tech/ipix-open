@@ -38,6 +38,14 @@ export function verifyDraftResult(
   assert(results.length > 0, "No valid structured draft");
   assert(results.length === 1, "Duplicate valid structured drafts");
   const { e, raw, plan } = results[0];
+  const allResults = events.filter(
+    (event) => event.type === "TOOL_CALL_RESULT",
+  );
+  assert(
+    allResults.filter((result) => result.toolCallId === e.toolCallId).length ===
+      1,
+    "Duplicate structured draft results",
+  );
   assert(
     e.toolCallId &&
       events.some(

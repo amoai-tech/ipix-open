@@ -30,19 +30,14 @@ export async function cancelProviderReader(
         error.name === "AbortError" &&
         upstream.aborted &&
         stopped.aborted &&
-        upstream.reason === stopped.reason
+        upstream.reason === error &&
+        stopped.reason === error
       )
     )
       throw error;
     // The closed promise must confirm the same local abort, not another error.
     await reader.closed.catch((closedError: unknown) => {
-      if (
-        !(
-          closedError instanceof DOMException &&
-          closedError.name === "AbortError"
-        )
-      )
-        throw closedError;
+      if (closedError !== error) throw closedError;
     });
   }
 }
