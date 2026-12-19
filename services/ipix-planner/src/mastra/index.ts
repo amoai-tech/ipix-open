@@ -25,6 +25,7 @@ import {
 import { ShootPlanSchema } from "../plan-schema";
 
 import {
+  isNativeGatewayRoot,
   type NativeModelRoute,
   nativeRouteMatches,
   scopedGatewayFetch,
@@ -419,35 +420,37 @@ export function createPlanner(authorize: Authorize, gatewayBase?: URL) {
   const endpoint = resolveGatewayEndpoint(gatewayBase);
   // Declare modelGateway only when a fixed gateway root is configured; a Bot
   // admin must still enable "Use this OpenBot's models" for this Bot.
-  const supportsModelGateway = Boolean(gatewayBase && endpoint);
+  const supportsModelGateway = Boolean(
+    gatewayBase && endpoint && isNativeGatewayRoot(gatewayBase),
+  );
   const runGuidanceCapabilities =
     registerMastraRunGuidanceCapabilities(plannerId);
   const runGuidanceHandler = (runGuidanceCapabilities as { handler?: Handler })
     .handler;
-  const capabilities: ApiRoute =
-    runGuidanceHandler === undefined
-      ? runGuidanceCapabilities
-      : ({
-          ...runGuidanceCapabilities,
-          handler: (async (context, next) => {
-            const response = await runGuidanceHandler(context, next);
-            if (!supportsModelGateway || response.status !== 200)
-              return response;
-            const body = (await response.json().catch(() => undefined)) as
-              | { custom?: Record<string, unknown> }
-              | undefined;
-            if (!body || typeof body !== "object") return response;
-            return context.json({
-              ...body,
-              custom: {
-                ...(body.custom && typeof body.custom === "object"
-                  ? body.custom
-                  : {}),
-                "openbot.modelGateway": { version: 1 },
-              },
-            });
-          }) satisfies Handler,
-        } as ApiRoute);
+  if (runGuidanceHandler === undefined)
+    throw new Error("Run-guidance capabilities route has no handler");
+  const capabilities: ApiRoute = {
+    ...runGuidanceCapabilities,
+    handler: (async (context, next) => {
+      const response = await runGuidanceHandler(context, next);
+      if (!supportsModelGateway || response.status !== 200) return response;
+      // Keep the original response usable if the upstream body is not an object.
+      const fallback = response.clone();
+      const body = (await response.json().catch(() => undefined)) as
+        | { custom?: Record<string, unknown> }
+        | undefined;
+      if (!body || typeof body !== "object") return fallback;
+      return context.json({
+        ...body,
+        custom: {
+          ...(body.custom && typeof body.custom === "object"
+            ? body.custom
+            : {}),
+          "openbot.modelGateway": { version: 1 },
+        },
+      });
+    }) satisfies Handler,
+  } as ApiRoute;
   const scope = new AsyncLocalStorage<
     PlannerGrant & {
       signal: AbortSignal;

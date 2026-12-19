@@ -1,7 +1,8 @@
 // ADAPT OpenBot shared/model-pass.ts at e0fd8e72519c9cd28cda3f15e1651a509e409dc2.
 // Connected Bots renew with the refresh bearer, not a managed engine secret.
 export type NativeModelRoute = {
-  via: "openai";
+  // The wire may carry either supported wire; this receiver accepts only openai.
+  via: string;
   url: string;
   policy: string;
   refresh?: string;
@@ -19,6 +20,16 @@ function normalizedGatewayRoot(value: string): string | undefined {
   return url.href;
 }
 
+export function isNativeGatewayRoot(root: URL): boolean {
+  return (
+    root.pathname.replace(/\/+$/, "").endsWith("/api/model-provider") &&
+    !root.search &&
+    !root.hash &&
+    !root.username &&
+    !root.password
+  );
+}
+
 export function nativeRouteMatches(
   route: NativeModelRoute,
   root: URL,
@@ -29,13 +40,10 @@ export function nativeRouteMatches(
       : undefined;
   const configuredRoot = normalizedGatewayRoot(root.href);
   return (
+    route.via === "openai" &&
     routeRoot !== undefined &&
     routeRoot === configuredRoot &&
-    root.pathname.replace(/\/$/, "").endsWith("/api/model-provider") &&
-    !root.search &&
-    !root.hash &&
-    !root.username &&
-    !root.password &&
+    isNativeGatewayRoot(root) &&
     route.policy === "openai-compatible" &&
     (route.refresh === undefined ||
       (typeof route.refresh === "string" &&

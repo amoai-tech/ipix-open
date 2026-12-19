@@ -634,6 +634,21 @@ test("advertises the native model gateway only when its fixed gateway is configu
         "openbot.modelGateway": { version: 1 },
       },
     });
+    const legacy = createPlanner(
+      () => null,
+      new URL("https://gateway.example.invalid/v1"),
+    );
+    const legacyApp = await createHonoServer(legacy, {
+      tools: {},
+      browserStream: false,
+    });
+    expect(
+      await (
+        await legacyApp.request(`/${plannerId}/capabilities`, { headers })
+      ).json(),
+    ).toEqual({
+      custom: { "openbot.runGuidance": { version: 1 } },
+    });
   } finally {
     if (old === undefined) delete process.env.BOT_KEY;
     else process.env.BOT_KEY = old;

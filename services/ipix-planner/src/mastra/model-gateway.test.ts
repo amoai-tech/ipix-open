@@ -33,6 +33,7 @@ test("route URL comparison tolerates a trailing slash only", () => {
     nativeRouteMatches({ ...route, url: `${root.href}?next=elsewhere` }, root),
   ).toBe(false);
   expect(nativeRouteMatches({ ...route, url: "not a URL" }, root)).toBe(false);
+  expect(nativeRouteMatches({ ...route, via: "anthropic" }, root)).toBe(false);
 });
 for (const status of [401, 403, 502]) {
   test(`no renewal for ordinary HTTP ${status}`, async () => {
