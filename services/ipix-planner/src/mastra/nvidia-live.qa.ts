@@ -125,7 +125,7 @@ const gateway = Bun.serve({
         authorization: `Bearer ${key}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify(nvidiaQARequest(body, phase === "D")),
+      body: JSON.stringify(nvidiaQARequest(body, true)),
       signal: upstream,
     });
     console.log("Provider HTTP", response.status);

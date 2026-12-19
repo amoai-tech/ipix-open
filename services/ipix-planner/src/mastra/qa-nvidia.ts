@@ -10,9 +10,9 @@ export function nvidiaQARequest(
   delete result.chat_template_kwargs;
   return {
     ...result,
-    max_tokens: thinking ? 8192 : 4096,
-    // The model card recommends Temperature 1.0 / Top_P 0.95. A temperature 0
-    // tool profile produced no native tool call in live certification.
+    max_tokens: thinking ? 16384 : 4096,
+    // Follow the model card's recommended sampling and the hosted example's
+    // thinking mode; the non-thinking tool profile produced no native tool call.
     temperature: 1,
     top_p: 0.95,
     chat_template_kwargs: { enable_thinking: thinking },

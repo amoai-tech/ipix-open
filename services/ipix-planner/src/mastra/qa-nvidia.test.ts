@@ -5,7 +5,7 @@ const conflictingBudget = 10;
 const thinkingBudget = 4096;
 const priorThinkingBudget = 20;
 const toolBudget = 4096;
-const reasoningOutputBudget = 8192;
+const reasoningOutputBudget = 16384;
 
 test("tool profile preserves schema and continuation without conflicting budgets", () => {
   const body = {
