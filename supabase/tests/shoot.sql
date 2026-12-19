@@ -242,9 +242,9 @@ end $$;
 -- Declarative quality migration preserves the private table and approval boundaries.
 do $$
 begin
-  if (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+  if exists (select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
       where c.relkind='r' and n.nspname in ('public','shoot')
-      and obj_description(c.oid,'pg_class') is not null) <> 11 then
+      and obj_description(c.oid,'pg_class') is null) then
     raise exception 'Missing business table comments';
   end if;
   -- The existing constraint indexes supply the selective leading columns.

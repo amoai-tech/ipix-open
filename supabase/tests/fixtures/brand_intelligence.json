@@ -1,0 +1,505 @@
+{
+  "purpose": "Local synthetic QA only. No real brand mapping, no approvals, no production import.",
+  "fixtures": [
+    {
+      "fixture_key": "fashion",
+      "synthetic": true,
+      "status": "pending_approval",
+      "profile": {
+        "schemaVersion": 2,
+        "name": "QA Linen Studio",
+        "sourceUrl": "https://fashion.example.invalid/about",
+        "tagline": {
+          "value": "Everyday linen essentials",
+          "evidence": [
+            {
+              "sourceUrl": "https://fashion.example.invalid/about",
+              "quote": "SYNTHETIC QA FIXTURE ONLY: Everyday linen essentials"
+            }
+          ]
+        },
+        "category": {
+          "value": "clothing",
+          "evidence": [
+            {
+              "sourceUrl": "https://fashion.example.invalid/about",
+              "quote": "SYNTHETIC QA FIXTURE ONLY: clothing"
+            }
+          ]
+        },
+        "targetAudience": {
+          "value": "Customers seeking breathable wardrobe basics",
+          "evidence": [
+            {
+              "sourceUrl": "https://fashion.example.invalid/about",
+              "quote": "SYNTHETIC QA FIXTURE ONLY: Customers seeking breathable wardrobe basics"
+            }
+          ]
+        },
+        "visualIdentity": {
+          "colors": ["#E5D8C2", "#25352D"],
+          "mood": "warm minimal studio"
+        },
+        "scores": {
+          "visual": 92,
+          "audience": 85,
+          "consistency": 88,
+          "commerce_readiness": 79,
+          "social_presence": 76
+        }
+      },
+      "score_rows": [
+        {
+          "score_type": "visual",
+          "score": 92,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://fashion.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "audience",
+          "score": 85,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://fashion.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "consistency",
+          "score": 88,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://fashion.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "commerce_readiness",
+          "score": 79,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://fashion.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "social_presence",
+          "score": 76,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://fashion.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "fixture_key": "beauty",
+      "synthetic": true,
+      "status": "pending_approval",
+      "profile": {
+        "schemaVersion": 2,
+        "name": "QA Botanical Lab",
+        "sourceUrl": "https://beauty.example.invalid/about",
+        "tagline": {
+          "value": "Simple botanical skincare",
+          "evidence": [
+            {
+              "sourceUrl": "https://beauty.example.invalid/about",
+              "quote": "SYNTHETIC QA FIXTURE ONLY: Simple botanical skincare"
+            }
+          ]
+        },
+        "category": {
+          "value": "beauty",
+          "evidence": [
+            {
+              "sourceUrl": "https://beauty.example.invalid/about",
+              "quote": "SYNTHETIC QA FIXTURE ONLY: beauty"
+            }
+          ]
+        },
+        "targetAudience": {
+          "value": "Customers seeking a simple daily skincare ritual",
+          "evidence": [
+            {
+              "sourceUrl": "https://beauty.example.invalid/about",
+              "quote": "SYNTHETIC QA FIXTURE ONLY: Customers seeking a simple daily skincare ritual"
+            }
+          ]
+        },
+        "visualIdentity": {
+          "colors": ["#F1EFE4", "#52745F"],
+          "mood": "clean botanical still life"
+        },
+        "scores": {
+          "visual": 86,
+          "audience": 82,
+          "consistency": 90,
+          "commerce_readiness": 78,
+          "social_presence": 70
+        }
+      },
+      "score_rows": [
+        {
+          "score_type": "visual",
+          "score": 86,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://beauty.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "audience",
+          "score": 82,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://beauty.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "consistency",
+          "score": 90,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://beauty.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "commerce_readiness",
+          "score": 78,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://beauty.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "social_presence",
+          "score": 70,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://beauty.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "fixture_key": "jewelry",
+      "synthetic": true,
+      "status": "pending_approval",
+      "profile": {
+        "schemaVersion": 2,
+        "name": "QA Silver Atelier",
+        "sourceUrl": "https://jewelry.example.invalid/about",
+        "tagline": {
+          "value": "Minimal silver accessories",
+          "evidence": [
+            {
+              "sourceUrl": "https://jewelry.example.invalid/about",
+              "quote": "SYNTHETIC QA FIXTURE ONLY: Minimal silver accessories"
+            }
+          ]
+        },
+        "category": {
+          "value": "accessories",
+          "evidence": [
+            {
+              "sourceUrl": "https://jewelry.example.invalid/about",
+              "quote": "SYNTHETIC QA FIXTURE ONLY: accessories"
+            }
+          ]
+        },
+        "targetAudience": {
+          "value": "Customers shopping for everyday jewelry",
+          "evidence": [
+            {
+              "sourceUrl": "https://jewelry.example.invalid/about",
+              "quote": "SYNTHETIC QA FIXTURE ONLY: Customers shopping for everyday jewelry"
+            }
+          ]
+        },
+        "visualIdentity": {
+          "colors": ["#D9D9D9", "#232323"],
+          "mood": "neutral luxury detail"
+        },
+        "scores": {
+          "visual": 91,
+          "audience": 81,
+          "consistency": 85,
+          "commerce_readiness": 74,
+          "social_presence": 68
+        }
+      },
+      "score_rows": [
+        {
+          "score_type": "visual",
+          "score": 91,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://jewelry.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "audience",
+          "score": 81,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://jewelry.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "consistency",
+          "score": 85,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://jewelry.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "commerce_readiness",
+          "score": 74,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://jewelry.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "social_presence",
+          "score": 68,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://jewelry.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "fixture_key": "home",
+      "synthetic": true,
+      "status": "pending_approval",
+      "profile": {
+        "schemaVersion": 2,
+        "name": "QA Form Home",
+        "sourceUrl": "https://home.example.invalid/about",
+        "tagline": {
+          "value": "Thoughtful objects for daily living",
+          "evidence": [
+            {
+              "sourceUrl": "https://home.example.invalid/about",
+              "quote": "SYNTHETIC QA FIXTURE ONLY: Thoughtful objects for daily living"
+            }
+          ]
+        },
+        "category": {
+          "value": "home_goods",
+          "evidence": [
+            {
+              "sourceUrl": "https://home.example.invalid/about",
+              "quote": "SYNTHETIC QA FIXTURE ONLY: home_goods"
+            }
+          ]
+        },
+        "targetAudience": {
+          "value": "Customers furnishing small living spaces",
+          "evidence": [
+            {
+              "sourceUrl": "https://home.example.invalid/about",
+              "quote": "SYNTHETIC QA FIXTURE ONLY: Customers furnishing small living spaces"
+            }
+          ]
+        },
+        "visualIdentity": {
+          "colors": ["#C9B69D", "#EEE7DC"],
+          "mood": "soft natural interiors"
+        },
+        "scores": {
+          "visual": 84,
+          "audience": 80,
+          "consistency": 82,
+          "commerce_readiness": 76,
+          "social_presence": 72
+        }
+      },
+      "score_rows": [
+        {
+          "score_type": "visual",
+          "score": 84,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://home.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "audience",
+          "score": 80,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://home.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "consistency",
+          "score": 82,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://home.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "commerce_readiness",
+          "score": 76,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://home.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        },
+        {
+          "score_type": "social_presence",
+          "score": 72,
+          "score_version": 1,
+          "source": "manual",
+          "details": {
+            "synthetic": true,
+            "evidence": [
+              {
+                "sourceUrl": "https://home.example.invalid/about",
+                "quote": "SYNTHETIC QA ONLY; not independently researched"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

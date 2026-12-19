@@ -5,7 +5,67 @@ export type Database = {
 
   "public": {
           Tables: {
-            "brands": {
+            "brand_intake_drafts": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"draft_hash": string,"draft_profile": NonNullable<Json>,"draft_scores": NonNullable<Json>,"id": string,"revision": number,"staged_by": string | null,"workflow_run_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"created_at"?: string,"draft_hash": string,"draft_profile": NonNullable<Json>,"draft_scores": NonNullable<Json>,"id"?: string,"revision": number,"staged_by"?: string | null,"workflow_run_id": string
+                  }
+                  Update: {
+                    "brand_id"?: string,"created_at"?: string,"draft_hash"?: string,"draft_profile"?: NonNullable<Json>,"draft_scores"?: NonNullable<Json>,"id"?: string,"revision"?: number,"staged_by"?: string | null,"workflow_run_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "brand_intake_drafts_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"brand_profile_approvals": {
+                  Row: {
+                    "brand_id": string,"decided_at": string,"decided_by": string | null,"decision": string,"draft_id": string,"id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"decided_at"?: string,"decided_by"?: string | null,"decision": string,"draft_id": string,"id"?: string
+                  }
+                  Update: {
+                    "brand_id"?: string,"decided_at"?: string,"decided_by"?: string | null,"decision"?: string,"draft_id"?: string,"id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "brand_profile_approvals_brand_id_draft_id_fkey"
+      columns: ["brand_id","draft_id"]
+isOneToOne: false
+      referencedRelation: "brand_intake_drafts"
+      referencedColumns: ["brand_id","id"]
+    }
+                  ]
+                },"brand_scores": {
+                  Row: {
+                    "approval_id": string,"brand_id": string,"details": NonNullable<Json>,"score": number,"score_type": string,"score_version": number,"source": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approval_id": string,"brand_id": string,"details": NonNullable<Json>,"score": number,"score_type": string,"score_version": number,"source": string
+                  }
+                  Update: {
+                    "approval_id"?: string,"brand_id"?: string,"details"?: NonNullable<Json>,"score"?: number,"score_type"?: string,"score_version"?: number,"source"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "brand_scores_brand_id_approval_id_fkey"
+      columns: ["brand_id","approval_id"]
+isOneToOne: false
+      referencedRelation: "brand_profile_approvals"
+      referencedColumns: ["brand_id","id"]
+    }
+                  ]
+                },"brands": {
                   Row: {
                     "ai_profile": NonNullable<Json>,"ai_profile_draft": Json | null,"analysis_lock_token": string | null,"analysis_locked_at": string | null,"approved_by": string | null,"approved_draft_hash": string | null,"approved_profile_at": string | null,"approved_profile_version": number | null,"brand_url": string | null,"created_at": string,"creative_temperature_default": number,"id": string,"instagram_handle": string | null,"intake_status": Database["public"]['Enums']["brand_intake_status"],"name": string,"org_id": string,"updated_at": string,"user_id": string
                   }
@@ -77,8 +137,17 @@ isOneToOne: false
           }
           Views: Record<never, never>
           Functions: {
-            "decide_shoot_plan_revision":
+            "approve_brand_intelligence_draft":
+{ Args: { "p_brand_id": string,"p_expected_draft_hash": string }; Returns: Json
+                           },
+"decide_shoot_plan_revision":
 { Args: { "p_approval_id": string,"p_decision": string,"p_idempotency_key": string,"p_note"?: string,"p_plan_hash": string,"p_revision": number }; Returns: Json
+                           },
+"get_approved_brand_intelligence":
+{ Args: { "p_brand_id": string }; Returns: Json
+                           },
+"get_brand_draft_snapshot":
+{ Args: { "p_brand_id": string }; Returns: Json
                            },
 "get_saved_shoot":
 { Args: { "p_shoot_id": string }; Returns: Json
@@ -95,8 +164,14 @@ isOneToOne: false
 "list_shoot_references":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"reject_brand_intelligence_draft":
+{ Args: { "p_brand_id": string,"p_expected_draft_hash": string }; Returns: Json
+                           },
 "save_approved_shoot":
 { Args: { "p_approval_id": string }; Returns: Json
+                           },
+"stage_brand_intelligence_draft":
+{ Args: { "p_brand_id": string,"p_profile": Json,"p_scores": Json,"p_staged_by": string,"p_workflow_run_id": string }; Returns: Json
                            },
 "stage_shoot_plan_revision":
 { Args: { "p_agent_thread_id"?: string,"p_brand_id": string,"p_expires_at"?: string,"p_plan": Json,"p_staged_by": string,"p_workflow_run_id": string }; Returns: Json
