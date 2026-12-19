@@ -11,7 +11,7 @@ export function nvidiaQARequest(
   return {
     ...result,
     max_tokens: thinking ? 8192 : 4096,
-    temperature: thinking ? 1 : 0,
+    temperature: thinking ? 1 : 0.6,
     top_p: thinking ? 0.95 : 1,
     chat_template_kwargs: { enable_thinking: thinking },
     ...(thinking ? { reasoning_budget: 4096 } : {}),

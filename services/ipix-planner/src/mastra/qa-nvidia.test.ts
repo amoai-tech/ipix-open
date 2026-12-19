@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { nvidiaQARequest } from "./qa-nvidia";
 
 const conflictingBudget = 10;
+const thinkingBudget = 4096;
+const priorThinkingBudget = 20;
 const toolBudget = 4096;
 const reasoningOutputBudget = 8192;
 
@@ -12,7 +14,7 @@ test("tool profile preserves schema and continuation without conflicting budgets
     tools: [{ type: "function" }],
     max_completion_tokens: conflictingBudget,
     reasoning_effort: "high",
-    reasoning_budget: 20,
+    reasoning_budget: priorThinkingBudget,
     stream: true,
   };
   const result = nvidiaQARequest(body, false);
@@ -22,11 +24,11 @@ test("tool profile preserves schema and continuation without conflicting budgets
     tools: body.tools,
     stream: true,
     max_tokens: toolBudget,
-    temperature: 0,
+    temperature: 0.6,
     top_p: 1,
     chat_template_kwargs: { enable_thinking: false },
   });
-  expect(body.max_completion_tokens).toBe(10);
+  expect(body.max_completion_tokens).toBe(conflictingBudget);
 });
 test("reasoning profile leaves output headroom", () => {
   expect<Record<string, unknown>>(
@@ -37,6 +39,6 @@ test("reasoning profile leaves output headroom", () => {
     temperature: 1,
     top_p: 0.95,
     chat_template_kwargs: { enable_thinking: true },
-    reasoning_budget: 4096,
+    reasoning_budget: thinkingBudget,
   });
 });

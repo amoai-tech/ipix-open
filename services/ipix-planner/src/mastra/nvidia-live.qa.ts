@@ -5,6 +5,7 @@ import { createHonoServer } from "@mastra/deployer/server";
 import type { ChannelSpec } from "../planning";
 import { createPlanner } from "./index";
 import { cancelOnce, cancelProviderReader, requireLiveQA } from "./qa-guards";
+import { cleanupQA, createRequestBudget, qaFailure } from "./qa-live-control";
 import { nvidiaQARequest } from "./qa-nvidia";
 import {
   finalDraftText,
@@ -23,6 +24,7 @@ let phase = "A";
 let reads = 0,
   references = 0;
 let hold = false;
+const budget = createRequestBudget(15);
 const readerStarted = Promise.withResolvers<boolean>();
 const readerStopped = Promise.withResolvers<boolean>();
 const modelStarted = Promise.withResolvers<boolean>();
@@ -93,7 +95,10 @@ const gateway = Bun.serve({
       return new Response(null, { status: 403 });
     const body = await req.json();
     assert.equal(body.model, model);
-    assert(calls.length < 15, "QA request budget exceeded");
+    if (!budget.take()) {
+      return new Response("QA request budget exceeded", { status: 429 });
+    }
+    if (deadline.signal.aborted) return new Response(null, { status: 503 });
     calls.push({ phase, messages: body.messages });
     const upstream = AbortSignal.any([
       req.signal,
@@ -378,15 +383,17 @@ try {
     }
   }
   assert(!deadline.signal.aborted, "QA deadline exceeded");
+  assert(!budget.exceeded, "QA request budget exceeded");
   console.log(
     "PASS changed guidance exactly once per model request and recovery; calls",
     calls.length,
   );
 } catch (error) {
   // Only report fixed assertion messages from this source, never provider details.
-  const message = error instanceof Error ? error.message : "";
+  const message = qaFailure(deadline.signal, budget.exceeded, error);
   const safeMessages = new Set([
     "QA deadline exceeded",
+    "QA request budget exceeded",
     "Structured draft mismatch",
     "No valid structured draft",
     "Duplicate valid structured drafts",
@@ -424,12 +431,23 @@ try {
   );
   process.exitCode = 1;
 } finally {
-  deadline.dispose();
-  abortActive?.();
-  if (!deadline.signal.aborted) {
-    stopServer?.();
-    gateway.stop(true);
+  try {
+    cleanupQA([
+      () => deadline.dispose(),
+      () => abortActive?.(),
+      () => {
+        if (!deadline.signal.aborted) stopServer?.();
+      },
+      () => {
+        if (!deadline.signal.aborted) gateway.stop(true);
+      },
+      () => {
+        if (old === undefined) delete process.env.BOT_KEY;
+        else process.env.BOT_KEY = old;
+      },
+    ]);
+  } catch {
+    console.error("FAIL QA cleanup");
+    process.exitCode = 1;
   }
-  if (old === undefined) delete process.env.BOT_KEY;
-  else process.env.BOT_KEY = old;
 }
