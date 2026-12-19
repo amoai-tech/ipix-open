@@ -1575,7 +1575,9 @@ export function checkoutProblems(where: string, text: string): string[] {
 describe("a checkout actions/checkout cannot retry is tried again", () => {
   test("every partial or submodule checkout, and every checkout with a step limit, in every workflow and composite action, has its second try", () => {
     const files = tracked().filter((path) =>
-      /^\.github\/(workflows|actions|upstream-held-workflows)\/.+\.ya?ml$/.test(path),
+      /^\.github\/(workflows|actions|upstream-held-workflows)\/.+\.ya?ml$/.test(
+        path,
+      ),
     );
     expect(files.length).toBeGreaterThan(10);
     let partial = 0;
@@ -1600,7 +1602,9 @@ describe("a checkout actions/checkout cannot retry is tried again", () => {
       mkdirSync(join(sub, ".git"), { recursive: true });
       const steps = tracked()
         .filter((path) =>
-          /^\.github\/(workflows|actions|upstream-held-workflows)\/.+\.ya?ml$/.test(path),
+          /^\.github\/(workflows|actions|upstream-held-workflows)\/.+\.ya?ml$/.test(
+            path,
+          ),
         )
         .flatMap((path) => {
           const doc = (Bun.YAML.parse(readFileSync(join(ROOT, path), "utf8")) ??

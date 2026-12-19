@@ -215,6 +215,20 @@ test("all upgrade stages use the same configured repository and trusted record c
     (step) => step.env?.UPSTREAM_REPOSITORY,
   )?.env?.UPSTREAM_REPOSITORY;
   expect(configured).toContain("vars.OPENBOT_UPSTREAM_REPOSITORY");
+  // The release check runs with the read token in a job of its own, before the integrate job
+  // (which runs unreviewed upstream code and holds no token), and again in the publish job.
+  for (const name of ["release", "publish"]) {
+    const job = upgrade[name]!;
+    expect(job.env?.UPSTREAM_REPOSITORY).toBe(configured);
+    const check = job.steps.find((step) =>
+      step.run?.includes("releases/tags/$UPSTREAM_TAG"),
+    )?.run;
+    expect(check).toContain("bun scripts/ipix-upstream-repository.ts");
+    expect(check).toContain(
+      'bash scripts/gh.sh api "repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG"',
+    );
+    expect(check).toContain(".draft == false and .prerelease == false");
+  }
   for (const name of ["integrate", "publish"]) {
     const job = upgrade[name]!;
     expect(job.env?.UPSTREAM_REPOSITORY).toBe(configured);
@@ -222,11 +236,6 @@ test("all upgrade stages use the same configured repository and trusted record c
       step.run?.includes("bun scripts/ipix-upstream-repository.ts"),
     )?.run;
     expect(baseline).toBeDefined();
-    expect(baseline).toContain("releases/tags/$UPSTREAM_TAG");
-    expect(baseline).toContain(
-      'bash scripts/gh.sh api "repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG"',
-    );
-    expect(baseline).toContain(".draft == false and .prerelease == false");
     expect(baseline).toContain(
       'if [[ -n "$UPSTREAM_BASELINE" && "$UPSTREAM_BASELINE" != "$recorded_commit" ]]; then',
     );
@@ -395,7 +404,7 @@ test("provenance gate covers every PR and actual build inputs", () => {
     ["$", "{{ ", job.if, " }}"].join(""),
   );
   expect(verify?.run).toContain(
-    '[ "${RELEASE_PIN_REQUIRED:-}" = true ] && [ "${RELEASE_PIN:-}" != success ]',
+    `[ "$\{RELEASE_PIN_REQUIRED:-}" = true ] && [ "$\{RELEASE_PIN:-}" != success ]`,
   );
 });
 

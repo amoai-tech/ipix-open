@@ -3,11 +3,12 @@ run-name: OpenBot upgrade ${{ inputs.tag }}
 
 # Forks explicitly opt in. This creates a candidate and PR; it never deploys or merges one.
 #
-# Two jobs, because the first one runs upstream code nobody has reviewed yet: `bun install`, the
-# test suite and the type checker all execute it. That job can read this repository and nothing
-# more. It hands the candidate over as a git bundle. The second job holds the write token, runs no
-# candidate code, and pushes the bundle only after recomputing the merge itself from trusted inputs,
-# so anything the first job did to its own runner (PATH or environment files, git hooks, a forged
+# Three jobs. The first checks, with the read token, that the tag is a published stable release.
+# The second runs upstream code nobody has reviewed yet: `bun install`, the test suite and the type
+# checker all execute it, so it holds no token and can read this repository and nothing more. It
+# hands the candidate over as a git bundle. The third holds the write token, runs no candidate
+# code, and pushes the bundle only after recomputing the merge itself from trusted inputs, so
+# anything the second job did to its own runner (PATH or environment files, git hooks, a forged
 # report) cannot reach the token or change what is pushed.
 on:
   workflow_dispatch:
@@ -33,8 +34,38 @@ defaults:
     shell: bash
 
 jobs:
+  release:
+    name: upstream release is published and stable
+    if: vars.OPENBOT_FULL_SOURCE_UPGRADE == 'true' && vars.OPENBOT_UPSTREAM_UPGRADES == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      UPSTREAM_REPOSITORY: ${{ vars.OPENBOT_UPSTREAM_REPOSITORY || 'CopilotKit/openbot' }}
+      UPSTREAM_TAG: ${{ inputs.tag }}
+    # Its own job, with the read token and no upstream code: the integrate job below runs code
+    # nobody has reviewed yet, so it holds no token at all.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: $/.github/actions/setup-bun
+      - name: Require a published stable upstream release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bun scripts/ipix-upstream-repository.ts
+          [[ "$UPSTREAM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          bash scripts/gh.sh api "repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
+            jq -e --arg tag "$UPSTREAM_TAG" '.tag_name == $tag and .draft == false and .prerelease == false and (.published_at | type == "string")' >/dev/null ||
+            { echo "::error::Exact tag must have a published stable upstream release."; exit 1; }
+
   integrate:
     name: integrate and test
+    needs: release
     if: vars.OPENBOT_FULL_SOURCE_UPGRADE == 'true' && vars.OPENBOT_UPSTREAM_UPGRADES == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -63,15 +94,10 @@ jobs:
       - uses: $/.github/actions/setup-bun
       - id: baseline
         name: Resolve recorded upstream baseline
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           bun scripts/ipix-upstream-repository.ts
           [[ "$UPSTREAM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          bash scripts/gh.sh api "repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
-            jq -e --arg tag "$UPSTREAM_TAG" '.tag_name == $tag and .draft == false and .prerelease == false and (.published_at | type == "string")' >/dev/null ||
-            { echo "::error::Exact tag must have a published stable upstream release."; exit 1; }
           recorded_commit="$(jq -er .upstreamCommit .openbot-upstream.json)"
           if [[ -n "$UPSTREAM_BASELINE" && "$UPSTREAM_BASELINE" != "$recorded_commit" ]]; then
             echo "::error::OPENBOT_UPSTREAM_COMMIT differs from the recorded baseline. Remove the bootstrap variable or set it to the trusted recorded commit, then retry manually."

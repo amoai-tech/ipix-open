@@ -38,8 +38,8 @@ const CHECKS_THE_WORLD = /\.live\.test\.ts\b/;
  * - date-bomb runs the suite again at dates ahead (scripts/date-bomb.ts) and judges each leg
  *   itself: a test that fails there is a date bomb to find, not a flake to retry or set aside;
  * - a release's own gate (publish-release.yml, and the signing workflows' checks before an installer
- *   is signed and published): a test set aside must never let a release through, and a retry there
- *   would hide the first sign of a broken one.
+ *   is signed and published, and iPix's signed runtime upgrade before its pull request): a test set
+ *   aside must never let a release through, and a retry there would hide the first sign of a broken one.
  */
 const NOT_THIS_RULES = /\$DATE_BOMB"?\s+run\b|date-bomb\.ts\s+run\b/;
 const RELEASE_GATES = [
@@ -48,6 +48,9 @@ const RELEASE_GATES = [
   ".github/workflows/desktop-signing.yml checks",
   ".github/actions/date-bomb/action.yml",
   ".github/workflows/date-bomb.yml browser",
+  // iPix: the signed runtime upgrade's own gate before its pull request is opened. A test set aside
+  // must never let an unverified runtime pin through.
+  ".github/workflows/upstream-runtime-upgrade.yml prepare",
 ];
 /** Where a job gets its list of the tests set aside: the action, a read, or the list written. */
 const GETS_LIST = (step: Step) =>

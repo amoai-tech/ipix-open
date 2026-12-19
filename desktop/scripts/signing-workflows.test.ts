@@ -410,6 +410,15 @@ test("the Mac signing checks start for every desktop file they read, and not for
   ) as {
     on: { pull_request: { paths: string[] }; push: { paths: string[] } };
   };
+  // iPix signs Desktop only from a release or a run by hand: no pull request or push starts the
+  // Mac checks at all, so there is no filter to hold.
+  if (!("pull_request" in mac.on) && !("push" in mac.on)) {
+    expect(Object.keys(mac.on).sort()).toEqual([
+      "workflow_call",
+      "workflow_dispatch",
+    ]);
+    return;
+  }
   const filters = {
     "Mac pull request": mac.on.pull_request.paths,
     "Mac push": mac.on.push.paths,
@@ -468,6 +477,14 @@ test("the windows-signing label signs any desktop pull request's build, source-o
   const windows = Bun.YAML.parse(
     read(".github/workflows/desktop-signing.yml"),
   ) as { on: { pull_request: { types: string[]; paths: string[] } } };
+  // iPix signs Desktop only from a release or a run by hand: no label on a pull request signs.
+  if (!("pull_request" in windows.on)) {
+    expect(Object.keys(windows.on).sort()).toEqual([
+      "workflow_call",
+      "workflow_dispatch",
+    ]);
+    return;
+  }
   expect(windows.on.pull_request.types).toContain("labeled");
   for (const path of [
     "desktop/src/App.tsx",

@@ -15,6 +15,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
+import { HELD_WORKFLOWS, workflowPath } from "./ipix-workflows";
 
 // It reads a directory tree, which grows with the repository (scripts/test-timeouts.ts).
 setDefaultTimeout(15_000);
@@ -37,13 +38,17 @@ type Workflow = {
   jobs?: Record<string, { uses?: string; if?: string }>;
 };
 
-const files = readdirSync(directory)
+// iPix: with the workflows it holds back (scripts/ipix-workflows.ts), held to the same rules.
+const files = [
+  ...readdirSync(directory),
+  ...readdirSync(join(root, HELD_WORKFLOWS)),
+]
   .filter((file) => /\.ya?ml$/.test(file))
   .sort();
 const workflows = new Map(
   files.map((file) => [
     file,
-    Bun.YAML.parse(readFileSync(join(directory, file), "utf8")) as Workflow,
+    Bun.YAML.parse(readFileSync(workflowPath(root, file), "utf8")) as Workflow,
   ]),
 );
 const workflow = (file: string) => {

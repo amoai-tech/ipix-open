@@ -26,7 +26,6 @@
  *   (`return_run_details`, which gh 2.105 sends), and 204 otherwise.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { asGitHubString, triggersAsGitHub } from "./github-yaml";
 import { workflowPath } from "./ipix-workflows";
 

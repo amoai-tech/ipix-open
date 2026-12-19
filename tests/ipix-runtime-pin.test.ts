@@ -29,6 +29,8 @@ function copyFixture(cwd: string) {
     "config/openbot-release",
     "docs/cosign.pub",
     "scripts/verify-ipix-release-pin.sh",
+    "scripts/gh.sh",
+    "scripts/retry.sh",
     "scripts/generate-app-config.ts",
     "shared/harnesses.json",
     "shared/harnesses.ts",

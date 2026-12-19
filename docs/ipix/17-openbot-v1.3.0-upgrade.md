@@ -118,18 +118,35 @@ Run in a cloud checkout of the candidate:
 
 ## Blockers and known gaps
 
-1. **Upstream "CI of CI" tests fail.** They test CopilotKit's own CI. Most expect Depot runners
-   (`runner-class`, `ci-runners`) or read the held workflows (`verify-failures`, `release-freeze`,
-   `main-is-green`, `date-bomb`, `go-pins`, `behind-upstream` and others). The new upstream rules
-   that applied to iPix files are now met: test time limits, `shell: bash` defaults, the cached
-   Bun action, errexit-safe traps, jittered waits and one Bun (1.4.5) everywhere, including the
-   Planner and the Railway build stages. Follow-up: give the runner tests an iPix runner policy, and
-   decide which held workflows to adopt.
+1. **Upstream "CI of CI" tests now pass on iPix's tree.** `scripts/ipix-workflows.ts` maps
+   CopilotKit's Depot runner labels to GitHub's runners and tells the tests where each held
+   workflow lives, so upstream's files stay held to upstream's rules. iPix's own scripts and
+   workflows now retry every network call (`scripts/gh.sh`, `scripts/retry.sh`,
+   `scripts/pull-image.sh`, `scripts/registry-retry.sh`, bounded `curl` retries), the upgrade
+   publish jobs check their App key first, dead merge-queue paths are gone, and the new iPix
+   workflows declare their API cost. Where iPix differs on purpose, the test says so: Desktop
+   signing never starts from a pull request, the browser list runs one at a time, and OpenBot's
+   own CopilotKit and AG-UI pins move with the OpenBot upgrade (Renovate proposes only the
+   Planner's AG-UI pins, for review).
+   Known gap: Create release PR (`release.yml`) dispatches `release-freeze.yml`, which iPix
+   holds. iPix publishes no OpenBot release, so this matters only if iPix starts cutting its own.
 2. **Signature verification was not re-run in the cloud.** The cloud container cannot reach the
    Sigstore trust roots. It ran on the device (IPI-1548) and runs again in the `ipix-release-pin`
    CI job.
 3. **Migrations 0320 to 0322 are untested here.** Test them on a disposable local database
    (`scripts/ipix-supabase-local-smoke.sh`) before any staging or production upgrade.
+
+## Upstream issues and pull requests checked (19 Dec 2026)
+
+| Upstream item | Applies to iPix? | What we did |
+|---|---|---|
+| [#4350](https://github.com/CopilotKit/OpenBot/pull/4350) retry stalled GitHub connections, cache Bun | Yes, already in v1.3.0 | iPix's own files now follow the same rule |
+| [#4139](https://github.com/CopilotKit/OpenBot/pull/4139) Orval 8.45.0 to 8.53.0 (security finding) | Yes, but only on upstream `main`, after v1.3.0 | Not taken now: it regenerates every API client. Take it with the next release (or as its own PR). Orval is a build tool, not shipped code |
+| [#4363](https://github.com/CopilotKit/OpenBot/pull/4363) Node security updates | Only Desktop's bundled Node and the LangGraph TS image, after v1.3.0 | Not used by iPix's Railway runtime; take with the next release |
+| [#4353](https://github.com/CopilotKit/OpenBot/pull/4353) database upgrade policy | Yes | `release-policy.json` already lists upgrades from v0.3.0 to v1.2.25 and 33 starting migrations, so the "empty arrays" concern does not apply |
+| [#4357](https://github.com/CopilotKit/OpenBot/pull/4357) releases from release branches, no main freeze | Yes, on upstream `main` after v1.3.0 | Removes the release freeze, which also closes the `release.yml` gap above. Take with the next release |
+| [#3946](https://github.com/CopilotKit/OpenBot/issues/3946) and other flaky browser tests (as reported; not opened from here) | Maybe | Browser tests have not run yet on PR #68 (they run once it is ready for review). Compare any failure with upstream's set-aside tests before changing code |
+| [#3902](https://github.com/CopilotKit/OpenBot/pull/3902), [#4267](https://github.com/CopilotKit/OpenBot/pull/4267) CI cost ideas (as reported; still open upstream) | Not yet | Do not import unmerged changes |
 
 ## Before merge
 
