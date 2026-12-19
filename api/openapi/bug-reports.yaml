@@ -122,7 +122,7 @@ paths:
       summary: List bug reports (deprecated)
       deprecated: true
       x-deprecation-date: 2026-12-08
-      x-sunset: 2027-12-12
+      x-sunset: 2028-01-01
       description: >-
         Deprecated: a report goes to CopilotKit and OpenBot doesn't keep it,
         so there is nothing to list. Kept for apps from before 1.2.14, which
@@ -207,7 +207,7 @@ paths:
       summary: Read a bug report (deprecated)
       deprecated: true
       x-deprecation-date: 2026-12-08
-      x-sunset: 2027-12-12
+      x-sunset: 2028-01-01
       description: >-
         Deprecated: a report goes to CopilotKit and OpenBot doesn't keep it,
         so there is nothing to read. Kept for apps from before 1.2.14. It
@@ -265,7 +265,7 @@ paths:
       summary: Download a file of a bug report (deprecated)
       deprecated: true
       x-deprecation-date: 2026-12-08
-      x-sunset: 2027-12-12
+      x-sunset: 2028-01-01
       description: >-
         Deprecated: a report and its files go to CopilotKit and OpenBot
         doesn't keep them, so there is nothing to download. Kept for apps
