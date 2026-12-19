@@ -18,6 +18,7 @@ import {
   type ShootPlanReaders,
 } from "../compose-shoot-plan";
 import { ShootPlanSchema } from "../plan-schema";
+import { withDefaultToolCallIndexes } from "./tool-call-index";
 
 export const plannerId = "production-planner";
 
@@ -440,18 +441,20 @@ export function createPlanner(authorize: Authorize, gatewayBase?: URL) {
       return createOpenAI({
         baseURL: gatewayBase?.href,
         apiKey: gateway?.token,
-        fetch: Object.assign(
-          async (_input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-            const active = scope.getStore();
-            if (!active || !endpoint) {
-              throw new Error("Planner grant required");
-            }
-            const signal = init?.signal
-              ? AbortSignal.any([active.signal, init.signal])
-              : active.signal;
-            return fetch(endpoint, { ...init, signal, redirect: "error" });
-          },
-          { preconnect: fetch.preconnect },
+        fetch: withDefaultToolCallIndexes(
+          Object.assign(
+            async (_input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+              const active = scope.getStore();
+              if (!active || !endpoint) {
+                throw new Error("Planner grant required");
+              }
+              const signal = init?.signal
+                ? AbortSignal.any([active.signal, init.signal])
+                : active.signal;
+              return fetch(endpoint, { ...init, signal, redirect: "error" });
+            },
+            { preconnect: fetch.preconnect },
+          ),
         ),
       }).chat(gateway?.model ?? "unconfigured");
     },
