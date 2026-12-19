@@ -96,15 +96,17 @@ test("Stop during renewal prevents replay", async () => {
   const controller = new AbortController();
   let calls = 0;
   const mock = Object.assign(
-    async () => {
+    () => {
       calls++;
       if (calls === 1)
-        return new Response(null, {
-          status: 401,
-          headers: { "x-openbot-pass": "expired" },
-        });
+        return Promise.resolve(
+          new Response(null, {
+            status: 401,
+            headers: { "x-openbot-pass": "expired" },
+          }),
+        );
       controller.abort();
-      return Response.json({ token: "fresh-fixture" });
+      return Promise.resolve(Response.json({ token: "fresh-fixture" }));
     },
     { preconnect: fetch.preconnect },
   );
