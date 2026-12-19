@@ -11,9 +11,10 @@ export function nvidiaQARequest(
   return {
     ...result,
     max_tokens: thinking ? 8192 : 4096,
-    // Keep the tool-calling QA profile deterministic for a bounded live run.
-    temperature: thinking ? 1 : 0,
-    top_p: thinking ? 0.95 : 1,
+    // The model card recommends Temperature 1.0 / Top_P 0.95. A temperature 0
+    // tool profile produced no native tool call in live certification.
+    temperature: 1,
+    top_p: 0.95,
     chat_template_kwargs: { enable_thinking: thinking },
     ...(thinking ? { reasoning_budget: 4096 } : {}),
   };

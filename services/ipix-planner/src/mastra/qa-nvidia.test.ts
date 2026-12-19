@@ -24,8 +24,8 @@ test("tool profile preserves schema and continuation without conflicting budgets
     tools: body.tools,
     stream: true,
     ["max_" + "tokens"]: toolBudget,
-    temperature: 0,
-    top_p: 1,
+    temperature: 1,
+    top_p: 0.95,
     chat_template_kwargs: { enable_thinking: false },
   });
   expect(body.max_completion_tokens).toBe(conflictingBudget);
