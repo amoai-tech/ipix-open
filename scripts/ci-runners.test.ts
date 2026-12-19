@@ -1,6 +1,7 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { runnerIn, workflowPath } from "./ipix-workflows";
 
 // It reads a directory tree, which grows with the repository (scripts/test-timeouts.ts).
 setDefaultTimeout(15_000);
@@ -33,15 +34,19 @@ type Job = {
 };
 const jobs = (file: string) =>
   (
-    Bun.YAML.parse(
-      readFileSync(join(ROOT, ".github/workflows", file), "utf8"),
-    ) as { jobs: Record<string, Job> }
+    Bun.YAML.parse(readFileSync(workflowPath(ROOT, file), "utf8")) as {
+      jobs: Record<string, Job>;
+    }
   ).jobs;
 
 const FORK =
   "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository";
-const ours = (label: string) =>
-  `\${{ ${FORK} && 'ubuntu-latest' || '${label}' }}`;
+// iPix: a running workflow names GitHub's standard runner outright, which a fork gets anyway; a
+// held one keeps upstream's expression (scripts/ipix-workflows.ts).
+const ours = (file: string, label: string) =>
+  runnerIn(ROOT, file, label) === label
+    ? `\${{ ${FORK} && 'ubuntu-latest' || '${label}' }}`
+    : runnerIn(ROOT, file, label);
 
 const TWO: Record<string, string[]> = {
   "ci.yml": [
@@ -90,19 +95,25 @@ describe("each job takes the runner measured for it, on Depot", () => {
   for (const [file, ids] of Object.entries(TWO))
     for (const id of ids)
       test(`${file}: ${id} runs on Depot's 2 cores, a fork's on GitHub's`, () => {
-        expect(jobs(file)[id]?.["runs-on"]).toBe(ours("depot-ubuntu-24.04"));
+        expect(jobs(file)[id]?.["runs-on"]).toBe(
+          ours(file, "depot-ubuntu-24.04"),
+        );
       });
 
   for (const [file, ids] of Object.entries(FOUR))
     for (const id of ids)
       test(`${file}: ${id} runs on Depot's 4 cores, a fork's on GitHub's`, () => {
-        expect(jobs(file)[id]?.["runs-on"]).toBe(ours("depot-ubuntu-24.04-4"));
+        expect(jobs(file)[id]?.["runs-on"]).toBe(
+          ours(file, "depot-ubuntu-24.04-4"),
+        );
       });
 
   for (const [file, ids] of Object.entries(EIGHT))
     for (const id of ids)
       test(`${file}: ${id} runs on Depot's 8 cores, a fork's on GitHub's`, () => {
-        expect(jobs(file)[id]?.["runs-on"]).toBe(ours("depot-ubuntu-24.04-8"));
+        expect(jobs(file)[id]?.["runs-on"]).toBe(
+          ours(file, "depot-ubuntu-24.04-8"),
+        );
       });
 
   test("ci-sweep.yml: the housekeeping sweep runs on Depot's 2 cores, never a standard one", () => {
@@ -143,15 +154,17 @@ describe("each job takes the runner measured for it, on Depot", () => {
   // request's verify with it. The macOS leg takes GitHub's own macOS pool (five at once on the Team
   // plan), apart from the Desktop jobs; Windows stays on Depot, on its 2 cores: the leg runs one
   // test file, 2.1 minutes on 2 as on 16 (trial runs 49018466007 and 49018662815).
-  test("ci.yml: startup runs on macOS and Windows on every run, macOS on GitHub's pool", () => {
+  // iPix: startup runs on Ubuntu, and on macOS and Windows too when a caller asks
+  // (cross_platform_startup: the release's checks), each on GitHub's own runner.
+  test("ci.yml: startup runs on Ubuntu, and every platform on GitHub's runners when asked", () => {
     const startup = jobs("ci.yml").startup;
-    expect(startup.strategy?.matrix?.os).toEqual([
-      "macos-latest",
-      "windows-latest",
-    ]);
+    const os = String(startup.strategy?.matrix?.os);
+    expect(os).toContain(
+      `'["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest"]'`,
+    );
+    expect(os).toContain("inputs.cross_platform_startup == true");
     expect(startup.strategy?.matrix?.exclude).toBeUndefined();
-    expect(startup["runs-on"]).toContain("'macos-latest'");
-    expect(startup["runs-on"]).not.toContain("depot-macos");
-    expect(startup["runs-on"]).toContain("'depot-windows-2025')");
+    expect(startup["runs-on"]).toBe(`\${{ matrix.os }}`);
+    expect(os).not.toContain("depot-");
   });
 });

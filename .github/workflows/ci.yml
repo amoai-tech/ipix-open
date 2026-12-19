@@ -2308,6 +2308,8 @@ jobs:
           fi
       - if: failure()
         uses: $/.github/actions/stop-on-failure
+        with:
+          runner: ubuntu-latest
 
   ipix-mastra-docker:
     name: iPix Mastra Docker runtime
@@ -2337,6 +2339,8 @@ jobs:
       - run: bash scripts/ipix-mastra-docker-smoke.sh ipix-mastra:ci-smoke
       - if: failure()
         uses: $/.github/actions/stop-on-failure
+        with:
+          runner: ubuntu-latest
 
   ipix-supabase-local:
     name: iPix Supabase local replay
@@ -2371,6 +2375,8 @@ jobs:
           bash scripts/ipix-supabase-local-smoke.sh
       - if: failure()
         uses: $/.github/actions/stop-on-failure
+        with:
+          runner: ubuntu-latest
 
   verify:
     name: verify

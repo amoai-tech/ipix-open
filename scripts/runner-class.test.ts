@@ -22,6 +22,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
+import { ipixRunner } from "./ipix-workflows";
 
 // It reads a directory tree, which grows with the repository (scripts/test-timeouts.ts).
 setDefaultTimeout(15_000);
@@ -247,6 +248,23 @@ function evaluateExpression(body: string, c: Contexts): data.ExpressionData {
   return new Evaluator(tree, values, STATUS).evaluate();
 }
 
+/**
+ * An expression's array or object as the runner reads it. iPix: a matrix list read with fromJSON
+ * (ci.yml's startup, scripts/ipix-workflows.ts) is an array the evaluator holds as its own data.
+ */
+function plain(value: data.ExpressionData): unknown {
+  if (value instanceof data.Array) return value.values().map(plain);
+  if (value instanceof data.Dictionary)
+    return Object.fromEntries(
+      value.pairs().map((pair) => [pair.key, plain(pair.value)]),
+    );
+  if (value.kind === data.Kind.Boolean)
+    return (value as data.BooleanData).value;
+  if (value.kind === data.Kind.Number) return (value as data.NumberData).value;
+  if (value.kind === data.Kind.Null) return null;
+  return value.coerceString();
+}
+
 /** A workflow value, as GitHub gives it to the runner: one whole expression keeps its type. */
 function evaluate(value: unknown, c: Contexts): unknown {
   if (typeof value !== "string") return value;
@@ -258,7 +276,7 @@ function evaluate(value: unknown, c: Contexts): unknown {
     if (result.kind === data.Kind.Number)
       return (result as data.NumberData).value;
     if (result.kind === data.Kind.Array || result.kind === data.Kind.Dictionary)
-      return JSON.parse(JSON.stringify(result));
+      return plain(result);
     return result.coerceString();
   }
   return value.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, body: string) =>
@@ -420,15 +438,11 @@ const poolJobs = runnerJobs.filter(([file, , job]) =>
 );
 
 describe("the jobs on the larger runners are found", () => {
+  // iPix: no job reaches a runner over 4 cores. Upstream's larger ones (ci.yml's test and
+  // app-browser, desktop-build.yml's app, images.yml's component-images) take GitHub's standard runner.
   test("in CI, Desktop and the images", () => {
     const found = poolJobs.map(([file, id]) => `${file}:${id}`);
-    for (const expected of [
-      "ci.yml:test",
-      "ci.yml:app-browser",
-      "desktop-build.yml:app",
-      "images.yml:component-images",
-    ])
-      expect(found).toContain(expected);
+    expect(found).toEqual([]);
   });
 
   test("Depot's labels count the cores Depot gives them", () => {
@@ -636,7 +650,8 @@ describe("every job runs on Depot or GitHub's own runners, whatever a repository
  * Every Arm leg builds on Depot's 16 Arm cores, as its amd64 twin builds on 16, so neither half of
  * an image is the slow one a release waits on.
  */
-const ARM = "depot-ubuntu-24.04-arm-16";
+// iPix: GitHub's standard Arm runner, which every Arm leg takes (scripts/ipix-workflows.ts).
+const ARM = ipixRunner("depot-ubuntu-24.04-arm-16");
 
 describe("every Arm leg runs on 16 Arm cores", () => {
   test("each job's Arm runner, on every kind of run, is the 16-core one", () => {
@@ -749,12 +764,12 @@ describe("Stop a run runs on the small runner every stop passes it", () => {
     expect(stops.length).toBeGreaterThan(20);
   });
 
+  // iPix: the same small runner, as GitHub's standard one (scripts/ipix-workflows.ts).
+  const SMALL = ipixRunner("depot-ubuntu-24.04-4");
   test.each(stops)("%s passes Depot's small runner", (_, file, step) => {
     const c = { run: READY, file, vars: VARIABLES };
-    expect(evaluate(step.with?.runner, c)).toBe("depot-ubuntu-24.04-4");
-    expect(evaluate(step.with?.runner, { ...c, vars: {} })).toBe(
-      "depot-ubuntu-24.04-4",
-    );
+    expect(evaluate(step.with?.runner, c)).toBe(SMALL);
+    expect(evaluate(step.with?.runner, { ...c, vars: {} })).toBe(SMALL);
   });
 
   test("Stop a run's job runs where the runner it was given says, never the shared pool by default", () => {
