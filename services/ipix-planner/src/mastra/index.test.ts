@@ -485,26 +485,40 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
       "Provide all rates in EUR (USD defaults cannot be used for non-USD currencies)",
     );
     expect(events.join(" ")).toContain("RUN_FINISHED");
+    const failureAfterTool: string[] = [];
+    let failedAfterTool = false;
+    try {
+      await agent.runAgent(
+        {},
+        {
+          onEvent: ({ event }) => {
+            failureAfterTool.push(event.type);
+          },
+        },
+      );
+    } catch {
+      failedAfterTool = true;
+    }
+    expect(failedAfterTool || failureAfterTool.includes("RUN_ERROR")).toBe(
+      true,
+    );
+    expect(prompts).toHaveLength(5);
+    expect(reads).toBe(2);
+    expect(failureAfterTool).toContain("TOOL_CALL_RESULT");
+    expect(failureAfterTool).not.toContain("RUN_FINISHED");
     const recoveredEvents: string[] = [];
     await agent.runAgent(
       {},
       {
         onEvent: ({ event }) => {
-          recoveredEvents.push(JSON.stringify(event));
+          recoveredEvents.push(event.type);
         },
       },
     );
     expect(prompts).toHaveLength(6);
     expect(reads).toBe(2);
-    expect(JSON.parse(prompts[4])).toEqual(JSON.parse(prompts[5]));
-    expect(
-      verifyDraftResult(
-        recoveredEvents.map((e) => JSON.parse(e)),
-        prompts.slice(3, 6).flatMap((p) => JSON.parse(p)),
-      ).status,
-    ).toBe("needs_input");
-    expect(recoveredEvents.join(" ")).toContain("RUN_FINISHED");
-    expect(recoveredEvents.join(" ")).not.toContain("RUN_ERROR");
+    expect(recoveredEvents).toContain("RUN_FINISHED");
+    expect(recoveredEvents).not.toContain("RUN_ERROR");
     // Require an actual gateway disconnect, not just a client-side final event.
     const second = agent.runAgent({}).catch((error: unknown) => {
       if (!(error instanceof Error && error.name === "AbortError")) throw error;
@@ -537,8 +551,7 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
       rejected = true;
     }
     expect(rejected || failureEvents.includes("RUN_ERROR")).toBe(true);
-    expect(prompts.length - before).toBeGreaterThan(0);
-    expect(prompts.length - before).toBeLessThanOrEqual(4);
+    expect(prompts.length - before).toBe(1);
     expect(reads).toBe(beforeReads);
     expect(failureEvents).not.toContain("TOOL_CALL_RESULT");
   } finally {

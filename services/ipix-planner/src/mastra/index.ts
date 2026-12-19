@@ -8,6 +8,7 @@ import {
 import { createOpenAI } from "@ai-sdk/openai";
 import { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
+import { StreamErrorRetryProcessor } from "@mastra/core/processors";
 import { registerApiRoute } from "@mastra/core/server";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
@@ -455,6 +456,8 @@ export function createPlanner(authorize: Authorize, gatewayBase?: URL) {
         ),
       }).chat(gateway?.model ?? "unconfigured");
     },
+    errorProcessors: [new StreamErrorRetryProcessor({ maxRetries: 0 })],
+    maxProcessorRetries: 3,
     maxRetries: 0,
     defaultOptions: { maxSteps: 3 },
     inputProcessors: [mastraRunGuidanceProcessor],
