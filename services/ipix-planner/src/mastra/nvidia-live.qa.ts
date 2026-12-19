@@ -6,7 +6,11 @@ import type { ChannelSpec } from "../planning";
 import { createPlanner } from "./index";
 import { cancelOnce, cancelProviderReader, requireLiveQA } from "./qa-guards";
 import { nvidiaQARequest } from "./qa-nvidia";
-import { verifyDraftResult, verifyMissingDraft } from "./qa-results";
+import {
+  finalDraftText,
+  verifyDraftResult,
+  verifyMissingDraft,
+} from "./qa-results";
 import { createDeadline, withTimeout } from "./qa-timeout";
 
 // Run explicitly with an approved NVIDIA credential; never load a project .env here.
@@ -175,10 +179,7 @@ async function run(client: MastraClient) {
     events,
     calls.filter((c) => c.phase === phase).flatMap((c) => c.messages),
   );
-  const final = events
-    .filter((e) => e.type === "TEXT_MESSAGE_CONTENT")
-    .map((e) => e.delta ?? "")
-    .join("");
+  const final = finalDraftText(events);
   verifyMissingDraft(plan, final);
   console.log(
     "PASS native tool call, exact successful result identity and grounded status",

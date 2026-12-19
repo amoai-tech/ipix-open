@@ -9,6 +9,7 @@ type Event = {
   toolCallId?: string;
   toolCallName?: string;
   content?: unknown;
+  delta?: string;
 };
 type Message = { role: string; tool_call_id?: string; content?: unknown };
 
@@ -64,11 +65,26 @@ export function verifyMissingDraft(plan: Plan, final: string): void {
     "Missing draft contains invented values",
   );
   assert(
-    isDeepStrictEqual(decode(final.trim()), {
-      status: plan.status,
-      budgetTotal: null,
-      productRefs: [],
-    }),
+    isDeepStrictEqual(
+      decode(final.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, "$1")),
+      {
+        status: plan.status,
+        budgetTotal: null,
+        productRefs: [],
+      },
+    ),
     "Final draft summary mismatch",
   );
+}
+
+export function finalDraftText(events: Event[]): string {
+  const lastResult = events.findLastIndex(
+    (event) => event.type === "TOOL_CALL_RESULT",
+  );
+  assert(lastResult >= 0, "Structured draft continuation missing");
+  return events
+    .slice(lastResult + 1)
+    .filter((event) => event.type === "TEXT_MESSAGE_CONTENT")
+    .map((event) => event.delta ?? "")
+    .join("");
 }

@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { composeShootPlan } from "../compose-shoot-plan";
-import { verifyDraftResult, verifyMissingDraft } from "./qa-results";
+import {
+  finalDraftText,
+  verifyDraftResult,
+  verifyMissingDraft,
+} from "./qa-results";
 
 const plan = await composeShootPlan(
   { channels: ["shopify"], shootName: "Solara Swim" },
@@ -117,4 +121,22 @@ test("complete budget is calculated and preserved across both transports", async
       [{ ...message, content }],
     ),
   ).toEqual(complete);
+});
+
+test("final summary ignores pre-tool text but rejects extra final claims", () => {
+  const summary = JSON.stringify({
+    status: "needs_input",
+    budgetTotal: null,
+    productRefs: [],
+  });
+  const fenced = "```json\n" + summary + "\n```";
+  const final = finalDraftText([
+    { type: "TEXT_MESSAGE_CONTENT", delta: "Preparing draft" },
+    ...events,
+    { type: "TEXT_MESSAGE_CONTENT", delta: fenced },
+  ]);
+  expect(() => verifyMissingDraft(plan, final)).not.toThrow();
+  expect(() => verifyMissingDraft(plan, final + " invented budget")).toThrow(
+    "Final draft summary mismatch",
+  );
 });
