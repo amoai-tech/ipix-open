@@ -754,9 +754,11 @@ jobs:
       #
       # Each starting release's tag, without file contents: its tree says whether it carries
       # migrations, and the release manifest it attached says which database it left.
+      # iPix: release-policy.json describes OpenBot's own releases, and their tags and release
+      # manifests are on CopilotKit/OpenBot; this repository publishes none of its own.
       - name: Fetch the release tags
         if: needs.changes.outputs.release_policy == 'true'
-        run: bash scripts/retry.sh git fetch --no-tags --depth=1 --filter=blob:none origin '+refs/tags/v*:refs/tags/v*'
+        run: bash scripts/retry.sh git fetch --no-tags --depth=1 --filter=blob:none https://github.com/CopilotKit/OpenBot.git '+refs/tags/v*:refs/tags/v*'
       # As publishing does: every download the cosign installer makes is retried on any error.
       - name: Retry the cosign installer's downloads on any error
         if: needs.changes.outputs.release_policy == 'true'
@@ -791,7 +793,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          jq -r '.upgrade.fromVersions[]' release-policy.json | bash scripts/release-manifests.sh "$GITHUB_REPOSITORY" "$RUNNER_TEMP/release-manifests"
+          jq -r '.upgrade.fromVersions[]' release-policy.json | bash scripts/release-manifests.sh CopilotKit/OpenBot "$RUNNER_TEMP/release-manifests"
       - name: The release policy matches the databases its releases left
         if: needs.changes.outputs.release_policy == 'true'
         env:
