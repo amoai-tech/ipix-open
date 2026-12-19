@@ -456,6 +456,9 @@ export function createPlanner(authorize: Authorize, gatewayBase?: URL) {
         ),
       }).chat(gateway?.model ?? "unconfigured");
     },
+    // maxProcessorRetries bounds only the processor pipeline, matching the
+    // native OpenBot Mastra example; both zero retries disable agent/model-client
+    // retries so OpenBot's gateway owns provider retry policy.
     errorProcessors: [new StreamErrorRetryProcessor({ maxRetries: 0 })],
     maxProcessorRetries: 3,
     maxRetries: 0,
