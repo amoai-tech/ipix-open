@@ -135,8 +135,10 @@ test("final summary ignores pre-tool text but rejects extra final claims", () =>
     ...events,
     { type: "TEXT_MESSAGE_CONTENT", delta: fenced },
   ]);
-  expect(() => verifyMissingDraft(plan, final)).not.toThrow();
-  expect(() => verifyMissingDraft(plan, final + " invented budget")).toThrow(
-    "Final draft summary mismatch",
-  );
+  expect(() => {
+    verifyMissingDraft(plan, final);
+  }).not.toThrow();
+  expect(() => {
+    verifyMissingDraft(plan, `${final} invented budget`);
+  }).toThrow("Final draft summary mismatch");
 });
