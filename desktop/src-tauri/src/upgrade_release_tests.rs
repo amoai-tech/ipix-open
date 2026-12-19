@@ -594,20 +594,7 @@ fn an_installation_on_a_release_upgrades_to_this_tree_with_its_data_and_each_mig
 
     let mut installation = Installation::new(stand_in_intelligence());
 
-    // The first iPix release migrates from an explicitly selected upstream baseline.
-    // Use the existing installation distribution for the old release; the candidate
-    // pinned archive uses its compiled distributor, not this historical setting.
-    if let Ok(repository) = std::env::var("OPENBOT_UPGRADE_FROM_REPOSITORY") {
-        let policy =
-            crate::deployment_release::distribution_defaults(None, Some(&repository), None);
-        std::fs::write(
-            installation
-                .root
-                .join(crate::deployment_release::DISTRIBUTION),
-            serde_json::to_vec(&policy).expect("valid baseline distribution"),
-        )
-        .expect("write isolated baseline distribution");
-    }
+    use_upgrade_from_repository(&installation);
 
     // The release, laid out, installed and started as a first Install and Start leave it.
     installation.target = Target::Release(from.clone());
@@ -681,6 +668,25 @@ fn an_installation_on_a_release_upgrades_to_this_tree_with_its_data_and_each_mig
 }
 
 /**
+iPix: the first iPix release migrates from an explicitly selected upstream baseline. Use the
+existing installation distribution for the old release; the candidate pinned archive uses its
+compiled distributor, not this historical setting.
+*/
+fn use_upgrade_from_repository(installation: &Installation) {
+    if let Ok(repository) = std::env::var("OPENBOT_UPGRADE_FROM_REPOSITORY") {
+        let policy =
+            crate::deployment_release::distribution_defaults(None, Some(&repository), None);
+        std::fs::write(
+            installation
+                .root
+                .join(crate::deployment_release::DISTRIBUTION),
+            serde_json::to_vec(&policy).expect("valid baseline distribution"),
+        )
+        .expect("write isolated baseline distribution");
+    }
+}
+
+/**
 An installation on the previous release whose own Postgres keeps crashing, as 63 Desktop
 installations' did in the 30 days to 14 December 2026: a client backend killed with SIGKILL three
 times, for real, so Postgres really logs each crash and reinitialises. The health check must see it
@@ -700,6 +706,7 @@ fn a_database_that_keeps_crashing_holds_the_update_back_until_repair_rebuilds_it
     let pin = deployment::pin_from(images, &commit).expect("a readable image list");
 
     let mut installation = Installation::new(stand_in_intelligence());
+    use_upgrade_from_repository(&installation);
     installation.target = Target::Release(from.clone());
     installation.lay_out().expect("the release lays out");
     installation.install().expect("the release's images pull");
