@@ -161,6 +161,7 @@ test("native discovery is protected and service credentials alone cannot run or 
 test("isolated native AG-UI stream carries guidance once per model call and returns a draft", async () => {
   const old = process.env.BOT_KEY;
   const prompts: string[] = [];
+  let reads = 0;
   const started = Promise.withResolvers<boolean>();
   const stopped = Promise.withResolvers<boolean>();
   const gateway = Bun.serve({
@@ -168,7 +169,9 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
     port: 0,
     async fetch(req) {
       prompts.push(JSON.stringify((await req.json()).messages));
-      if (prompts.length === 3) {
+      if (prompts.length === 5)
+        return new Response("fixture unavailable", { status: 502 });
+      if (prompts.length === 7) {
         started.resolve(true);
         req.signal.addEventListener(
           "abort",
@@ -179,44 +182,61 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
         );
         await Promise.race([stopped.promise, Bun.sleep(2500)]);
       }
-      const first = prompts.length === 1;
+      const first = prompts.length <= 2 || prompts.length === 4;
       const delta = first
         ? {
             role: "assistant",
             tool_calls: [
               {
                 index: 0,
-                id: "call_1",
+                id: `call_${prompts.length}`,
                 type: "function",
                 function: {
                   name: "composeShootPlan",
-                  arguments: JSON.stringify({
-                    channels: ["shopify"],
-                    shootName: "Maaji",
-                    shootType: "ecommerce_pdp",
-                    objective: "Launch a fashion collection",
-                    crewCount: 3,
-                    studioType: "rental",
-                    shootDays: 1,
-                    currency: "EUR",
-                    mediaType: "photo",
-                    location: "Studio A",
-                    lighting: "Softboxes",
-                    setBackground: "White",
-                    talent: "One model",
-                    crew: "Photographer and stylist",
-                    studio: "Rental studio",
-                    equipment: "Camera kit",
-                    scheduleStartDate: "2027-01-10",
-                    scheduleEndDate: "2027-01-10",
-                    rates: {
-                      crewDayRate: 100,
-                      studioDayRate: 200,
-                      equipmentDayRate: 10,
-                      postPerAsset: 5,
-                    },
-                    budgetCeiling: 1000,
-                  }),
+                  arguments: JSON.stringify(
+                    prompts.length === 1
+                      ? {
+                          channels: ["shopify"],
+                          styleKeywords: [""],
+                          productNames: [""],
+                          productRefs: [{}],
+                          crewCount: 0,
+                          shootDays: 0,
+                          currency: "",
+                          rates: { crewDayRate: -1 },
+                          budgetCeiling: -1,
+                          scheduleStartDate: "",
+                          scheduleEndDate: "",
+                          risks: [""],
+                        }
+                      : {
+                          channels: ["shopify"],
+                          shootName: "Maaji",
+                          shootType: "ecommerce_pdp",
+                          objective: "Launch a fashion collection",
+                          crewCount: 3,
+                          studioType: "rental",
+                          shootDays: 1,
+                          currency: "EUR",
+                          mediaType: "photo",
+                          location: "Studio A",
+                          lighting: "Softboxes",
+                          setBackground: "White",
+                          talent: "One model",
+                          crew: "Photographer and stylist",
+                          studio: "Rental studio",
+                          equipment: "Camera kit",
+                          scheduleStartDate: "2027-01-10",
+                          scheduleEndDate: "2027-01-10",
+                          rates: {
+                            crewDayRate: 100,
+                            studioDayRate: 200,
+                            equipmentDayRate: 10,
+                            postPerAsset: 5,
+                          },
+                          budgetCeiling: 1000,
+                        },
+                  ),
                 },
               },
             ],
@@ -262,7 +282,10 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
               },
             ],
         readers: {
-          loadChannelSpecs: () => Promise.resolve(new Map()),
+          loadChannelSpecs: () => {
+            reads++;
+            return Promise.resolve(new Map());
+          },
           loadTrustedShotReferences: () =>
             Promise.resolve([
               {
@@ -422,7 +445,8 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
       },
     );
 
-    expect(prompts).toHaveLength(2);
+    expect(prompts).toHaveLength(3);
+    expect(reads).toBe(1);
     for (const prompt of prompts) {
       for (const probe of ["ROLE_PROBE", "TOOLS_PROBE"])
         expect(prompt.split(probe)).toHaveLength(2);
@@ -438,6 +462,26 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
       "Provide all rates in EUR (USD defaults cannot be used for non-USD currencies)",
     );
     expect(events.join(" ")).toContain("RUN_FINISHED");
+    const recoveredEvents: string[] = [];
+    await agent.runAgent(
+      {},
+      {
+        onEvent: ({ event }) => {
+          recoveredEvents.push(JSON.stringify(event));
+        },
+      },
+    );
+    expect(prompts).toHaveLength(6);
+    expect(reads).toBe(2);
+    expect(JSON.parse(prompts[4])).toEqual(JSON.parse(prompts[5]));
+    expect(
+      verifyDraftResult(
+        recoveredEvents.map((e) => JSON.parse(e)),
+        prompts.slice(3, 6).flatMap((p) => JSON.parse(p)),
+      ).status,
+    ).toBe("needs_input");
+    expect(recoveredEvents.join(" ")).toContain("RUN_FINISHED");
+    expect(recoveredEvents.join(" ")).not.toContain("RUN_ERROR");
     // Require an actual gateway disconnect, not just a client-side final event.
     const second = agent.runAgent({}).catch((error: unknown) => {
       if (!(error instanceof Error && error.name === "AbortError")) throw error;
@@ -451,7 +495,7 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
         Bun.sleep(1500).then(() => false),
       ]),
     ).toBe(true);
-    expect(prompts).toHaveLength(3);
+    expect(prompts).toHaveLength(7);
   } finally {
     server?.stop(true);
     gateway.stop(true);

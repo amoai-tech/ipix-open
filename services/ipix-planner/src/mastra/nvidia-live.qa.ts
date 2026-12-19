@@ -117,14 +117,14 @@ const gateway = Bun.serve({
     });
   },
 });
-let server: { stop(closeActiveConnections?: boolean): void } | undefined;
+let stopServer: (() => void) | undefined;
 let abortActive: (() => void) | undefined;
 const deadline = createDeadline(300000, () => {
   try {
     abortActive?.();
   } finally {
     try {
-      server?.stop(true);
+      stopServer?.();
     } finally {
       gateway.stop(true);
     }
@@ -239,7 +239,9 @@ try {
     idleTimeout: 60,
     fetch: (req) => app.fetch(req),
   });
-  server = listener;
+  stopServer = () => {
+    listener.stop(true);
+  };
   const client = new MastraClient({
     baseUrl: listener.url.origin,
     headers: { authorization: "Bearer local-qa-fixture" },
@@ -358,6 +360,10 @@ try {
   const safeMessages = new Set([
     "QA deadline exceeded",
     "Structured draft mismatch",
+    "No valid structured draft",
+    "Duplicate valid structured drafts",
+    "Structured draft tool identity mismatch",
+    "Structured draft continuation missing",
     "Missing draft contains invented values",
     "Final draft summary mismatch",
     "Reader not reached",
@@ -392,7 +398,7 @@ try {
   deadline.dispose();
   abortActive?.();
   if (!deadline.signal.aborted) {
-    server?.stop(true);
+    stopServer?.();
     gateway.stop(true);
   }
   if (old === undefined) delete process.env.BOT_KEY;

@@ -1,19 +1,19 @@
-export async function withTimeout<T>(
+export function withTimeout<T>(
   work: Promise<T>,
   ms: number,
   label: string,
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(label)), ms);
-      }),
-    ]);
-  } finally {
+  return Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error(label));
+      }, ms);
+    }),
+  ]).finally(() => {
     clearTimeout(timer);
-  }
+  });
 }
 
 export function createDeadline(ms: number, cleanup: () => void) {

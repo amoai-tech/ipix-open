@@ -18,16 +18,17 @@ test("live QA requires explicit opt-in and credential", () => {
 
 test("duplicate cancellation invokes reader once", async () => {
   let calls = 0;
-  const cancel = cancelOnce(async () => {
+  const cancel = cancelOnce(() => {
     calls++;
+    return Promise.resolve();
   });
   await Promise.all([cancel(), cancel()]);
   expect(calls).toBe(1);
 });
 
 test("failed cancellation remains rejected for every caller", async () => {
-  const cancel = cancelOnce(async () => {
-    throw new Error("fixture failure");
+  const cancel = cancelOnce(() => {
+    return Promise.reject(new Error("fixture failure"));
   });
   await expect(cancel()).rejects.toThrow("fixture failure");
   await expect(cancel()).rejects.toThrow("fixture failure");

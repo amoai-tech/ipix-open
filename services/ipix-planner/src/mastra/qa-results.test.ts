@@ -5,8 +5,8 @@ import { verifyDraftResult, verifyMissingDraft } from "./qa-results";
 const plan = await composeShootPlan(
   { channels: ["shopify"], shootName: "Solara Swim" },
   {
-    loadChannelSpecs: async () => new Map(),
-    loadTrustedShotReferences: async () => [],
+    loadChannelSpecs: () => Promise.resolve(new Map()),
+    loadTrustedShotReferences: () => Promise.resolve([]),
   },
 );
 const events = [
@@ -44,23 +44,25 @@ test("matching status cannot conceal fabricated budget", () => {
 test("wrong tool identity and duplicate results are rejected", () => {
   expect(() =>
     verifyDraftResult(events, [{ ...message, tool_call_id: "wrong" }]),
-  ).toThrow("Structured draft mismatch");
+  ).toThrow("Structured draft continuation missing");
   expect(() => verifyDraftResult([...events, events[1]], [message])).toThrow(
-    "Structured draft mismatch",
+    "Duplicate valid structured drafts",
   );
 });
 test("missing-input summary cannot invent budget or products", () => {
   const summary = { status: "needs_input", budgetTotal: null, productRefs: [] };
-  expect(() => verifyMissingDraft(plan, JSON.stringify(summary))).not.toThrow();
-  expect(() =>
-    verifyMissingDraft(plan, JSON.stringify({ ...summary, budgetTotal: 4500 })),
-  ).toThrow("Final draft summary mismatch");
-  expect(() =>
+  expect(() => {
+    verifyMissingDraft(plan, JSON.stringify(summary));
+  }).not.toThrow();
+  expect(() => {
+    verifyMissingDraft(plan, JSON.stringify({ ...summary, budgetTotal: 4500 }));
+  }).toThrow("Final draft summary mismatch");
+  expect(() => {
     verifyMissingDraft(
       plan,
       JSON.stringify({ ...summary, productRefs: ["invented"] }),
-    ),
-  ).toThrow("Final draft summary mismatch");
+    );
+  }).toThrow("Final draft summary mismatch");
 });
 
 test("complete budget is calculated and preserved across both transports", async () => {

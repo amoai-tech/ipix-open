@@ -31,7 +31,8 @@ export function verifyDraftResult(events: Event[], messages: Message[]): Plan {
       const parsed = ShootPlanSchema.safeParse(raw);
       return parsed.success ? [{ e, raw, plan: parsed.data }] : [];
     });
-  assert(results.length === 1, "Structured draft mismatch");
+  assert(results.length > 0, "No valid structured draft");
+  assert(results.length === 1, "Duplicate valid structured drafts");
   const { e, raw, plan } = results[0];
   assert(
     e.toolCallId &&
@@ -41,14 +42,14 @@ export function verifyDraftResult(events: Event[], messages: Message[]): Plan {
           start.toolCallId === e.toolCallId &&
           start.toolCallName === "composeShootPlan",
       ),
-    "Structured draft mismatch",
+    "Structured draft tool identity mismatch",
   );
   const matching = messages.filter(
     (m) => m.role === "tool" && m.tool_call_id === e.toolCallId,
   );
+  assert(matching.length > 0, "Structured draft continuation missing");
   assert(
-    matching.length > 0 &&
-      matching.every((m) => isDeepStrictEqual(decode(m.content), raw)),
+    matching.every((m) => isDeepStrictEqual(decode(m.content), raw)),
     "Structured draft mismatch",
   );
   return plan;

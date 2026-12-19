@@ -6,7 +6,7 @@ test("early completion clears the deadline", async () => {
 });
 test("timeout reports fixed label", async () => {
   await expect(
-    withTimeout(new Promise(() => {}), 5, "deadline"),
+    withTimeout(Promise.withResolvers<never>().promise, 5, "deadline"),
   ).rejects.toThrow("deadline");
 });
 test("early rejection preserves error", async () => {
@@ -15,7 +15,7 @@ test("early rejection preserves error", async () => {
   ).rejects.toThrow("failure");
 });
 test("late rejection after timeout is handled", async () => {
-  const work = Promise.withResolvers<void>();
+  const work = Promise.withResolvers<boolean>();
   await expect(withTimeout(work.promise, 5, "deadline")).rejects.toThrow(
     "deadline",
   );
