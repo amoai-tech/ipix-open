@@ -329,3 +329,71 @@ flowchart TD
  A --> T[Scheduled reports]
  P --> N[Consented notifications]
 ```
+
+## 9. Fashion BI and policy-review implementation slices
+
+Planning only; section 0 gates and formal Linear dependencies prevail. Reference revision: MDE OpenBot efefcf14e74c78e0ab9c8507f82be0ed43dda54d. Runtime remains OpenBot v1.2.25. No new agent framework, UI engine, tracker or production dependency.
+
+### Exact reuse map
+
+| Pinned source and symbol | Destination / adaptation | Owner and PASS |
+|---|---|---|
+| [capture.ts](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/business-intelligence/eval/capture.ts) captureBrowserRun | ADAPT existing app/tests/native-ui-guidance.test.tsx; capture actual provider and catalog | IPI-1508: real tools/context, no duplicate provider |
+| [harness.ts](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/business-intelligence/eval/harness.ts) standingRole, grantedTools, runTurn | REFERENCE existing services/ipix-planner/src/mastra/index.test.ts; native continuation, not another transport | IPI-1552: guidance once, scoped tool continuation |
+| [score.ts](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/business-intelligence/eval/score.ts) surfaceState, drawnFigures, queriedNumbers, grounded, scoreTurn | ADAPT focused tests beside existing Planner and UI tests; strengthen number matching to metric identity, currency, period and source | IPI-1493/1508/1509: exact figures and same surface |
+| [eval.test.ts](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/business-intelligence/eval/eval.test.ts), [scripted-model.ts](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/business-intelligence/eval/scripted-model.ts) startScriptedModel | ADAPT deterministic test pattern; reuse existing QA fixtures | IPI-1508: positive and deliberately incorrect answers |
+| [fixture-app.ts](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/business-intelligence/eval/fixture-app.ts) startFixtureApp, [stand-ins.ts](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/business-intelligence/eval/stand-ins.ts) STAND_IN_COMPONENTS | TEST ONLY; verify app/src/lib/copilot/a2ui.ts and gallery-registry.ts actual catalog; KpiCard/FilterBar/SourceNote may be stand-ins | IPI-1508: no fake production data or unsupported components |
+
+### Ten verified Fintech definitions
+
+All use system_prompt as a behavior reference, not authorization. ADAPT existing config/ipix/agents.yaml and catalog; preserve stable IDs, use existing skills and explicit grants. Do not install ten Bots by default.
+
+| Source | Fashion capability / example | Phase |
+|---|---|---|
+| [expense-review](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/fintech/catalog/expense-review.yaml) | Production Assistant checks $5,000 cap, quotes policy, flags over-limit, not covered, incomplete | Core |
+| [vendor-review](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/fintech/catalog/vendor-review.yaml) | Supplier review: actual contract notice and spend, no invented savings | MVP |
+| [research-desk](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/fintech/catalog/research-desk.yaml) | Swimwear trend brief with sources and gaps | MVP |
+| [meeting-follow-ups](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/fintech/catalog/meeting-follow-ups.yaml) | Draft creative meeting actions with recorded owners | MVP |
+| [feedback-digest](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/fintech/catalog/feedback-digest.yaml) | Campaign feedback themes, distinct accounts and evidence | MVP |
+| [onboarding-buddy](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/fintech/catalog/onboarding-buddy.yaml) | Brand onboarding answers from approved handbook | MVP |
+| [ticket-triage](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/fintech/catalog/ticket-triage.yaml) | Missing asset triage, no automatic closure | MVP |
+| [release-notes](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/fintech/catalog/release-notes.yaml) | Draft campaign launch summary, human publishes | Advanced |
+| [interview-notes](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/fintech/catalog/interview-notes.yaml) | Casting notes, separate observations from facts; no sensitive traits or hiring decisions | Advanced |
+| [oncall-handover](https://github.com/amoai-tech/mde-openbotv2/blob/efefcf14e74c78e0ab9c8507f82be0ed43dda54d/examples/fintech/catalog/oncall-handover.yaml) | Production handover from recorded issues, no autonomous actions | Advanced |
+
+### Product slices and workflows
+
+Core (IPI-1491/1493/1494/1541/1508/1551/1495/1509/1496/1497): native Chief of Staff delegation and Production Assistant with budget-review capability. One contextual dashboard: six looks, 24 images, illustrative USD 5,000 cap, 4,400 estimated (1,400 photography + 1,200 models + 800 studio + 600 styling + 400 contingency), 600 remaining. Actual values must originate from authorized readers and deterministic composeShootPlan. Edit studio cost in same surface; show missing rates and policy source. Human approves exact revision; server validates actor, current membership and request binding; authorized matching replay returns existing record; new write validates exact approved revision and saves atomically. No final write on reject.
+
+MVP: extend accepted native catalog to brand intelligence, campaign/brief, asset coverage, supplier review and product association. Compare studio/location costs; identify missing product shots; draft launch content. Reuse existing MVP owners after live scope reconciliation; no new Core blockers.
+
+Advanced: provider-confirmed commerce and campaign trends, profitability, scheduled read-only reports and specialist collaboration. Native routines only after entitlement and grants verified; external publish/pay requires separate human approval. No invented attribution or automated consequential decisions.
+
+```mermaid
+flowchart LR
+ U[Brand operator] --> C[Native chat and dashboard]
+ C --> P[Chief of Staff and Planner]
+ P --> T[Authorized facts and policy]
+ T --> D[Validated draft and budget]
+ D --> H{Human review}
+ H -->|Edit| C
+ H -->|Reject| N[No final write]
+ H -->|Approve| S[Server validates and saves once]
+ S --> R[Dashboard readback]
+```
+
+```mermaid
+flowchart TD
+ A[Core secure shoot] --> B[MVP brand and campaign]
+ B --> C[Asset coverage and supplier review]
+ C --> D[Advanced commerce and analytics]
+ D --> E[Scheduled read-only reports]
+```
+
+### Acceptance order
+
+1. IPI-1491/1541: verify stable native roster and explicit grants; policy review is existing role capability, not a new registry.
+2. IPI-1552/1493/1494: consume identity and tool gates; test exact six-look arithmetic, missing rate, foreign references, four policy states and unreachable policy. Never invent policy or authorize from YAML.
+3. IPI-1508/1509: inspect installed catalog/types, adapt existing chart/table tests; verify exact metric/source/date/currency, ranked breakdown, time-ordered trend when applicable, same-surface follow-up, empty/unreachable no fabricated chart, invalid component rejection, mobile/keyboard.
+4. IPI-1551/1495/1496: exact revision approval, actor-bound replay, rejection/revocation denial, Stop and refresh/restart; no duplicate record.
+5. IPI-1497: two genuine accounts, authenticated staging journey, actual provider/tool evidence, durable readback; consume prior QA, no repeat full audit. Reference-only example command: bun test ./examples/business-intelligence/eval/eval.test.ts (scripted model, not live proof). Run only existing relevant iPix tests in owner worktree; verify destinations and installed APIs before edits. STOP dependent work on failure. No implementation, upgrade, migration or deployment authorized here.
