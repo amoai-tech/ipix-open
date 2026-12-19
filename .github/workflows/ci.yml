@@ -801,7 +801,12 @@ jobs:
           OPENBOT_RELEASE_MANIFESTS: ${{ runner.temp }}/release-manifests
           # iPix: the policy is OpenBot's, checked against its recorded upstream (.openbot-upstream.json).
           OPENBOT_UPSTREAM_REPOSITORY: CopilotKit/OpenBot
-        run: VERSION="$(jq -r .version release-policy.json)" bun scripts/release-manifest.ts --validate-policy --before-publish
+        # iPix: the check proves that recorded upstream commit is an ancestor of this one, so the
+        # shallow checkout fetches the history between them first (commits and trees, no file bytes).
+        run: |
+          set -euo pipefail
+          bash scripts/retry.sh git fetch --no-tags --filter=blob:none --unshallow origin "$GITHUB_SHA"
+          VERSION="$(jq -r .version release-policy.json)" bun scripts/release-manifest.ts --validate-policy --before-publish
       # On a failure, cancels the run at once (.github/actions/stop-on-failure).
       # On a failure, cancels the run at once (.github/actions/stop-on-failure).
       - if: failure()

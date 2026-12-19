@@ -10,7 +10,7 @@
  * Its real script runs against a fake `gh` that lists and force-cancels as GitHub's API does
  * (scripts/fake-gh-runs.ts); the job's own `if` is evaluated with GitHub's expression evaluator.
  */
-import { afterAll, describe, expect, test, setDefaultTimeout } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
@@ -22,6 +22,7 @@ import {
   type Step,
   stepEnv,
 } from "./fake-gh-runs";
+import { workflowPath } from "./ipix-workflows";
 
 // It starts real processes (scripts/test-timeouts.ts): 5x its slowest test (162 ms on a laptop), at least 15 s, not bun's default 5 s.
 setDefaultTimeout(15_000);
@@ -30,7 +31,7 @@ const ROOT = join(import.meta.dir, "..");
 const REPOSITORY = "CopilotKit/OpenBot";
 type Job = { if?: string; steps: Step[]; permissions?: Record<string, string> };
 const workflow = Bun.YAML.parse(
-  readFileSync(join(ROOT, ".github/workflows/supersede.yml"), "utf8"),
+  readFileSync(workflowPath(ROOT, "supersede.yml"), "utf8"),
 ) as {
   on: { workflow_run: { workflows: string[]; types: string[] } };
   jobs: { supersede: Job };

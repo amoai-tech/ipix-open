@@ -1,14 +1,15 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { workflowPath } from "./ipix-workflows";
 import {
   type Commit,
   decide,
   findCulprit,
-  type Job,
-  type Run,
   issueBody,
+  type Job,
   marker,
+  type Run,
   revertBody,
 } from "./main-red-revert";
 
@@ -161,7 +162,7 @@ type Job_ = {
   steps: Step[];
 };
 const workflow = Bun.YAML.parse(
-  readFileSync(join(ROOT, ".github/workflows/main-red-revert.yml"), "utf8"),
+  readFileSync(workflowPath(ROOT, "main-red-revert.yml"), "utf8"),
 ) as {
   on: {
     workflow_run: { workflows: string[]; types: string[]; branches: string[] };

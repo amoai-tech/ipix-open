@@ -1,6 +1,6 @@
-import { describe, expect, test, setDefaultTimeout } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   type Facts,
   OWN_WORKFLOW,
@@ -13,6 +13,7 @@ import {
   teamMayWaitSoon,
   WAIT_MINUTES,
 } from "./contributor-ci";
+import { workflowPath } from "./ipix-workflows";
 
 // It starts real processes (scripts/test-timeouts.ts): 5x its slowest test (0 ms on a laptop), at least 15 s, not bun's default 5 s.
 setDefaultTimeout(15_000);
@@ -475,7 +476,7 @@ describe("contributor CI looks every tick of the CI sweep, on a small runner of 
   };
   const ROOT = join(import.meta.dir, "..");
   const workflow = Bun.YAML.parse(
-    readFileSync(join(ROOT, OWN_WORKFLOW), "utf8"),
+    readFileSync(workflowPath(ROOT, basename(OWN_WORKFLOW)), "utf8"),
   ) as Workflow;
 
   // It ran on every run of CI and Desktop requested and completed (over 5,000 runs in a week of
