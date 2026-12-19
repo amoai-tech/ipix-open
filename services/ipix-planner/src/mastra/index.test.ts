@@ -562,6 +562,158 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
   }
 }, 15000);
 
+test("advertises the native model gateway only when its fixed gateway is configured", async () => {
+  const old = process.env.BOT_KEY;
+  try {
+    process.env.BOT_KEY = "fixture-key";
+    const configured = createPlanner(
+      () => null,
+      new URL("https://gateway.example.invalid/api/model-provider"),
+    );
+    const app = await createHonoServer(configured, {
+      tools: {},
+      browserStream: false,
+    });
+    expect(
+      await (
+        await app.request(`/${plannerId}/capabilities`, { headers })
+      ).json(),
+    ).toEqual({
+      custom: {
+        "openbot.runGuidance": { version: 1 },
+        "openbot.modelGateway": { version: 1 },
+      },
+    });
+  } finally {
+    if (old === undefined) delete process.env.BOT_KEY;
+    else process.env.BOT_KEY = old;
+  }
+});
+
+test("native route uses the fixed gateway and renews an expired pass once through middleware", async () => {
+  const old = process.env.BOT_KEY;
+  const seen: string[] = [];
+  const gateway = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req) {
+      const url = new URL(req.url);
+      if (
+        req.method === "POST" &&
+        url.pathname === "/api/model-provider/pass"
+      ) {
+        if (req.headers.get("authorization") !== "Bearer refresh-fixture")
+          return new Response(null, { status: 403 });
+        return Response.json({ token: "fresh-fixture" });
+      }
+      if (
+        req.method !== "POST" ||
+        url.pathname !== "/api/model-provider/v1/chat/completions"
+      )
+        return new Response(null, { status: 404 });
+      const authorization = req.headers.get("authorization") ?? "";
+      seen.push(authorization);
+      const body = await req.json();
+      if (authorization === "Bearer fixture")
+        return new Response(null, {
+          status: 401,
+          headers: { "x-openbot-pass": "expired" },
+        });
+      if (authorization !== "Bearer fresh-fixture")
+        return new Response(null, { status: 403 });
+      const frame = (choice: object) =>
+        `data: ${JSON.stringify({
+          id: "fixture",
+          created: 1,
+          model: body.model,
+          object: "chat.completion.chunk",
+          choices: [{ index: 0, ...choice }],
+        })}\n\n`;
+      return new Response(
+        frame({
+          delta: { role: "assistant", content: "Draft received" },
+          finish_reason: null,
+        }) +
+          frame({ delta: {}, finish_reason: "stop" }) +
+          "data: [DONE]\n\n",
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+  });
+  let server: ReturnType<typeof Bun.serve> | undefined;
+  try {
+    process.env.BOT_KEY = "fixture-key";
+    const root = new URL("/api/model-provider", gateway.url);
+    const fixture = createPlanner(
+      () => ({
+        actor: "a",
+        organization: "org",
+        thread: "thread",
+        resource: "resource",
+        gateway: {
+          token: "fixture",
+          model: "fixture",
+          nativeRoute: {
+            via: "openai",
+            url: root.href,
+            policy: "openai-compatible",
+            refresh: "refresh-fixture",
+          },
+        },
+        guidance: [
+          { description: "OpenBot standing role", value: "ROLE_PROBE" },
+          {
+            description: "OpenBot granted tools guidance",
+            value: "TOOLS_PROBE",
+          },
+        ],
+        readers: {
+          loadChannelSpecs: () => Promise.resolve(new Map()),
+          loadTrustedShotReferences: () => Promise.resolve([]),
+        },
+      }),
+      root,
+    );
+    const app = await createHonoServer(fixture, {
+      tools: {},
+      browserStream: false,
+    });
+    server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (req) => app.fetch(req),
+    });
+    const mastraClient = new MastraClient({
+      baseUrl: server.url.origin,
+      headers,
+      retries: 0,
+    });
+    const agents = await getRemoteAgents({
+      mastraClient,
+      resourceId: "resource",
+    });
+    const agent = agents[plannerId];
+    agent.threadId = "thread";
+    agent.messages = [{ id: "m1", role: "user", content: "Draft a plan" }];
+    const events: string[] = [];
+    await agent.runAgent(
+      {},
+      {
+        onEvent: ({ event }) => {
+          events.push(event.type);
+        },
+      },
+    );
+    expect(events).toContain("RUN_FINISHED");
+    expect(seen).toEqual(["Bearer fixture", "Bearer fresh-fixture"]);
+  } finally {
+    server?.stop(true);
+    gateway.stop(true);
+    if (old === undefined) delete process.env.BOT_KEY;
+    else process.env.BOT_KEY = old;
+  }
+}, 15000);
+
 test("Stop during reader execution aborts the reader and prevents later reference reads", async () => {
   const old = process.env.BOT_KEY;
   let modelCalls = 0;

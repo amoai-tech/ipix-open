@@ -9,7 +9,11 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
 import { StreamErrorRetryProcessor } from "@mastra/core/processors";
-import { registerApiRoute } from "@mastra/core/server";
+import {
+  type ApiRoute,
+  type Handler,
+  registerApiRoute,
+} from "@mastra/core/server";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { listenPort } from "../../../../shared/listen-port";
@@ -19,6 +23,12 @@ import {
   type ShootPlanReaders,
 } from "../compose-shoot-plan";
 import { ShootPlanSchema } from "../plan-schema";
+
+import {
+  type NativeModelRoute,
+  nativeRouteMatches,
+  scopedGatewayFetch,
+} from "./model-gateway";
 
 export const plannerId = "production-planner";
 
@@ -32,7 +42,9 @@ export type PlannerGrant = {
   thread: string;
   readers: ShootPlanReaders;
   guidance: { description: string; value: string }[];
-  gateway: { token: string; model: string };
+  // Supplied only by the trusted server adapter after it has read OpenBot's
+  // reserved model-route context for an authenticated run.
+  gateway: { token: string; model: string; nativeRoute?: NativeModelRoute };
 };
 type Authorize = (
   request: Request,
@@ -405,7 +417,43 @@ function resolveGatewayEndpoint(gatewayBase?: URL): URL | undefined {
 
 export function createPlanner(authorize: Authorize, gatewayBase?: URL) {
   const endpoint = resolveGatewayEndpoint(gatewayBase);
-  const scope = new AsyncLocalStorage<PlannerGrant & { signal: AbortSignal }>();
+  // Declare modelGateway only when a fixed gateway root is configured; a Bot
+  // admin must still enable "Use this OpenBot's models" for this Bot.
+  const supportsModelGateway = Boolean(gatewayBase && endpoint);
+  const runGuidanceCapabilities =
+    registerMastraRunGuidanceCapabilities(plannerId);
+  const runGuidanceHandler = (runGuidanceCapabilities as { handler?: Handler })
+    .handler;
+  const capabilities: ApiRoute =
+    runGuidanceHandler === undefined
+      ? runGuidanceCapabilities
+      : ({
+          ...runGuidanceCapabilities,
+          handler: (async (context, next) => {
+            const response = await runGuidanceHandler(context, next);
+            if (!supportsModelGateway || response.status !== 200)
+              return response;
+            const body = (await response.json().catch(() => undefined)) as
+              | { custom?: Record<string, unknown> }
+              | undefined;
+            if (!body || typeof body !== "object") return response;
+            return context.json({
+              ...body,
+              custom: {
+                ...(body.custom && typeof body.custom === "object"
+                  ? body.custom
+                  : {}),
+                "openbot.modelGateway": { version: 1 },
+              },
+            });
+          }) satisfies Handler,
+        } as ApiRoute);
+  const scope = new AsyncLocalStorage<
+    PlannerGrant & {
+      signal: AbortSignal;
+      nativeFetch?: ReturnType<typeof scopedGatewayFetch>;
+    }
+  >();
   function current() {
     const grant = scope.getStore();
     if (!grant) throw new Error("Planner grant required");
@@ -450,6 +498,8 @@ export function createPlanner(authorize: Authorize, gatewayBase?: URL) {
             const signal = init?.signal
               ? AbortSignal.any([active.signal, init.signal])
               : active.signal;
+            if (active.nativeFetch)
+              return active.nativeFetch({ ...init, signal });
             return fetch(endpoint, { ...init, signal, redirect: "error" });
           },
           { preconnect: fetch.preconnect },
@@ -528,7 +578,22 @@ export function createPlanner(authorize: Authorize, gatewayBase?: URL) {
             body.data.memory.resource !== grant.resource
           )
             return c.json({ error: "Forbidden" }, 403);
-          return scope.run({ ...grant, signal: req.signal }, () =>
+          const route = grant.gateway.nativeRoute;
+          if (
+            route &&
+            (!gatewayBase || !nativeRouteMatches(route, gatewayBase))
+          )
+            return c.json({ error: "Forbidden" }, 403);
+          const nativeFetch =
+            route && gatewayBase
+              ? scopedGatewayFetch(
+                  gatewayBase,
+                  grant.gateway.token,
+                  route.refresh,
+                  req.signal,
+                )
+              : undefined;
+          return scope.run({ ...grant, signal: req.signal, nativeFetch }, () =>
             withMastraRunGuidanceAuthority(true, next, {
               "ag-ui": { context: grant.guidance },
             }),
@@ -541,7 +606,7 @@ export function createPlanner(authorize: Authorize, gatewayBase?: URL) {
           handler: (c) =>
             Promise.resolve(c.json({ ok: true, harness: "mastra" })),
         }),
-        registerMastraRunGuidanceCapabilities(plannerId),
+        capabilities,
       ],
     },
   });
