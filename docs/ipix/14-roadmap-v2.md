@@ -6,7 +6,7 @@ Snapshot: 2026-12-15. Master delivery epic: [IPI-1488](https://linear.app/amo100
 OpenBot and standalone Mastra upgrades merged (#53/#54); private Planner and secure customer workflow not certified. Prioritize signed-source security, deployable Planner and staging integration in parallel. Do not launch public multi-tenant SaaS on a shared execution computer.
 
 ## Progress tracker
-🟢 Done in Linear (not independent production certification); 🟡 work/review; 🔴 known failure or merge blocker (separate from workflow status); 🔵 not started in tracker. Percentages marked * are **status-based proxies**, not measured acceptance: Done=100, In Review=60, In Progress=40, Todo with a linked task-specific planning PR=20, Todo without such a link or Backlog=0. A blocked task retains its proxy. The PR column is the evidence for the 20% planning proxy; an unrelated reference does not qualify. Do not average parent epics or treat proxies as production readiness. Replace each proxy with passed applicable acceptance criteria / total applicable criteria ×100 when evidence is collected. Unverified criteria earn no credit. PR links include related evidence, not necessarily ownership. Not mapped means no matching PR established.
+🟢 Done in Linear (not independent production certification); 🟡 work/review; 🔴 known failure or technical/dependency/merge blocker (separate from workflow status); 🔵 not started in tracker. Percentages marked * are **status-based proxies**, not measured acceptance: Done=100, In Review=60, In Progress=40, Todo with a linked task-specific planning PR=20, Todo without such a link or Backlog=0. A blocked task retains its proxy. The PR column is the evidence for the 20% planning proxy; an unrelated reference does not qualify. Do not average parent epics or treat proxies as production readiness. Replace each proxy with passed applicable acceptance criteria / total applicable criteria ×100 when evidence is collected. Unverified criteria earn no credit. PR links include related evidence, not necessarily ownership. Not mapped means no matching PR established.
 
 | Order | Linear task | Outcome | Status | Progress | PR |
 |---:|---|---|---|---:|---|
@@ -91,16 +91,16 @@ OpenBot and standalone Mastra upgrades merged (#53/#54); private Planner and sec
 
 GitHub open PR inventory: https://github.com/amoai-tech/ipix-open/pulls . Main observed: 716a7bb0e099e9e40d417ea6f553ed3879a85f4f. PR #17 head 6cff1eb053cc7c3536568889ca0fa3959b3fd914 (Dec 16); #15 f210d3d1e320b64d6dfb31d18b14710e7799f82b. Dec 16 check rollup returned no failed or unfinished checks for #17; required approval/merge gate remains blocked. Merge status is not runtime proof.
 
-**Dec 16 evidence:** [PR #56](https://github.com/amoai-tech/ipix-open/pull/56) merged at 933ed439; [staging smoke](https://github.com/amoai-tech/ipix-open/actions/runs/49739671977) and [production smoke](https://github.com/amoai-tech/ipix-open/actions/runs/49739676046) passed. These are anonymous checks only. IPI-1542 retains its historical In Review proxy; private Planner deployment and authenticated acceptance remain open. The 62 task rows remain a historical Linear snapshot, not a live tracker; use Linear for current status and dependencies. Architecture authority: [ADR 001 on main](https://github.com/amoai-tech/ipix-open/blob/933ed439264f60f30a17d8462dcd0183094fcd9a/docs/ipix/adr/001-migrate-ipix-into-openbot.md). [PR #50](https://github.com/amoai-tech/ipix-open/pull/50) is a proposed implementation plan, not an approved decision.
+**Dec 16 evidence:** [PR #56](https://github.com/amoai-tech/ipix-open/pull/56) merged at 933ed439; [staging smoke](https://github.com/amoai-tech/ipix-open/actions/runs/49739671977) and [production smoke](https://github.com/amoai-tech/ipix-open/actions/runs/49739676046) passed. These are anonymous checks only. IPI-1542 retains its historical In Review proxy; private Planner deployment and authenticated acceptance remain open. The 62 task rows remain a historical Linear snapshot, not a live tracker; use Linear for current status and dependencies. Architecture authority: [ADR 001 on main](https://github.com/amoai-tech/ipix-open/blob/933ed439264f60f30a17d8462dcd0183094fcd9a/docs/ipix/adr/001-migrate-ipix-into-openbot.md). [PR #50](https://github.com/amoai-tech/ipix-open/pull/50) was merged Dec 19 as an integration plan; see current evidence below, not runtime certification.
 
 ## Execution gates (parallel where independent)
 | Gate | Existing owners | PASS evidence / stop condition |
 |---|---|---|
-| A Architecture and release | 1489,1490,1540,1491,1514 | Approved ADR, signed image, exact deployed SHA, actual Bun/Mastra/AG-UI versions; stop on provenance or incompatible adapter. |
+| A Architecture and release | 1489,1490,1540,1549,1491,1514,1550 | Approved ADR, signed image, exact deployed SHA, actual Bun/Mastra/AG-UI versions; stop on provenance or incompatible adapter. |
 | B Identity and data | 1504,1492,1505,1532,1517,1529 | Actual migration history, grants/RLS, two genuine accounts; mismatched OpenBot A / business credential B denied even same brand; stop on any leakage. |
 | C Private Planner | 1493,1542 | Existing compute reused; native agent entry point, Docker frozen build, private authenticated Railway endpoint, health and no public route. Verify managed Mastra before provisioning. |
 | D Native AI and UI | 1538,1541,1494,1509,1508 | One Chief of Staff, Brand Knowledge, Production Assistant backed by one Planner; streaming, tools, guidance exactly once including continuation, Stop, missing data, responsive UI. |
-| E Approval and recovery | 1495,1496 | Exact approved revision, reject/stale/denied zero writes, retry once, revoked actor denied, refresh/restart readback, backup restore. |
+| E Approval and recovery | 1551,1495,1496 | Actor/request-bound save replay (IPI-1551) before integrated save; exact approved revision, reject/stale/denied zero writes, retry once, revoked actor denied, refresh/restart readback, backup restore. |
 | F Pilot | 1497 | Genuine staging customer journey, independent security review, approved production rollout, deployed SHA/health/logs and authenticated readback. |
 | G Expansion | existing MVP/advanced tasks | Only after pilot; no autonomous publish/pay/delete. |
 
@@ -135,6 +135,19 @@ Historical tracker rows above remain a dated snapshot. Live Linear confirms IPI-
 | [IPI-1547](https://linear.app/amo100/issue/IPI-1547) | Backlog | Native computers for secure research |
 
 Configure before extending; retired standalone apps are reference only, skins optional. These follow-ups do not introduce a new Core pilot gate. No new issues created by this PR.
+
+## 2026-12-19 evidence and dependency update
+
+The 62 historical rows and status proxies above are retained for audit, not current progress. Use live Linear for status and dependencies; do not average proxies or report them as acceptance.
+
+| Existing task | Status checked Dec 19 | Required outcome |
+| --- | --- | --- |
+| [IPI-1549](https://linear.app/amo100/issue/IPI-1549) | In Review | Certify signed OpenBot v1.2.25; main pin is not deployment proof. Migration target 0319; rollback incompatible, require backup and isolated restore proof. |
+| [IPI-1550](https://linear.app/amo100/issue/IPI-1550) | Todo | Standalone Mastra 1.91.0 compatibility after IPI-1549 and IPI-1514; preserve managed image pins. |
+| [IPI-1551](https://linear.app/amo100/issue/IPI-1551) | Todo | Prove original saving actor and request key/hash binding, unauthorized replay denial and lost-response recovery before IPI-1495 integrated save. |
+| [IPI-1509](https://linear.app/amo100/issue/IPI-1509) | In Review | Core dashboard slice; no full fourteen-dashboard rollout before pilot. |
+
+PR #50 merged at [f9f332b2](https://github.com/amoai-tech/ipix-open/commit/f9f332b2bb3e2115f2f14cd6799250a3397734ba); documentation only. IPI-1489 runtime acceptance remains separate. Current runtime authority: [configuration](../../config/openbot-runtime.json). Do not treat the historical PR triage as current merge eligibility.
 
 ## Maintenance
 For each task record acceptance criterion, PASS/FAIL/BLOCKED/NOT VERIFIED, exact commit, CI URL, environment, test command/result and next action in Linear. Recalculate percentages only from explicit criteria; never close based on docs or CI alone. Use existing scripts and worktrees; verify commands from package scripts. Merge and production changes require approval.
