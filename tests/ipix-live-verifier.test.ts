@@ -87,7 +87,7 @@ function createFixture(cwd: string) {
         cwd,
         env: {
           ...process.env,
-          PATH: join(cwd, "bin") + ":" + process.env.PATH,
+          PATH: `${join(cwd, "bin")}:${process.env.PATH}`,
           FIXTURE_REQUESTS: marker,
           FIXTURE_HEALTH: '{"status":"ok"}',
           FIXTURE_SESSION: "null",
@@ -154,7 +154,7 @@ test("invalid usage and missing or empty evidence fail before HTTP requests", ()
       ["--public-only", "extra"],
       ["--internal-release-file"],
       ["--internal-release-file", evidence],
-      ["--internal-release-file", evidence + ".missing"],
+      ["--internal-release-file", `${evidence}.missing`],
       ["--internal-release-file", evidence, "extra"],
     ]) {
       const result = run(args);

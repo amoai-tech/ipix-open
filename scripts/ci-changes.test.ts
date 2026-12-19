@@ -3038,9 +3038,12 @@ function jobNames(workflow: string): string[] {
       // The image matrix is dynamic; its source is the published-image list.
       // iPix: the startup matrix is `fromJSON(inputs.cross_platform_startup == true && '[...]' ||
       // '[...]')`; a pull request gets the last list.
+      const raw: unknown = listed;
       const ipixDefault =
-        typeof listed === "string" && listed.includes("cross_platform_startup")
-          ? (JSON.parse(listed.match(/'(\[[^']*\])'\) \}\}$/)?.[1] ?? "[]") as unknown[])
+        typeof raw === "string" && raw.includes("cross_platform_startup")
+          ? (JSON.parse(
+              raw.match(/'(\[[^']*\])'\) \}\}$/)?.[1] ?? "[]",
+            ) as unknown[])
           : undefined;
       const values: unknown = ipixDefault ?? listed;
       // The cross-browser list's engines come from `changes`: both, at most.
@@ -3208,7 +3211,10 @@ describe("the rules name the jobs the workflows run", () => {
     // schedule weeks later.
     // iPix: the upstream workflows held out of .github/workflows (README there) are read too, so
     // one moved back in is already on the pinned image.
-    const workflowDirs = [".github/workflows", ".github/upstream-held-workflows"];
+    const workflowDirs = [
+      ".github/workflows",
+      ".github/upstream-held-workflows",
+    ];
     const workflows = workflowDirs.flatMap((dir) =>
       readdirSync(join(ROOT, dir))
         .filter((file) => file.endsWith(".yml") || file.endsWith(".yaml"))

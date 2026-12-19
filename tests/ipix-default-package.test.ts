@@ -123,7 +123,9 @@ describe("canonical iPix application package", () => {
         });
         expect(result.status).toBe(78);
         expect(result.stderr).toContain(`${missing}.yaml`);
-        expect(result.stderr).toContain("The server refused to start (exit 78)");
+        expect(result.stderr).toContain(
+          "The server refused to start (exit 78)",
+        );
         expect(readFileSync(join(fixture, "refusal"), "utf8")).toContain(
           `${missing}.yaml`,
         );

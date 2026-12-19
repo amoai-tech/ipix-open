@@ -28,7 +28,9 @@ test("no workflow or runner matrix requests CopilotKit's unavailable larger runn
     const source = readFileSync(join(dir, file), "utf8");
     expect(source, file).not.toMatch(/openbot-(ubuntu|windows)-16core/);
     // Upstream moved to Depot in v1.3.0; iPix has no Depot account (runners.py mapping).
-    for (const line of source.split("\n").filter((l) => !l.trim().startsWith("#")))
+    for (const line of source
+      .split("\n")
+      .filter((l) => !l.trim().startsWith("#")))
       expect(line, file).not.toMatch(/depot-(ubuntu|windows|macos)/);
     expect(source, file).not.toContain("uses: ./.github/");
   }
@@ -224,7 +226,7 @@ test("model lock never calls a model provider: answers are replayed, no provider
     expect(source).not.toContain(`secrets.${key}`);
   expect(source).toContain("scripts/model-replay.ts");
   // Its only secret is the alerts webhook.
-  expect([...source.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((m) => m[1])).toEqual([
-    "STAGING_ALERTS_SLACK_WEBHOOK",
-  ]);
+  expect(
+    [...source.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((m) => m[1]),
+  ).toEqual(["STAGING_ALERTS_SLACK_WEBHOOK"]);
 });
