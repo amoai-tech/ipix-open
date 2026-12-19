@@ -188,3 +188,36 @@ messages. A timeout, refusal, missing Bot or missing settings is a failure,
 not success. New synthetic QA conversations are created; no external action
 is requested. Separately verify browser streaming, refresh/restart, approvals
 and tenant isolation; API history polling is not proof of those gates.
+
+### Railway source preflight before configuration-only deployments (IPI-1549)
+
+A healthy running release does not prove that the service's configured Git
+source is current. On December 19, 2026, production ran v1.2.25 while its
+configured source still pinned v1.2.14. Applying variables alone risked
+starting older code against migration 0319. The source pin was corrected to
+the already deployed fork revision in the same staged provider change.
+
+Before changing provider variables or other deployment settings:
+
+1. Select the exact Railway environment and service. Compare the active
+   successful deployment's Git SHA with the configured source SHA in Settings.
+   Inspect the configured revision's `config/openbot-runtime.json` with
+   `git show <configured-sha>:config/openbot-runtime.json`. Obtain the running
+   internal `/release` through Railway SSH, including migration identity.
+2. STOP on source drift, unknown provenance or an incompatible migration.
+   For a configuration-only change, preserve the already approved deployed
+   revision; do not silently select the latest main or an older release.
+   Stage the corrected source and intended variables together in that one
+   environment. Review the entire pending patch, preserve rollback settings
+   securely and obtain applicable production approval before deploying once.
+3. After SUCCESS, compare configured and deployed Git SHAs again, verify the
+   immutable image and internal release against the reviewed revision, and
+   reuse `scripts/verify-ipix-live.sh` with the internal release file. Check
+   authenticated provider behavior separately. Never print credentials.
+4. Roll back provider settings only against compatible code and database.
+   Railway image rollback is not database recovery; use the existing verified
+   backup/restore procedure if a migration is incompatible.
+
+Official references: [Railway staged changes](https://docs.railway.com/deployments/staged-changes),
+[deployment actions](https://docs.railway.com/deployments/deployment-actions),
+[production readiness](https://docs.railway.com/platform/production-readiness-checklist).
