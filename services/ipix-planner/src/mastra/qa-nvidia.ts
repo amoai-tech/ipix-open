@@ -4,14 +4,10 @@ export function nvidiaQARequest(
   thinking: boolean,
 ) {
   const result = { ...body };
-  for (const key of [
-    "max_completion_tokens",
-    "reasoning_effort",
-    "reasoning_budget",
-    "chat_template_kwargs",
-  ]) {
-    delete result[key];
-  }
+  delete result.max_completion_tokens;
+  delete result.reasoning_effort;
+  delete result.reasoning_budget;
+  delete result.chat_template_kwargs;
   return {
     ...result,
     max_tokens: thinking ? 8192 : 4096,
