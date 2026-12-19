@@ -3,6 +3,93 @@
 **Status:** Proposed product/reuse roadmap for review. Does not change ADR, Linear dependencies, task ownership, service topology or production authorization.
 **Owner:** [IPI-1489](https://linear.app/amo100/issue/IPI-1489); [IPI-1488 epic](https://linear.app/amo100/issue/IPI-1488). Read [01 feature catalog](01-openbot-feature-catalog.md), [Phase 2 plan](phase-2-upgradeable-architecture.md) and [03 Supabase schema plan](supa/03-Supabase-business-schema-plan.md). The first journey remains six-look shoot planning, not all dashboards.
 
+## 0. Current execution overlay — 2026-12-19
+
+This section supersedes older release recommendations below, not the ADR or Linear dependencies. Main inspected: [b5c87f2](https://github.com/amoai-tech/ipix-open/commit/b5c87f2af91599ef1983a9f2190b30d0b70c0b6d). The runtime manifest pins v1.2.25 ([source](https://github.com/CopilotKit/OpenBot/tree/e0fd8e72519c9cd28cda3f15e1651a509e409dc2)), managed Mastra 1.82.0 / CLI 1.38.0; private Planner declares 1.89.0 / CLI 1.43.0 and AG-UI Mastra 2.1.0. Latest release [v1.3.0](https://github.com/CopilotKit/OpenBot/releases/tag/v1.3.0) is a candidate, not deployed proof. No upgrade is required by this document.
+
+IPI-1488 is In Review. PRs [60](https://github.com/amoai-tech/ipix-open/pull/60), [61](https://github.com/amoai-tech/ipix-open/pull/61), [62](https://github.com/amoai-tech/ipix-open/pull/62), [63](https://github.com/amoai-tech/ipix-open/pull/63) are open drafts at inspection; coordinate overlapping NVIDIA QA rather than create another harness. PR60 owns the detailed security plan. The private Planner default authorizer denies execution; synthetic tests do not establish customer identity. Hosted database, deployment and browser acceptance were not freshly checked for this documentation change. Use [14 delivery tracker](14-roadmap-v2.md) and live Linear for status; no aggregate completion percentage without acceptance evidence.
+
+### Native building blocks: configure once, reuse across modules
+
+Use the [feature catalog](01-openbot-feature-catalog.md) for the full historical inventory. The following is the execution mapping, not a claim that every feature is enabled. Native setup references: [architecture](https://github.com/CopilotKit/OpenBot/blob/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/docs/architecture.md), [configuration](https://github.com/CopilotKit/OpenBot/blob/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/docs/configuration.md), [development](https://github.com/CopilotKit/OpenBot/blob/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/docs/development.md), [deployment](https://github.com/CopilotKit/OpenBot/blob/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/docs/deployment.md).
+
+| Phase / owner | Native block and destination | Fashion use / proof |
+| --- | --- | --- |
+| Core / IPI-1491 | CONFIGURE config/ipix/agents.yaml, channels.yaml, brand.yaml | Stable Production Assistant and Brand Knowledge; verify roster after restart |
+| Core / IPI-1504,1492 | ADAPT native embedded identity and MCP; existing Supabase identity tests | Brand A/B access, revoked member denied; shared key is not actor |
+| Core / IPI-1552,1493 | ADAPT agent-mastra/src/mastra/index.ts into existing services/ipix-planner/src/mastra/index.ts; preserve createPlanner and PlannerGrant | Authorized native gateway, actual model/tool continuation, Stop; no second agent or permissive fixture in deployment |
+| Core / IPI-1508 | REUSE app/src/lib/copilot/provider.tsx, a2ui.ts (OPENBOT_UI), gallery-registry.ts | Budget and shot list from validated tool output; mobile, invalid component and refresh proof |
+| Core / IPI-1551,1495 | ADAPT app/src/lib/copilot/approval-tools.tsx; domain RPC in supabase/schemas/05_shoot_functions.sql and security in 06_shoot_security.sql | Review exact revision; reject, stale, duplicate and revoked retries tested |
+| Core / IPI-1496 | REUSE native conversations, Stop, activity and recovery | Reload and restart without losing approved records; no duplicate memory store |
+| MVP / IPI-1510,1544 | CONFIGURE config/ipix/skills.yaml, knowledge.yaml, catalog/ | Research and approved brand documents; consent, grants, evidence, missing-source behavior |
+| MVP / IPI-1509,1508 | REUSE native shell, canvas, artifacts and gallery subject to supported storage/origin | Campaign brief and moodboard; authorized versions and accessibility |
+| MVP / IPI-1545,1546 | CONFIGURE native routines and Bots | Weekly trend brief, shoot reminder; verify owner, cost cap and disable |
+| Advanced / IPI-1547 | CONFIGURE governed computer/browser only when API unavailable | Supplier research; isolate execution, human takeover, no shared customer secrets |
+| Advanced / IPI-1527 | ADAPT reviewed learning and pgvector only after retrieval evaluation | Similar references; tenant-filtered retrieval, citations and human review |
+| Advanced / IPI-1524–1526 | ADAPT approved commerce, publication and analytics providers | Verified receipts and metrics; Stripe/WhatsApp only after scope and consent |
+
+OpenMuse and OpenDot: availability and entitlement not established; research only, no dependency. Skills are instructions, not permission grants. Native operational storage is separate from fashion business data. Cloudinary remains media truth; native artifacts need their supported storage and origin.
+
+### Exact example reuse
+
+| Source (pinned) | Mode / destination | Change and acceptance |
+| --- | --- | --- |
+| [Fintech expense-review.yaml](https://github.com/amoai-tech/ipix-open/blob/b5c87f2af91599ef1983a9f2190b30d0b70c0b6d/examples/fintech/catalog/expense-review.yaml) | ADAPT role/system_prompt into existing config/ipix/skills.yaml or agent instructions under IPI-1493 | Cite real rates and policy; report missing values; never approve expenses. Do not copy finance Bot ID or pretend the example contains a calculation engine. Test unknown rates and rejected approval. |
+| [BI template evaluation README](https://github.com/CopilotKit/OpenBot/blob/7165e4020aebaf0b17558483e682bba416cb10b2/examples/business-intelligence/README.md), [score.ts](https://github.com/CopilotKit/OpenBot/blob/7165e4020aebaf0b17558483e682bba416cb10b2/examples/business-intelligence/eval/score.ts) | ADAPT evaluation pattern under IPI-1508/1526; existing native catalog and UI tests | KPI, Chart, Table, SourceNote; every figure grounded in data, follow-up updates same surface, no fake chart on empty result. Verify installed catalog first; do not copy RevOps fixture or Python stock agent. |
+| [BI capture.ts](https://github.com/CopilotKit/OpenBot/blob/7165e4020aebaf0b17558483e682bba416cb10b2/examples/business-intelligence/eval/capture.ts), [harness.ts](https://github.com/CopilotKit/OpenBot/blob/7165e4020aebaf0b17558483e682bba416cb10b2/examples/business-intelligence/eval/harness.ts) | REFERENCE ONLY for IPI-1508/1538 | Capture real catalog/guidance and correlate tool results; use existing CopilotKit middleware, no duplicate renderer or transport. |
+| [Native Mastra harness](https://github.com/CopilotKit/OpenBot/tree/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/agent-mastra), [framework contract](https://github.com/CopilotKit/OpenBot/blob/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/docs/agent-frameworks.md) | ADAPT existing private Planner index.ts and index.test.ts | Verify installed assertion/route contract, guidance once per model call, cancellation and exact structured result. Never copy shared process credentials as customer authority. |
+| [Existing composeShootPlan](https://github.com/amoai-tech/ipix-open/blob/b5c87f2af91599ef1983a9f2190b30d0b70c0b6d/services/ipix-planner/src/compose-shoot-plan.ts) | REUSE deterministic logic; extend existing tests only for verified gaps | Six looks, 24 photos and 3 videos requested; actual quantities and cost from tool, explicit gaps; no fabricated coverage. |
+
+### Release candidate v1.3.0 — prioritize fixes, not feature churn
+
+Source: [release notes](https://github.com/CopilotKit/OpenBot/releases/tag/v1.3.0), [tag commit](https://github.com/CopilotKit/OpenBot/tree/7165e4020aebaf0b17558483e682bba416cb10b2).
+
+| Upstream change | iPix value / owner | Gate |
+| --- | --- | --- |
+| Organization-scoped Needs you, tasks and notices | Core isolation / IPI-1497 | Test native organization switch; RLS alone is insufficient |
+| allowedDecisions on approvals | Core review / IPI-1495 | Verify exact installed API; still validate domain revision |
+| Provider mid-stream recovery and parallel tool arguments | Core reliability / IPI-1496 | Verify no duplicated tool or write; connected Mastra separately |
+| parts-not-loaded AG-UI event | Core diagnostics / IPI-1538 | Verify actual UI consumer and missing-tool behavior |
+| Chief of Staff links, approvals and check-ins | MVP / IPI-1541,1545 | Verify native routing and cost limits |
+| Bounded busy-conversation retry and context cleanup | Operations / IPI-1490 | Migration 0320, recovery, load and retention proof |
+| Reasoning object storage and version deletion permission | Conditional operations | Verify storage configuration, lifecycle and least privilege; no bucket change here |
+
+Do not upgrade as part of roadmap work. Review the full release and signed manifest under the existing release process.
+
+### Execution gates and next actions
+
+| Order | Existing task | Outcome / next action | Evidence state |
+| --- | --- | --- | --- |
+| 1 | IPI-1549,1489,1490 | Accept runtime and architecture; collect existing evidence | Pin verified; live acceptance not refreshed |
+| 2 | IPI-1505,1504 | Collect existing QA results; verify native identity mapping | Customer proof outstanding |
+| 3 | IPI-1491,1492 | Native workspace and authorized reads | Integration outstanding |
+| 4 | IPI-1514,1552,1542 | Reconcile PR61/62/63; finish isolated gateway/tool QA and private connectivity | Draft PRs; no new live test |
+| 5 | IPI-1493,1494 | Native delegation and authorized fashion references | Compute exists; integrated proof outstanding |
+| 6 | IPI-1508,1551 | Native UI and actor-bound replay | Prepare independently; prove before save |
+| 7 | IPI-1495,1496,1497 | Exact approval, recovery, isolated customer pilot | Not certified |
+| 8 | IPI-1518,1521,1509 | MVP brand, campaign, brief and shared dashboard | Follow accepted Core dependencies |
+| 9 | IPI-1520,1522,1523 | Assets, casting and CRM as approved | Separate domain acceptance |
+| 10 | IPI-1524–1528 | Advanced commerce, publishing, analytics and learning | Deferred until relevant MVP gates |
+
+This is a proposed sequence, not a replacement for formal Linear dependencies. IPI-1550 standalone upgrade is separate. Identity and isolated gateway QA may proceed in parallel; customer data stays denied until both pass. For each task use its existing worktree, pinned Bun, focused tests, exact SHA, CI and PASS/FAIL/BLOCKED/NOT VERIFIED evidence. Do not estimate completion from PR counts.
+
+```mermaid
+flowchart LR
+ A[Native OpenBot workspace] --> B[Verified actor and membership]
+ B --> C[Private Mastra Planner]
+ C --> D[Authorized Supabase reads]
+ C --> E[Native AG-UI draft]
+ E --> F{Human reviews exact revision}
+ F -->|Reject| G[No final write]
+ F -->|Approve| H[Server revalidates actor and revision]
+ H --> I[Idempotent domain transaction]
+ I --> J[Durable readback]
+ J --> K[MVP campaign and assets]
+ K --> L[Advanced provider integrations]
+```
+
+Target journey, not current live proof. Native OpenBot owns conversations and approval UI; Supabase owns domain records; Cloudinary owns media. No public shared-computer SaaS until separate isolation and entitlement gates pass.
+
 ## 1. Product outcome and faster approach
 
 Keep OpenBot as the AI workplace. Use CopilotKit for native UI, Mastra for specialist fashion computation, Supabase for approved fashion facts and membership, Cloudinary for authorized media, and Railway for runtime. Postiz is the proposed publishing provider under IPI-1525/195, subject to approved scope and verified provider contract. The legacy iPix code is a migration source only. Never duplicate generic auth, chat, approvals, agent transport, memory, scheduler, document editor, media delivery or business writes.
