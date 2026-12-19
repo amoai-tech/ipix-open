@@ -162,6 +162,7 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
   const old = process.env.BOT_KEY;
   const prompts: string[] = [];
   let reads = 0;
+  let outage = false;
   const started = Promise.withResolvers<boolean>();
   const stopped = Promise.withResolvers<boolean>();
   const gateway = Bun.serve({
@@ -169,7 +170,7 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
     port: 0,
     async fetch(req) {
       prompts.push(JSON.stringify((await req.json()).messages));
-      if (prompts.length === 5)
+      if (outage || prompts.length === 5)
         return new Response("fixture unavailable", { status: 502 });
       if (prompts.length === 7) {
         started.resolve(true);
@@ -496,6 +497,28 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
       ]),
     ).toBe(true);
     expect(prompts).toHaveLength(7);
+    outage = true;
+    const before = prompts.length;
+    const beforeReads = reads;
+    const failureEvents: string[] = [];
+    let rejected = false;
+    try {
+      await agent.runAgent(
+        {},
+        {
+          onEvent: ({ event }) => {
+            failureEvents.push(event.type);
+          },
+        },
+      );
+    } catch {
+      rejected = true;
+    }
+    expect(rejected || failureEvents.includes("RUN_ERROR")).toBe(true);
+    expect(prompts.length - before).toBeGreaterThan(0);
+    expect(prompts.length - before).toBeLessThanOrEqual(4);
+    expect(reads).toBe(beforeReads);
+    expect(failureEvents).not.toContain("TOOL_CALL_RESULT");
   } finally {
     server?.stop(true);
     gateway.stop(true);

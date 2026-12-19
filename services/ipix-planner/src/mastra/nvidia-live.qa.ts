@@ -4,7 +4,7 @@ import { MastraClient } from "@mastra/client-js";
 import { createHonoServer } from "@mastra/deployer/server";
 import type { ChannelSpec } from "../planning";
 import { createPlanner } from "./index";
-import { cancelOnce, requireLiveQA } from "./qa-guards";
+import { cancelOnce, cancelProviderReader, requireLiveQA } from "./qa-guards";
 import { verifyDraftResult, verifyMissingDraft } from "./qa-results";
 import { createDeadline, withTimeout } from "./qa-timeout";
 
@@ -34,11 +34,14 @@ const calls: {
 async function holdProviderStream(
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal,
+  upstream: AbortSignal,
 ) {
   const reader = body.getReader();
   const first = await reader.read();
   assert(!first.done && first.value.length > 0, "No active provider stream");
-  const cancel = cancelOnce(() => reader.cancel());
+  const cancel = cancelOnce(() =>
+    cancelProviderReader(reader, upstream, signal),
+  );
   const observeCancellation = async () => {
     try {
       await cancel();
@@ -87,6 +90,11 @@ const gateway = Bun.serve({
     assert.equal(body.model, model);
     assert(calls.length < 15, "QA request budget exceeded");
     calls.push({ phase, messages: body.messages });
+    const upstream = AbortSignal.any([
+      req.signal,
+      deadline.signal,
+      AbortSignal.timeout(45000),
+    ]);
     const response = await fetch(endpoint, {
       method: "POST",
       redirect: "error",
@@ -95,15 +103,11 @@ const gateway = Bun.serve({
         "content-type": "application/json",
       },
       body: JSON.stringify({ ...body, max_tokens: 2048 }),
-      signal: AbortSignal.any([
-        req.signal,
-        deadline.signal,
-        AbortSignal.timeout(45000),
-      ]),
+      signal: upstream,
     });
     console.log("Provider HTTP", response.status);
     if (phase === "D" && response.ok && response.body) {
-      return holdProviderStream(response.body, req.signal);
+      return holdProviderStream(response.body, req.signal, upstream);
     }
     if (!response.ok)
       return new Response("Provider rejected QA request", {
@@ -327,7 +331,7 @@ try {
   await withTimeout(activeRun, 3000, "Active model run not settled");
   assert.equal(reads, 3);
   assert.equal(references, 2);
-  console.log("PASS active live provider stream cancellation");
+  console.log("PASS local live-provider response stream cancellation");
   phase = "E";
   await run(client);
   assert.equal(reads, 4);

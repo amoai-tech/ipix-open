@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { cancelOnce, requireLiveQA } from "./qa-guards";
+import { cancelOnce, cancelProviderReader, requireLiveQA } from "./qa-guards";
+import { withTimeout } from "./qa-timeout";
 
 test("live QA requires explicit opt-in and credential", () => {
   expect(() => requireLiveQA({ NVIDIA_API_KEY: "nvapi-fixture" })).toThrow(
@@ -32,4 +33,56 @@ test("failed cancellation remains rejected for every caller", async () => {
   });
   await expect(cancel()).rejects.toThrow("fixture failure");
   await expect(cancel()).rejects.toThrow("fixture failure");
+});
+
+test("aborted fetch reader closes and loopback peer disconnects before shutdown", async () => {
+  const stop = new AbortController();
+  const upstream = AbortSignal.any([stop.signal]);
+  const disconnected = Promise.withResolvers<boolean>();
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch() {
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array([1]));
+          },
+          cancel() {
+            disconnected.resolve(true);
+          },
+        }),
+      );
+    },
+  });
+  try {
+    const response = await fetch(server.url, { signal: upstream });
+    if (!response.body) throw new Error("Missing fixture body");
+    const reader = response.body.getReader();
+    expect((await reader.read()).done).toBe(false);
+    stop.abort();
+    await cancelProviderReader(reader, upstream, stop.signal);
+    expect(
+      await withTimeout(disconnected.promise, 3000, "Peer still connected"),
+    ).toBe(true);
+  } finally {
+    server.stop(true);
+  }
+});
+test("unrelated abort and unexpected cancellation errors fail closed", async () => {
+  const stop = new AbortController();
+  const upstream = new AbortController();
+  for (const error of [
+    new DOMException("fixture", "AbortError"),
+    new Error("fixture"),
+  ]) {
+    const reader = new ReadableStream<Uint8Array>({
+      cancel() {
+        throw error;
+      },
+    }).getReader();
+    await expect(
+      cancelProviderReader(reader, upstream.signal, stop.signal),
+    ).rejects.toThrow("fixture");
+  }
 });

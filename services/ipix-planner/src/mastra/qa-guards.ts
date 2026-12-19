@@ -14,3 +14,34 @@ export function cancelOnce(cancel: () => Promise<void>): () => Promise<void> {
     return pending;
   };
 }
+
+// An errored fetch body can reject cancel after its own signal aborts.
+export async function cancelProviderReader(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  upstream: AbortSignal,
+  stopped: AbortSignal,
+): Promise<void> {
+  try {
+    await reader.cancel();
+  } catch (error) {
+    if (
+      !(
+        error instanceof DOMException &&
+        error.name === "AbortError" &&
+        upstream.aborted &&
+        stopped.aborted
+      )
+    )
+      throw error;
+    // The closed promise must confirm the same local abort, not another error.
+    await reader.closed.catch((closedError: unknown) => {
+      if (
+        !(
+          closedError instanceof DOMException &&
+          closedError.name === "AbortError"
+        )
+      )
+        throw closedError;
+    });
+  }
+}
