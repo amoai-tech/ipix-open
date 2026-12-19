@@ -49,6 +49,9 @@ test("wrong tool identity and duplicate results are rejected", () => {
   expect(() =>
     verifyDraftResult(events, [{ ...message, tool_call_id: "wrong" }]),
   ).toThrow("Structured draft continuation missing");
+  expect(() => verifyDraftResult(events, [message, message])).toThrow(
+    "Duplicate structured draft continuations",
+  );
   expect(() => verifyDraftResult([...events, events[1]], [message])).toThrow(
     "Duplicate valid structured drafts",
   );

@@ -49,8 +49,9 @@ export function verifyDraftResult(events: Event[], messages: Message[]): Plan {
     (m) => m.role === "tool" && m.tool_call_id === e.toolCallId,
   );
   assert(matching.length > 0, "Structured draft continuation missing");
+  assert(matching.length === 1, "Duplicate structured draft continuations");
   assert(
-    matching.every((m) => isDeepStrictEqual(decode(m.content), raw)),
+    isDeepStrictEqual(decode(matching[0].content), raw),
     "Structured draft mismatch",
   );
   return plan;

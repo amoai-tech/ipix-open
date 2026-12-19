@@ -29,7 +29,8 @@ export async function cancelProviderReader(
         error instanceof DOMException &&
         error.name === "AbortError" &&
         upstream.aborted &&
-        stopped.aborted
+        stopped.aborted &&
+        upstream.reason === stopped.reason
       )
     )
       throw error;
