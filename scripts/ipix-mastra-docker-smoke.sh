@@ -9,7 +9,9 @@ trap cleanup EXIT
 expected="$(jq -er '.dependencies["@mastra/core"]' agent-mastra/package.json)"
 cli="$(jq -er '.dependencies.mastra' agent-mastra/package.json)"
 # The vendor runtime is a separate immutable artifact; never relax local harness version checks.
-expected_bun=1.4.3
+# The local harness image is agent-mastra/Dockerfile: its pinned Bun (1.4.5 since OpenBot v1.3.0).
+expected_bun="$(sed -nE 's#^FROM oven/bun:([0-9.]+)-alpine@sha256:[0-9a-f]{64}$#\1#p' agent-mastra/Dockerfile)"
+[[ "$expected_bun" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 case "${2:-}" in
   '') [[ "$#" == 1 ]] ;;
   --vendor-runtime)
