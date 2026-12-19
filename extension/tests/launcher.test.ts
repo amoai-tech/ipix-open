@@ -154,6 +154,17 @@ const sent = (trajectoryId: string) =>
   gateway.events(trajectoryId).map((entry) => entry.raw as CapturedEvent);
 const names = (trajectoryId: string) =>
   sent(trajectoryId).map((event) => event.name);
+// Generated identifiers can contain a four-digit PIN by chance; content fields
+// must not contain it. Keep checking every non-identifier field for the secret.
+function withoutGeneratedIds(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutGeneratedIds);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !/(?:^id$|Id$)/.test(key))
+      .map(([key, item]) => [key, withoutGeneratedIds(item)]),
+  );
+}
 
 // ---- Time, and the two contexts ---------------------------------------------------------------
 
@@ -1385,7 +1396,9 @@ test("a phrase passed in is masked as the Recorder's own are: a value typed into
     "[redacted]",
   ]);
   expect(JSON.stringify(sent(trajectoryId))).not.toContain("Kestrel99");
-  expect(JSON.stringify(sent(trajectoryId))).not.toContain("4815");
+  expect(JSON.stringify(withoutGeneratedIds(sent(trajectoryId)))).not.toContain(
+    "4815",
+  );
 }, 15_000);
 
 test("narrate is refused while nothing records, in a browser that hears its own voice, and for a phrase that is not one", async () => {
