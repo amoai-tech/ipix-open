@@ -425,6 +425,7 @@ try {
     "Structured draft tool identity mismatch",
     "Structured draft continuation missing",
     "Duplicate structured draft continuations",
+    "Duplicate structured draft results",
     "Missing draft contains invented values",
     "Final draft summary mismatch",
     "Reader not reached",
