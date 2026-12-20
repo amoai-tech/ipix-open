@@ -38,7 +38,7 @@ insert into agents(id,name,type,configuration,organization_id) values ('bot-a','
 insert into channels(id,name,description) values ('ch-a','Campaign chat','synthetic');
 insert into group_messages(id,channel_id,owner_user_id,text,status,organization_id) values ('gm-1','ch-a','u-a','hello','completed','org-a');
 insert into approval_requests(id,owner_user_id,run_id,tool_call_id,action_digest,action,status,organization_id) values ('ap-1','u-a','run-1','tc-1','digest','{}','pending','org-a')"
-census() { sql "$1" "select (select count(*) from organizations)||'/'||(select count(*) from users)||'/'||(select count(*) from members)||'/'||(select count(*) from agents)||'/'||(select count(*) from group_messages)||'/'||(select count(*) from approval_requests)||'/'||(select count(*) from approval_requests r join users u on u.id=r.owner_user_id where r.organization_id='org-a')"; }
+census() { sql "$1" "select (select count(*) from organizations)||'/'||(select count(*) from users)||'/'||(select count(*) from members)||'/'||(select count(*) from agents)||'/'||(select count(*) from channels)||'/'||(select count(*) from group_messages)||'/'||(select count(*) from approval_requests)||'/'||(select count(*) from approval_requests r join users u on u.id=r.owner_user_id where r.organization_id='org-a')"; }
 seeded=$(census openbot)
 [[ ${seeded##*/} == 1 ]]
 
