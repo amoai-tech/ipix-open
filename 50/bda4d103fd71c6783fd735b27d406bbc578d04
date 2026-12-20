@@ -1,0 +1,31 @@
+.claude/skills/README-ipix.md
+  s_fb75f960787bba::t_4dceba7514b301 26,28
+.claude/skills/evals/README.md
+  s_fb75f960787bba::t_2ad342cae294cc 29
+.claude/skills/evals/critical-routing.json
+  s_fb75f960787bba::t_68d2fad0abae7b 77,84
+.claude/skills/ponytail-openbot/SKILL.md
+  s_fb75f960787bba::t_fa05eec50e689a 2,6
+.claude/skills/refactor-plan/SKILL.md
+  s_fb75f960787bba::t_b6dc5c6140b743 16
+.claude/skills/vercel-react-best-practices/SKILL.md
+  s_fb75f960787bba::t_e71464a66b015c 22
+tests/ipix-skill-contract.test.ts
+  s_fb75f960787bba::t_ea3baf83e95ca7 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "50bda4d103fd71c6783fd735b27d406bbc578d04",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
