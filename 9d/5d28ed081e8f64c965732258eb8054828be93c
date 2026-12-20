@@ -1,0 +1,33 @@
+.claude/skills/README-ipix.md
+  s_fb75f960787bba::t_dfa9b9f1f541e9 28
+  s_fb75f960787bba::t_98f60c0f83ee14 26
+.claude/skills/refactor-plan/SKILL.md
+  s_fb75f960787bba::t_0d4b2d0646302d 16
+.claude/skills/evals/critical-routing.json
+  s_fb75f960787bba::t_c9063bad30c25f 77,84
+.claude/skills/evals/README.md
+  s_fb75f960787bba::t_6112eddc7659d7 29
+.claude/skills/vercel-react-best-practices/SKILL.md
+  s_fb75f960787bba::t_c1a3827d9c8cde 22
+.claude/skills/ponytail-openbot/SKILL.md
+  s_fb75f960787bba::t_3847e96638d90e 2
+  s_fb75f960787bba::t_67142d32315aab 6
+tests/ipix-skill-contract.test.ts
+  s_fb75f960787bba::t_d886ceefece6f9 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9d5d28ed081e8f64c965732258eb8054828be93c",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
