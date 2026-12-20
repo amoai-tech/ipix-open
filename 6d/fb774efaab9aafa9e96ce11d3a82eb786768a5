@@ -1,0 +1,74 @@
+.github/actions/secrets-preflight/action.yml
+  h_d6ab5cbf015cfa 6,38-39,45-48,54-55,65-66,69,74-75
+.github/ci-run-everything.json
+  h_d6ab5cbf015cfa 2
+.github/workflows/ci.yml
+  h_d6ab5cbf015cfa 2033-2034
+.github/workflows/desktop-macos-signing.yml
+  h_d6ab5cbf015cfa 329-336
+.github/workflows/desktop-shell-updates.yml
+  h_d6ab5cbf015cfa 86-87
+.github/workflows/desktop-signing.yml
+  h_d6ab5cbf015cfa 422-423
+.github/workflows/mobile-build.yml
+  h_d6ab5cbf015cfa 78
+.github/workflows/mobile-update.yml
+  h_d6ab5cbf015cfa 69
+.github/workflows/release.yml
+  h_d6ab5cbf015cfa 75
+.github/workflows/security-floor.yml
+  h_d6ab5cbf015cfa 85
+.github/workflows/upstream-runtime-upgrade.yml
+  h_d6ab5cbf015cfa 107
+.github/workflows/upstream-upgrade.yml
+  h_d6ab5cbf015cfa 202
+agent-langgraph-ts/src/plan-model.ts
+  h_d6ab5cbf015cfa 26,304-305,331-335
+agent-langgraph-ts/test/plan-model.test.ts
+  h_d6ab5cbf015cfa 270-306
+app/src/components/admin/controls/controls-section.tsx
+  h_d6ab5cbf015cfa 9,20,55-69
+app/src/components/agents/callback-token-panel.tsx
+  h_d6ab5cbf015cfa 41,45-56
+app/src/components/approvals/action-details.tsx
+  h_d6ab5cbf015cfa 64-72,74-83,86-88,115-118
+app/src/components/approvals/filed-approvals.tsx
+  h_d6ab5cbf015cfa 39,42-43,46,49-50
+app/src/components/approvals/inline-approval.tsx
+  h_d6ab5cbf015cfa 45,111,115,139-140,144-148
+app/src/components/artifacts/comments/comment-composer.tsx
+  h_d6ab5cbf015cfa 53
+app/src/lib/artifacts/comments/draft.ts
+  h_d6ab5cbf015cfa 4-8,76,90-96,152,167-170,173-176,178-179,183-190
+app/src/lib/enterprise/mutations.ts
+  h_d6ab5cbf015cfa 33,58-62,64-77,135-149,158,165,179-192,197-198,202-207,209-211,271,281,290,297,307-313,323-324,332-333,396,417,419-420,429-431,437-440
+app/src/lib/optimistic.ts
+  h_d6ab5cbf015cfa 32-33,48-51,57,59,67,70-74,78
+app/tests/admin-controls-concurrency.test.tsx
+  h_d6ab5cbf015cfa 1-125
+app/tests/artifact-comments-panel.test.tsx
+  h_d6ab5cbf015cfa 18,20,28-31,33,570-651
+app/tests/bot-callback-token.test.tsx
+  h_d6ab5cbf015cfa 165-180
+app/tests/entry-places.test.tsx
+  h_d6ab5cbf015cfa 316,332,358-385
+scripts/ci-changes.ts
+  h_d6ab5cbf015cfa 835-839
+scripts/ci-run-everything.test.ts
+  h_d6ab5cbf015cfa 84-91
+scripts/fixtures/secrets-preflight/unlisted.yml
+  h_d6ab5cbf015cfa 13
+scripts/secrets-preflight.test.ts
+  h_d6ab5cbf015cfa 15,127-128,134,184-185,194-195,208-209,220-223,235-254
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6dfb774efaab9aafa9e96ce11d3a82eb786768a5",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
