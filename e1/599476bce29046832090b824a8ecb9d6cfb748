@@ -1,0 +1,28 @@
+docs/claude/worktree-report.md
+  s_fb75f960787bba::t_6e38828e780dae 1-71
+docs/claude/02-claude-plan.md
+  s_fb75f960787bba::t_4ca93254e4741b 7-9
+  s_fb75f960787bba::t_cc0d076a4f72b6 4-6
+  s_fb75f960787bba::t_15e304739fcabc 10-12
+  s_fb75f960787bba::t_0a332221dbf550 1-3,13-409
+CLAUDE.md
+  s_fb75f960787bba::t_6fe458b4d0274f 7-13
+docs/claude/01-features.md
+  s_fb75f960787bba::t_0f41e123b09596 1-567
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e1599476bce29046832090b824a8ecb9d6cfb748",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
