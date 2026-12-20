@@ -12,7 +12,7 @@
  * - the preflight lists every secret the job reads, each as required (the job fails at once, naming
  *   it) or optional with the reason the job runs without it (a notice), and lists nothing it does
  *   not read;
- * - its `env` hands it, under each listed name, whether that secret is set and never its value, and
+ * - its `env` hands it, under PREFLIGHT_SET_<name>, whether that secret is set and never its value, and
  *   nothing else;
  * - the check itself names what is missing and never prints a value (run here on real inputs).
  *
@@ -124,13 +124,14 @@ export function problems(directory = WORKFLOWS): string[] {
           );
       for (const name of both)
         if (
-          first.env?.[name]?.replace(/\s+/g, "") !== `\${{secrets.${name}!=''}}`
+          first.env?.[`PREFLIGHT_SET_${name}`]?.replace(/\s+/g, "") !==
+          `\${{secrets.${name}!=''}}`
         )
           found.push(
             `${where}'s preflight is not handed ${name} as \${{ secrets.${name} != '' }} in its env, whether it is set and never its value`,
           );
       for (const name of Object.keys(first.env ?? {}))
-        if (!both.includes(name))
+        if (!both.some((secret) => name === `PREFLIGHT_SET_${secret}`))
           found.push(
             `${where}'s preflight env holds ${name}, which it does not list`,
           );
@@ -180,8 +181,8 @@ describe("the check", () => {
   test("passes when every required secret is set", () => {
     const { code, out } = check({
       PREFLIGHT_REQUIRED: "ONE TWO",
-      ONE: "true",
-      TWO: "true",
+      PREFLIGHT_SET_ONE: "true",
+      PREFLIGHT_SET_TWO: "true",
     });
     expect(code).toBe(0);
     expect(out).toContain("Secrets checked: 2, every required one set");
@@ -190,8 +191,8 @@ describe("the check", () => {
   test("fails naming every required secret not set", () => {
     const { code, out } = check({
       PREFLIGHT_REQUIRED: "ONE\nTWO THREE",
-      ONE: "false",
-      TWO: "true",
+      PREFLIGHT_SET_ONE: "false",
+      PREFLIGHT_SET_TWO: "true",
     });
     expect(code).toBe(1);
     expect(out).toContain("::error title=Secret not set::ONE is not set");
@@ -204,8 +205,8 @@ describe("the check", () => {
       PREFLIGHT_REQUIRED: "ONE",
       PREFLIGHT_OPTIONAL:
         "XAI_API_KEY: the xAI leg is skipped without it\nTWO: never",
-      ONE: "true",
-      TWO: "true",
+      PREFLIGHT_SET_ONE: "true",
+      PREFLIGHT_SET_TWO: "true",
     });
     expect(code).toBe(0);
     expect(out).toContain(
@@ -216,7 +217,10 @@ describe("the check", () => {
 
   test("a value handed to it by mistake counts as not set, and is never printed", () => {
     const value = "s3cr3t-value-never-printed";
-    const { code, out } = check({ PREFLIGHT_REQUIRED: "ONE", ONE: value });
+    const { code, out } = check({
+      PREFLIGHT_REQUIRED: "ONE",
+      PREFLIGHT_SET_ONE: value,
+    });
     expect(code).toBe(1);
     expect(out).toContain("::error title=Secret not set::ONE is not set");
     expect(out).not.toContain(value);
@@ -227,4 +231,24 @@ describe("the check", () => {
     expect(check({ PREFLIGHT_OPTIONAL: "XAI_API_KEY" }).code).toBe(2);
     expect(check({ PREFLIGHT_OPTIONAL: "XAI_API_KEY:   " }).code).toBe(2);
   });
+});
+
+test("secret names cannot collide with action inputs or shell variables", () => {
+  const result = check({
+    PREFLIGHT_REQUIRED: "PREFLIGHT_REQUIRED PWD RANDOM SECONDS",
+    PREFLIGHT_OPTIONAL: "PREFLIGHT_OPTIONAL: synthetic optional secret",
+    PREFLIGHT_SET_PREFLIGHT_OPTIONAL: "true",
+    PREFLIGHT_SET_PREFLIGHT_REQUIRED: "true",
+    PREFLIGHT_SET_PWD: "true",
+    PREFLIGHT_SET_RANDOM: "true",
+    PREFLIGHT_SET_SECONDS: "true",
+  });
+  expect(result.code).toBe(0);
+  expect(result.out).toContain("Secrets checked: 5");
+});
+
+test("invalid required globs and malformed optional entries fail closed", () => {
+  expect(check({ PREFLIGHT_REQUIRED: "LICENS?" }).code).toBe(2);
+  expect(check({ PREFLIGHT_OPTIONAL: "ONE " }).code).toBe(2);
+  expect(check({ PREFLIGHT_OPTIONAL: "ONE TWO: reason" }).code).toBe(2);
 });

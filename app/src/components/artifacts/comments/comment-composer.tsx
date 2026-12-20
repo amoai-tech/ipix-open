@@ -50,7 +50,7 @@ export function CommentComposer({
   const [body, setBody] = useCommentDraft(draft);
   const id = useId();
   const blank = body.trim() === "";
-  const clear = () => setBody("");
+  const clear = () => setBody((current) => (current === body ? "" : current));
   const submit = async () => {
     if (blank || pending) return;
     if (await onSubmit(body)) clear();

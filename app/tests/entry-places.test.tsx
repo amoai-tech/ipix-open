@@ -313,7 +313,7 @@ test("in the Needs you sheet each row opens its own place, and one with nowhere 
 });
 
 test("the Chief of Staff's conversation draws the cards of the approvals its look asked, and no other", async () => {
-  const pending = (id: string, threadId: string, toolCallId: string) => ({
+  const pending = (id: string, threadId: string, toolCallId?: string) => ({
     id,
     action: {
       botId: "cos",
@@ -329,7 +329,7 @@ test("the Chief of Staff's conversation draws the cards of the approvals its loo
   });
   inbox = [
     // Asked in the look's run, filed here: drawn.
-    pending("a1", "look-thread", "call-look"),
+    pending("a1", "look-thread"),
     // Asked in another conversation, filed there: not drawn here.
     pending("a2", "sales-thread", "call-sales"),
   ];
@@ -354,4 +354,32 @@ test("the Chief of Staff's conversation draws the cards of the approvals its loo
   expect(
     within(cards[0] as HTMLElement).getAllByRole("radio").length,
   ).toBeGreaterThan(0);
+});
+
+test("an approval shows the requested value even when the described item has the same field", async () => {
+  inbox = [
+    {
+      id: "a1",
+      action: {
+        botId: "cos",
+        toolRef: "arcade-Slack/SendMessage",
+        effect: "write",
+        scope: "arcade-Slack",
+        threadId: "look-thread",
+        toolCallId: "call-look",
+        args: { channel: "new-channel", text: "Renewal attached" },
+        target: { item: { channel: "old-channel" } },
+        policy: { behaviour: "ask", source: "default", reason: "Asks first." },
+      },
+    },
+  ];
+  list = listing([LOOK_APPROVAL]);
+  const view = await draw(
+    <FiledApprovals channelId="conv_cos" threadId="cos-thread" />,
+  );
+  const card = await view.findByRole("region", {
+    name: "Waiting for your approval",
+  });
+  expect(within(card).getByText("old-channel")).toBeTruthy();
+  expect(within(card).getByText("new-channel")).toBeTruthy();
 });

@@ -38,15 +38,22 @@ const NO_KEY_NEEDED =
 const KEY_HELD =
   "This Bot has a key, so your agent can call OpenBot's tools itself. If you make a new key, the old one stops working right away.";
 
-export function CallbackTokenPanel({
-  agentId,
-  hasToken,
-  fromOpenBot = false,
-}: {
+type CallbackTokenPanelProps = {
   agentId: string;
   hasToken: boolean;
   fromOpenBot?: boolean;
-}) {
+};
+
+export function CallbackTokenPanel(props: CallbackTokenPanelProps) {
+  // Confirmation, one-time key and pending writes belong to the Bot that opened the panel.
+  return <BotKeyPanel key={props.agentId} {...props} />;
+}
+
+function BotKeyPanel({
+  agentId,
+  hasToken,
+  fromOpenBot = false,
+}: CallbackTokenPanelProps) {
   const queryClient = useQueryClient();
   const issue = useMutation(issueCallbackTokenMutationOptions(queryClient));
   const revoke = useMutation(revokeCallbackTokenMutationOptions(queryClient));

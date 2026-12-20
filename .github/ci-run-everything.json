@@ -1,7 +1,6 @@
 {
-  "$comment": "What a pull request cannot narrow (scripts/ci-changes.ts, runsEverything). A pull request runs only the tests its own changes reach by the import graph (scripts/ci-affected.ts), and main's push runs everything. A change to one of these files is read by every test or every job, however it is imported, so a pull request that changes one runs everything, as main does. `runEverything` are globs from the repository root. `notRunEverything` are the configuration files that stay narrowed, each with why: scripts/ci-run-everything.test.ts fails on a configuration file that is in neither list, or on an entry here that names no file.",
+  "$comment": "What a pull request cannot narrow (scripts/ci-changes.ts, runsEverything). A pull request runs only the tests its own changes reach by the import graph (scripts/ci-affected.ts), and main's push runs everything. A change to one of these files is read by every test or every job, however it is imported, so a pull request that changes one runs everything, as main does. Changes under .github/ always run everything independently of this list. `runEverything` are globs from the repository root. `notRunEverything` are the configuration files that stay narrowed, each with why: scripts/ci-run-everything.test.ts fails on a configuration file that is in neither list, or on an entry here that names no file.",
   "runEverything": [
-    ".github/**",
     "**/package.json",
     "**/bun.lock",
     "**/package-lock.json",

@@ -15,8 +15,9 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { CommentComposer } from "@/components/artifacts/comments/comment-composer";
 import {
   CommentsPanel,
   type CommentsPanelProps,
@@ -24,8 +25,12 @@ import {
 import { PresenceAvatars } from "@/components/artifacts/presence/presence-avatars";
 import type { ArtifactCommentThread } from "@/lib/api/generated/model";
 import { deliverArtifactActivity } from "@/lib/artifacts/activity";
-import { forgetCommentDraftsInMemory } from "@/lib/artifacts/comments/draft";
+import {
+  forgetCommentDraftsInMemory,
+  writeCommentDraft,
+} from "@/lib/artifacts/comments/draft";
 import { authKeys } from "@/lib/auth/queries";
+import { setCurrentOrganization } from "@/lib/organizations/current";
 import { queryClient } from "@/query-client";
 import { fakeArtifactServer } from "./artifact-pages-api";
 import { answerBotsList } from "./bots-api";
@@ -561,4 +566,86 @@ test("presence draws nobody while the person is alone, and the others first, the
     "Eve Sun",
     "2 more: Fay Wu, Ana Ruiz (you)",
   ]);
+});
+
+test("saving one shared comment composer does not erase newer text in another", async () => {
+  let submitted = "";
+  let finish!: (saved: boolean) => void;
+  const pending = new Promise<boolean>((resolve) => {
+    finish = resolve;
+  });
+  const view = render(
+    <>
+      <CommentComposer
+        draft="shared"
+        label="First"
+        placeholder="First"
+        submitLabel="Send first"
+        pending={false}
+        onSubmit={(body) => {
+          submitted = body;
+          return pending;
+        }}
+      />
+      <CommentComposer
+        draft="shared"
+        label="Second"
+        placeholder="Second"
+        submitLabel="Send second"
+        pending={false}
+        onSubmit={async () => true}
+      />
+    </>,
+  );
+  const person = userEvent.setup({ document });
+  await person.type(view.getByLabelText("First"), "Original");
+  await person.click(view.getByRole("button", { name: "Send first" }));
+  expect(submitted).toBe("Original");
+  await person.clear(view.getByLabelText("Second"));
+  await person.type(view.getByLabelText("Second"), "New draft");
+  await act(async () => {
+    finish(true);
+    await pending;
+  });
+  expect((view.getByLabelText("Second") as HTMLTextAreaElement).value).toBe(
+    "New draft",
+  );
+});
+
+test("a comment composer follows the new organization and never clears its draft on an old save", async () => {
+  let finish!: (saved: boolean) => void;
+  const pending = new Promise<boolean>((resolve) => {
+    finish = resolve;
+  });
+  const view = render(
+    <CommentComposer
+      draft="same-target"
+      label="Comment"
+      placeholder="Comment"
+      submitLabel="Send"
+      pending={false}
+      onSubmit={() => pending}
+    />,
+  );
+  const person = userEvent.setup({ document });
+  const value = () =>
+    (view.getByLabelText("Comment") as HTMLTextAreaElement).value;
+  try {
+    await person.type(view.getByLabelText("Comment"), "Org A draft");
+    await person.click(view.getByRole("button", { name: "Send" }));
+    act(() => {
+      setCurrentOrganization("other");
+      queryClient.setQueryData(authKeys.currentUser(), { id: "user_ana" });
+    });
+    expect(value()).toBe("");
+    act(() => writeCommentDraft("same-target", "Org B draft"));
+    expect(value()).toBe("Org B draft");
+    await act(async () => {
+      finish(true);
+      await pending;
+    });
+    expect(value()).toBe("Org B draft");
+  } finally {
+    act(() => setCurrentOrganization("default"));
+  }
 });

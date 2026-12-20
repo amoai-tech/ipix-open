@@ -832,7 +832,11 @@ export const RUN_EVERYTHING = JSON.parse(
   ),
 ) as { runEverything: string[]; notRunEverything: Record<string, string> };
 
-export const runsEverything = matcher(...RUN_EVERYTHING.runEverything);
+const configuredRunEverything = matcher(...RUN_EVERYTHING.runEverything);
+
+// A PR cannot narrow CI by changing its own policy or workflow configuration.
+export const runsEverything = (path: string) =>
+  path.startsWith(".github/") || configuredRunEverything(path);
 
 /** A file a test imports, the module graph's kind; anything else a test can only name. */
 const isModule = (path: string) => /\.(?:[cm]?[jt]sx?)$/.test(path);

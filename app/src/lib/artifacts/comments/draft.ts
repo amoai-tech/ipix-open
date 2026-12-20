@@ -1,7 +1,11 @@
 import { localStore } from "@openbot/shared/browser-storage";
 import { useCallback, useSyncExternalStore } from "react";
 import { signedInPersonId } from "@/lib/auth/signed-in-person";
-import { currentOrganizationId } from "@/lib/organizations/current";
+import {
+  currentOrganizationId,
+  useCurrentOrganizationId,
+} from "@/lib/organizations/current";
+import { queryClient } from "@/query-client";
 
 /**
  * AN UNSENT COMMENT, KEPT PER ARTIFACT IN THIS BROWSER.
@@ -69,8 +73,7 @@ function readStored(name: string): string {
   }
 }
 
-function read(target: string): string {
-  const { name, kept } = draftName(target);
+function read({ name, kept }: ReturnType<typeof draftName>): string {
   const held = inMemory.get(name);
   if (held !== undefined) return held;
   const body = kept ? readStored(name) : "";
@@ -84,7 +87,13 @@ function tell(name: string) {
 
 /** Keep `body` as what is written to `target`; nothing but spaces forgets it. */
 export function writeCommentDraft(target: string, body: string) {
-  const { name, kept } = draftName(target);
+  writeNamedDraft(draftName(target), body);
+}
+
+function writeNamedDraft(
+  { name, kept }: ReturnType<typeof draftName>,
+  body: string,
+) {
   inMemory.set(name, body);
   if (kept) {
     try {
@@ -140,8 +149,7 @@ function hearOtherWindows() {
   });
 }
 
-function subscribe(target: string, listener: () => void) {
-  const { name } = draftName(target);
+function subscribe(name: string, listener: () => void) {
   hearOtherWindows();
   const set = listeners.get(name) ?? new Set();
   set.add(listener);
@@ -156,20 +164,30 @@ function subscribe(target: string, listener: () => void) {
  * The words written to `target` so far, and how to change them: the same in every box for that
  * target, and still there when a box is drawn again.
  */
+function subscribeToPerson(listener: () => void) {
+  return queryClient.getQueryCache().subscribe(listener);
+}
+
 export function useCommentDraft(
   target: string,
-): [string, (body: string) => void] {
+): [string, (body: string | ((current: string) => string)) => void] {
+  useCurrentOrganizationId();
+  useSyncExternalStore(subscribeToPerson, signedInPersonId, signedInPersonId);
+  const { name, kept } = draftName(target);
   const body = useSyncExternalStore(
-    useCallback(
-      (listener: () => void) => subscribe(target, listener),
-      [target],
-    ),
-    () => read(target),
+    useCallback((listener: () => void) => subscribe(name, listener), [name]),
+    () => read({ name, kept }),
     () => "",
   );
   const write = useCallback(
-    (next: string) => writeCommentDraft(target, next),
-    [target],
+    (next: string | ((current: string) => string)) => {
+      const draft = { name, kept };
+      writeNamedDraft(
+        draft,
+        typeof next === "function" ? next(read(draft)) : next,
+      );
+    },
+    [name, kept],
   );
   return [body, write];
 }

@@ -82,7 +82,7 @@ jobs:
         with:
           required: SECURITY_FLOOR_SIGNING_KEY
         env:
-          SECURITY_FLOOR_SIGNING_KEY: ${{ secrets.SECURITY_FLOOR_SIGNING_KEY != '' }}
+          PREFLIGHT_SET_SECURITY_FLOOR_SIGNING_KEY: ${{ secrets.SECURITY_FLOOR_SIGNING_KEY != '' }}
       # Nothing ships from a commit whose CI is not green (.github/actions/main-green).
       - uses: $/.github/actions/main-green
         # A batch's longest path (scripts/main-green.test.ts holds it to ci.yml's limits).

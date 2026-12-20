@@ -36,19 +36,18 @@ export function FiledApprovals({
         : [],
     ),
   );
-  const calls = (inbox.data?.requests ?? []).flatMap((request) =>
+  const ids = (inbox.data?.requests ?? []).flatMap((request) =>
     request.status === "pending" &&
     filed.has(request.id) &&
-    request.action.threadId !== threadId &&
-    request.action.toolCallId
-      ? [request.action.toolCallId]
+    request.action.threadId !== threadId
+      ? [request.id]
       : [],
   );
-  if (calls.length === 0) return null;
+  if (ids.length === 0) return null;
   return (
     <div className="flex flex-col gap-2 pb-2" data-slot="filed-approvals">
-      {calls.map((call) => (
-        <InlineApproval fallback={null} key={call} toolCallId={call} />
+      {ids.map((id) => (
+        <InlineApproval approvalId={id} fallback={null} key={id} />
       ))}
     </div>
   );

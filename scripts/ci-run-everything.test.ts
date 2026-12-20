@@ -81,6 +81,14 @@ const configurationFiles = tracked.filter(
 );
 
 describe("the list of what runs everything", () => {
+  test("CI policy and workflow files trigger full CI independent of mutable configuration", () => {
+    expect(runsEverything(".github/ci-run-everything.json")).toBe(true);
+    expect(runsEverything(".github/workflows/ci.yml")).toBe(true);
+    expect(runsEverything(".github/actions/secrets-preflight/action.yml")).toBe(
+      true,
+    );
+  });
+
   test("every configuration file in the tree runs everything, or is excluded with a reason", () => {
     const unlisted = configurationFiles.filter(
       (path) =>

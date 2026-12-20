@@ -3,7 +3,7 @@ description: >-
   The first step of every job a schedule or a run by hand starts that reads a secret
   (scripts/secrets-preflight.test.ts). It names each secret the job reads that is not set: a required one fails
   the job at once, before anything else runs; an optional one is a notice with the reason the job
-  runs without it. It never sees a value: the step's own `env` hands it, under each name listed,
+  runs without it. It never sees a value: the step's own `env` hands it, under PREFLIGHT_SET_ followed by each name listed,
   only whether that secret is set (secrets.NAME != '', true or false).
 
   Found 11 December 2026: nightlies went red, and the first thing anyone read was a guard deep in a
@@ -35,20 +35,24 @@ runs:
         # PREFLIGHT_REQUIRED  names, separated by spaces or new lines: each one not set is an error,
         #                     and the job fails once all are named.
         # PREFLIGHT_OPTIONAL  one `NAME: reason` per line: each one not set is a notice, with its reason.
-        # Under each name, the environment holds "true" when that secret is set, never its value.
-        set -uo pipefail
+        # Under PREFLIGHT_SET_<name>, the environment holds "true" when that secret is set, never its value.
+        set -fuo pipefail
 
         valid() { [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; }
 
         missing=()
         checked=0
-        for name in ${PREFLIGHT_REQUIRED:-}; do
+        required_input=${PREFLIGHT_REQUIRED:-}
+        required_input=${required_input//$'\n'/ }
+        read -r -a required_names <<< "$required_input"
+        for name in "${required_names[@]}"; do
           if ! valid "$name"; then
             echo "::error title=Secrets preflight::'$name' is not a secret's name."
             exit 2
           fi
           checked=$((checked + 1))
-          if [ "${!name:-}" != true ]; then
+          flag="PREFLIGHT_SET_$name"
+          if [ "${!flag:-}" != true ]; then
             echo "::error title=Secret not set::$name is not set. This job cannot run without it: set it in the repository's secrets (or the job's environment), then run the job again."
             missing+=("$name")
           fi
@@ -58,15 +62,17 @@ runs:
         while IFS= read -r line; do
           [ -z "${line//[[:space:]]/}" ] && continue
           name="${line%%:*}"
-          name="${name//[[:space:]]/}"
+          name="${name#"${name%%[![:space:]]*}"}"
+          name="${name%"${name##*[![:space:]]}"}"
           reason="${line#*:}"
           reason="${reason#"${reason%%[![:space:]]*}"}"
-          if ! valid "$name" || [ "$line" = "$name" ] || [ -z "$reason" ]; then
+          if ! valid "$name" || [[ "$line" != *:* ]] || [ -z "$reason" ]; then
             echo "::error title=Secrets preflight::Each optional secret is 'NAME: why the job runs without it'; got '$line'."
             exit 2
           fi
           checked=$((checked + 1))
-          if [ "${!name:-}" != true ]; then
+          flag="PREFLIGHT_SET_$name"
+          if [ "${!flag:-}" != true ]; then
             echo "::notice title=Optional secret not set::$name: $reason"
             optional_missing=$((optional_missing + 1))
           fi

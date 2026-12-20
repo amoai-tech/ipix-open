@@ -199,7 +199,7 @@ jobs:
         with:
           required: OPENBOT_UPGRADE_ENV_PRIVATE_KEY
         env:
-          OPENBOT_UPGRADE_ENV_PRIVATE_KEY: ${{ secrets.OPENBOT_UPGRADE_ENV_PRIVATE_KEY != '' }}
+          PREFLIGHT_SET_OPENBOT_UPGRADE_ENV_PRIVATE_KEY: ${{ secrets.OPENBOT_UPGRADE_ENV_PRIVATE_KEY != '' }}
       # A fresh clone of main. Only main's own reviewed scripts run in this job; the candidate
       # arrives as objects in a bundle and is never checked out.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

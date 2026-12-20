@@ -72,7 +72,7 @@ jobs:
         with:
           required: CI_APP_PRIVATE_KEY
         env:
-          CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY != '' }}
+          PREFLIGHT_SET_CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY != '' }}
       # Nothing ships from here: the release PR's own required checks run CI on its tree, and
       # Publish release ships it only on green CI there, reusing main's run when one passed
       # (scripts/release-ci-gate.ts). So the cut does not wait for main's CI, which took 6 and 12

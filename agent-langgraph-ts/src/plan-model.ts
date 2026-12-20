@@ -23,7 +23,7 @@
  * back instead of running it; `forwardedProps.openbotModelOnly`, `openbotBotId`, and
  * `openbotModel` when a model was chosen; a fresh thread id per call, since the harness keeps no
  * state between runs; the deployment's token in `x-openbot-agent-token`. On a call bound with
- * `tool_choice: "none"` the same tools go, and `openbotToolChoice: "none"` says so (`runInput`).
+ * `tool_choice: "none"` the same tools go, with the harness-specific answer-only flag (`runInput`).
  *
  * THE ANSWER. Only the text and tool-call events are read, as plan-model.ts reads them; a snapshot
  * of the harness's own state is not this run's. A RUN_ERROR ends the call with the harness's words,
@@ -301,7 +301,8 @@ export class PlanHarnessChatModel extends BaseChatModel<PlanHarnessCallOptions> 
      * TOOLS OFF KEEP THE TOOL LIST. A step sent `tool_choice: "none"` (a step whose tools its caller
      * turned off, on a route that turns them off that way: shared/model-call-policy.json
      * `tools.off_step`) goes with the same tools as the step before and `openbotToolChoice: "none"`,
-     * which the plan's harness sends on as the provider's own tool_choice. Dropped, the tool list
+     * which the ChatGPT plan harness sends on as the provider's own tool_choice. Claude instead
+     * reads openbotAnswerOnly and refuses calls in its existing query. Dropped, the tool list
      * rewrote the whole prompt and the step read nothing from cache: 15% of the uncached input on
      * candidate 2 (12 Dec 2026). OpenAI's caching guide: set tool_choice "none" instead of removing
      * the tool definitions.
@@ -327,7 +328,11 @@ export class PlanHarnessChatModel extends BaseChatModel<PlanHarnessCallOptions> 
               },
             }
           : {}),
-        ...(choiceNone ? { openbotToolChoice: "none" } : {}),
+        ...(choiceNone
+          ? this.fields.plan === "claude"
+            ? { openbotAnswerOnly: true }
+            : { openbotToolChoice: "none" }
+          : {}),
       },
     } as RunAgentInput;
   }

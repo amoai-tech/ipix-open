@@ -267,6 +267,43 @@ test("A call with tools switched off (tool_choice none) sends the plan's model t
   }
 });
 
+test("A Claude answer-only call retains tool definitions and sends the Claude harness its answer-only flag", async () => {
+  const fake = await harness(fixture("text"));
+  try {
+    const model = new PlanHarnessChatModel({
+      url: fake.url,
+      plan: "claude",
+      token: "plan-harness-token",
+    });
+    const bound = model.bindTools(
+      [
+        {
+          type: "function",
+          function: {
+            name: "get_weather",
+            description: "d",
+            parameters: { type: "object", properties: {} },
+          },
+        },
+      ],
+      { tool_choice: "none" },
+    );
+    const answer = await bound.invoke([{ role: "user", content: "hi" }]);
+    assert.equal(answer.text, "hello from the plan harness");
+    const { body } = fake.requests[0]!;
+    assert.deepEqual(
+      (body.tools as { name: string }[]).map((tool) => tool.name),
+      ["get_weather"],
+    );
+    assert.deepEqual(body.forwardedProps, {
+      openbotModelOnly: true,
+      openbotAnswerOnly: true,
+    });
+  } finally {
+    await fake.close();
+  }
+});
+
 test("A harness that hangs up mid-answer fails the call rather than ending it as an answer", async () => {
   const fake = await harness(
     fixture("text")
