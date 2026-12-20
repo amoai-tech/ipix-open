@@ -18,6 +18,7 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { workflowPath } from "./ipix-workflows";
 import { classify, type Pull } from "./release-classify";
 import { releaseBranch } from "./release-version";
 
@@ -66,7 +67,7 @@ describe("nothing freezes main", () => {
   });
 
   test("Release freeze offers no `on` to dispatch", () => {
-    const text = readFileSync(join(workflowsDir, "release-freeze.yml"), "utf8");
+    const text = readFileSync(workflowPath(root, "release-freeze.yml"), "utf8");
     expect(text).not.toMatch(/options:[^\n]*"on"/);
   });
 });
