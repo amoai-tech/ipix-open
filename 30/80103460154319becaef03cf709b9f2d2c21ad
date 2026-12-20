@@ -1,0 +1,19 @@
+docs/ipix/upstream-patches/callback-token-switch-repro.test.tsx.txt
+  s_fb75f960787bba::t_aa89ee87ca4b70 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3080103460154319becaef03cf709b9f2d2c21ad",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
