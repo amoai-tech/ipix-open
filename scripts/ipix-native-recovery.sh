@@ -21,6 +21,7 @@ migrate() {
 }
 for _ in {1..60}; do
   if local_docker exec "$db" pg_isready -h 127.0.0.1 -U openbot >/dev/null; then break; fi
+  # exact-wait: polls this machine's own disposable Postgres container
   sleep 1
 done
 migrate "$old" openbot
