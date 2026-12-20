@@ -109,7 +109,7 @@ describe("a release note", () => {
       "utf8",
     );
     expect(parseNote(template).kind).toBe("missing");
-    expect(parseNote(template + "\nnone\n").kind).toBe("none");
+    expect(parseNote(`${template}\nnone\n`).kind).toBe("none");
   });
 
   test("is read from under ## Changelog, comments and Windows line ends taken out", () => {
