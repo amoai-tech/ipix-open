@@ -74,14 +74,14 @@
     },
     {
       "id": "ponytail-reuse",
-      "skill": "ponytail",
+      "skill": "ponytail-openbot",
       "shouldTrigger": true,
       "prompt": "A developer proposes installing a second React state library just to store the selected gallery tab in OpenBot. Is that necessary, or can we reuse existing app state? Find the smallest safe implementation.",
       "expected": "Checks current React, query and component reuse before any new dependency while retaining security and regression tests."
     },
     {
       "id": "ponytail-negative",
-      "skill": "ponytail",
+      "skill": "ponytail-openbot",
       "shouldTrigger": false,
       "prompt": "Read the existing OpenBot UI copy and correct a one-word spelling error. No architecture or library choice is involved.",
       "expected": "Should not load Ponytail for an ordinary one-word copy fix."
