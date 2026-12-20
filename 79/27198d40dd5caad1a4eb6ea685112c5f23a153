@@ -1,0 +1,41 @@
+app/src/components/admin/controls/controls-section.tsx
+  s_fb75f960787bba::t_3f1cd053dcec38 8,10,55-63
+app/src/components/agents/callback-token-panel.tsx
+  s_fb75f960787bba::t_22554c8a172607 41,45-49
+app/src/components/approvals/action-details.tsx
+  s_fb75f960787bba::t_c6047bf83601ff 65-70,72,74,101
+app/src/components/approvals/filed-approvals.tsx
+  s_fb75f960787bba::t_6e37756e2d8768 39,42-44,47,50-51
+app/src/components/approvals/inline-approval.tsx
+  s_fb75f960787bba::t_e6661ad220d091 37,137,141-143
+app/src/components/artifacts/comments/comment-composer.tsx
+  s_fb75f960787bba::t_1a6cad3177b7b3 53
+app/src/lib/artifacts/comments/draft.ts
+  s_fb75f960787bba::t_204751f3df350d 4,72-73,87,143-144,161,163-167,171-172
+app/src/lib/enterprise/mutations.ts
+  s_fb75f960787bba::t_bdd761a4f9bcf3 57-61,63-66,138,152-153,158,162-167,169-170,239,248,255,265-266,276,284,368-369,378-379,385-386
+app/src/lib/optimistic.ts
+  s_fb75f960787bba::t_5e80a8adbe7790 59,62-63,67
+app/tests/artifact-comments-panel.test.tsx
+  s_fb75f960787bba::t_40258e6bbfb5f3 18,27
+app/tests/entry-places.test.tsx
+  s_fb75f960787bba::t_cd1dffc288d5a1 316,332
+docs/ipix/upstream-patches/ipi-1548-v130-app-review-fixes.patch
+  s_fb75f960787bba::t_73337f0273ba02 1-960
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7927198d40dd5caad1a4eb6ea685112c5f23a153",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
