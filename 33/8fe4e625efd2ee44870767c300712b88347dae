@@ -1,0 +1,44 @@
+docs/ipix/15-dashboards.md
+  h_d6ab5cbf015cfa 63-70,125-127
+docs/ipix/dashboards/00-delivery-playbook.md
+  h_d6ab5cbf015cfa 74-75,78
+docs/ipix/dashboards/01-overview.md
+  h_d6ab5cbf015cfa 35,37,42,75-76
+docs/ipix/dashboards/02-brands.md
+  h_d6ab5cbf015cfa 35,37,42,75-76
+docs/ipix/dashboards/03-brand-intelligence.md
+  h_d6ab5cbf015cfa 3,7-8,35,37,42,54-56,59,81-82
+docs/ipix/dashboards/04-shoots.md
+  h_d6ab5cbf015cfa 35,37,42,75-76
+docs/ipix/dashboards/05-production-planner.md
+  h_d6ab5cbf015cfa 35,37,42,54-56,59,81-82
+docs/ipix/dashboards/06-assets.md
+  h_d6ab5cbf015cfa 35,37,42,75-76
+docs/ipix/dashboards/07-campaigns.md
+  h_d6ab5cbf015cfa 35,37-38,42,54-56,59,81-82
+docs/ipix/dashboards/08-completed-shoots.md
+  h_d6ab5cbf015cfa 35,37,42,75-76
+docs/ipix/dashboards/09-talent.md
+  h_d6ab5cbf015cfa 35,37,42,75-76
+docs/ipix/dashboards/10-crm.md
+  h_d6ab5cbf015cfa 35,37,42,75-76
+docs/ipix/dashboards/11-publishing.md
+  h_d6ab5cbf015cfa 35,37,42,54-56,59,81-82
+docs/ipix/dashboards/12-commerce.md
+  h_d6ab5cbf015cfa 35,37,42,75-76
+docs/ipix/dashboards/13-analytics.md
+  h_d6ab5cbf015cfa 35,37,42,75-76
+docs/ipix/dashboards/14-settings.md
+  h_d6ab5cbf015cfa 8,28,35,37,42,61,75-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "338fe4e625efd2ee44870767c300712b88347dae",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
