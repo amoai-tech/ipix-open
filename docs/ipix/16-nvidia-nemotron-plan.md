@@ -180,6 +180,7 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
   1. Change the non-thinking profile to a positive temperature (for example 0.6) or omit it; add a unit test that rejects 0.
   2. Report deadline expiry as "Deadline exceeded" (thread at line 380) and surface the request-budget breach as its own label (thread at line 96).
   3. Read the actual Codacy findings and fix the valid ones.
+  3a. Lower the script's request cap (`calls.length < 15` in `nvidia-live.qa.ts`) to the T2 share of 12.
   4. After T1 merges, retarget PR #62 to `main` and check the diff is still the three files.
 - **Don't:** use this relay in production, load a project `.env`, print the key or run it in CI.
 - **Live run (once, owner-authorized, synthetic data, ≤12 requests as the T2 share of the 15-request budget, 300 s deadline):**
