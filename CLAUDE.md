@@ -6,8 +6,7 @@
 @AGENTS.md
 
 ## iPix Open working rules
-- One Linear issue = one worktree under /home/sk/ipix-open-wt/ = one PR. Branch from a freshly fetched origin/main (the main checkout can be far behind).
-- Run at most 2 agents at once (30 GiB machine). Run focused tests before full suites.
-- Query graphify (graphify query "...") before broad reads; run graphify update . after code changes. graphify-out/ is gitignored.
-- Never merge, deploy, run supabase db push, or change production variables without explicit approval.
-- Report PASS / FAIL / BLOCKED / NOT VERIFIED. Label evidence MOCK / LOCAL / INTEGRATION / LIVE.
+- Worktrees, branches and PRs: follow [AGENTS.md](AGENTS.md) and [docs/ipix/development.md](docs/ipix/development.md). Do not restate them here.
+- For broad code questions, use graphify when `command -v graphify` finds it, following [.claude/skills/graphify/SKILL.md](.claude/skills/graphify/SKILL.md) (including its refresh steps). If it is not installed, read the relevant source directly.
+- Never merge, deploy, run `supabase db push`, or change production variables without explicit approval.
+- Report PASS / FAIL / BLOCKED / NOT VERIFIED, and label evidence MOCK / LOCAL / INTEGRATION / LIVE.
