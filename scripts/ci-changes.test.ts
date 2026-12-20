@@ -3588,7 +3588,8 @@ describe("the rules name the jobs the workflows run", () => {
     const list = (job?.steps ?? [])
       .map((step) => step.run ?? "")
       .find((run) => /\bbun test --parallel\b/.test(run));
-    expect(list).toContain("TEST_WORKERS=$(( $(nproc) / 2 ))");
+    // iPix: one file per four cores, one on GitHub's 4-core runner (.github/workflows/ci.yml).
+    expect(list).toContain("TEST_WORKERS=$(( $(nproc) / 4 ))");
     expect(list).toContain(
       'bun test --parallel="$TEST_WORKERS" --max-concurrency="$TEST_CONCURRENCY" --timeout="$TEST_TIMEOUT_MS" ',
     );

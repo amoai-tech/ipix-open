@@ -1196,7 +1196,10 @@ jobs:
       - run: |
           mapfile -t files < <(bun scripts/browser-files.ts app-browser-webkit)
           [ "${#files[@]}" -gt 0 ] || { echo "::error::scripts/browser-files.ts found no files for app-browser-webkit"; exit 1; }
-          TEST_WORKERS=$(( $(nproc) / 2 ))
+          # iPix: one page per four cores, so one on GitHub's 4-core runner. There two WebKit pages
+          # took the 100 ms "answers at once" bar (ai-connection-at-once-browser) to 166-333 ms, in
+          # every run since v1.3.0. Still worked out from nproc, so a larger runner takes more.
+          TEST_WORKERS=$(( $(nproc) / 4 ))
           bash scripts/pull-image.sh "$PLAYWRIGHT_IMAGE"
           bun scripts/flaky-tests.ts run -- \
           docker run --rm --pull=never --ipc=host \
