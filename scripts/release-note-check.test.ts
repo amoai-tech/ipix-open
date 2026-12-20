@@ -103,6 +103,15 @@ function as2654LeftIt(): unknown {
 }
 
 describe("a release note", () => {
+  test("the PR template keeps non-release prompts outside the changelog", () => {
+    const template = readFileSync(
+      join(ROOT, ".github/pull_request_template.md"),
+      "utf8",
+    );
+    expect(parseNote(template).kind).toBe("missing");
+    expect(parseNote(template + "\nnone\n").kind).toBe("none");
+  });
+
   test("is read from under ## Changelog, comments and Windows line ends taken out", () => {
     const body = `## What this changes\r\n\r\nA fix.\r\n\r\n## Changelog\r\n\r\n<!-- Template help. -->\r\n${NOTE_2654.replace(/\n/g, "\r\n")}\r\n## Proof\r\n\r\nRan it.`;
     const note = parseNote(body);

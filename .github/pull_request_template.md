@@ -139,6 +139,10 @@ Use a separate diagram if needed to show the real systems, data ownership or imp
       request, and a new route is in `app/src/routes/-screen-guide.json` with its guide topic. Name
       the server's change that adds the guide entry: it lands with the pin move that brings this in.
 
+**Risks / out of scope:** [Important limitations or N/A.]
+
+**Non-goals:** [What this PR deliberately does not change.]
+
 ## Changelog
 
 <!--
@@ -153,7 +157,3 @@ heading of your own), and name anything you deprecate in backticks with its suns
 
 - **Added: what it is.** What a deployment does differently, and what to do about it.
 -->
-
-**Risks / out of scope:** [Important limitations or N/A.]
-
-**Non-goals:** [What this PR deliberately does not change.]
