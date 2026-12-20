@@ -26,4 +26,4 @@ For each fixture, in an isolated disposable checkout and with *read-only* tools:
 
 ## 3. Release gate
 
-Before calling the collection *behaviorally certified*: verify the critical skills (`mastra`, `copilotkit`, `ipix-supabase`, `task-verifier`, `qa-review`, `ponytail`) on correct **and wrong** requests, plus an OpenBot original-skill regression. A docs-only PR can pass its applicable static gates without claiming runtime skills or production integration have been validated.
+Before calling the collection *behaviorally certified*: verify the critical skills (`mastra`, `copilotkit`, `ipix-supabase`, `task-verifier`, `qa-review`, `ponytail-openbot`) on correct **and wrong** requests, plus an OpenBot original-skill regression. A docs-only PR can pass its applicable static gates without claiming runtime skills or production integration have been validated.

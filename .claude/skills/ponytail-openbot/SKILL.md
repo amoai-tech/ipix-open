@@ -1,9 +1,9 @@
 ---
-name: ponytail
+name: ponytail-openbot
 description: "Use when deciding whether a proposed OpenBot implementation, abstraction, or dependency is needed versus reusing existing code; or when explicitly asked for YAGNI, the smallest safe fix, or less boilerplate."
 ---
 
-# Ponytail — smallest safe working change
+# Ponytail (OpenBot) — smallest safe working change
 
 **Source — ADAPT:** https://github.com/amoai-tech/ipixai/tree/main/.agents/skills/ponytail
 
