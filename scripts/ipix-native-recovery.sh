@@ -35,12 +35,13 @@ migrate "$new" openbot
 expected="$before
 35c9ceb48428a99b6e22b32f9a194b43c412eca78755143ed57a36ed65887a1e
 a8a59f5f8b5e8527fa42b364318ded63e153de1b9f46aaf7532af02cebe254ad
-25eb60b12e845c85ffcda05da184b4f28d76af3b64ed4983e12c8628b627b4b8"
+25eb60b12e845c85ffcda05da184b4f28d76af3b64ed4983e12c8628b627b4b8
+18b4af701f03b0b143a5af1f1b58b812f30d0fcdea7f7153147bed58c0924d86"
 [[ $(history openbot) == "$expected" ]]
 migrate "$new" openbot
 [[ $(history openbot) == "$expected" ]]
 [[ $(sql openbot 'select id from recovery_probe') == 1548 ]]
-echo 'PASS 0319 -> 0322, repeat migration and synthetic record'
+echo 'PASS 0319 -> 0323, repeat migration and synthetic record'
 sql openbot 'create database recovered'
 local_docker exec "$db" pg_restore -U openbot --exit-on-error -d recovered /tmp/before.dump
 [[ $(history recovered) == "$before" ]]
