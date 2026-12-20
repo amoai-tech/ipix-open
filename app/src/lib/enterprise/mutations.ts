@@ -30,7 +30,6 @@ import { inBackground } from "@/lib/in-background";
 import { takesListEntryChanges } from "@/lib/list-change";
 import { modelKeys } from "@/lib/models/queries";
 import { optimistically } from "@/lib/optimistic";
-import { currentOrganizationId } from "@/lib/organizations/current";
 import { invalidatePlugins } from "@/lib/plugins/mutations";
 import {
   type CapabilityKey,
@@ -55,26 +54,16 @@ function invalidateEnterprise(queryClient: QueryClient) {
  * an earlier answer would draw over a later press.
  */
 export const enterpriseWriteKey = ["enterprise", "write"] as const;
-const enterpriseWritesIn = (organization: string | undefined) =>
-  [...enterpriseWriteKey, organization] as const;
-/** A write of one of the organization's settings, read by its row. */
-export const enterpriseSettingWriteKey = (organization: string | undefined) =>
-  [...enterpriseWritesIn(organization), "setting"] as const;
+/** A write of one of the organization's settings, read by its row (`variables.key`). */
+export const enterpriseSettingWriteKey = [
+  ...enterpriseWriteKey,
+  "setting",
+] as const;
 /** A write of one permission switch at one scope, read by its row. */
-export const capabilityWriteKey = (organization: string | undefined) =>
-  [...enterpriseWritesIn(organization), "capability"] as const;
-
-function activeOrganization(organization: string | undefined) {
-  return organization !== undefined && currentOrganizationId() === organization;
-}
-
-function organizationForWrite(organization: string | undefined) {
-  if (!activeOrganization(organization))
-    throw new Error(
-      "The organization changed before this setting could be saved.",
-    );
-  return organizationId();
-}
+export const capabilityWriteKey = [
+  ...enterpriseWriteKey,
+  "capability",
+] as const;
 
 /**
  * What is read again once the last write is settled. The admin's settings and switches; the
@@ -132,21 +121,6 @@ function withCapability(
   };
 }
 
-function capabilityValue(
-  setting: EnterpriseOverview["capabilities"][number],
-  { scopeKind, scopeId }: CapabilityChange,
-) {
-  if (scopeKind === "organization") return setting.organization;
-  const values =
-    scopeKind === "role"
-      ? setting.roles
-      : scopeKind === "team"
-        ? setting.teams
-        : setting.groups;
-  const value = Object.entries(values).find(([key]) => key === scopeId)?.[1];
-  return typeof value === "boolean" ? value : null;
-}
-
 /**
  * `allowed: null` removes the switch at that scope, so it inherits again.
  *
@@ -155,14 +129,13 @@ function capabilityValue(
  * as the server stored it at every scope, which replaces the guess.
  */
 export function setCapabilityMutationOptions(queryClient: QueryClient) {
-  const organization = currentOrganizationId();
   return mutationOptions({
     mutationFn: async (variables: CapabilityChange): Promise<Capability> => {
       const { scopeKind, scopeId, capability, allowed } = variables;
       // One level of one switch: the organization's, one role's by name, one team's by id, or one
       // directory group's by name.
       return updateCapability(
-        organizationForWrite(organization),
+        organizationId(),
         capability,
         scopeKind === "organization"
           ? { organization: allowed }
@@ -176,39 +149,25 @@ export function setCapabilityMutationOptions(queryClient: QueryClient) {
       );
     },
     ...optimistically<CapabilityChange, EnterpriseOverview>(queryClient, {
-      mutationKey: capabilityWriteKey(organization),
-      among: enterpriseWritesIn(organization),
-      active: () => activeOrganization(organization),
-      rollback: (overview, before, change) => {
-        const previous = before.capabilities.find(
-          (row) => row.capability === change.capability,
-        );
-        return previous
-          ? withCapability(overview, {
-              ...change,
-              allowed: capabilityValue(previous, change),
-            })
-          : overview;
-      },
+      mutationKey: capabilityWriteKey,
+      among: enterpriseWriteKey,
       queryKey: enterpriseKeys.overview(),
       apply: withCapability,
       refresh: AFTER_A_WRITE,
     }),
-    onSuccess: ({ id, teams, ...saved }, change) => {
-      if (!activeOrganization(organization)) return;
+    onSuccess: ({ id, teams, ...saved }) =>
       queryClient.setQueryData<EnterpriseOverview>(
         enterpriseKeys.overview(),
         (overview) =>
-          overview &&
-          withCapability(overview, {
-            ...change,
-            allowed: capabilityValue(
-              { ...saved, capability: id, teams: teams ?? {} },
-              change,
+          overview && {
+            ...overview,
+            capabilities: overview.capabilities.map((setting) =>
+              setting.capability === id
+                ? { ...saved, capability: id, teams: teams ?? {} }
+                : setting,
             ),
-          }),
-      );
-    },
+          },
+      ),
   });
 }
 
@@ -268,7 +227,6 @@ function entries(
  * before.
  */
 export function setEnterpriseSettingMutationOptions(queryClient: QueryClient) {
-  const organization = currentOrganizationId();
   return mutationOptions({
     mutationFn: async (
       variables: EnterpriseSettingChange,
@@ -278,7 +236,7 @@ export function setEnterpriseSettingMutationOptions(queryClient: QueryClient) {
       if (byEntry && key === "modelAllowlist")
         return {
           value: await updateModelAllowlist(
-            organizationForWrite(organization),
+            organizationId(),
             entries(change, "addModels", "removeModels"),
             { "Idempotency-Key": idempotencyKey() },
             { fallback: FALLBACK },
@@ -287,14 +245,14 @@ export function setEnterpriseSettingMutationOptions(queryClient: QueryClient) {
       if (byEntry && key === "mcpAllowlist")
         return {
           value: await updateMcpAllowlist(
-            organizationForWrite(organization),
+            organizationId(),
             entries(change, "addServers", "removeServers"),
             { "Idempotency-Key": idempotencyKey() },
             { fallback: FALLBACK },
           ),
         };
       const saved = await updateOrganizationSettings(
-        organizationForWrite(organization),
+        organizationId(),
         { [key]: value },
         { "Idempotency-Key": idempotencyKey() },
         { fallback: FALLBACK },
@@ -304,13 +262,8 @@ export function setEnterpriseSettingMutationOptions(queryClient: QueryClient) {
     ...optimistically<EnterpriseSettingChange, EnterpriseOverview>(
       queryClient,
       {
-        mutationKey: enterpriseSettingWriteKey(organization),
-        among: enterpriseWritesIn(organization),
-        active: () => activeOrganization(organization),
-        rollback: (overview, before, { key }) => ({
-          ...overview,
-          settings: { ...overview.settings, [key]: before.settings[key] },
-        }),
+        mutationKey: enterpriseSettingWriteKey,
+        among: enterpriseWriteKey,
         queryKey: enterpriseKeys.overview(),
         apply: (overview, { key, value }) =>
           CONFIRMED_FIRST.has(key)
@@ -320,8 +273,7 @@ export function setEnterpriseSettingMutationOptions(queryClient: QueryClient) {
       },
     ),
     // The setting as saved: the whole answer of an allowlist's own address, or its key of every setting.
-    onSuccess: (saved, { key }) => {
-      if (!activeOrganization(organization)) return;
+    onSuccess: (saved, { key }) =>
       queryClient.setQueryData<EnterpriseOverview>(
         enterpriseKeys.overview(),
         (overview) =>
@@ -329,8 +281,7 @@ export function setEnterpriseSettingMutationOptions(queryClient: QueryClient) {
             ...overview,
             settings: { ...overview.settings, [key]: saved.value },
           },
-      );
-    },
+      ),
   });
 }
 
@@ -393,7 +344,6 @@ export type WindowsAllowlistChange =
   | { removeApps: string[] };
 
 export function setWindowsAllowlistMutationOptions(queryClient: QueryClient) {
-  const organization = currentOrganizationId();
   return mutationOptions({
     mutationFn: async (change: WindowsAllowlistChange) => {
       const partial =
@@ -414,10 +364,9 @@ export function setWindowsAllowlistMutationOptions(queryClient: QueryClient) {
           ],
         };
       };
-      const body = partial ? change : await whole();
       return updateWindowsAllowlist(
-        organizationForWrite(organization),
-        body,
+        organizationId(),
+        partial ? change : await whole(),
         { "Idempotency-Key": idempotencyKey() },
         {
           fallback:
@@ -426,18 +375,15 @@ export function setWindowsAllowlistMutationOptions(queryClient: QueryClient) {
       );
     },
     ...optimistically<WindowsAllowlistChange, WindowsAllowlist>(queryClient, {
-      mutationKey: [...enterpriseWritesIn(organization), "windows-allowlist"],
-      among: enterpriseWritesIn(organization),
-      active: () => activeOrganization(organization),
+      mutationKey: [...enterpriseWriteKey, "windows-allowlist"],
+      among: enterpriseWriteKey,
       queryKey: enterpriseKeys.windowsAllowlist(),
       apply: (list, change) =>
         "enabled" in change ? { ...list, enabled: change.enabled } : list,
       refresh: AFTER_A_WRITE,
     }),
-    onSuccess: (saved) => {
-      if (activeOrganization(organization))
-        queryClient.setQueryData(enterpriseKeys.windowsAllowlist(), saved);
-    },
+    onSuccess: (saved) =>
+      queryClient.setQueryData(enterpriseKeys.windowsAllowlist(), saved),
   });
 }
 

@@ -34,6 +34,7 @@ import {
 } from "@/components/settings-tools/settings-change-card";
 import { settingsApprovalBodyFor } from "@/components/settings-tools/settings-tool-card";
 import { GONE_BOT, useBotNames } from "@/lib/agents/bot-names";
+import { useAppTitleOf } from "@/lib/apps/app-titles";
 import {
   type ApprovalDecision,
   type ApprovalRequest,
@@ -42,7 +43,6 @@ import {
   decideApproval,
   markDecided,
 } from "@/lib/approvals";
-import { useAppTitleOf } from "@/lib/apps/app-titles";
 import { noteAnswered } from "@/lib/computers/activity";
 import { LeftSaidUnderTurn } from "@/lib/copilot/left-said-under-turn";
 import { failureSaid } from "@/lib/load-failure";
@@ -108,11 +108,9 @@ function useRequestsHere(): ApprovalRequest[] {
 
 export function InlineApproval({
   toolCallId,
-  approvalId,
   fallback,
 }: {
   toolCallId?: string;
-  approvalId?: string;
   fallback: ReactNode;
 }) {
   const cache = useQueryClient();
@@ -136,16 +134,13 @@ export function InlineApproval({
     onSuccess: (answer, choice) => {
       setAnswered(choice);
       // Answered here, so the step's entry in Activity says when, even on a page opened after it was asked.
-      const call = request?.action.toolCallId;
-      if (call) noteAnswered(call);
+      if (toolCallId) noteAnswered(toolCallId);
       if (request) markDecided(cache, request.id, answer);
     },
   });
-  const request = approvalId
-    ? requests.find((candidate) => candidate.id === approvalId)
-    : toolCallId
-      ? requests.find((candidate) => candidate.action.toolCallId === toolCallId)
-      : undefined;
+  const request = toolCallId
+    ? requests.find((candidate) => candidate.action.toolCallId === toolCallId)
+    : undefined;
   const elsewhere = useContext(PendingCardsElsewhere);
   // Its card drawn elsewhere on the page (`PendingCardsElsewhere`): the line stays the step's own.
   const pending = request?.status === "pending" && !elsewhere;

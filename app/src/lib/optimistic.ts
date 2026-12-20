@@ -29,8 +29,6 @@ export function optimistically<Variables, Data>(
     apply,
     refresh = [queryKey],
     among = mutationKey,
-    active = () => true,
-    rollback = (_data, before) => before,
   }: {
     /** The write's own key. */
     mutationKey: QueryKey;
@@ -45,18 +43,12 @@ export function optimistically<Variables, Data>(
     apply: (data: Data, variables: Variables) => Data;
     /** What to read again once the write is settled. */
     refresh?: QueryKey[];
-    /** Whether this write still belongs to the active context. */
-    active?: () => boolean;
-    /** Restore only the field this write changed when writes can overlap. */
-    rollback?: (data: Data, before: Data, variables: Variables) => Data;
   },
 ) {
   return {
     mutationKey,
     onMutate: async (variables: Variables) => {
-      if (!active()) return { before: undefined };
       await queryClient.cancelQueries({ queryKey });
-      if (!active()) return { before: undefined };
       const before = queryClient.getQueryData<Data>(queryKey);
       if (before !== undefined)
         queryClient.setQueryData<Data>(queryKey, apply(before, variables));
@@ -64,18 +56,15 @@ export function optimistically<Variables, Data>(
     },
     onError: (
       _error: Error,
-      variables: Variables,
+      _variables: Variables,
       kept: { before: Data | undefined } | undefined,
     ) => {
-      const before = kept?.before;
-      if (active() && before !== undefined)
-        queryClient.setQueryData<Data>(queryKey, (data) =>
-          data === undefined ? before : rollback(data, before, variables),
-        );
+      if (kept?.before !== undefined)
+        queryClient.setQueryData<Data>(queryKey, kept.before);
     },
     onSettled: () => {
       // This write is still counted while it settles, so 1 means no other is in flight.
-      if (active() && queryClient.isMutating({ mutationKey: among }) === 1)
+      if (queryClient.isMutating({ mutationKey: among }) === 1)
         inBackground(
           ...refresh.map((key) =>
             queryClient.invalidateQueries({ queryKey: key }),

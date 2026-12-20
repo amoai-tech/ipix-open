@@ -61,31 +61,17 @@ export function ActionDetails({
 }) {
   const described = actionSummary(item);
   const called = actionSummary(args);
-  const current = [...described.where, ...described.title, ...described.rest];
-  const requested = [...called.where, ...called.title, ...called.rest];
-  const different = (
-    line: { label: string; value: string },
-    others: typeof current,
-  ) =>
-    others.some(
-      (other) => other.label === line.label && other.value !== line.value,
-    );
   const lines = [
-    ...current.map((line) =>
-      different(line, requested)
-        ? { ...line, label: `Current ${line.label.toLowerCase()}` }
-        : line,
-    ),
-    ...requested.map((line) =>
-      different(line, current)
-        ? { ...line, label: `Requested ${line.label.toLowerCase()}` }
-        : line,
-    ),
+    ...described.where,
+    ...described.title,
+    ...described.rest,
+    ...called.where,
+    ...called.title,
+    ...called.rest,
   ].filter(
+    // A row the item and the arguments both give (a subject) is shown once, as the app has it.
     (line, index, all) =>
-      all.findIndex(
-        (other) => other.label === line.label && other.value === line.value,
-      ) === index,
+      all.findIndex((other) => other.label === line.label) === index,
   );
   const message = called.message ?? described.message;
   if (lines.length === 0 && !message) return null;
@@ -112,10 +98,7 @@ export function DetailRows({
   return (
     <dl className="grid gap-1 text-sm">
       {lines.map((line) => (
-        <div
-          className="flex min-w-0 gap-3"
-          key={JSON.stringify([line.label, line.value])}
-        >
+        <div className="flex min-w-0 gap-3" key={line.label}>
           <dt className="w-24 shrink-0 text-muted-foreground">{line.label}</dt>
           <dd className="min-w-0 flex-1 whitespace-pre-line break-words">
             {line.value}

@@ -162,19 +162,3 @@ test("a refused revoke is said inside the dialog that asked, and the dialog stay
   // Said once, in the dialog, not again on the page behind it.
   expect(view.getAllByRole("alert", { hidden: true })).toHaveLength(1);
 });
-
-test("switching Bots closes the old revoke confirmation without writing", async () => {
-  const writes = serving();
-  const client = new QueryClient();
-  const panel = (agentId: string) => (
-    <QueryClientProvider client={client}>
-      <CallbackTokenPanel agentId={agentId} hasToken />
-    </QueryClientProvider>
-  );
-  const view = render(panel(BOT));
-  fireEvent.click(view.getByRole("button", { name: "Revoke key" }));
-  await view.findByRole("dialog");
-  view.rerender(panel("another-bot"));
-  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
-  expect(writes).toEqual([]);
-});

@@ -5,8 +5,9 @@ import { PageSection } from "@/components/layout/page-shell";
 import {
   type AllowlistChange,
   type CapabilityChange,
+  capabilityWriteKey,
   type EnterpriseSettingChange,
-  enterpriseWriteKey,
+  enterpriseSettingWriteKey,
   setCapabilityMutationOptions,
   setEnterpriseSettingMutationOptions,
 } from "@/lib/enterprise/mutations";
@@ -17,7 +18,6 @@ import {
   enterpriseOverviewQueryOptions,
 } from "@/lib/enterprise/queries";
 import { failureSaid, loadFailure } from "@/lib/load-failure";
-import { useCurrentOrganizationId } from "@/lib/organizations/current";
 import { queryClient } from "@/query-client";
 
 /** What a section of the admin's controls reads and changes. */
@@ -52,21 +52,15 @@ export type Controls = {
  * every section on the page: a row waits on its own write, and the others stay as they were.
  */
 export function useEnterpriseWrites() {
-  const organization = useCurrentOrganizationId();
-  const pending = useMutationState({
-    filters: { mutationKey: enterpriseWriteKey, status: "pending" },
-    select: (write) => ({
-      organization: write.options.mutationKey?.[2],
-      kind: write.options.mutationKey?.[3],
-      change: write.state.variables,
-    }),
-  }).filter((write) => write.organization === organization);
-  const settings = pending.flatMap((write) =>
-    write.kind === "setting" ? [write.change as EnterpriseSettingChange] : [],
-  );
-  const capabilities = pending.flatMap((write) =>
-    write.kind === "capability" ? [write.change as CapabilityChange] : [],
-  );
+  const settings = useMutationState({
+    filters: { mutationKey: enterpriseSettingWriteKey, status: "pending" },
+    select: (write) =>
+      write.state.variables as EnterpriseSettingChange | undefined,
+  });
+  const capabilities = useMutationState({
+    filters: { mutationKey: capabilityWriteKey, status: "pending" },
+    select: (write) => write.state.variables as CapabilityChange | undefined,
+  });
   return {
     savingSetting: (key: keyof EnterpriseSettings) =>
       settings.some((change) => change?.key === key),
