@@ -111,7 +111,7 @@ Source: hosted [API reference](https://build.nvidia.com/nvidia/nemotron-3.5-ligh
 | `seed` | default 42 | Leave default | Verified docs |
 | `stream` | default true, SSE ending `data: [DONE]` | Always stream | Verified (QA) |
 | Tools | Not listed in the 9 documented body fields; model trained for tool calling | OpenAI `tools` format via AI SDK | Works in live QA; not in hosted docs — keep certifying |
-| Context | model card advertises up to 1M; installed/router and hosted effective limits must be reconciled | Planner bounds requests at 256 KB (`MAX_REQUEST_BODY_BYTES`) | Verified |
+| Context | model card advertises up to 1M; installed/router and hosted effective limits must be reconciled | Planner bounds requests at 256 KB (`MAX_REQUEST_BODY_BYTES`) | **NOT VERIFIED** (256 KB cap verified) |
 | Licence | OpenMDW 1.1; trial under NVIDIA API Trial Terms | Confirm paid/production terms before customers | **Open question — verify commercial entitlement and data handling before customer rollout** |
 
 **Gateway (product path) settings** — from [OpenBot agent-frameworks.md @ `e0fd8e72`](https://github.com/CopilotKit/OpenBot/blob/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/docs/agent-frameworks.md#run-on-this-openbots-models):
@@ -124,7 +124,7 @@ Source: hosted [API reference](https://build.nvidia.com/nvidia/nemotron-3.5-ligh
 | Renewal | only on `401` + `x-openbot-pass: expired`: `POST <url>/pass` with `refresh`, retry once; never past 2 hours |
 | Switch off | `403 openbot_connected_bot_off` — stop, do not retry |
 | Retries | OpenBot owns eligible agent-run retries; gateway HTTP retries are a distinct layer. Verify both limits in the pinned runtime; Planner sets `maxRetries: 0` **and** `StreamErrorRetryProcessor({ maxRetries: 0 })` |
-| Errors | emit `RUN_ERROR` with `metadata.refusalKind` / `retryCount: 0` so OpenBot owns retries |
+| Errors | emit `RUN_ERROR` with `metadata.refusalKind` and the actual observed `retryCount` (never hard-code 0) so OpenBot can decide retries |
 
 ## 4. Required versus optional
 
@@ -150,7 +150,7 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
 - **Reference:** https://mastra.ai/models/providers/nvidia and https://github.com/mastra-ai/mastra/releases/tag/@mastra%2Fcore@1.89.0 (REFERENCE). Installed `node_modules/@mastra/core/dist/provider-registry.json`, `providers.nvidia`: verified NVIDIA endpoint, `NVIDIA_API_KEY` and exact Lightning model entry on Dec 19. Registry support is not live proof.
 - **Destination:** existing `services/ipix-planner/` QA workstream, not a second production agent/service. Use an ephemeral Agent with `model: "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"` and synthetic prompt. Verify installed Agent generate/stream options and model settings before execution. No customer data or persistent memory.
 - **Local first:** frozen root and service installs, TypeScript and mocked transport; assert exact endpoint/model, no fallback, correct authentication and bounded retries. Inspect actual serialized options; do not assume provider-specific thinking flags pass through.
-- **Live gate:** basic inference then streaming, tool execution and exact continuation. Share the single authorized T2 budget (maximum 15 HTTP requests total, 300 seconds, no automatic paid rerun). Enforce the cap across both paths or stop before live execution. Record exact revision, request counts, latency, token usage when available and sanitized errors.
+- **Live gate:** basic inference then streaming, tool execution and exact continuation. Share the single authorized T2 budget (maximum 15 HTTP requests total, 300 seconds, no automatic paid rerun) as fixed shares: T0 at most 3 requests, the T2 Planner run at most 12. Each script enforces its own share; stop before live execution if either cannot. Record exact revision, request counts, latency, token usage when available and sanitized errors.
 - **Decision:** adopt native routing only if it passes equivalent scoped credential, fixed endpoint, cancellation and tool tests. Otherwise retain existing controlled OpenBot transport and use native direct routing as reference only. Never replace customer authorization with a provider key.
 - **PASS:** actual native response and stream, correct model and no fallback; equivalent tool tests before production adoption. **STOP:** missing model, unsupported options, unknown retry behavior or unverified credential/storage isolation. No live inference was performed in this documentation revision.
 
@@ -228,7 +228,7 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
 - **Do:** follow the existing IPI-1504/1492 plans; ADAPT `Authorize`/`PlannerGrant`; real readers through existing `list_shoot_references` RPC.
 - **PASS:** two genuine QA accounts (IPI-1505); foreign brand, revoked member, forged assertion and Bot-Key-only requests denied **before** any model call.
 
-### T6 — Staging certification (IPI-1542 / IPI-1497) — depends on T2, T4, T5
+### T6 — Staging certification (IPI-1542 / IPI-1497) — synthetic gate depends on T2, T4; authenticated acceptance depends on T5 (T7 for save)
 
 - **Independent synthetic gate:** use isolated fixtures, memory and nonproduction storage; verify transport/health without granting customer access. Never bypass the default-deny authorizer. Authenticated customer acceptance requires T5; full save journey requires T7.
 - **Do:** deploy only through the existing Railway GitHub flow with Wait for CI; admin turns on **Use this OpenBot's models** for the Planner Bot in staging (approval needed); run §6 tests in the browser.
