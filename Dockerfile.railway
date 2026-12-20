@@ -3,7 +3,7 @@
 # CI verifies the publisher signature and binds this archive hash to the immutable image.
 FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS release-source
 WORKDIR /src
-ADD --checksum=sha256:093e66effdeb03f32c989e55bac0b769f199b129ecafbdf048b47beeee587f93 https://github.com/CopilotKit/OpenBot/releases/download/v1.3.0/openbot-source.tar.gz /tmp/openbot-source.tar.gz
+ADD --checksum=sha256:eca1b61c88b85ad5a51a1f2f478894c027f14a9554d462dbd654cd48d0a6d723 https://github.com/CopilotKit/OpenBot/releases/download/v1.3.1/openbot-source.tar.gz /tmp/openbot-source.tar.gz
 RUN tar -xzf /tmp/openbot-source.tar.gz --strip-components=1 -C /src && rm /tmp/openbot-source.tar.gz
 # Explicitly copy the lockfile from the checksum-pinned release, not from the old fork.
 FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS frontend
@@ -15,9 +15,9 @@ COPY config/ipix/ config/ipix/
 ENV TENANT_PACKAGE_DIR=/src/config/ipix
 RUN bun run --filter app build
 
-# OpenBot v1.3.0, verified against the attested official release manifest.
-FROM ghcr.io/copilotkit/openbot@sha256:3945ccf2c64aa9446f9dca65b37f92042cef678d593952a721a71df69fcc288d
-ENV OPENBOT_BUILD_VERSION=v1.3.0 OPENBOT_BUILD_COMMIT=7165e4020aebaf0b17558483e682bba416cb10b2
+# OpenBot v1.3.1, verified against the attested official release manifest.
+FROM ghcr.io/copilotkit/openbot@sha256:1088ebf58c59970090e85037b39b23f0832da89ae5154b3f1b0d2751840d7878
+ENV OPENBOT_BUILD_VERSION=v1.3.1 OPENBOT_BUILD_COMMIT=78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5
 RUN rm -rf /app/app/dist
 COPY --from=frontend /src/app/dist/ /app/app/dist/
 COPY --from=frontend /src/config/ipix/ /app/config/ipix/

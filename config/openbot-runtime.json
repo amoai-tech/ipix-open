@@ -1,15 +1,15 @@
 {
-  "version": "v1.3.0",
+  "version": "v1.3.1",
   "sourceBaseline": {
-    "version": "v1.3.0",
-    "commit": "7165e4020aebaf0b17558483e682bba416cb10b2"
+    "version": "v1.3.1",
+    "commit": "78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5"
   },
-  "releaseSourceCommit": "7165e4020aebaf0b17558483e682bba416cb10b2",
+  "releaseSourceCommit": "78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5",
   "imageBuildCommit": null,
-  "image": "ghcr.io/copilotkit/openbot@sha256:3945ccf2c64aa9446f9dca65b37f92042cef678d593952a721a71df69fcc288d",
-  "sourceSha256": "093e66effdeb03f32c989e55bac0b769f199b129ecafbdf048b47beeee587f93",
+  "image": "ghcr.io/copilotkit/openbot@sha256:1088ebf58c59970090e85037b39b23f0832da89ae5154b3f1b0d2751840d7878",
+  "sourceSha256": "eca1b61c88b85ad5a51a1f2f478894c027f14a9554d462dbd654cd48d0a6d723",
   "migrationFrom": "0319_support_access_goes_with_organization",
-  "migrationTo": "0322_item_work_conversation_index",
+  "migrationTo": "0323_approval_requests_owner_created_index",
   "managedMastraImage": "ghcr.io/copilotkit/openbot-agent-mastra@sha256:95d4d03c9df2f4334ca72c7cf17bb48ee3b29562e94a76d0577e8464f9369ddc",
   "rollbackCompatible": false,
   "recovery": "restore-backup",
