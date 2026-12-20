@@ -133,8 +133,13 @@ Run in a cloud checkout of the candidate:
 2. **Signature verification was not re-run in the cloud.** The cloud container cannot reach the
    Sigstore trust roots. It ran on the device (IPI-1548) and runs again in the `ipix-release-pin`
    CI job.
-3. **Migrations 0320 to 0322 are untested here.** Test them on a disposable local database
-   (`scripts/ipix-supabase-local-smoke.sh`) before any staging or production upgrade.
+3. **Native database recovery passed locally on 20 Dec 2026.** Run
+   `bash scripts/ipix-native-recovery.sh` with the pinned v1.2.25 and v1.3.0 OpenBot
+   images and the Compose pgvector image already cached in local Docker. The script uses
+   a disposable loopback-only database, verifies the three new migration hashes, reruns
+   the upgrade, then restores the pre-upgrade dump into a second database and checks
+   the original history and a synthetic row with v1.2.25. Real tenant data remains untested.
+   Run `bash scripts/ipix-supabase-local-smoke.sh` separately for iPix Auth and RLS.
 
 ## Upstream issues and pull requests checked (19 Dec 2026)
 
@@ -145,14 +150,14 @@ Run in a cloud checkout of the candidate:
 | [#4363](https://github.com/CopilotKit/OpenBot/pull/4363) Node security updates | Only Desktop's bundled Node and the LangGraph TS image, after v1.3.0 | Not used by iPix's Railway runtime; take with the next release |
 | [#4353](https://github.com/CopilotKit/OpenBot/pull/4353) database upgrade policy | Yes | `release-policy.json` already lists upgrades from v0.3.0 to v1.2.25 and 33 starting migrations, so the "empty arrays" concern does not apply |
 | [#4357](https://github.com/CopilotKit/OpenBot/pull/4357) releases from release branches, no main freeze | Yes, on upstream `main` after v1.3.0 | Removes the release freeze, which also closes the `release.yml` gap above. Take with the next release |
-| [#3946](https://github.com/CopilotKit/OpenBot/issues/3946) and other flaky browser tests (as reported; not opened from here) | Maybe | Browser tests have not run yet on PR #68 (they run once it is ready for review). Compare any failure with upstream's set-aside tests before changing code |
+| [#3946](https://github.com/CopilotKit/OpenBot/issues/3946) and other flaky browser tests (as reported; not opened from here) | Maybe | WebKit measured 139 ms for provider disconnect in CI. Three focused reruns passed locally with the original 100 ms limit. Recheck CI before merge. |
 | [#3902](https://github.com/CopilotKit/OpenBot/pull/3902), [#4267](https://github.com/CopilotKit/OpenBot/pull/4267) CI cost ideas (as reported; still open upstream) | Not yet | Do not import unmerged changes |
 
 ## Before merge
 
 - [ ] Required CI green on the current head, including `ipix-release-pin`.
 - [ ] Decision on the upstream CI-of-CI failures (runner policy, held workflows).
-- [ ] Local migration test from 0319 to 0322 passes.
+- [x] Local migration test from 0319 to 0322 and backup recovery passed.
 - [ ] A person reviews the adapted files and approves this exact head.
 
 ## After merge (each needs human approval)
