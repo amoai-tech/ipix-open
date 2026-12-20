@@ -20,7 +20,7 @@ const adapted = [
   "ipix-wireframe",
   "mastra",
   "mermaid-diagrams",
-  "ponytail",
+  "ponytail-openbot",
   "qa-review",
   "refactor-plan",
   "task-verifier",
