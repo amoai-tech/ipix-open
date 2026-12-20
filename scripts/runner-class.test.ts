@@ -522,7 +522,10 @@ function fixedCounts(run: string, env: Record<string, unknown> = {}) {
   if (/--parallel=["']?\d/.test(run)) problems.push("a fixed --parallel count");
   const workers = /--parallel="?\$\{?(\w+)/.exec(run)?.[1];
   // iPix: the WebKit list takes one file per four cores (.github/workflows/ci.yml), still from nproc.
-  if (workers && !new RegExp(`${workers}=\\$\\(\\( \\$\\(nproc\\) / [24] \\)\\)`).test(run))
+  if (
+    workers &&
+    !new RegExp(`${workers}=\\$\\(\\( \\$\\(nproc\\) / [24] \\)\\)`).test(run)
+  )
     problems.push(`--parallel's ${workers} is not worked out from nproc`);
   const fixed = /--max-concurrency=["']?(\d+)/.exec(run)?.[1];
   if (fixed && Number(fixed) > MOST_AT_ONCE)
