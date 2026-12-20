@@ -30,6 +30,18 @@ history() { sql "$1" 'select hash from drizzle.__drizzle_migrations order by id'
 before=$(history openbot)
 [[ ${before##*$'\n'} == cb6fb7d583f8832e29bbf0bbf77a34818fd21f84a396189529112022ad65a3aa ]]
 sql openbot "create table recovery_probe(id integer primary key); insert into recovery_probe values (1548)"
+# Representative rows in the real tables (two organizations, users, members, a Bot, a conversation message, a pending approval).
+sql openbot "insert into organizations(id,name,slug,created_at) values ('org-a','Org A','org-a',now()),('org-b','Org B','org-b',now());
+insert into users(id,email) values ('u-a','a@example.test'),('u-b','b@example.test');
+insert into members(id,organization_id,user_id,role,created_at) values ('m-a','org-a','u-a','owner',now()),('m-b','org-b','u-b','owner',now());
+insert into agents(id,name,type,configuration,organization_id) values ('bot-a','Bot A','built_in','{}','org-a');
+insert into channels(id,name,description) values ('ch-a','Campaign chat','synthetic');
+insert into group_messages(id,channel_id,owner_user_id,text,status,organization_id) values ('gm-1','ch-a','u-a','hello','completed','org-a');
+insert into approval_requests(id,owner_user_id,run_id,tool_call_id,action_digest,action,status,organization_id) values ('ap-1','u-a','run-1','tc-1','digest','{}','pending','org-a')"
+census() { sql "$1" "select (select count(*) from organizations)||'/'||(select count(*) from users)||'/'||(select count(*) from members)||'/'||(select count(*) from agents)||'/'||(select count(*) from group_messages)||'/'||(select count(*) from approval_requests)||'/'||(select count(*) from approval_requests r join users u on u.id=r.owner_user_id where r.organization_id='org-a')"; }
+seeded=$(census openbot)
+[[ ${seeded##*/} == 1 ]]
+
 local_docker exec "$db" pg_dump -U openbot -Fc openbot -f /tmp/before.dump
 migrate "$new" openbot
 expected="$before
@@ -41,6 +53,7 @@ a8a59f5f8b5e8527fa42b364318ded63e153de1b9f46aaf7532af02cebe254ad
 migrate "$new" openbot
 [[ $(history openbot) == "$expected" ]]
 [[ $(sql openbot 'select id from recovery_probe') == 1548 ]]
+[[ $(census openbot) == "$seeded" ]]
 echo 'PASS 0319 -> 0323, repeat migration and synthetic record'
 sql openbot 'create database recovered'
 local_docker exec "$db" pg_restore -U openbot --exit-on-error -d recovered /tmp/before.dump
@@ -48,4 +61,5 @@ local_docker exec "$db" pg_restore -U openbot --exit-on-error -d recovered /tmp/
 migrate "$old" recovered
 [[ $(history recovered) == "$before" ]]
 [[ $(sql recovered 'select id from recovery_probe') == 1548 ]]
+[[ $(census recovered) == "$seeded" ]]
 echo 'PASS restored 0319 history and synthetic record under v1.2.25'
