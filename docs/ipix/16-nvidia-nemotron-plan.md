@@ -182,7 +182,7 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
   3. Read the actual Codacy findings and fix the valid ones.
   4. After T1 merges, retarget PR #62 to `main` and check the diff is still the three files.
 - **Don't:** use this relay in production, load a project `.env`, print the key or run it in CI.
-- **Live run (once, owner-authorized, synthetic data, ≤15 requests, 300 s deadline):**
+- **Live run (once, owner-authorized, synthetic data, ≤12 requests as the T2 share of the 15-request budget, 300 s deadline):**
   ```bash
   cd /home/sk/ipix-open-wt/ipi-1514-nvidia-certification   # existing worktree
   # The env file holds only a 1Password reference, never the key itself.
