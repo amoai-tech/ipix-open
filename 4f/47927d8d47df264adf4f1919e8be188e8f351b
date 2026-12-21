@@ -1,0 +1,14 @@
+services/ipix-planner/src/mastra/qa-nvidia.test.ts
+  h_d6ab5cbf015cfa 15,26,38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4f47927d8d47df264adf4f1919e8be188e8f351b",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
