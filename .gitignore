@@ -22,6 +22,7 @@ node_modules
 # The artifacts kit, built by `bun run artifacts:kit` (app/scripts/build-artifacts-kit.ts).
 app/dist-artifacts-kit/
 app/src/lib/generated/application-config.ts
+app/src/lib/generated/tenant-theme.css
 .logs/
 .demo-logs/
 **/.impeccable
@@ -65,3 +66,6 @@ extension/**/*.pem
 
 # Local Graphify developer index and cache; never commit generated source graphs.
 /graphify-out/
+# The config `bun scripts/ci-of-ci.ts run` writes beside a project for its type check, and removes
+# after it; one is left behind only when a run is stopped part way.
+tsconfig.ci-of-ci.json

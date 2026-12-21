@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { request as httpsRequest } from "node:https";
+import { waitUntil } from "../support/wait-until";
 
 /**
  * Opt-in live regression, not part of the credential-free CI proof.
@@ -155,39 +156,42 @@ async function turn(
     conversationId,
     body: { id, botId, text: prompt },
   });
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline) {
-    const history = await messages(conversationId, botId);
-    const replies = history.filter(
-      (m) => m.role === "bot" && m.botId === botId && !previous.has(m.id),
-    );
-    if (replies.some((m) => m.status === "failed")) {
-      throw new Error("Bot run failed");
-    }
-    const reply = replies.find((m) => m.status === "completed");
-    if (reply) {
-      // Diagnostic flags and length identify the failure without logging live reply text.
-      expect({
-        learningContainerMissing: /learning container was not found/i.test(
-          reply.text,
-        ),
-        echoedExpectedMarker: reply.text.includes(expected),
-        replyLength: reply.text.length,
-      }).toMatchObject({
-        learningContainerMissing: false,
-        echoedExpectedMarker: true,
-      });
-      expect(history.filter((m) => m.id === id)).toHaveLength(1);
-      return reply.id;
-    }
-    const refused = await request<{
-      refusedTurns: { code: string; message: { id: string } | null }[];
-    }>("refusals", { conversationId, query: new URLSearchParams({ botId }) });
-    const refusal = refused.refusedTurns.find((r) => r.message?.id === id);
-    if (refusal) throw new Error(`Bot refused: ${refusal.code}`);
-    await Bun.sleep(2_000);
-  }
-  throw new Error("No completed AI reply before deadline");
+  // One shared wait (tests/support/wait-until.ts): a minute, checked every 2 s.
+  return waitUntil(
+    async () => {
+      const history = await messages(conversationId, botId);
+      const replies = history.filter(
+        (m) => m.role === "bot" && m.botId === botId && !previous.has(m.id),
+      );
+      if (replies.some((m) => m.status === "failed")) {
+        throw new Error("Bot run failed");
+      }
+      const reply = replies.find((m) => m.status === "completed");
+      if (reply) {
+        // Diagnostic flags and length identify the failure without logging live reply text.
+        expect({
+          learningContainerMissing: /learning container was not found/i.test(
+            reply.text,
+          ),
+          echoedExpectedMarker: reply.text.includes(expected),
+          replyLength: reply.text.length,
+        }).toMatchObject({
+          learningContainerMissing: false,
+          echoedExpectedMarker: true,
+        });
+        expect(history.filter((m) => m.id === id)).toHaveLength(1);
+        return reply.id;
+      }
+      const refused = await request<{
+        refusedTurns: { code: string; message: { id: string } | null }[];
+      }>("refusals", { conversationId, query: new URLSearchParams({ botId }) });
+      const refusal = refused.refusedTurns.find((r) => r.message?.id === id);
+      if (refusal) throw new Error(`Bot refused: ${refusal.code}`);
+      return undefined;
+    },
+    "a completed AI reply",
+    { within: 60_000, every: 2_000 },
+  );
 }
 
 async function findBot(name: string) {

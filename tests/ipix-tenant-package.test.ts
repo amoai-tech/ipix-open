@@ -1,7 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
+
+// Each test starts processes or reads trees: room for a loaded runner.
+setDefaultTimeout(15_000);
 
 const root = join(import.meta.dir, "..");
 const dir = join(root, "config/ipix");

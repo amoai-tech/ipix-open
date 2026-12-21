@@ -149,6 +149,8 @@ test("a finished reply in a conversation has one Copy, which copies the reply's 
 
   fireEvent.click(copy);
   await flush();
+  // The reply as it reads once the turn is over: every word the Bot wrote is in view (only its steps
+  // fold), so Copy takes all of it, as paragraphs, in order.
   expect(copied).toEqual([
     "Let me look at your calendar.\n\nYou have **nothing** booked today.",
   ]);

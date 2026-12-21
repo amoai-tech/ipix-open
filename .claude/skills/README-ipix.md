@@ -9,7 +9,7 @@ These are **developer-time Claude Code instructions**, not runtime Bot tools, de
 | Responsibility | Target owner / guard |
 | --- | --- |
 | Browser, conversation, UI, developer skills | Existing OpenBot React/Vite + CopilotKit v2 entry points in `ipix-open` |
-| Bundled generic Mastra harness and migrated Production Planner | Both stay in `ipix-open`; approved dedicated `services/ipix-planner/` destination (IPI-1489) to isolate tenant tools/credentials from shared `agent-mastra/` |
+| Bundled generic Mastra harness and migrated Production Planner | Both stay in `ipix-open`; owner-directed native shared `agent-mastra/` target (IPI-1489), gated on agent-specific authorization and credential isolation; `services/ipix-planner/` is migration/rollback source only |
 | Workspace conversations and infrastructure | OpenBot Postgres/Intelligence, **separate** from iPix business data |
 | Brands, shoots, assets, approvals, roles | Supabase Auth/Postgres with server authorization and RLS |
 | Images and transformations | Cloudinary; authorized iPix metadata and brand links live in Supabase |
@@ -23,9 +23,9 @@ These are **developer-time Claude Code instructions**, not runtime Bot tools, de
 
 ## Skills and boundaries
 
-The **15 adapted** skills are: `mastra`, `copilotkit`, `ipix-supabase`, `cloudinary`, `fashion-production`, `tasks`, `task-verifier`, `qa-review`, `domain-modeling`, `ipix-wireframe`, `mermaid-diagrams`, `ponytail`, `refactor-plan`, `graphify`, `vercel-react-best-practices`.
+The **15 adapted** skills are: `mastra`, `copilotkit`, `ipix-supabase`, `cloudinary`, `fashion-production`, `tasks`, `task-verifier`, `qa-review`, `domain-modeling`, `ipix-wireframe`, `mermaid-diagrams`, `ponytail-openbot`, `refactor-plan`, `graphify`, `vercel-react-best-practices`.
 
-- **Planning:** `tasks` handles Linear/PR lifecycle; `refactor-plan` handles breaking migrations; `ponytail` checks whether new complexity is necessary; `graphify` traces broad dependencies.
+- **Planning:** `tasks` handles Linear/PR lifecycle; `refactor-plan` handles breaking migrations; `ponytail-openbot` checks whether new complexity is necessary; `graphify` traces broad dependencies.
 - **Product/design:** `domain-modeling` defines terms; `fashion-production` specifies shoot deliverables; `ipix-wireframe` defines buildable screens; `mermaid-diagrams` models important states/boundaries.
 - **Implementation:** `mastra` owns migrated Planner guidance; `copilotkit` owns interactive agent presentation; `ipix-supabase` owns auth/data rules; `cloudinary` owns media integration; `vercel-react-best-practices` optimizes measured React/Vite behavior.
 - **Quality:** `qa-review` finds all evidence-backed risks and proposes up to five high-value tests; `task-verifier` independently proves applicable Done criteria.

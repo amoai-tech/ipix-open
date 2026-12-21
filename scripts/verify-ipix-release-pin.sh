@@ -54,7 +54,7 @@ if [[ -f "$runtime_pin" ]]; then
   test "$(jq -er '.upstreamRepository | ascii_downcase' .openbot-upstream.json)" = copilotkit/openbot
   cp "$assets/release-manifest.json.signed" "$tmp/release-manifest.json"
   cp "$assets/release-provenance.sigstore.json.signed" "$tmp/bundle.json"
-  GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 gh attestation verify "$tmp/release-manifest.json" --bundle "$tmp/bundle.json" --repo CopilotKit/OpenBot --signer-workflow CopilotKit/OpenBot/.github/workflows/publish-release.yml >&2
+  GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 bash scripts/gh.sh attestation verify "$tmp/release-manifest.json" --bundle "$tmp/bundle.json" --repo CopilotKit/OpenBot --signer-workflow CopilotKit/OpenBot/.github/workflows/publish-release.yml >&2
   url="https://github.com/CopilotKit/OpenBot/releases/download/$version/openbot-source.tar.gz"
   jq -e --slurpfile pin "$pin" --arg url "$url" '
     $pin[0] as $p |
@@ -140,15 +140,15 @@ if [[ -f "$runtime_pin" ]]; then
     exit 0
   fi
   [[ "$#" == 0 ]]
-  curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --max-time 120 "$url" -o "$tmp/openbot-source.tar.gz"
+  curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 5 --retry-all-errors --retry-connrefused --retry-max-time 600 --connect-timeout 20 --max-time 120 "$url" -o "$tmp/openbot-source.tar.gz"
   test "$(sha256 "$tmp/openbot-source.tar.gz")" = "$archive_hash"
-  GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 gh attestation verify "$tmp/openbot-source.tar.gz" --bundle "$tmp/bundle.json" --repo CopilotKit/OpenBot --signer-workflow CopilotKit/OpenBot/.github/workflows/publish-release.yml >&2
+  GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 bash scripts/gh.sh attestation verify "$tmp/openbot-source.tar.gz" --bundle "$tmp/bundle.json" --repo CopilotKit/OpenBot --signer-workflow CopilotKit/OpenBot/.github/workflows/publish-release.yml >&2
   tar -xOf "$tmp/openbot-source.tar.gz" openbot/agent-mastra/bun.lock > "$tmp/mastra.lock"
   grep -F '"@mastra/core": ["@mastra/core@'"$(jq -er .managedMastraCore "$pin")"'"' "$tmp/mastra.lock" >/dev/null
   grep -F '"mastra": ["mastra@'"$(jq -er .managedMastraCli "$pin")"'"' "$tmp/mastra.lock" >/dev/null
   cp "$assets/managed-mastra-provenance.jsonl.signed" "$tmp/mastra-bundle.jsonl"
   # Component images use GitHub's keyless image-workflow attestation, not the server key.
-  GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 gh attestation verify "oci://$(jq -er .managedMastraImage "$pin")" --bundle "$tmp/mastra-bundle.jsonl" --repo CopilotKit/OpenBot --signer-workflow CopilotKit/OpenBot/.github/workflows/images.yml >&2
+  GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 bash scripts/gh.sh attestation verify "oci://$(jq -er .managedMastraImage "$pin")" --bundle "$tmp/mastra-bundle.jsonl" --repo CopilotKit/OpenBot --signer-workflow CopilotKit/OpenBot/.github/workflows/images.yml >&2
 
   printf 'PASS: %s signed source, runtime pin and migration policy match; OCI identity checked by image smoke.\n' "$version"
   exit 0
@@ -162,12 +162,12 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 # Public upstream reads must not depend on this fork's repository-scoped token.
 public_get() {
-  curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --max-time 30 "$@"
+  curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 5 --retry-all-errors --retry-connrefused --retry-max-time 600 --connect-timeout 20 --max-time 30 "$@"
 }
 manifest="$tmp/release-manifest.json"
 public_get "https://github.com/CopilotKit/OpenBot/releases/download/$version/release-manifest.json" -o "$manifest"
 public_get "https://github.com/CopilotKit/OpenBot/releases/download/$version/release-provenance.sigstore.json" -o "$tmp/bundle.json"
-GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 gh attestation verify "$manifest" --bundle "$tmp/bundle.json" --repo CopilotKit/OpenBot --signer-workflow CopilotKit/OpenBot/.github/workflows/publish-release.yml >&2
+GH_CONFIG_DIR="$tmp" GH_TOKEN='' GITHUB_TOKEN='' GH_PROMPT_DISABLED=1 bash scripts/gh.sh attestation verify "$manifest" --bundle "$tmp/bundle.json" --repo CopilotKit/OpenBot --signer-workflow CopilotKit/OpenBot/.github/workflows/publish-release.yml >&2
 test "$(jq -er .version "$manifest")" = "$version"
 test "$(jq -er .distribution.channel "$manifest")" = stable
 test "$(jq -er '.distribution.repository | ascii_downcase' "$manifest")" = copilotkit/openbot
