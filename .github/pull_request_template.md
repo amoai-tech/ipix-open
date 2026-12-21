@@ -31,10 +31,6 @@
 
 **How to reproduce:** [Exact user steps, local command or environment URL.]
 
-**Risks / out of scope:** [Important limitations or N/A.]
-
-**Non-goals:** [What this PR deliberately does not change.]
-
 ## 3. User Journey & Architecture
 
 **User journey:** N/A — no affected user journey.
@@ -136,3 +132,28 @@ Use a separate diagram if needed to show the real systems, data ownership or imp
 | GitHub / task update | NOT VERIFIED |
 | Cleanup | NOT VERIFIED |
 | Final verdict | PENDING / PASS / PARTIAL / FAIL |
+
+## A Bot can explain it
+
+- [ ] This adds or changes nothing a person sees or does. Or its passage in `docs/` is in this pull
+      request, and a new route is in `app/src/routes/-screen-guide.json` with its guide topic. Name
+      the server's change that adds the guide entry: it lands with the pin move that brings this in.
+
+**Risks / out of scope:** [Important limitations or N/A.]
+
+**Non-goals:** [What this PR deliberately does not change.]
+
+## Changelog
+
+<!--
+The release note. The release copies it into CHANGELOG.md; never edit CHANGELOG.md yourself, CI
+refuses a pull request that does. Write it for the person running OpenBot, deciding whether to
+upgrade: what a deployment does differently afterwards. Put each line under a bold heading on a line
+of its own, the way CHANGELOG.md does (**Before upgrading.**, **API.**, **OpenBot Desktop.**, or a
+heading of your own), and name anything you deprecate in backticks with its sunset under
+**Before upgrading.** Write none instead when nobody running OpenBot would notice.
+
+**API.**
+
+- **Added: what it is.** What a deployment does differently, and what to do about it.
+-->

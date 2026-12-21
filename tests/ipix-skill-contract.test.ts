@@ -20,7 +20,7 @@ const adapted = [
   "ipix-wireframe",
   "mastra",
   "mermaid-diagrams",
-  "ponytail",
+  "ponytail-openbot",
   "qa-review",
   "refactor-plan",
   "task-verifier",
@@ -92,7 +92,7 @@ test("shared ownership contract explicitly distinguishes proposal and implementa
   expect(guide).toContain("idempotent");
   const mastra = read(".claude/skills/mastra/SKILL.md");
   expect(mastra).toContain("agent-mastra/src/mastra/index.ts");
-  expect(mastra).toContain("server/src/copilot.ts");
+  expect(mastra).toContain("packaged server's Copilot endpoint");
   expect(mastra).toContain("verify against the shipped interface");
   expect(mastra).toContain("isolated iPix Planner service");
   expect(mastra).toContain("nonproduction Supabase");

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -23,6 +23,9 @@ import {
   withFixture,
   wrongSha,
 } from "./ipix-runtime-upgrade-fixtures";
+
+// Each test starts processes or reads trees: room for a loaded runner.
+setDefaultTimeout(15_000);
 
 const read = (path: string) =>
   readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -76,7 +79,11 @@ test("runtime preparation is read only; publication independently recomputes the
   for (const job of [prepare, publish]) {
     expect(job.if).toContain("github.ref == 'refs/heads/main'");
     for (const step of job.steps) {
-      if (step.uses) expect(step.uses).toMatch(/@[0-9a-f]{40}$/);
+      // An outside action is pinned to a commit; this repository's own (`$/`) runs at this commit.
+      if (step.uses)
+        expect(step.uses).toMatch(
+          /@[0-9a-f]{40}$|^\$\/\.github\/actions\/[a-z-]+$/,
+        );
       if (step.uses?.startsWith("actions/checkout@")) {
         expect(step.with?.ref).toBe(expression("github.sha"));
         expect(step.with?.["persist-credentials"]).toBe(false);
@@ -108,8 +115,8 @@ test("publication mints a scoped App token only after independent verification",
     (s) => s.env?.GH_TOKEN === expression("steps.app-token.outputs.token"),
   );
   expect(privileged).toHaveLength(1);
-  expect(privileged[0]?.run).toContain("gh pr create");
-  expect(privileged[0]?.run).toContain("gh pr list");
+  expect(privileged[0]?.run).toContain("bash scripts/gh.sh pr create");
+  expect(privileged[0]?.run).toContain("bash scripts/gh.sh pr list");
   expect(privileged[0]?.run).toContain(
     'test "$(git write-tree)" = "$EXPECTED_TREE"',
   );

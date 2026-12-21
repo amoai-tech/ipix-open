@@ -2,13 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { ArtifactCollaborationSection } from "@/components/admin/controls/artifact-collaboration-section";
 import { TeamPage } from "@/components/edition/for-a-team";
-import {
-  IconApps,
-  IconChevronRight,
-  IconHistory,
-  IconMailShare,
-  IconWorld,
-} from "@/components/icons";
+import { IconChevronRight } from "@/components/icons";
 import {
   PageRows,
   PageSection,
@@ -31,7 +25,6 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import {
@@ -60,6 +53,10 @@ const DESCRIPTION =
 
 /** The switches that take access away from people, and so ask before they are turned off. */
 type Guarded = "publicLinks" | "outsideInvites";
+
+/** The change that turns one guarded setting on or off. */
+const guardedChange = (setting: Guarded, on: boolean): ArtifactPolicyChange =>
+  setting === "publicLinks" ? { publicLinks: on } : { outsideInvites: on };
 
 const CONFIRM: Record<
   Guarded,
@@ -115,7 +112,7 @@ function PolicySections({ policy }: { policy: ArtifactPolicy }) {
   const save = (change: ArtifactPolicyChange, onSuccess?: () => void) =>
     update.mutate(change, onSuccess ? { onSuccess } : undefined);
   const turn = (setting: Guarded, on: boolean) => {
-    if (on) save({ [setting]: true });
+    if (on) save(guardedChange(setting, true));
     else setConfirming(setting);
   };
   const publicOn = policy.publicLinksAvailable && policy.publicLinks;
@@ -134,9 +131,6 @@ function PolicySections({ policy }: { policy: ArtifactPolicy }) {
         ) : null}
         <PageRows>
           <Item size="sm">
-            <ItemMedia variant="icon">
-              <IconWorld />
-            </ItemMedia>
             <ItemContent>
               <ItemTitle>Public links</ItemTitle>
               <ItemDescription className="line-clamp-none">
@@ -158,9 +152,6 @@ function PolicySections({ policy }: { policy: ArtifactPolicy }) {
           </Item>
           <Separator />
           <Item size="sm">
-            <ItemMedia variant="icon">
-              <IconMailShare />
-            </ItemMedia>
             <ItemContent>
               <ItemTitle>Outside invitations</ItemTitle>
               <ItemDescription className="line-clamp-none">
@@ -180,9 +171,6 @@ function PolicySections({ policy }: { policy: ArtifactPolicy }) {
           </Item>
           <Separator />
           <Item size="sm">
-            <ItemMedia variant="icon">
-              <IconApps />
-            </ItemMedia>
             <ItemContent>
               <ItemTitle>Connected apps in artifacts</ItemTitle>
               <ItemDescription className="line-clamp-none">
@@ -211,9 +199,6 @@ function PolicySections({ policy }: { policy: ArtifactPolicy }) {
             }
             size="sm"
           >
-            <ItemMedia variant="icon">
-              <IconHistory />
-            </ItemMedia>
             <ItemContent>
               <ItemTitle>Earlier versions</ItemTitle>
               <ItemDescription>
@@ -249,7 +234,7 @@ function PolicySections({ policy }: { policy: ArtifactPolicy }) {
                 <Button
                   disabled={update.isPending}
                   onClick={() => {
-                    if (confirming) save({ [confirming]: false });
+                    if (confirming) save(guardedChange(confirming, false));
                     setConfirming(null);
                   }}
                   size="sm"

@@ -17,7 +17,7 @@
 
 ## Native service contract
 
-Pinned runtime versions in `services/ipix-planner/package.json`: Mastra Core 1.89.0, Mastra CLI 1.43.0, `@ag-ui/mastra` 2.1.0, `@mastra/client-js` 1.65.0, `@ai-sdk/openai` 4.0.109 and Zod 4.6.7. The build uses pinned Bun 1.4.3 in Docker; local verification uses Bun 1.4.5.
+Pinned runtime versions in `services/ipix-planner/package.json`: Mastra Core 1.89.0, Mastra CLI 1.43.0, `@ag-ui/mastra` 2.1.0, `@mastra/client-js` 1.65.0, `@ai-sdk/openai` 4.0.109 and Zod 4.6.7. The build and local verification both use Bun 1.4.5.
 
 The Bot Key authenticates protected discovery (`/api/agents` and capabilities); `GET /health` is intentionally public. A separate trusted server adapter must verify membership and supply per-request readers, trusted guidance, gateway credentials and the authorized thread and resource. The default exported service (`createPlanner(() => null)`) rejects every live run with HTTP 403 until that adapter exists. No conversation store, customer read or save tool is configured.
 
