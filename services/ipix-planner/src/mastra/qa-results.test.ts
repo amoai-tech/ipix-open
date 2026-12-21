@@ -152,7 +152,7 @@ test("final summary ignores pre-tool text but rejects extra final claims", () =>
     budgetTotal: null,
     productRefs: [],
   });
-  const fenced = "```json\n" + summary + "\n```";
+  const fenced = `\`\`\`json\n${summary}\n\`\`\``;
   const final = finalDraftText([
     { type: "TEXT_MESSAGE_CONTENT", delta: "Preparing draft" },
     ...events,
