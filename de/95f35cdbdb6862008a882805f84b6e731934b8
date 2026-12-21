@@ -1,0 +1,21 @@
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.md
+  s_fb75f960787bba::t_a84574794a8738 1-25
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.patch
+  s_fb75f960787bba::t_d1237535f57d67 1-100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de95f35cdbdb6862008a882805f84b6e731934b8",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
