@@ -1,0 +1,23 @@
+agent-mastra/src/mastra/ipix/planner.ts
+  s_fb75f960787bba::t_ff78826d20c17d 403-414,416-417,424
+  s_fb75f960787bba::t_160422391d9c59 418-419
+agent-mastra/src/mastra/ipix/planner.test.ts
+  s_fb75f960787bba::t_7d1d4cb014cf35 2-4,10,116-188,190,193,213
+  s_fb75f960787bba::t_5adcd945f56c4c 189,191-192,194-212,214-234
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c81a3ba1c664c49edd54beb5ffa7abc0e52e0d7b",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
