@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
@@ -13,6 +20,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 // A namespace import, so each test fails on its own if a function it drives is missing.
 import * as upstreamIntegration from "../scripts/integrate-upstream";
+
+// Each test starts processes or reads trees: room for a loaded runner.
+setDefaultTimeout(15_000);
 
 /** A GitHub Actions expression, written so the linter does not read it as a template literal. */
 const expression = (value: string) => ["$", "{{ ", value, " }}"].join("");
@@ -537,10 +547,18 @@ describe("the upstream upgrade workflow", () => {
       (step) => step.env?.GH_TOKEN,
     );
     expect(readTokenSteps).toHaveLength(0);
-    const preflight = integrateJob.steps.find((step) =>
+    // iPix: the release check runs in a job of its own, with the read token and no candidate
+    // code, before the integrate job; the integrate job asks GitHub's API nothing.
+    expect(integrateJob.needs).toBe("release");
+    expect(JSON.stringify(integrateJob)).not.toContain("releases/tags/");
+    const releaseJob = workflow.jobs.release!;
+    expect(releaseJob.permissions).toEqual({ contents: "read" });
+    expect(JSON.stringify(releaseJob)).not.toContain("secrets.");
+    expect(runsCandidate(releaseJob)).toBe(false);
+    const preflight = releaseJob.steps.find((step) =>
       step.run?.includes("releases/tags/"),
     );
-    expect(preflight?.run).toContain("curl -q --fail");
+    expect(preflight?.run).toContain("bash scripts/gh.sh api");
     expect(preflight?.run).not.toContain("--output");
     expect(
       JSON.stringify(
@@ -590,7 +608,7 @@ describe("the upstream upgrade workflow", () => {
       step.run?.includes("--publish-bundle"),
     );
     const proposal = publish.steps.find((step) =>
-      step.run?.includes("gh pr create"),
+      step.run?.includes("scripts/gh.sh pr create"),
     );
     for (const step of [push, proposal])
       expect(step?.env?.GH_TOKEN).toBe(
@@ -599,7 +617,7 @@ describe("the upstream upgrade workflow", () => {
     const propose = proposal?.run ?? "";
     expect(propose).toContain('if [[ "$remote_main" != "$verified_base" ]]');
     expect(propose.indexOf('if [[ "$remote_main"')).toBeLessThan(
-      propose.indexOf("gh pr create"),
+      propose.indexOf("scripts/gh.sh pr create"),
     );
     expect(propose).toContain("GITHUB_STEP_SUMMARY");
     expect(JSON.stringify(publish)).not.toContain("secrets.GITHUB_TOKEN");

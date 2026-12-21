@@ -19,7 +19,7 @@ Apply React optimization guidance **selectively** to the installed OpenBot React
 4. **Limit rerenders:** derive state, use correct keys, scope subscriptions, memoize only measured expensive computation.
 5. **Large lists and media:** optimize image loading or virtualize only when real list sizes demand it; keep keyboard and accessible navigation.
 6. **AI cards and streaming:** preserve partial/final states, focus, edits, approvals and cancellation when optimizing.
-7. **Keep it small:** apply `ponytail`; never add a second query cache or break server authorization to gain speed.
+7. **Keep it small:** apply `ponytail-openbot`; never add a second query cache or break server authorization to gain speed.
 
 ## Source-to-OpenBot mapping
 

@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -11,6 +12,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
+
+// Each test starts processes or reads trees: room for a loaded runner.
+setDefaultTimeout(15_000);
 
 const root = join(import.meta.dir, "..");
 const dir = join(root, "config/ipix");
@@ -100,6 +104,12 @@ describe("canonical iPix application package", () => {
     const script = services.server.entrypoint[2].replaceAll("$$", "$");
     const fixture = mkdtempSync(join(tmpdir(), "ipix-package-guard-"));
     const names = ["brand", "agents", "channels", "model", "knowledge"];
+    // A refusal waits four to six minutes before the shell exits 78 (docker-compose.yml, since
+    // v1.3.0), so `sleep` is stood in for: the wait is asked for, not waited.
+    const bin = join(fixture, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const PATH = `${bin}:${process.env.PATH ?? ""}`;
     try {
       for (const missing of names) {
         for (const name of names)
@@ -108,6 +118,7 @@ describe("canonical iPix application package", () => {
         const result = spawnSync("/bin/sh", ["-ec", script], {
           env: {
             ...process.env,
+            PATH,
             TENANT_PACKAGE_DIR: fixture,
             OPENBOT_REFUSAL_FILE: join(fixture, "refusal"),
           },
@@ -115,6 +126,9 @@ describe("canonical iPix application package", () => {
         });
         expect(result.status).toBe(78);
         expect(result.stderr).toContain(`${missing}.yaml`);
+        expect(result.stderr).toContain(
+          "The server refused to start (exit 78)",
+        );
         expect(readFileSync(join(fixture, "refusal"), "utf8")).toContain(
           `${missing}.yaml`,
         );
@@ -123,6 +137,7 @@ describe("canonical iPix application package", () => {
       const result = spawnSync("/bin/sh", ["-ec", script], {
         env: {
           ...process.env,
+          PATH,
           TENANT_PACKAGE_DIR: fixture,
           OPENBOT_REFUSAL_FILE: join(fixture, "refusal"),
         },

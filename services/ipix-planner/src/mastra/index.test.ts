@@ -184,7 +184,8 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
           },
           { once: true },
         );
-        await Promise.race([stopped.promise, Bun.sleep(2500)]);
+        // Held until the client disconnects; the test's own limit bounds it.
+        await stopped.promise;
       }
       const first = prompts.length <= 2 || prompts.length === 4;
       const delta = first
@@ -486,6 +487,11 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
     );
     expect(events.join(" ")).toContain("RUN_FINISHED");
     const failureAfterTool: string[] = [];
+    const failureAfterToolEvents: {
+      type: string;
+      toolCallId?: string;
+      content?: unknown;
+    }[] = [];
     let failedAfterTool = false;
     try {
       await agent.runAgent(
@@ -493,6 +499,7 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
         {
           onEvent: ({ event }) => {
             failureAfterTool.push(event.type);
+            failureAfterToolEvents.push(event);
           },
         },
       );
@@ -517,6 +524,24 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
     );
     expect(prompts).toHaveLength(6);
     expect(reads).toBe(2);
+    // Recovery must carry the failed run's tool result into both later requests exactly once, unchanged.
+    const emitted = failureAfterToolEvents.find(
+      (e) => e.type === "TOOL_CALL_RESULT",
+    );
+    const asValue = (v: unknown) => (typeof v === "string" ? JSON.parse(v) : v);
+    for (const request of [prompts[4], prompts[5]]) {
+      const carried = (
+        JSON.parse(request) as {
+          role: string;
+          tool_call_id?: string;
+          content?: unknown;
+        }[]
+      ).filter(
+        (m) => m.role === "tool" && m.tool_call_id === emitted?.toolCallId,
+      );
+      expect(carried).toHaveLength(1);
+      expect(asValue(carried[0].content)).toEqual(asValue(emitted?.content));
+    }
     expect(recoveredEvents).toContain("RUN_FINISHED");
     expect(recoveredEvents).not.toContain("RUN_ERROR");
     // Require an actual gateway disconnect, not just a client-side final event.
@@ -526,12 +551,8 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
     await started.promise;
     agent.abortRun();
     await second;
-    expect(
-      await Promise.race([
-        stopped.promise.then(() => true),
-        Bun.sleep(1500).then(() => false),
-      ]),
-    ).toBe(true);
+    // The gateway saw the disconnect; the test's own limit bounds the wait (tests/real-clock-bounds.test.ts).
+    expect(await stopped.promise).toBe(true);
     expect(prompts).toHaveLength(7);
     outage = true;
     const before = prompts.length;
@@ -685,15 +706,9 @@ test("Stop during reader execution aborts the reader and prevents later referenc
         });
     });
     agent.abortRun();
-    expect(
-      await Promise.race([
-        running.then(() => "settled" as const),
-        Bun.sleep(3000).then(() => "timeout" as const),
-      ]),
-    ).toBe("settled");
-    expect(
-      await Promise.race([abortObserved, Bun.sleep(2000).then(() => false)]),
-    ).toBe(true);
+    // Both settle on the abort; the test's own limit bounds the waits (tests/real-clock-bounds.test.ts).
+    await running;
+    expect(await abortObserved).toBe(true);
     expect(referenceReads).toBe(0);
   } finally {
     server?.stop(true);
