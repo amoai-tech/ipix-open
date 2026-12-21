@@ -1,0 +1,19 @@
+tests/ipix-shoot-native.test.ts
+  s_fb75f960787bba::t_dd50dbd3dda986 247-248,255-261
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4b37878c6055cfa5df5e6bfe9f6c1834ecc0d253",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
