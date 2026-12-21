@@ -3,11 +3,12 @@ run-name: OpenBot upgrade ${{ inputs.tag }}
 
 # Forks explicitly opt in. This creates a candidate and PR; it never deploys or merges one.
 #
-# Two jobs, because the first one runs upstream code nobody has reviewed yet: `bun install`, the
-# test suite and the type checker all execute it. That job can read this repository and nothing
-# more. It hands the candidate over as a git bundle. The second job holds the write token, runs no
-# candidate code, and pushes the bundle only after recomputing the merge itself from trusted inputs,
-# so anything the first job did to its own runner (PATH or environment files, git hooks, a forged
+# Three jobs. The first checks, with the read token, that the tag is a published stable release.
+# The second runs upstream code nobody has reviewed yet: `bun install`, the test suite and the type
+# checker all execute it, so it holds no token and can read this repository and nothing more. It
+# hands the candidate over as a git bundle. The third holds the write token, runs no candidate
+# code, and pushes the bundle only after recomputing the merge itself from trusted inputs, so
+# anything the second job did to its own runner (PATH or environment files, git hooks, a forged
 # report) cannot reach the token or change what is pushed.
 on:
   workflow_dispatch:
@@ -28,9 +29,43 @@ concurrency:
   group: openbot-upstream-upgrade
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
+  release:
+    name: upstream release is published and stable
+    if: vars.OPENBOT_FULL_SOURCE_UPGRADE == 'true' && vars.OPENBOT_UPSTREAM_UPGRADES == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      UPSTREAM_REPOSITORY: ${{ vars.OPENBOT_UPSTREAM_REPOSITORY || 'CopilotKit/openbot' }}
+      UPSTREAM_TAG: ${{ inputs.tag }}
+    # Its own job, with the read token and no upstream code: the integrate job below runs code
+    # nobody has reviewed yet, so it holds no token at all.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: $/.github/actions/setup-bun
+      - name: Require a published stable upstream release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bun scripts/ipix-upstream-repository.ts
+          [[ "$UPSTREAM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          bash scripts/gh.sh api "repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
+            jq -e --arg tag "$UPSTREAM_TAG" '.tag_name == $tag and .draft == false and .prerelease == false and (.published_at | type == "string")' >/dev/null ||
+            { echo "::error::Exact tag must have a published stable upstream release."; exit 1; }
+
   integrate:
     name: integrate and test
+    needs: release
     if: vars.OPENBOT_FULL_SOURCE_UPGRADE == 'true' && vars.OPENBOT_UPSTREAM_UPGRADES == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -56,18 +91,13 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.3
+      - uses: $/.github/actions/setup-bun
       - id: baseline
         name: Resolve recorded upstream baseline
         run: |
           set -euo pipefail
           bun scripts/ipix-upstream-repository.ts
           [[ "$UPSTREAM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --max-time 30 "https://api.github.com/repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
-            jq -e --arg tag "$UPSTREAM_TAG" '.tag_name == $tag and .draft == false and .prerelease == false and (.published_at | type == "string")' >/dev/null ||
-            { echo "::error::Exact tag must have a published stable upstream release."; exit 1; }
           recorded_commit="$(jq -er .upstreamCommit .openbot-upstream.json)"
           if [[ -n "$UPSTREAM_BASELINE" && "$UPSTREAM_BASELINE" != "$recorded_commit" ]]; then
             echo "::error::OPENBOT_UPSTREAM_COMMIT differs from the recorded baseline. Remove the bootstrap variable or set it to the trusted recorded commit, then retry manually."
@@ -162,6 +192,14 @@ jobs:
       UPSTREAM_COMMIT: ${{ inputs.commit }}
       UPGRADE_BRANCH: upgrade/upstream-${{ github.run_id }}
     steps:
+      # The upgrade App's key, named before anything runs when it is not set (scripts/secrets-preflight.test.ts).
+      - name: Secrets this job reads are set
+        uses: $/.github/actions/secrets-preflight
+        timeout-minutes: 1
+        with:
+          required: OPENBOT_UPGRADE_ENV_PRIVATE_KEY
+        env:
+          PREFLIGHT_SET_OPENBOT_UPGRADE_ENV_PRIVATE_KEY: ${{ secrets.OPENBOT_UPGRADE_ENV_PRIVATE_KEY != '' }}
       # A fresh clone of main. Only main's own reviewed scripts run in this job; the candidate
       # arrives as objects in a bundle and is never checked out.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -169,20 +207,20 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.3
+      - uses: $/.github/actions/setup-bun
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: upstream-bundle-${{ github.run_id }}
           path: ${{ runner.temp }}/upstream-bundle
       # iPix requires a repository-scoped App token; no default-token write fallback.
       - name: Resolve baseline again from trusted main
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           bun scripts/ipix-upstream-repository.ts
           [[ "$UPSTREAM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --max-time 30 "https://api.github.com/repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
+          bash scripts/gh.sh api "repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG" |
             jq -e --arg tag "$UPSTREAM_TAG" '.tag_name == $tag and .draft == false and .prerelease == false and (.published_at | type == "string")' >/dev/null ||
             { echo "::error::Exact tag must have a published stable upstream release."; exit 1; }
           recorded_commit="$(jq -er .upstreamCommit .openbot-upstream.json)"
@@ -197,7 +235,7 @@ jobs:
           current="v$(jq -er .version package.json)"
           [[ "$current" != "$UPSTREAM_TAG" ]]
           [[ "$(printf '%s\n' "$current" "$UPSTREAM_TAG" | sort -V | tail -1)" == "$UPSTREAM_TAG" ]]
-          refs="$(git ls-remote --exit-code "https://github.com/$UPSTREAM_REPOSITORY.git" "refs/tags/$UPSTREAM_TAG" "refs/tags/$UPSTREAM_TAG^{}")"
+          refs="$(bash scripts/retry.sh git ls-remote --exit-code "https://github.com/$UPSTREAM_REPOSITORY.git" "refs/tags/$UPSTREAM_TAG" "refs/tags/$UPSTREAM_TAG^{}")"
           tagged="$(printf '%s\n' "$refs" | awk -v ref="refs/tags/$UPSTREAM_TAG" '$2 == ref {print $1}')"
           peeled="$(printf '%s\n' "$refs" | awk -v ref="refs/tags/$UPSTREAM_TAG^{}" '$2 == ref {print $1}')"
           [[ "${peeled:-$tagged}" == "$UPSTREAM_COMMIT" ]]
@@ -234,7 +272,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ -n "$GH_TOKEN" ]] || { echo "::error::Scoped App token required"; exit 1; }
-          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,url,title --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"
+          existing="$(bash scripts/gh.sh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,url,title --jq '.[] | select((.headRefName | startswith("upgrade/upstream-")) or (.title | test("Integrate upstream|Upgrade .*OpenBot"; "i"))) | .url')"
           if [[ -n "$existing" ]]; then
             printf 'An upgrade PR already exists:\n%s\n' "$existing" >> "$GITHUB_STEP_SUMMARY"
             echo "::error::Finish the existing upgrade PR before publishing another."
@@ -281,11 +319,11 @@ jobs:
             echo "Before publishing a release from this, review migration and configuration changes and write that release's version, starting versions, database transition, downtime and recovery into \`release-policy.json\`."
           } > "$RUNNER_TEMP/upstream-pr.md"
           verified_base="$(jq -er .startCommit "$RUNNER_TEMP/verified.json")"
-          remote_main="$(git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)"
+          remote_main="$(bash scripts/retry.sh git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)"
           if [[ "$remote_main" != "$verified_base" ]]; then
             echo "::error::Main advanced after candidate push. Do not propose this stale branch; retry manually against current main."
             exit 1
           fi
-          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$UPGRADE_BRANCH" \
+          bash scripts/gh.sh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$UPGRADE_BRANCH" \
             --title "Integrate upstream $UPSTREAM_TAG" --body-file "$RUNNER_TEMP/upstream-pr.md"
           echo "Upgrade PR proposed with the scoped GitHub App." >> "$GITHUB_STEP_SUMMARY"
