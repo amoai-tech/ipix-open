@@ -32,7 +32,7 @@ const message = {
 };
 
 test("complete structured result matches across transports", () => {
-  expect(verifyDraftResult(events, [message])).toEqual(plan);
+  expect(verifyDraftResult(events, [[message]])).toEqual(plan);
 });
 test("matching status cannot conceal fabricated budget", () => {
   const altered = {
@@ -41,20 +41,40 @@ test("matching status cannot conceal fabricated budget", () => {
   };
   expect(() =>
     verifyDraftResult(events, [
-      { ...message, content: JSON.stringify(altered) },
+      [{ ...message, content: JSON.stringify(altered) }],
     ]),
   ).toThrow("Structured draft mismatch");
 });
 test("wrong tool identity and duplicate results are rejected", () => {
   expect(() =>
-    verifyDraftResult(events, [{ ...message, tool_call_id: "wrong" }]),
+    verifyDraftResult(events, [[{ ...message, tool_call_id: "wrong" }]]),
   ).toThrow("Structured draft continuation missing");
-  expect(() => verifyDraftResult(events, [message, message])).toThrow(
+  expect(() => verifyDraftResult(events, [[message, message]])).toThrow(
     "Duplicate structured draft continuations",
   );
-  expect(() => verifyDraftResult([...events, events[1]], [message])).toThrow(
+  expect(() => verifyDraftResult([...events, events[1]], [[message]])).toThrow(
     "Duplicate valid structured drafts",
   );
+  expect(() =>
+    verifyDraftResult(
+      [...events, { ...events[1], content: "{}" }],
+      [[message]],
+    ),
+  ).toThrow("Duplicate structured draft results");
+  expect(
+    verifyDraftResult(
+      [
+        ...events,
+        {
+          type: "TOOL_CALL_RESULT",
+          toolCallId: "failed-call",
+          content: "{}",
+        },
+      ],
+      [[message]],
+    ),
+  ).toEqual(plan);
+  expect(verifyDraftResult(events, [[message], [message]])).toEqual(plan);
 });
 test("missing-input summary cannot invent budget or products", () => {
   const summary = { status: "needs_input", budgetTotal: null, productRefs: [] };
@@ -121,7 +141,7 @@ test("complete budget is calculated and preserved across both transports", async
   expect(
     verifyDraftResult(
       [events[0], { ...events[1], content }],
-      [{ ...message, content }],
+      [[{ ...message, content }]],
     ),
   ).toEqual(complete);
 });
