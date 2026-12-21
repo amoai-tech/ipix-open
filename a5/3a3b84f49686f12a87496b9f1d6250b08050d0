@@ -1,0 +1,20 @@
+.github/workflows/ipix-mastra-image.yml
+  s_fb75f960787bba::t_91566004ffe806 8-9,51,57,95-98,106-110,113,131
+  s_fb75f960787bba::t_9f68f75532601a 1-7,10-50,52-56,58-94,99-105,111-112,114-130,132-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a53a3b84f49686f12a87496b9f1d6250b08050d0",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
