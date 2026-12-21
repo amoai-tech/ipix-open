@@ -1,0 +1,14 @@
+docs/ipix/README.md
+  h_d6ab5cbf015cfa 28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0ba979d7d2f61e5378aad6a3419bb93f65ffdec6",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
