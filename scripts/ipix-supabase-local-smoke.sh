@@ -41,7 +41,8 @@ cli() { env -i PATH="$PATH" HOME="$scratch/home" DOCKER_HOST=unix:///var/run/doc
 network_id=""
 cleanup_allowed=false
 cleanup() {
-  local code=$?
+  # The exit status is handed in by the trap (errexit-safe: never read as `$?` here).
+  local code=$1
   trap - EXIT
   if [[ "$cleanup_allowed" == true ]]; then
     # Only this unique, preflight-empty disposable project.
@@ -72,7 +73,7 @@ cleanup() {
   fi
   exit "$code"
 }
-trap cleanup EXIT
+trap 'cleanup $?' EXIT
 [[ "$(cli --version 2>/dev/null)" == 3.2.0 ]] || { echo "Supabase CLI 3.2.0 required." >&2; exit 1; }
 [[ -S /var/run/docker.sock ]] || { echo "Local Docker socket required." >&2; exit 1; }
 existing="$(docker_local ps -a --filter "label=com.supabase.cli.project=$project" --format '{{.Names}}')"

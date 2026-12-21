@@ -25,6 +25,7 @@ New iPix planning documents use a stable two-digit prefix and a descriptive keba
 | 14 | [Roadmap V2 and progress tracker](14-roadmap-v2.md) | Historical delivery snapshot — IPI-1488; Dec 15, 2026, with Dec 16 evidence, Dec 18 addendum and Dec 19 update; Linear authoritative. |
 | 15 | [AI-native dashboards](15-dashboards.md) | Proposed — shared dashboard foundation and fourteen module plans; IPI-1509/1508; [PR #57](https://github.com/amoai-tech/ipix-open/pull/57), source snapshot 2026-12-16. |
 | 16 | [NVIDIA Nemotron for the Planner](16-nvidia-nemotron-plan.md) | Proposed — one NVIDIA model and one fashion workflow first: hosted API settings, model gateway, QA certification, tests and tracker; IPI-1552/1514, PRs #61/#62. Snapshot 2026-12-19. |
+| 17 | [OpenBot v1.3.0 upgrade](17-openbot-v1.3.0-upgrade.md) | Release candidate — folder-by-folder reconciliation, held upstream workflows, evidence, blockers and rollback ([IPI-1548](https://linear.app/amo100/issue/IPI-1548)). |
 
 The owner accepted the dedicated Planner destination `services/ipix-planner/` on 2026-12-07 (IPI-1489). The ADR, engineering rules and Mastra skill record the same decision; implementation, independent review, identity, memory and tool isolation remain separate gates. Keep config/ipix/ canonical and upstream examples unchanged. OpenBot owns its operational database; Supabase owns business records and membership. No approved schema, customer-data transfer or hosted migration is implied by a merged plan.
 
