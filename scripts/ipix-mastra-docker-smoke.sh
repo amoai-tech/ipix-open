@@ -56,11 +56,13 @@ for provider in openai anthropic; do
         if(r.status!==status)throw Error("Unexpected authorization status for "+path);
         if(r.ok){
           const body=await r.json();
-          if(path==="/api/agents" && (Object.keys(body).length!==1 || !Object.hasOwn(body,"openbot")))throw Error("Unexpected agent roster");
+          if(path==="/api/agents" && (Object.keys(body).length!==2 || !Object.hasOwn(body,"openbot") || !Object.hasOwn(body,"production-planner")))throw Error("Unexpected agent roster");
           if(path.endsWith("/capabilities") && body.custom?.["openbot.runGuidance"]?.version!==1)throw Error("Missing guidance contract");
         }
       }
     }
+    const refused=await fetch(base+"/api/agents/production-planner/stream",{method:"POST",headers:{"x-openbot-agent-token":token,"content-type":"application/json"},body:"{}",signal:AbortSignal.timeout(5000)});
+    if(refused.status!==403)throw Error("Planner run was not refused without a customer grant");
     const core=await Bun.file("/app/.mastra/output/node_modules/@mastra/core/package.json").json();
     const cli=await Bun.file("/app/node_modules/mastra/package.json").json();
     if(core.version!==process.env.EXPECTED_CORE || cli.version!==process.env.EXPECTED_CLI)throw Error("Bundled Core or installed CLI version mismatch");
