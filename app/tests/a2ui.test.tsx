@@ -313,18 +313,19 @@ test("a number field writes a number, so a total the Bot computes adds instead o
 });
 
 // IPI-1559: synthetic draft only; no customer data or approval action.
+const looks = [
+  "Ivory linen",
+  "Sand linen",
+  "Olive linen",
+  "Black linen",
+  "Blue linen",
+  "White linen",
+];
+
 function ShootPlan() {
   const runtime = useGenerativeUIRuntime();
   useEffect(() => {
     if (!runtime) return;
-    const looks = [
-      "Ivory linen",
-      "Sand linen",
-      "Olive linen",
-      "Black linen",
-      "Blue linen",
-      "White linen",
-    ];
     runtime.manager.setActiveThread(THREAD);
     runtime.manager.ingest(THREAD, undefined, {
       surfaceId: "shoot-plan",
@@ -430,7 +431,13 @@ test("a synthetic fashion draft renders six looks and recalculates the estimated
   ).toBeTruthy();
   expect(view.getByText("24 requested photos")).toBeTruthy();
   expect(view.getByText("Location: not specified")).toBeTruthy();
-  expect(view.getByRole("table").querySelectorAll("tbody tr")).toHaveLength(6);
+  const rows = view.getByRole("table").querySelectorAll("tbody tr");
+  expect(rows).toHaveLength(6);
+  rows.forEach((row, index) => {
+    const cells = row.querySelectorAll("td");
+    expect(cells[0]?.textContent).toBe(looks[index]);
+    expect(cells[1]?.textContent).toBe("4");
+  });
   expect(view.getByText("Estimated USD 5000")).toBeTruthy();
   const user = userEvent.setup({ document });
   const studio = view.getByRole("spinbutton", { name: "Studio (USD)" });
