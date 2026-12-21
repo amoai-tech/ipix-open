@@ -1,0 +1,14 @@
+docs/ipix/mastra-master-plan.md
+  h_d6ab5cbf015cfa 22,65,90,210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "255510484b0124e73924f17e50d3c6e0d9b5f9ec",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
