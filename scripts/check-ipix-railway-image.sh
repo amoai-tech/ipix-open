@@ -59,6 +59,15 @@ if [[ -f config/openbot-runtime.json ]]; then
         ' <<<"$env_json" >/dev/null
     done
 fi
+# Compare the entire reviewed package, not just the required YAML files.
+expected_files="$(git ls-files -- config/ipix | LC_ALL=C sort)"
+actual_files="$(docker run --rm --pull=never --network none --user apiuser --entrypoint /bin/sh "$image" -ec 'cd /app && find config/ipix -type f' | LC_ALL=C sort)"
+if ! diff -u <(printf '%s\n' "$expected_files") <(printf '%s\n' "$actual_files"); then
+    echo "FAIL: Tenant package files differ from Git" >&2
+    exit 1
+fi
+echo "PASS: Complete tenant package verified"
+
 # Preserve vendor init; verify its API service drops privileges before testing access.
 docker run --rm --pull=never --network none --entrypoint /bin/sh "$image" -ec '
     grep -Fxq "exec s6-setuidgid apiuser /app/bin/openbot server" /etc/s6-overlay/s6-rc.d/api/run
