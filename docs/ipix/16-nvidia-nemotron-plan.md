@@ -16,7 +16,7 @@
 
 Think of it like a new kitchen supplier. We have tasted the ingredients in the test kitchen (local QA runs worked). We have not yet put them on the restaurant menu (signed-in customers on staging), because the front door (customer identity) is not finished.
 
-**Fastest safe path:** verify the native Mastra baseline (T0) alongside PR #61 → fix and certify PR #62 with one bounded live run → wire the OpenBot model gateway into the existing Planner → verify on staging with synthetic data. Customer data waits for the identity gate (IPI-1504/1492).
+**Fastest safe path:** verify the native Mastra baseline (T0) alongside PR #61 → fix and certify PR #62 with one bounded live run → wire the OpenBot model gateway into the Planner's module in the shared `agent-mastra/` instance → verify on staging with synthetic data. Customer data waits for the identity gate (IPI-1504/1492).
 
 ### What was checked for this plan
 
@@ -51,7 +51,7 @@ Think of it like a new kitchen supplier. We have tasted the ingredients in the t
 
 - PR #48 (personal NVIDIA keys, provider picker) — **deferred**. It is about chat for every Bot, not the Planner.
 - No new SDK by default: retain `@ai-sdk/openai` `.chat()` where scoped routing requires it. Evaluate the official compatible provider only for a demonstrated gap; no dependency change without evidence.
-- No new gateway, Railway service, database, memory store or second Planner.
+- No new gateway, database, memory store or second Planner. The one private Mastra service per environment comes from ADR 001 (IPI-1542), not from this plan.
 - No self-hosted NIM. Hosted API parameters are not assumed to match NIM.
 
 ## 2. Core architecture
@@ -189,8 +189,7 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
   ```bash
   cd <authorized-ipi-1514-checkout> || exit 1   # operator verifies the authorized revision first
   # QA_DEADLINE was set once, before T0: QA_DEADLINE=$(( $(date +%s) + 300 ))
-  remaining=$(( ${QA_DEADLINE:?set before T0} - $(date +%s) ))
-  [ "$remaining" -gt 0 ] || { echo "Shared deadline already spent; stop." >&2; exit 1; }
+  : "${QA_DEADLINE:?set before T0}"
   # The env file holds only a 1Password reference, never the key itself.
   umask 077
   qa_env=$(mktemp)
@@ -201,9 +200,12 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
     for v in $(env | cut -d= -f1); do
       case "$v" in PATH|HOME|IPIX_LIVE_QA|NVIDIA_API_KEY) ;; *) unset "$v" 2>/dev/null ;; esac
     done
-    exec timeout --kill-after=5s "${1}s" bun --no-env-file services/ipix-planner/src/mastra/nvidia-live.qa.ts' sh "$remaining"
+    # Count the remaining seconds here, after any 1Password unlock delay.
+    remaining=$(( $1 - $(date +%s) ))
+    [ "$remaining" -gt 0 ] || { echo "Shared deadline already spent; stop." >&2; exit 1; }
+    exec timeout --kill-after=5s "${remaining}s" bun --no-env-file services/ipix-planner/src/mastra/nvidia-live.qa.ts' sh "$QA_DEADLINE"
   ```
-  The child keeps only `PATH`, `HOME`, `IPIX_LIVE_QA` and `NVIDIA_API_KEY`; unrelated provider keys, Supabase or Railway tokens in the parent shell do not reach it. The remaining seconds are passed as an argument, so T2 never gets more time than T0 left. Request counts are still enforced by each script, not by this command. `op run` puts the key in the child's environment, not on the command line, so `ps` cannot show it. The 1Password item path is **NOT VERIFIED**; use the existing item the owner approved.
+  The child keeps only `PATH`, `HOME`, `IPIX_LIVE_QA` and `NVIDIA_API_KEY`; unrelated provider keys, Supabase or Railway tokens in the parent shell do not reach it. The deadline is passed as an argument and the remaining seconds are counted just before the run starts, so T2 never gets more time than T0 left, even if 1Password is slow to unlock. This run certifies the existing QA script in `services/ipix-planner/` (PR #62) before the Planner moves; after T4, repeat certification against the `agent-mastra/` module only with a new authorization. Request counts are still enforced by each script, not by this command. `op run` puts the key in the child's environment, not on the command line, so `ps` cannot show it. The 1Password item path is **NOT VERIFIED**; use the existing item the owner approved.
 - **PASS:** native baseline passes and Planner exit 0; phases A (tool call + exact result + grounded status), B (Stop during tool), C (fresh recovery), D (Stop during active model stream), E (recovery after model Stop) all print PASS; every request HTTP 200; no invalid tool arguments; result recorded with SHA in IPI-1514.
 - **Failure:** 403 → key or model access (check in NVIDIA dashboard, not by retrying). 429 → record retry-after and stop; another paid attempt requires explicit approval. Invalid arguments → fix tool description or profile, never weaken the schema. Any failed authorized attempt → stop and report. No automatic paid reruns.
 
@@ -213,7 +215,7 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
 - **Do:** run the existing `qa-nvidia.test.ts` profiles; use one fixed non-thinking tool profile initially; thinking comparison is deferred unless needed for cancellation certification and within the shared budget. Record temperature, top_p, max_tokens and thinking per phase.
 - **PASS:** zero schema rejections across phases A–E; report invalid arguments separately from transport failures. **Not required:** a benchmark (see §7).
 
-### T4 — Native model gateway in the shared `agent-mastra/` Planner (IPI-1552 step 4) — depends on T1; parallel with T2
+### T4 — Native model gateway in the shared `agent-mastra/` Planner (IPI-1552 step 4) — depends on T1 and the ADR 001 Bun/Node, dependency, alias and Docker compatibility check; parallel with T2
 
 - **Purpose:** the Planner uses OpenBot's NVIDIA connection with no key of its own.
 - **Current / gap:** gaps 1–3 in §1. `PlannerGrant.gateway` (`services/ipix-planner/src/mastra/index.ts:34`) and `resolveGatewayEndpoint` (`:386`) already exist in the migration source — migrate and reuse them rather than rewrite.
@@ -269,7 +271,7 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
 
 ### Success checklist
 
-- [ ] Frozen dependency installation passes (root and `services/ipix-planner`).
+- [ ] Frozen dependency installation passes (root, `agent-mastra/`, and `services/ipix-planner` while PR #61/#62 certify there).
 - [ ] TypeScript, lint and build pass.
 - [ ] Core Mastra regression tests pass.
 - [ ] Required GitHub CI and Codacy pass.
@@ -306,7 +308,7 @@ Order: deterministic tests → one bounded live NVIDIA run → authenticated sta
 | T2/T3 NVIDIA certification | IPI-1514 | [#62](https://github.com/amoai-tech/ipix-open/pull/62) | Stacked on #61 |
 | T4 model gateway | IPI-1552 step 4 | none yet | One PR from the IPI-1552 worktree |
 | T5 identity and isolation | IPI-1504, IPI-1492, IPI-1494, IPI-1505 | [#15](https://github.com/amoai-tech/ipix-open/pull/15), [#16](https://github.com/amoai-tech/ipix-open/pull/16) | Existing plans |
-| T6 staging | IPI-1542, IPI-1497 | — | Existing Railway service |
+| T6 staging | IPI-1542, IPI-1497 | — | The private Mastra service planned in ADR 001 (IPI-1542) |
 | T7 approval/save | IPI-1495, IPI-1551 | — | Existing migrations |
 | Deferred | IPI-1535 | [#48](https://github.com/amoai-tech/ipix-open/pull/48) | Has conflicts; leave |
 
