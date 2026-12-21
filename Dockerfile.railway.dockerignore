@@ -1,8 +1,6 @@
 # Only reviewed tenant package files enter the build context.
 *
 !Dockerfile.railway
-!config/
-!config/ipix/
 !config/ipix/README.md
 !config/ipix/agents.yaml
 !config/ipix/agents/README.md
