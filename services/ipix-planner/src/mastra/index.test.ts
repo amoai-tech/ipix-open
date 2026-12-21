@@ -487,6 +487,11 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
     );
     expect(events.join(" ")).toContain("RUN_FINISHED");
     const failureAfterTool: string[] = [];
+    const failureAfterToolEvents: {
+      type: string;
+      toolCallId?: string;
+      content?: unknown;
+    }[] = [];
     let failedAfterTool = false;
     try {
       await agent.runAgent(
@@ -494,6 +499,7 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
         {
           onEvent: ({ event }) => {
             failureAfterTool.push(event.type);
+            failureAfterToolEvents.push(event);
           },
         },
       );
@@ -518,6 +524,24 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
     );
     expect(prompts).toHaveLength(6);
     expect(reads).toBe(2);
+    // Recovery must carry the failed run's tool result into both later requests exactly once, unchanged.
+    const emitted = failureAfterToolEvents.find(
+      (e) => e.type === "TOOL_CALL_RESULT",
+    );
+    const asValue = (v: unknown) => (typeof v === "string" ? JSON.parse(v) : v);
+    for (const request of [prompts[4], prompts[5]]) {
+      const carried = (
+        JSON.parse(request) as {
+          role: string;
+          tool_call_id?: string;
+          content?: unknown;
+        }[]
+      ).filter(
+        (m) => m.role === "tool" && m.tool_call_id === emitted?.toolCallId,
+      );
+      expect(carried).toHaveLength(1);
+      expect(asValue(carried[0].content)).toEqual(asValue(emitted?.content));
+    }
     expect(recoveredEvents).toContain("RUN_FINISHED");
     expect(recoveredEvents).not.toContain("RUN_ERROR");
     // Require an actual gateway disconnect, not just a client-side final event.
