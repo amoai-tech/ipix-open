@@ -148,9 +148,10 @@ const sent = (trajectoryId: string) =>
   gateway.events(trajectoryId).map((entry) => entry.raw as CapturedEvent);
 const names = (trajectoryId: string) =>
   sent(trajectoryId).map((event) => event.name);
-// Only the Recorder's generated recording.started metadata can collide with the PIN.
+// This PIN test does not restart or roll over recordings. Exclude only the
+// generated recordingId on recording.started, which can contain the PIN by chance.
 // Never recursively exclude page-controlled keys with the same name.
-function withoutGeneratedIds(events: CapturedEvent[]): unknown {
+function withoutRecordingId(events: CapturedEvent[]): unknown {
   return events.map((event) => {
     if (
       event.name !== "recording.started" ||
@@ -176,17 +177,30 @@ test("PIN scan ignores generated recording UUID but not captured content", () =>
     timestamp: 1,
     value: { recordingId: "d306fa0c-4482-4815-addf-f802377cf1ba" },
   };
-  expect(JSON.stringify(withoutGeneratedIds([event]))).not.toContain("4815");
+  expect(JSON.stringify(withoutRecordingId([event]))).not.toContain("4815");
   expect(
     JSON.stringify(
-      withoutGeneratedIds([
+      withoutRecordingId([
+        {
+          ...event,
+          value: {
+            recordingId: "d306fa0c-4482-4815-addf-f802377cf1ba",
+            previousTrajectoryId: "d306fa0c-4482-4815-addf-f802377cf1ba",
+          },
+        },
+      ]),
+    ),
+  ).toContain("4815");
+  expect(
+    JSON.stringify(
+      withoutRecordingId([
         { ...event, name: "page", value: { nested: { recordingId: "4815" } } },
       ]),
     ),
   ).toContain("4815");
   expect(
     JSON.stringify(
-      withoutGeneratedIds([{ ...event, value: { recordingId: "4815" } }]),
+      withoutRecordingId([{ ...event, value: { recordingId: "4815" } }]),
     ),
   ).toContain("4815");
 });
@@ -1421,7 +1435,7 @@ test("a phrase passed in is masked as the Recorder's own are: a value typed into
     "[redacted]",
   ]);
   expect(JSON.stringify(sent(trajectoryId))).not.toContain("Kestrel99");
-  expect(JSON.stringify(withoutGeneratedIds(sent(trajectoryId)))).not.toContain(
+  expect(JSON.stringify(withoutRecordingId(sent(trajectoryId)))).not.toContain(
     "4815",
   );
 }, 15_000);
