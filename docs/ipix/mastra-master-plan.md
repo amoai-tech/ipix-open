@@ -19,7 +19,7 @@ flowchart TD
  E --> H[Approved commerce and publishing providers]
 ```
 
-Follow [engineering rules](engineering-rules.md). Production Planner destination: `services/ipix-planner/` (IPI-1489). Generic `agent-mastra/` is reference only. Distribution: `config/ipix/`. Railway hosts existing services. Legacy iPix is migration reference only. No second Planner, runtime, memory system, approval registry or storage service without demonstrated need.
+Follow [engineering rules](engineering-rules.md). Target: native shared `agent-mastra/` (IPI-1489, PR #83 pending merge). Existing `services/ipix-planner/` is migration source and temporary rollback only. Distribution: `config/ipix/`. Plan separate Railway project ipix-openbot-v2, modeled on [MDE](https://railway.com/project/d456d918-b057-4685-ac5a-6f584ccf8ac5), with one OpenBot and one private Mastra per isolated environment. IPI-1542 owns infrastructure; IPI-1552 owns migration. No provisioning or cutover until separately approved. Legacy iPix is migration reference only. No second Planner, runtime, memory system, approval registry or storage service without demonstrated need.
 
 ## Core, MVP and Advanced
 
@@ -62,7 +62,7 @@ Core: persistent conversation and workflow state. MVP: approved brand documents,
 | Step | Priority | Outcome | Destination to inspect | PASS / STOP |
 |---|---|---|---|---|
 | 1 | P0 | Reconcile IPI-1548 and existing PRs | lockfile, manifests, AGENTS.md | Exact versions and compatible CI; stop on mismatch |
-| 2 | P0 | Native Planner registration and guidance | services/ipix-planner/, existing adapter; agent-mastra/ reference only | Role and tool guidance once per run including continuation; stop on duplication |
+| 2 | P0 | Native Planner registration and guidance | agent-mastra/ native registry and adapter; migrate verified Planner logic/tests | Role and tool guidance exactly once per model request including continuation; stop on duplication |
 | 3 | P0 | Trusted identity and tenancy | existing auth, domain APIs, RLS | Org A/B denial; stop on leakage |
 | 4 | P0 | Streaming and persistent history | existing adapter and storage | refresh, restart, cancellation; stop on loss |
 | 5 | P0 | Real typed tools and structured plan | existing Planner tools and agents | grounded data and schema validation; stop on fake facts |
@@ -87,7 +87,7 @@ Before implementation read live Linear, AGENTS.md, engineering rules, relevant s
 |---|---|
 | https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md | Preserve native boundaries |
 | https://github.com/CopilotKit/OpenBot/blob/main/docs/deployment.md | Compare Railway deployment |
-| https://github.com/CopilotKit/OpenBot/tree/main/agent-mastra | REFERENCE ONLY for private Planner |
+| https://github.com/CopilotKit/OpenBot/tree/main/agent-mastra | ADAPT native shared registry and HTTP server; pin compatible source |
 | https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md | Verify guidance once per run and continuation; upstream identifies @ag-ui/mastra 2.1.0 as first run-guidance release, not an iPix version pin |
 | https://github.com/CopilotKit/OpenBot/releases | Verify compatible release |
 | https://github.com/ag-ui-protocol/ag-ui/tree/main/integrations/mastra/typescript | Inspect adapter receiver |
@@ -207,4 +207,4 @@ Before implementation read live Linear, AGENTS.md, engineering rules, relevant s
 
 ## Evidence and limitations
 
-Current GitHub engineering rules confirm the private Planner destination. Public upstream agent-framework documentation and Mastra example/template directory listings were inspected during planning. Mastra Docs retrieval confirmed native tool suspension and background task resumption. Individual links and exact example commits are not all validated. Live Linear reconciliation, local worktrees, installed versions, Supabase schema and Railway runtime remain unverified. Before marking implementation tasks Ready, map existing Linear issues to the steps above, pin exact references and identify missing acceptance evidence. Older PRDs are business references, not current runtime architecture. This documentation does not implement or deploy functionality. Proposed decisions: Planner-first, specialist roles before separate agents, defer publishing and harness until verified need.
+Current main engineering rules still name the old destination; IPI-1489 PR #83 corrects them. This plan follows the owner-directed target, pending merge. Public upstream agent-framework documentation and Mastra example/template directory listings were inspected during planning. Mastra Docs retrieval confirmed native tool suspension and background task resumption. Individual links and exact example commits are not all validated. Live Linear reconciliation, local worktrees, installed versions, Supabase schema and Railway runtime remain unverified. Before marking implementation tasks Ready, map existing Linear issues to the steps above, pin exact references and identify missing acceptance evidence. Older PRDs are business references, not current runtime architecture. This documentation does not implement or deploy functionality. Proposed decisions: Planner-first, specialist roles before separate agents, defer publishing and harness until verified need.
