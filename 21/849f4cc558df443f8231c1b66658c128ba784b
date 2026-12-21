@@ -1,0 +1,14 @@
+docs/ipix/16-nvidia-nemotron-plan.md
+  h_d6ab5cbf015cfa 1,3,5,7,9-13,16-23,26,28-32,34,36-41,43,45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "21849f4cc558df443f8231c1b66658c128ba784b",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
