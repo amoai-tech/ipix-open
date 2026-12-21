@@ -478,7 +478,7 @@ function installImageIdentityDockerFixture(cwd: string) {
   chmodSync(docker, 0o755);
 }
 
-function createImageIdentityFixture(cwd: string) {
+function createImageIdentityFixture(cwd: string, env: Record<string, string>) {
   mkdirSync(join(cwd, "config"));
   const pinPath = join(cwd, "config/openbot-runtime.json");
   const vendor = `ghcr.io/copilotkit/openbot@sha256:${"a".repeat(64)}`;
@@ -494,7 +494,7 @@ function createImageIdentityFixture(cwd: string) {
   writeFileSync(join(cwd, "config/ipix/brand.yaml"), "name: fixture\n");
   writeFileSync(join(cwd, "image-files.txt"), "config/ipix/brand.yaml\n");
   const git = (args: string[]) => {
-    const result = Bun.spawnSync(["git", ...args], { cwd });
+    const result = Bun.spawnSync(["git", ...args], { cwd, env });
     expect(result.exitCode).toBe(0);
   };
   git(["init", "-q"]);
@@ -548,7 +548,7 @@ function invalidManifestImageEnvironments(
 
 test("image smoke independently validates original and branded image identity", () => {
   withFixture("ipix-image-identity-", (cwd, env) => {
-    const { pinPath, vendor, commit } = createImageIdentityFixture(cwd);
+    const { pinPath, vendor, commit } = createImageIdentityFixture(cwd, env);
     const neutral = [
       "OPENBOT_BUILD_DISTRIBUTION_ID=CopilotKit/OpenBot",
       "OPENBOT_BUILD_REPOSITORY=CopilotKit/OpenBot",
