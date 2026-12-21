@@ -345,7 +345,7 @@ Order: deterministic tests → one bounded live NVIDIA run → authenticated sta
 | Live tool call + continuation | **PASS** (earlier), latest **FAIL** | IPI-1514 phases A–C; later phase C/D failures |
 | Stop during active model stream | **FAIL** (latest) | IPI-1514 phase D |
 | Model gateway in Planner | **NOT STARTED** | gap 2 |
-| Retry processor | **PASS (LOCAL, code read)** | in `services/ipix-planner` since PR #61; migrate in T4 |
+| Retry processor | **DONE (code present, LOCAL code read); behaviour NOT VERIFIED** | setting in `services/ipix-planner` since PR #61; migrate unchanged in T4 and observe zero retries in T6 |
 | Trusted identity | **BLOCKED** | IPI-1504 Todo; IPI-1552 STOP |
 | Tenant isolation | **BLOCKED** | depends on identity |
 | Staging deploy at main | **PASS** | Railway SUCCESS `b5c87f2af` |
@@ -373,6 +373,6 @@ Order: deterministic tests → one bounded live NVIDIA run → authenticated sta
 1. **Today:** T0 native registry/transport baseline and fix PR #62 — the temperature fix is done (see checkpoint); remaining: the two Autosana threads, valid Codacy findings (T2). Small, local, no live cost.
 2. **In parallel:** let PR #61 finish browser CI and ask for approval of its exact head (T1).
 3. **Then:** one separately authorized shared-budget native/Planner NVIDIA certification on the fixed #62 head and record the result in IPI-1514.
-4. **Next PR:** model gateway + retry processor in the Planner's module in the shared `agent-mastra/` Mastra instance (T4, per the 2026-12-21 ADR correction), while identity (T5) continues in its own tasks.
+4. **Next PR:** model gateway, plus the existing retry processor migrated unchanged (no duplicate), in the Planner's module in the shared `agent-mastra/` Mastra instance (T4, per the 2026-12-21 ADR correction), while identity (T5) continues in its own tasks.
 
 No merge, deployment, production variable change, migration or paid inference is authorized by this documentation revision.
