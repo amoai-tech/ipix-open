@@ -1,0 +1,20 @@
+docs/ipix/README.md
+  h_d6ab5cbf015cfa 29
+docs/ipix/adr/001-migrate-ipix-into-openbot.md
+  h_d6ab5cbf015cfa 20-25
+docs/ipix/engineering-rules.md
+  h_d6ab5cbf015cfa 21
+docs/ipix/mastra-upgrades.md
+  h_d6ab5cbf015cfa 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac04925d0b9c1b7ddc7166cef0d6d7caa37b9113",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
