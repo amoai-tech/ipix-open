@@ -1,0 +1,25 @@
+.claude/skills/README-ipix.md
+  s_0a6a2d89cf12bd::t_df4997c11e631b 12
+.claude/skills/evals/critical-routing.json
+  s_0a6a2d89cf12bd::t_18f70a289dfd18 9-10
+.claude/skills/mastra/references/planner-migration.md
+  s_0a6a2d89cf12bd::t_205bcae190bb33 3,8,16
+tests/ipix-skill-contract.test.ts
+  s_0a6a2d89cf12bd::t_4bd478ea711ba9 97-102,162,164-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "77ce007711ce2f650954a251a5480e255a7449de",
+  "prompts": {},
+  "sessions": {
+    "s_0a6a2d89cf12bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f0a3527-9ef8-49ba-be3f-7f02a8b5c387",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
