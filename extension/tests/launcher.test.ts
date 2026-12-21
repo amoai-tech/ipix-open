@@ -148,18 +148,48 @@ const sent = (trajectoryId: string) =>
   gateway.events(trajectoryId).map((entry) => entry.raw as CapturedEvent);
 const names = (trajectoryId: string) =>
   sent(trajectoryId).map((event) => event.name);
-// These two generated identifiers can contain a four-digit PIN by chance.
-// Keep checking every other field for the secret.
-const generatedEventIds = new Set(["recordingId", "trajectoryId"]);
-function withoutGeneratedIds(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(withoutGeneratedIds);
-  if (typeof value !== "object" || value === null) return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key]) => !generatedEventIds.has(key))
-      .map(([key, item]) => [key, withoutGeneratedIds(item)]),
-  );
+// Only the Recorder's generated recording.started metadata can collide with the PIN.
+// Never recursively exclude page-controlled keys with the same name.
+function withoutGeneratedIds(events: CapturedEvent[]): unknown {
+  return events.map((event) => {
+    if (
+      event.name !== "recording.started" ||
+      !event.value ||
+      typeof event.value !== "object" ||
+      Array.isArray(event.value)
+    )
+      return event;
+    const { recordingId, ...value } = event.value;
+    if (
+      typeof recordingId !== "string" ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(recordingId)
+    )
+      return event;
+    return { ...event, value };
+  });
 }
+
+test("PIN scan ignores generated recording UUID but not captured content", () => {
+  const event: CapturedEvent = {
+    type: "CUSTOM",
+    name: "recording.started",
+    timestamp: 1,
+    value: { recordingId: "d306fa0c-4482-4815-addf-f802377cf1ba" },
+  };
+  expect(JSON.stringify(withoutGeneratedIds([event]))).not.toContain("4815");
+  expect(
+    JSON.stringify(
+      withoutGeneratedIds([
+        { ...event, name: "page", value: { nested: { recordingId: "4815" } } },
+      ]),
+    ),
+  ).toContain("4815");
+  expect(
+    JSON.stringify(
+      withoutGeneratedIds([{ ...event, value: { recordingId: "4815" } }]),
+    ),
+  ).toContain("4815");
+});
 
 // ---- Time, and the two contexts ---------------------------------------------------------------
 
