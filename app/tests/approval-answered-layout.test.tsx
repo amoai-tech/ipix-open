@@ -1,10 +1,14 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect } from "bun:test";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DECLINED_BY_PERSON } from "@openbot/shared/approval-outcomes";
 import type { Browser, BrowserType, Page, Route } from "playwright-core";
 import { compile } from "tailwindcss";
 import { approvalInboxResponse, approvalWriteResponse } from "./approvals-api";
+import { BROWSER_TEARDOWN_MS } from "./browser-teardown";
+import { test } from "./renderer-crash";
+import { expectSettled } from "../../tests/support/settled-read";
+import { browserBuild } from "./browser-bundle";
 
 /**
  * An approval the person answered stays in the conversation, in a real browser, live and after a
@@ -37,7 +41,7 @@ const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";
 
 async function bundle(): Promise<string> {
-  const built = await Bun.build({
+  const built = await browserBuild({
     entrypoints: [
       join(import.meta.dir, "approval-answered-layout.fixture.tsx"),
     ],
@@ -277,7 +281,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   for (const browser of browsers.values()) await browser.close();
-});
+}, BROWSER_TEARDOWN_MS);
 
 type Window = { width: number; height: number };
 
@@ -295,7 +299,7 @@ async function open(
     reducedMotion: "reduce",
   });
   page.on("pageerror", (error) => console.error(error));
-  const figtree = join(packageDir("@fontsource-variable/figtree"), "files");
+  const inter = join(packageDir("@fontsource-variable/inter"), "files");
   await page.route(`${ORIGIN}/**`, async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -306,7 +310,7 @@ async function open(
         contentType: "application/json",
         body: JSON.stringify(server.messages),
       });
-    const font = join(figtree, path.split("/").pop() ?? "");
+    const font = join(inter, path.split("/").pop() ?? "");
     if (path.startsWith("/files/") && existsSync(font))
       return route.fulfill({ path: font });
     if (path.startsWith("/api/")) {
@@ -376,11 +380,15 @@ async function shoot(page: Page, name: string) {
   await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true });
 }
 
-/** The folded line an answer left, found by the words it starts with. */
+/**
+ * The folded line an answer left, found by the words its own summary starts with. An answered
+ * approval is never folded into its turn's work line: allowed or refused, it stays a line of its own,
+ * in view (`waitsOnThePerson`, tasks/turn-work.ts), as its card stayed through every resume.
+ */
 const answerLine = (page: Page, said: string) =>
-  page.locator("details.tool-line", {
-    has: page.locator("summary", { hasText: `${said}:` }),
-  });
+  page
+    .locator("details.tool-line > summary", { hasText: `${said}:` })
+    .locator("..");
 
 async function answer(page: Page, choice: "Allow once" | "Deny") {
   const card = page.getByRole("region", { name: "Waiting for your approval" });
@@ -394,7 +402,7 @@ async function scrollsSideways(page: Page) {
 
 /** One line: the answer and what it was about, never wrapped. */
 async function oneLine(page: Page, said: string) {
-  const box = await answerLine(page, said).locator("summary").boundingBox();
+  const box = await answerLine(page, said).locator("> summary").boundingBox();
   return (box?.height ?? 99) <= 28;
 }
 
@@ -433,13 +441,14 @@ describe.skipIf(!asked)("an answered approval in a conversation", () => {
             await styled(page);
             await shoot(page, `answered-2-allowed-live-${name}`);
             expect(await oneLine(page, "Allowed once")).toBe(true);
-            expect(
-              await answerLine(page, "Allowed once")
-                .locator("summary")
+            await expectSettled(() =>
+              answerLine(page, "Allowed once")
+                .locator("> summary")
                 .textContent(),
             ).toContain("Create event on Google Calendar");
 
-            // The server carried it on, and the Bot asked again. Reloaded: the answer is still there.
+            // The server carried it on, and the Bot asked again. Reloaded: the answer is still there,
+            // a line of its own, in view.
             carriedOn(server);
             server.messages = [
               ASKED_INVITE,
@@ -468,7 +477,8 @@ describe.skipIf(!asked)("an answered approval in a conversation", () => {
             await styled(page);
             await shoot(page, `answered-4-denied-live-${name}`);
 
-            // Reloaded once more, as a past conversation is opened: both answers, folded.
+            // Reloaded once more, as a past conversation is opened. The denial and the allowance each
+            // stay a line of their own, closed, one line, as they were answered.
             carriedOn(server);
             server.messages = [...server.messages, ...DENIED];
             await page.close();
@@ -477,21 +487,25 @@ describe.skipIf(!asked)("an answered approval in a conversation", () => {
             await page.getByText("because you declined").waitFor();
             await styled(page);
             await shoot(page, `answered-5-reloaded-${name}`);
-            for (const said of ["Allowed once", "Denied"]) {
-              const line = answerLine(page, said);
-              expect(await line.isVisible()).toBe(true);
-              expect(
-                await line.evaluate(
-                  (element) => (element as HTMLDetailsElement).open,
-                ),
-              ).toBe(false);
-              expect(await oneLine(page, said)).toBe(true);
-            }
-            expect(
-              await answerLine(page, "Denied").locator("summary").textContent(),
+            const closed = (line: ReturnType<typeof answerLine>) =>
+              line.evaluate((element) => (element as HTMLDetailsElement).open);
+            const denied = answerLine(page, "Denied");
+            await expectSettled(() => denied.isVisible()).toBe(true);
+            expect(await closed(denied)).toBe(false);
+            expect(await oneLine(page, "Denied")).toBe(true);
+            const allowed = answerLine(page, "Allowed once");
+            await allowed.waitFor({ timeout: 15_000 });
+            await expectSettled(() => allowed.isVisible()).toBe(true);
+            expect(await closed(allowed)).toBe(false);
+            expect(await oneLine(page, "Allowed once")).toBe(true);
+            await expectSettled(() =>
+              allowed.locator("> summary").textContent(),
+            ).toContain("Create event on Google Calendar");
+            await expectSettled(() =>
+              answerLine(page, "Denied").locator("> summary").textContent(),
             ).toContain("Click on shop.example");
-            expect(
-              await page
+            await expectSettled(() =>
+              page
                 .getByRole("region", { name: "Waiting for your approval" })
                 .count(),
             ).toBe(0);
@@ -502,8 +516,8 @@ describe.skipIf(!asked)("an answered approval in a conversation", () => {
             const opened = answerLine(page, "Denied").locator(
               '[data-slot="decision-card"]',
             );
-            expect(await opened.isVisible()).toBe(true);
-            expect(await opened.textContent()).toContain(
+            await expectSettled(() => opened.isVisible()).toBe(true);
+            await expectSettled(() => opened.textContent()).toContain(
               "Paying for something asks you first.",
             );
             const box = await opened.boundingBox();

@@ -38,6 +38,7 @@ import {
 } from "./support/chrome-fake";
 import { type FakeGateway, startFakeGateway } from "./support/fake-gateway";
 import { fakeMicrophone, fakeSpeech } from "./support/fake-speech";
+import { until } from "./support/until";
 
 const EXTENSION_ID = "test";
 const ada = { id: "p1", name: "Ada", email: "ada@example.test" };
@@ -57,13 +58,6 @@ let saved: Globals = {};
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const settle = () => sleep(20);
-async function until(check: () => boolean | Promise<boolean>, label: string) {
-  const deadline = Date.now() + 8_000;
-  while (!(await check())) {
-    if (Date.now() > deadline) throw new Error(`Timed out waiting: ${label}`);
-    await sleep(5);
-  }
-}
 
 // ---- The fake OpenBot and Intelligence --------------------------------------------------------
 
@@ -154,6 +148,62 @@ const sent = (trajectoryId: string) =>
   gateway.events(trajectoryId).map((entry) => entry.raw as CapturedEvent);
 const names = (trajectoryId: string) =>
   sent(trajectoryId).map((event) => event.name);
+// This PIN test does not restart or roll over recordings. Exclude only the
+// generated recordingId on recording.started, which can contain the PIN by chance.
+// Never recursively exclude page-controlled keys with the same name.
+function withoutRecordingId(events: CapturedEvent[]): unknown {
+  return events.map((event) => {
+    if (
+      event.name !== "recording.started" ||
+      !event.value ||
+      typeof event.value !== "object" ||
+      Array.isArray(event.value)
+    )
+      return event;
+    const { recordingId, ...value } = event.value;
+    if (
+      typeof recordingId !== "string" ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(recordingId)
+    )
+      return event;
+    return { ...event, value };
+  });
+}
+
+test("PIN scan ignores generated recording UUID but not captured content", () => {
+  const event: CapturedEvent = {
+    type: "CUSTOM",
+    name: "recording.started",
+    timestamp: 1,
+    value: { recordingId: "d306fa0c-4482-4815-addf-f802377cf1ba" },
+  };
+  expect(JSON.stringify(withoutRecordingId([event]))).not.toContain("4815");
+  expect(
+    JSON.stringify(
+      withoutRecordingId([
+        {
+          ...event,
+          value: {
+            recordingId: "d306fa0c-4482-4815-addf-f802377cf1ba",
+            previousTrajectoryId: "d306fa0c-4482-4815-addf-f802377cf1ba",
+          },
+        },
+      ]),
+    ),
+  ).toContain("4815");
+  expect(
+    JSON.stringify(
+      withoutRecordingId([
+        { ...event, name: "page", value: { nested: { recordingId: "4815" } } },
+      ]),
+    ),
+  ).toContain("4815");
+  expect(
+    JSON.stringify(
+      withoutRecordingId([{ ...event, value: { recordingId: "4815" } }]),
+    ),
+  ).toContain("4815");
+});
 
 // ---- Time, and the two contexts ---------------------------------------------------------------
 
@@ -1385,7 +1435,9 @@ test("a phrase passed in is masked as the Recorder's own are: a value typed into
     "[redacted]",
   ]);
   expect(JSON.stringify(sent(trajectoryId))).not.toContain("Kestrel99");
-  expect(JSON.stringify(sent(trajectoryId))).not.toContain("4815");
+  expect(JSON.stringify(withoutRecordingId(sent(trajectoryId)))).not.toContain(
+    "4815",
+  );
 }, 15_000);
 
 test("narrate is refused while nothing records, in a browser that hears its own voice, and for a phrase that is not one", async () => {

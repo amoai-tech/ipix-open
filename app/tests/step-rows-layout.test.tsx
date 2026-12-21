@@ -3,8 +3,11 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Browser, BrowserType, Page } from "playwright-core";
 import { compile } from "tailwindcss";
+import { BROWSER_TEARDOWN_MS } from "./browser-teardown";
 import { marksPlugin } from "./marks-plugin";
 import { test } from "./renderer-crash";
+import { expectSettled } from "../../tests/support/settled-read";
+import { browserBuild } from "./browser-bundle";
 
 /**
  * A Bot's step lines sit in the conversation as their neighbours do, running or done.
@@ -47,24 +50,26 @@ const WINDOWS = [
   { width: 1440, height: 900 },
 ];
 type Theme = (typeof THEMES)[number];
-type State = "running" | "done";
+type State = "running" | "done" | "tool-then-app";
 
-/** The folded line of the search and the two pages read beside it. */
-const FOLDED = "Searched the web and read 2 pages";
-const COMPLETED = "Worked through 3 steps";
+/** The folded line of the search and the page read beside it, before the Bot's words. */
+const RESEARCHED = "Worked through 2 steps";
+/**
+ * The line of the page read on its own, after the Bot's words, once it was read. What a Bot writes
+ * is never folded away: only its steps fold, each run of them between its words a line of its own,
+ * where it ran (`foldTurnWork`, tasks/turn-work.ts).
+ */
+const COMPLETED = "Worked through 1 step";
 /** The page read on its own. */
 const SINGLE = "Read web pages";
-
-function singleLine(page: Page) {
-  return page
-    .locator("[data-transcript-column] span:not(li span)", {
-      hasText: new RegExp(`^${SINGLE}$`),
-    })
-    .first();
-}
+/**
+ * The turn that looked for a tool, then listed events on Google Calendar. Said after the app's
+ * name, so in lower case: "Google Calendar  worked through 2 steps".
+ */
+const ON_ONE_APP = "worked through 2 steps";
 
 async function bundle(): Promise<string> {
-  const built = await Bun.build({
+  const built = await browserBuild({
     entrypoints: [join(import.meta.dir, "step-rows-layout.fixture.tsx")],
     target: "browser",
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
@@ -139,7 +144,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   for (const browser of browsers.values()) await browser.close();
-});
+}, BROWSER_TEARDOWN_MS);
 
 async function open(
   engine: string,
@@ -155,12 +160,12 @@ async function open(
     reducedMotion: "reduce",
   });
   page.on("pageerror", (error) => console.error(error));
-  const figtree = join(packageDir("@fontsource-variable/figtree"), "files");
+  const inter = join(packageDir("@fontsource-variable/inter"), "files");
   await page.route(`${ORIGIN}/**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/steps.js")
       return route.fulfill({ contentType: "text/javascript", body: script });
-    const font = join(figtree, path.split("/").pop() ?? "");
+    const font = join(inter, path.split("/").pop() ?? "");
     if (path.startsWith("/files/") && existsSync(font))
       return route.fulfill({ path: font });
     if (path.startsWith("/api/")) return route.fulfill({ status: 404 });
@@ -171,15 +176,15 @@ async function open(
   });
   await page.goto(`${ORIGIN}/?state=${state}`);
   if (state === "running") {
-    // The single line itself, beside the Bot's narration.
-    await singleLine(page).waitFor();
+    // The page still being read, as the turn's newest line, running.
+    await page
+      .locator('[data-slot="worked-for"] summary', { hasText: SINGLE })
+      .waitFor({ timeout: 15_000 });
   } else {
-    await page.getByText(COMPLETED, { exact: true }).waitFor();
+    await page
+      .getByText(state === "done" ? COMPLETED : ON_ONE_APP, { exact: true })
+      .waitFor();
   }
-  await page
-    .getByText("press release", { exact: false })
-    .first()
-    .waitFor({ timeout: 15_000 });
   await style(page);
   await page.evaluate(() => document.fonts.ready);
   await still(page);
@@ -211,78 +216,64 @@ async function style(page: Page) {
   await page.addStyleTag({ content: await stylesheet([...new Set(classes)]) });
 }
 
-/** A step line by its words: where its words start, and the icon drawn before them. */
-function line(page: Page, label: string) {
-  return page.evaluate((label) => {
-    // A line's own words, not a row of the same name inside what a folded line opens to.
-    const words = [...document.querySelectorAll("span")].find(
-      (span) =>
-        span.childElementCount === 0 &&
-        span.textContent === label &&
-        span.closest("li") === null,
-    );
-    if (!words) throw new Error(`no line reading "${label}"`);
-    const box = words.getBoundingClientRect();
-    // The line's own text: its icon, if it has one, and its words.
-    const icon = words.parentElement?.querySelector("svg") ?? null;
-    const tile = icon?.parentElement ?? null;
-    const rounded = (rect: DOMRect) => [
-      Math.round(rect.width),
-      Math.round(rect.height),
-    ];
-    const look = (element: Element | null) => {
-      if (!element) return null;
-      const style = getComputedStyle(element);
-      return {
-        size: rounded(element.getBoundingClientRect()),
-        colour: style.color,
-        background: style.backgroundColor,
-        radius: style.borderRadius,
+/**
+ * A step line by its words: where its words start, and the icon drawn before them. A line of its
+ * own by default; `inList`, a row of the same name inside what a folded line opens to.
+ */
+function line(page: Page, label: string, inList = false) {
+  return page.evaluate(
+    ([label, inList]) => {
+      const words = [...document.querySelectorAll("span")].find(
+        (span) =>
+          span.childElementCount === 0 &&
+          span.textContent === label &&
+          (span.closest("li") !== null) === inList,
+      );
+      if (!words) throw new Error(`no line reading "${label}"`);
+      const box = words.getBoundingClientRect();
+      // The line's own text: its icon, if it has one, and its words.
+      const icon = words.parentElement?.querySelector("svg") ?? null;
+      const tile = icon?.parentElement ?? null;
+      const rounded = (rect: DOMRect) => [
+        Math.round(rect.width),
+        Math.round(rect.height),
+      ];
+      const look = (element: Element | null) => {
+        if (!element) return null;
+        const style = getComputedStyle(element);
+        return {
+          size: rounded(element.getBoundingClientRect()),
+          colour: style.color,
+          background: style.backgroundColor,
+          radius: style.borderRadius,
+        };
       };
-    };
-    return {
-      // Where the line's first icon starts: a folded line of two kinds has two, so its words start later.
-      iconLeft: tile ? Math.round(tile.getBoundingClientRect().left) : null,
-      top: box.top,
-      icon: look(icon),
-      tile: look(tile),
-      // The icon's centre against the words' centre: lined up on the line.
-      iconOffCentre: icon
-        ? Math.round(
-            icon.getBoundingClientRect().top +
-              icon.getBoundingClientRect().height / 2 -
-              (box.top + box.height / 2),
-          )
-        : null,
-      // From the last of the line's icons (a folded line overlaps one per kind) to its words.
-      wordsFromIcon:
-        icon && words.previousElementSibling
+      return {
+        // Where the line's first icon starts: a folded line of two kinds has two, so its words start later.
+        iconLeft: tile ? Math.round(tile.getBoundingClientRect().left) : null,
+        top: box.top,
+        icon: look(icon),
+        tile: look(tile),
+        // The icon's centre against the words' centre: lined up on the line.
+        iconOffCentre: icon
           ? Math.round(
-              box.left -
-                words.previousElementSibling.getBoundingClientRect().right,
+              icon.getBoundingClientRect().top +
+                icon.getBoundingClientRect().height / 2 -
+                (box.top + box.height / 2),
             )
           : null,
-    };
-  }, label);
-}
-
-/** From the foot of the Bot's line on the way to the top of the single page's line. */
-function gapAboveSingle(page: Page) {
-  return page.evaluate((label) => {
-    const said = document.querySelector('[data-message-id="on-the-way"]');
-    const lastWords = [...(said?.querySelectorAll("p") ?? [])].at(-1);
-    const words = [...document.querySelectorAll("span")].find(
-      (span) =>
-        span.childElementCount === 0 &&
-        span.textContent === label &&
-        span.closest("li") === null,
-    );
-    if (!lastWords || !words) throw new Error("no line on the way, or no step");
-    return Math.round(
-      words.getBoundingClientRect().top -
-        lastWords.getBoundingClientRect().bottom,
-    );
-  }, SINGLE);
+        // From the last of the line's icons (a folded line overlaps one per kind) to its words.
+        wordsFromIcon:
+          icon && words.previousElementSibling
+            ? Math.round(
+                box.left -
+                  words.previousElementSibling.getBoundingClientRect().right,
+              )
+            : null,
+      };
+    },
+    [label, inList] as const,
+  );
 }
 
 describe.skipIf(!asked)("a Bot's step lines among its words", () => {
@@ -291,7 +282,7 @@ describe.skipIf(!asked)("a Bot's step lines among its words", () => {
       for (const window of WINDOWS) {
         const where = `in ${engine}, ${theme}, ${window.width}px`;
 
-        test(`the current step sits below the Bot's words and folds when the answer is ready, ${where}`, async () => {
+        test(`while it works and once done, the Bot's words stay in view between its step lines, the newest running, ${where}`, async () => {
           const running = await open(engine, theme, window, "running");
           const done = await open(engine, theme, window, "done");
           try {
@@ -308,60 +299,170 @@ describe.skipIf(!asked)("a Bot's step lines among its words", () => {
                   ),
                 });
             }
-            const whileRunning = await gapAboveSingle(running);
-            expect(whileRunning).toBeGreaterThan(0);
-            expect(whileRunning).toBeLessThanOrEqual(40);
-            const summary = done
-              .locator('[data-slot="worked-for"] summary')
-              .filter({
-                hasText: COMPLETED,
-              });
-            expect(await summary.count()).toBe(1);
-            expect(await singleLine(done).isVisible()).toBe(false);
-            expect(
-              await done.locator('[data-message-id="on-the-way"]').isVisible(),
+            // Running: the research done before the Bot's words is a line of its own, finished; the
+            // words stand in view under it; and the page still being read is the newest line, the one
+            // that runs, on one row with its chevron and icon.
+            const lines = (page: Page) =>
+              page.locator('[data-slot="worked-for"] summary');
+            await expectSettled(() =>
+              lines(running).filter({ hasText: RESEARCHED }).count(),
+            ).toBe(1);
+            await expectSettled(() =>
+              running.locator('[data-message-id="on-the-way"]').isVisible(),
+            ).toBe(true);
+            const placed = await running.evaluate(() => {
+              const summaries = [
+                ...document.querySelectorAll(
+                  '[data-slot="worked-for"] summary',
+                ),
+              ];
+              const live = summaries.filter(
+                (summary) =>
+                  summary.querySelector(".tool-line-running") !== null,
+              );
+              const newest = summaries.at(-1);
+              const chevron = newest?.querySelector(".tool-line-chevron");
+              const centre = (element: Element) => {
+                const box = element.getBoundingClientRect();
+                return box.top + box.height / 2;
+              };
+              return {
+                running: live.length,
+                newestRuns: newest !== undefined && live.includes(newest),
+                newestHeight: newest?.getBoundingClientRect().height ?? 99,
+                chevronOffLine:
+                  newest && chevron
+                    ? Math.abs(centre(chevron) - centre(newest))
+                    : 99,
+              };
+            });
+            expect(placed.running).toBe(1);
+            expect(placed.newestRuns).toBe(true);
+            expect(placed.newestHeight).toBeLessThanOrEqual(28);
+            expect(placed.chevronOffLine).toBeLessThan(1.5);
+
+            // Done: the same two lines, neither running, the Bot's words between them and its
+            // answer under the last; the last opens to the page read on its own.
+            await expectSettled(() =>
+              lines(done).filter({ hasText: RESEARCHED }).count(),
+            ).toBe(1);
+            const summary = lines(done).filter({ hasText: COMPLETED });
+            await expectSettled(() => summary.count()).toBe(1);
+            await expectSettled(() =>
+              done.locator(".tool-line-running").count(),
+            ).toBe(0);
+            await expectSettled(() =>
+              done.locator('[data-message-id="on-the-way"]').isVisible(),
+            ).toBe(true);
+            await expectSettled(() =>
+              done.locator('[data-message-id="answer"]').isVisible(),
             ).toBe(true);
             await summary.click();
-            expect(await singleLine(done).isVisible()).toBe(true);
+            await expectSettled(() =>
+              done
+                .locator(
+                  '[data-slot="worked-for"] ol[aria-label="Tool steps"] li',
+                  { hasText: SINGLE },
+                )
+                // The folded search's list reads a page too; the single one is the turn's last.
+                .last()
+                .isVisible(),
+            ).toBe(true);
           } finally {
             await running.close();
             await done.close();
           }
         }, 60_000);
 
-        test(`a single "${SINGLE}" line has the icon the folded line beside it has, ${where}`, async () => {
-          const running = await open(engine, theme, window, "running");
+        test(`opened, a page read on its own is a row whose icon is bare, as every step's is, ${where}`, async () => {
           const done = await open(engine, theme, window, "done");
           try {
-            // The single line and earlier folded group use the same icon treatment while working.
-            const { icon, tile, iconOffCentre, wordsFromIcon } = await line(
-              running,
-              FOLDED,
-            );
-            const single = await line(running, SINGLE);
-            expect(single.icon).not.toBeNull();
-            expect(single).toMatchObject({
-              icon,
-              tile,
-              iconOffCentre,
-              wordsFromIcon,
-            });
-            // Its completed disclosure preserves the treatment when the work is reopened.
             await done
               .locator('[data-slot="worked-for"] summary')
               .filter({
                 hasText: COMPLETED,
               })
               .click();
-            expect(await line(done, SINGLE)).toMatchObject({
-              icon: single.icon,
-              tile: single.tile,
-              iconOffCentre: single.iconOffCentre,
-              wordsFromIcon: single.wordsFromIcon,
-            });
+            // A finished turn's rows are drawn once it is opened, so styled once they are.
+            await style(done);
+            const row = await line(done, SINGLE, true);
+            expect(row.icon?.size).toEqual([16, 16]);
+            expect(row.tile?.background).toBe("rgba(0, 0, 0, 0)");
           } finally {
-            await running.close();
             await done.close();
+          }
+        }, 60_000);
+
+        test(`a step on no app is one more row of the list: its mark where the logos are, its words where theirs start, ${where}`, async () => {
+          const page = await open(engine, theme, window, "tool-then-app");
+          try {
+            await page
+              .locator('[data-slot="worked-for"] summary')
+              .filter({ hasText: ON_ONE_APP })
+              .click();
+            await page.getByText("List events", { exact: true }).waitFor();
+            await style(page);
+            await still(page);
+            const placed = await page.evaluate(() => {
+              const rows = [
+                ...document.querySelectorAll(
+                  '[data-slot="worked-for"] ol[aria-label="Tool steps"] > li',
+                ),
+              ];
+              const row = (words: string) => {
+                const li = rows.find((one) => one.textContent?.includes(words));
+                const label = [...(li?.querySelectorAll("span") ?? [])].find(
+                  (span) =>
+                    span.childElementCount === 0 && span.textContent === words,
+                );
+                return { li, label };
+              };
+              const looked = row("Looked for a tool");
+              const listed = row("List events");
+              const wrench = looked.li?.querySelector("svg");
+              const logo = listed.li?.querySelector('[role="img"]');
+              if (!wrench || !logo || !looked.label || !listed.label)
+                throw new Error("no wrench, logo or words");
+              const centre = (element: Element) => {
+                const box = element.getBoundingClientRect();
+                return box.left + box.width / 2;
+              };
+              // No tile behind the wrench: bare, as the logo beside it is.
+              const tiled = [
+                wrench.parentElement,
+                wrench.parentElement?.parentElement,
+              ]
+                .filter((element): element is HTMLElement => Boolean(element))
+                .some(
+                  (element) =>
+                    getComputedStyle(element).backgroundColor !==
+                    "rgba(0, 0, 0, 0)",
+                );
+              const lookedBox = looked.li?.getBoundingClientRect();
+              const listedBox = listed.li?.getBoundingClientRect();
+              return {
+                markApart: Math.abs(centre(wrench) - centre(logo)),
+                wordsApart: Math.abs(
+                  looked.label.getBoundingClientRect().left -
+                    listed.label.getBoundingClientRect().left,
+                ),
+                tiled,
+                heights: [lookedBox?.height, listedBox?.height],
+                // The rows sit one under the other, a row's gap apart (`space-y-2`), no wider.
+                gap:
+                  lookedBox && listedBox
+                    ? listedBox.top - lookedBox.bottom
+                    : -1,
+              };
+            });
+            expect(placed.markApart).toBeLessThan(1);
+            expect(placed.wordsApart).toBeLessThan(1);
+            expect(placed.tiled).toBe(false);
+            expect(placed.heights[0]).toBe(placed.heights[1]);
+            expect(placed.gap).toBeGreaterThanOrEqual(0);
+            expect(placed.gap).toBeLessThanOrEqual(8);
+          } finally {
+            await page.close();
           }
         }, 60_000);
       }
