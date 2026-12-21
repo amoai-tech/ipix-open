@@ -2239,8 +2239,10 @@ jobs:
       # whose failure stops a pull request's checks) still matches the ruleset that requires them
       # (scripts/required-checks.ts). The ruleset changes in the repository's settings, not in a
       # pull request, so a pull request never runs it. One API request.
+      # iPix: upstream's rulesets (its id below, the server's posted check) do not exist here, so this
+      # runs in OpenBot only. This repository's own ruleset (27963730) requires `verify` on main.
       - name: The required checks match main's ruleset
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.repository == 'CopilotKit/OpenBot' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           # "main: required checks".
