@@ -97,7 +97,14 @@ test("shared ownership contract explicitly distinguishes proposal and implementa
   expect(mastra).toContain("canonical shared iPix Mastra runtime");
   expect(mastra).toContain("temporary rollback");
   const adr = read("docs/ipix/adr/001-migrate-ipix-into-openbot.md");
-  for (const gate of ["managedMastraImage", "immutable digest", "MANAGED_AGENT_TOKEN", "transport only", "Org A/B isolation", "STOP and keep Planner disabled"]) {
+  for (const gate of [
+    "managedMastraImage",
+    "immutable digest",
+    "MANAGED_AGENT_TOKEN",
+    "transport only",
+    "Org A/B isolation",
+    "STOP and keep Planner disabled",
+  ]) {
     expect(adr).toContain(gate);
   }
   expect(mastra).toContain("nonproduction Supabase");
