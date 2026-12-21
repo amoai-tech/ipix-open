@@ -12,11 +12,11 @@ References: https://github.com/just-containers/s6-overlay#dropping-privileges an
 
 ## Deployment gate
 
-Verify merged-commit CI, backup recovery and staging first. Require separate production deployment approval. Preserve the existing volume and runtime credentials. Verify health, release identity, actual service process users, Google sign-in, conversation persistence and tenant isolation. Never restore over production without separate approval.
+Verify merged-commit CI, backup recovery and staging first. Run `bash scripts/check-ipix-railway-image.sh` from a clean checkout of the exact merged SHA and record its successful result before deployment; PR-only provenance CI does not certify the merged revision. Require separate production deployment approval. Preserve the existing volume and runtime credentials. Verify health, release identity, actual service process users, Google sign-in, conversation persistence and tenant isolation. Never restore over production without separate approval.
 
 ### Staging and artifact evidence
 
-Use the existing `ipix-open-staging` service in the staging environment of the iPix Railway project. Verify its separate volume, synthetic accounts and non-production credentials before starting it. Record the reviewed source SHA, Railway deployment SHA, vendor digest and release identity. A source build is not proof of identical image digest; if Railway does not expose an artifact digest, record that limitation rather than claim equality. Require staging health, sign-in, persistence and isolation before production approval.
+Obtain explicit approval before using the existing `ipix-open-staging` service in the staging environment of the iPix Railway project; stop if approval is absent. Verify its separate volume is mounted at `/var/lib/postgresql`, and verify synthetic accounts and non-production credentials before starting it. Record the reviewed source SHA, Railway deployment SHA, vendor digest and release identity. Require the Railway deployment SHA to match the reviewed source SHA; stop release approval if it differs or cannot be verified. A source build is not proof of identical image digest; if Railway does not expose an artifact digest, record that limitation rather than claim equality. Require staging health, sign-in, persistence and isolation before production approval, including readback of the same synthetic conversation after approved service replacement with the separate volume retained.
 
 ### Recovery gate
 
