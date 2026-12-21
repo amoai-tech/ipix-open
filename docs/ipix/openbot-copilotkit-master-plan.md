@@ -6,7 +6,7 @@ Status: proposed documentation, 2026-12-20. No runtime certification. Linear rem
 
 A fashion operator signs in, selects an authorized brand, asks the native Chief of Staff/Planner for a six-look shoot, sees accurate editable costs and references, approves the exact revision and reopens one saved shoot. MVP extends that journey to brand, campaign, assets and commerce. Advanced adds governed research, scheduled intelligence and learning only after demonstrated demand.
 
-Read [repository docs](../README.md), [engineering rules](engineering-rules.md), [development](development.md), [app guidelines](../app-guidelines.md), [design system](../design-system.md), [API/migrations](../api-and-migrations.md). Native OpenBot first, installed dependency second, official example third, custom last. Keep config/ipix/ canonical; upstream examples unchanged. Private Mastra destination services/ipix-planner/. No legacy production dependency, second provider/runtime, parallel catalog, thread store or approval service.
+Read [repository docs](../README.md), [engineering rules](engineering-rules.md), [development](development.md), [app guidelines](../app-guidelines.md), [design system](../design-system.md), [API/migrations](../api-and-migrations.md). Native OpenBot first, installed dependency second, official example third, custom last. Keep config/ipix/ canonical; upstream examples unchanged. Target native shared Mastra destination agent-mastra/ (IPI-1489, PR #83 pending merge); services/ipix-planner/ is migration source and temporary rollback only. Plan separate Railway project ipix-openbot-v2 modeled on [MDE](https://railway.com/project/d456d918-b057-4685-ac5a-6f584ccf8ac5), one OpenBot and one private Mastra per isolated environment. IPI-1542 owns infrastructure; IPI-1552 owns migration. No deployment authorized. No legacy production dependency, second provider/runtime, parallel catalog, thread store or approval service.
 
 ## Architecture
 
@@ -16,7 +16,7 @@ Upstream [OpenBot](https://github.com/CopilotKit/OpenBot/tree/main) and [archite
 flowchart TD
  U[Signed-in fashion operator] --> A[Native OpenBot workspace and chat]
  A --> R[Existing CopilotKit runtime and server identity]
- R --> G[AG-UI private Planner]
+ R --> G[Native AG-UI connection to shared Mastra]
  G --> M[Mastra typed tools and workflows]
  M --> S[Authorized Supabase business data]
  M --> C[Cloudinary and commerce adapters]
@@ -35,7 +35,7 @@ flowchart TD
 | Runtime and identity IPI-1552, IPI-1492, IPI-1504 | Existing server runtime, private services/ipix-planner; verify installed adapter, signed identity, native registration and scoped tools | Genuine A/B users, denied foreign/revoked identity, guidance once on continuation; STOP on shared-token authorization |
 | Delegation IPI-1541 | Native Bot registration and Chief of Staff; no second router | Correct Planner selected, one run |
 | Catalog IPI-1508 / IPI-1387 | Existing native component registry and config/ipix; allowlisted typed shoot summary, cost table, shot list, reference grid, approval status | Unknown component/action rejected; fixtures clearly labeled; no new renderer |
-| Plan IPI-1493/1494 | Private Planner typed schema and read tools; native tool result rendering | Six looks, deterministic totals, source provenance, missing rates explicit |
+| Plan IPI-1493/1494 | Production Planner typed schema in shared Mastra and read tools; native tool result rendering | Six looks, deterministic totals, source provenance, missing rates explicit |
 | Approval IPI-1495/1551 | Existing approval UI pattern, server-owned exact revision and existing save RPC | Edit invalidates approval, reject writes nothing, same actor/key/hash retry returns one ID, different actor denied |
 | Recovery IPI-1496 | Native conversation/replay/Stop; verify durable storage | Refresh, reconnect, restart and pending approval; stale Stop cannot affect newer run |
 | Dashboard IPI-1509 | Existing workspace/dashboard owner; read persisted records and show actual status | Saved shoot visible after reload; empty/error/loading states |
@@ -132,9 +132,9 @@ The following are implementation reference instructions, not a claim that all pa
 | https://docs.copilotkit.ai/mastra/multi-agent/subagents | Advanced / native delegation: Distinct specialist roles only when needed | No duplicate runs |
 | https://docs.copilotkit.ai/mastra/intelligence/overview | Core / native threads: Verify entitlement, replay and retention | Actual hosted recovery |
 | https://docs.copilotkit.ai/mastra/backend/copilot-runtime | Core / existing server: Reference existing runtime only | One runtime |
-| https://docs.copilotkit.ai/mastra/backend/custom-ag-ui-agent | Core / private Planner: Adapt only if native adapter gap proven | Protocol contract |
+| https://docs.copilotkit.ai/mastra/backend/custom-ag-ui-agent | Core / shared Mastra: Reference only unless native adapter gap proven | Protocol contract |
 | https://docs.copilotkit.ai/mastra/backend/agent-runner | Core / existing run owner: Verify run/stop lifecycle; no second registry | Exact run Stop |
-| https://docs.copilotkit.ai/mastra/backend/self-managed-agents | Core / private Planner: Native registration and signed ingress | Unauthenticated denied |
+| https://docs.copilotkit.ai/mastra/backend/self-managed-agents | Core / shared Mastra: Native registration and signed ingress | Unauthenticated denied |
 | https://docs.copilotkit.ai/mastra/backend/ag-ui | Core / stream: Validate event lifecycle and state | Replay/order tests |
 | https://docs.copilotkit.ai/mastra/runtime-server-adapter | Core / Hono runtime: Reference only; no Next.js route transplant | Existing runtime compatible |
 | https://docs.copilotkit.ai/mastra/auth | Core / server identity: Verify real session and membership; no browser org trust | Org A/B isolation |
