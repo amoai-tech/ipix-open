@@ -87,7 +87,7 @@ docker run --rm --pull=never --network none --user apiuser --entrypoint /bin/sh 
         echo "Dev-only socket port in production HTML" >&2
         exit 1
     fi
-    find /app/app/dist/assets -type f -name "*.js" -exec grep -lF iPix {} + | grep -q .
+    find /app/app/dist/assets -type f -name "*.js" -exec grep -lF iPix {} + | grep . >/dev/null
     for name in brand agents channels model knowledge; do
         path="/app/config/ipix/$name.yaml"
         test -s "$path"
