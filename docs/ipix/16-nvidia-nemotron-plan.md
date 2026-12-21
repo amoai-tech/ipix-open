@@ -14,7 +14,7 @@
 
 This checkpoint supersedes conflicting historical statements below. [IPI-1557](https://linear.app/amo100/issue/IPI-1557) is the first live gate: resolve historical HTTP 403/404 and verify exact catalogue identifiers before inference. Preserve OpenAI defaults. PR #48 owns optional configuration; PR #65 is the existing routing workstream, not a reason to build another gateway. Reuse native model passes in `agent-mastra/`. [IPI-1558](https://linear.app/amo100/issue/IPI-1558) requires two individually certified models, actual routing, streaming, Stop, refresh, renewal, mobile and tenant isolation. MDE SAN-1895 is reference only.
 
-PR #62 at `4f47927d8` passed 11 focused tests (18 assertions), with three review threads resolved. Codacy failed and reviewer reapproval remains outstanding. The current inspected profile uses temperature 1 and top_p 0.95; temperature zero below is historical. No live inference was performed. Retain the shared 15-request / 300-second limit and separate authorization.
+PR #62 at `4f47927d8` passed 11 focused tests (18 assertions), with three review threads resolved. Codacy failed and reviewer reapproval remains outstanding. The current inspected profile uses temperature 1 and top_p 0.95; temperature zero below is historical. No live inference was performed. Retain the shared 15-request / 300-second limit and separate authorization. The single live run certifies the code that the owner names when authorizing it. Per the flowchart, that is the private Mastra runtime unless the owner names the PR #62 QA script instead. Update the T2 recipe path to match before the run, and spend the budget on one target only.
 
 ```mermaid
 flowchart TD
