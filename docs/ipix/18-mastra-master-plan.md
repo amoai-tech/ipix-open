@@ -19,7 +19,7 @@ flowchart TD
  E --> H[Approved commerce and publishing providers]
 ```
 
-Current implementation must follow [engineering rules](engineering-rules.md). The following target is proposed and blocked until [PR #83](https://github.com/amoai-tech/ipix-open/pull/83) merges and the architecture decision is accepted. Target: native shared `agent-mastra/` (IPI-1489, PR #83 pending merge). Existing `services/ipix-planner/` is migration source and temporary rollback only. Distribution: `config/ipix/`. Plan separate Railway project ipix-openbot-v2, modeled on [MDE](https://railway.com/project/d456d918-b057-4685-ac5a-6f584ccf8ac5), with one OpenBot and one private Mastra per isolated environment. IPI-1542 owns infrastructure; IPI-1552 owns migration. No provisioning or cutover until separately approved. Legacy iPix is migration reference only. No second Planner, runtime, memory system, approval registry or storage service without demonstrated need.
+Current implementation must follow [engineering rules](engineering-rules.md). The following target is proposed and blocked until [PR #83](https://github.com/amoai-tech/ipix-open/pull/83) merges and the architecture decision is accepted. Target: native shared `agent-mastra/` (IPI-1489, PR #83 pending merge). Existing `services/ipix-planner/` is migration source and temporary rollback only. Distribution: `config/ipix/`. Plan separate Railway project ipix-openbot-v2, modeled on [MDE](https://railway.com/project/d456d918-b057-4685-ac5a-6f584ccf8ac5), with one OpenBot and one private Mastra per isolated environment. IPI-1542 owns infrastructure; IPI-1552 owns migration. No provisioning or cutover until separately approved. Legacy iPix is migration reference only. No second Planner, runtime, memory system, approval registry or storage service without demonstrated need. After PR #83 merges, follow ADR 001 and the managed Mastra upgrade runbook: keep the iPix-owned module separate, minimize native registry imports, preserve it across Renovate and upstream sync, and verify the signed extended image, roster, guidance, tenant isolation and regression tests before proposing any pin change. STOP if the shared process cannot enforce agent-specific authorization and credential isolation.
 
 ## Core, MVP and Advanced
 
@@ -36,7 +36,9 @@ Current implementation must follow [engineering rules](engineering-rules.md). Th
 ```mermaid
 flowchart TD
  A[Login] --> B[Select authorized brand]
- B --> C[Ask Production Planner]
+ B --> C0[Ask Chief of Staff]
+ C0 --> C1[Brand Knowledge retrieves authorized context]
+ C1 --> C[Production Planner receives scoped context]
  C --> D[Generate validated structured plan]
  D --> E[Review exact revision]
  E --> F{Human decision}
@@ -48,6 +50,8 @@ flowchart TD
  I -->|Yes| K[Idempotent durable save]
  K --> L[Read back and reopen plan]
 ```
+
+Core handoff acceptance: prove Chief of Staff delegates to Brand Knowledge and then Production Planner with the same verified actor and authorized brand scope; reject missing grants, foreign context and revoked membership. Record trace evidence and no duplicate calls. Logical roles need not be separate registered agents.
 
 Core example: plan a six-look fashion shoot within a $5,000 budget using the six-look golden fixture. No Shopify or commerce dependency. AI proposes shot list, timeline, deliverables and budget. Manager edits and approves. Server saves exactly that revision once and returns the durable result. Rejected drafts never mutate approved records.
 
