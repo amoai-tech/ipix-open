@@ -13,7 +13,7 @@ description: "Use when migrating or reviewing the iPix fashion Production Planne
 
 - `agent-mastra/src/mastra/index.ts` — the **shared generic Mastra Bot harness**, not an iPix Planner implementation. It registers one `openbot` agent and accepts a managed server token. Reuse its plain-Mastra/`@ag-ui/mastra` patterns, **not** its process-wide credentials or tool grants.
 - `shared/harnesses.ts` → `reachedThroughMastra()` — current native framework detection and remote agent discovery rules.
-- `server/src/copilot.ts` is referenced in the harness comment, but the packaged server source is **absent from this checkout**. Do not invent its auth/transport behavior; verify against the shipped interface or runtime.
+- The harness comment points at the packaged server's Copilot endpoint, whose source is **absent from this checkout**. Do not invent its auth/transport behavior; verify against the shipped interface or runtime.
 
 ## Migration procedure
 

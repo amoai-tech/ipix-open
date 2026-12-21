@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import {
   mkdirSync,
   mkdtempSync,
@@ -11,6 +11,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as detector from "../scripts/ipix-upstream-check";
 import { resolveUpstreamRepository } from "../scripts/ipix-upstream-repository";
+
+// Each test starts processes or reads trees: room for a loaded runner.
+setDefaultTimeout(15_000);
 
 function readFixtureRuntime(cwd: string) {
   return Bun.spawnSync(
@@ -212,6 +215,20 @@ test("all upgrade stages use the same configured repository and trusted record c
     (step) => step.env?.UPSTREAM_REPOSITORY,
   )?.env?.UPSTREAM_REPOSITORY;
   expect(configured).toContain("vars.OPENBOT_UPSTREAM_REPOSITORY");
+  // The release check runs with the read token in a job of its own, before the integrate job
+  // (which runs unreviewed upstream code and holds no token), and again in the publish job.
+  for (const name of ["release", "publish"]) {
+    const job = upgrade[name]!;
+    expect(job.env?.UPSTREAM_REPOSITORY).toBe(configured);
+    const check = job.steps.find((step) =>
+      step.run?.includes("releases/tags/$UPSTREAM_TAG"),
+    )?.run;
+    expect(check).toContain("bun scripts/ipix-upstream-repository.ts");
+    expect(check).toContain(
+      'bash scripts/gh.sh api "repos/$UPSTREAM_REPOSITORY/releases/tags/$UPSTREAM_TAG"',
+    );
+    expect(check).toContain(".draft == false and .prerelease == false");
+  }
   for (const name of ["integrate", "publish"]) {
     const job = upgrade[name]!;
     expect(job.env?.UPSTREAM_REPOSITORY).toBe(configured);
@@ -219,9 +236,6 @@ test("all upgrade stages use the same configured repository and trusted record c
       step.run?.includes("bun scripts/ipix-upstream-repository.ts"),
     )?.run;
     expect(baseline).toBeDefined();
-    expect(baseline).toContain("releases/tags/$UPSTREAM_TAG");
-    expect(baseline).toContain("curl -q --fail");
-    expect(baseline).toContain(".draft == false and .prerelease == false");
     expect(baseline).toContain(
       'if [[ -n "$UPSTREAM_BASELINE" && "$UPSTREAM_BASELINE" != "$recorded_commit" ]]; then',
     );
@@ -345,7 +359,7 @@ test("detector entrypoint rejects a mismatched repository before calling the API
   );
 });
 
-test("provenance gate covers every PR and merge group and actual build inputs", () => {
+test("provenance gate covers every PR and actual build inputs", () => {
   const workflow = Bun.YAML.parse(
     readFileSync(
       new URL("../.github/workflows/ci.yml", import.meta.url),
@@ -361,9 +375,7 @@ test("provenance gate covers every PR and merge group and actual build inputs", 
     >;
   };
   const job = workflow.jobs["ipix-release-pin"]!;
-  expect(job.if).toBe(
-    "github.event_name == 'merge_group' || github.event_name == 'pull_request'",
-  );
+  expect(job.if).toBe("github.event_name == 'pull_request'");
   const select = job.steps.find((step) => step.id === "select");
   expect(select?.run).toContain('git merge-base --is-ancestor "$BASE" HEAD');
   expect(select?.run).toContain(
@@ -392,7 +404,7 @@ test("provenance gate covers every PR and merge group and actual build inputs", 
     ["$", "{{ ", job.if, " }}"].join(""),
   );
   expect(verify?.run).toContain(
-    '[ "$RELEASE_PIN_REQUIRED" = true ] && [ "$RELEASE_PIN" != success ]',
+    `[ "$\{RELEASE_PIN_REQUIRED:-}" = true ] && [ "$\{RELEASE_PIN:-}" != success ]`,
   );
 });
 

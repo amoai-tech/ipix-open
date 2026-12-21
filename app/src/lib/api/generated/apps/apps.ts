@@ -35,6 +35,7 @@ import type {
   AppServiceFailedResponse,
   AppSetup,
   AppStateConflictResponse,
+  AppToolPage,
   CreateAppHeaders,
   CreateAppRequest,
   DeleteAppHeaders,
@@ -44,6 +45,7 @@ import type {
   InvalidAppResponse,
   InvalidRequestResponse,
   ListAppDirectoryParams,
+  ListAppToolsParams,
   ListAppsParams,
   OrganizationNotFoundResponse,
   RefreshAppHeaders,
@@ -62,11 +64,45 @@ import type {
 
 import { apiRequest } from "../../request";
 
-type AwaitedInput<T> = PromiseLike<T> | T;
-
-type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
-
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+const getHeaders = (
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<
+        string,
+        string | number | boolean | bigint | readonly string[] | undefined
+      >
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<
+              string | number | boolean | bigint | readonly string[] | undefined
+            >(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === "object" ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit["headers"],
+    Record<string, unknown>
+  >;
+};
 
 const withQueryKey = <T extends object, K>(
   query: T,
@@ -106,7 +142,7 @@ export const getListAppsUrl = (
 };
 
 /**
- * Return one page of the apps the organization has added for its Bots: the ones from OpenBot's catalogue, the ones added from the app directory, and servers added by their address. Each organization has its own apps, and an app added in one is not in another. Each app comes with the actions it offers and the Bots that may use each one. Any member of the organization may read them. Ordered by title, ignoring case, then by id. A missing cursor starts at the first page and nextCursor null ends the list.
+ * Return one page of the apps the organization has added for its Bots: the ones from OpenBot's catalogue, the ones added from the app directory, and servers added by their address. Each organization has its own apps, and an app added in one is not in another. Each app comes with the actions it offers and the Bots that may use each one. Any member of the organization may read them. A server added just for the person who added it (visibility private) is listed to that person alone, and to nobody else, admins included. Ordered by title, ignoring case, then by id. A missing cursor starts at the first page and nextCursor null ends the list.
  * @summary List the apps added here
  */
 export const listApps = async (
@@ -124,10 +160,21 @@ export const getListAppsQueryKey = (
   organizationId: string,
   params?: ListAppsParams,
 ) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/apps`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listApps>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getListAppsQueryOptions = <
@@ -165,7 +212,7 @@ export const getListAppsQueryOptions = <
     enabled: organizationId !== null && organizationId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof listApps>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listApps>>, TError>;
   };
 };
 
@@ -181,6 +228,10 @@ export type ListAppsQueryError =
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return one page of the apps the organization has added for its Bots: the ones from OpenBot's catalogue, the ones added from the app directory, and servers added by their address. Each organization has its own apps, and an app added in one is not in another. Each app comes with the actions it offers and the Bots that may use each one. Any member of the organization may read them. A server added just for the person who added it (visibility private) is listed to that person alone, and to nobody else, admins included. Ordered by title, ignoring case, then by id. A missing cursor starts at the first page and nextCursor null ends the list.
+ * @summary List the apps added here
+ */
 export function useListApps<
   TData = Awaited<ReturnType<typeof listApps>>,
   TError =
@@ -210,8 +261,12 @@ export function useListApps<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listApps>>, TError>;
 };
+/**
+ * Return one page of the apps the organization has added for its Bots: the ones from OpenBot's catalogue, the ones added from the app directory, and servers added by their address. Each organization has its own apps, and an app added in one is not in another. Each app comes with the actions it offers and the Bots that may use each one. Any member of the organization may read them. A server added just for the person who added it (visibility private) is listed to that person alone, and to nobody else, admins included. Ordered by title, ignoring case, then by id. A missing cursor starts at the first page and nextCursor null ends the list.
+ * @summary List the apps added here
+ */
 export function useListApps<
   TData = Awaited<ReturnType<typeof listApps>>,
   TError =
@@ -241,35 +296,12 @@ export function useListApps<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListApps<
-  TData = Awaited<ReturnType<typeof listApps>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | OrganizationNotFoundResponse
-    | TooManyRequestsResponse
-    | ServerErrorResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  params?: ListAppsParams,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof listApps>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listApps>>, TError>;
 };
 /**
+ * Return one page of the apps the organization has added for its Bots: the ones from OpenBot's catalogue, the ones added from the app directory, and servers added by their address. Each organization has its own apps, and an app added in one is not in another. Each app comes with the actions it offers and the Bots that may use each one. Any member of the organization may read them. A server added just for the person who added it (visibility private) is listed to that person alone, and to nobody else, admins included. Ordered by title, ignoring case, then by id. A missing cursor starts at the first page and nextCursor null ends the list.
  * @summary List the apps added here
  */
-
 export function useListApps<
   TData = Awaited<ReturnType<typeof listApps>>,
   TError =
@@ -291,14 +323,43 @@ export function useListApps<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listApps>>, TError>;
+};
+/**
+ * Return one page of the apps the organization has added for its Bots: the ones from OpenBot's catalogue, the ones added from the app directory, and servers added by their address. Each organization has its own apps, and an app added in one is not in another. Each app comes with the actions it offers and the Bots that may use each one. Any member of the organization may read them. A server added just for the person who added it (visibility private) is listed to that person alone, and to nobody else, admins included. Ordered by title, ignoring case, then by id. A missing cursor starts at the first page and nextCursor null ends the list.
+ * @summary List the apps added here
+ */
+export function useListApps<
+  TData = Awaited<ReturnType<typeof listApps>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  params?: ListAppsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listApps>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listApps>>, TError>;
 } {
   const queryOptions = getListAppsQueryOptions(organizationId, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listApps>>, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -308,7 +369,7 @@ export const getCreateAppUrl = (organizationId: string) => {
 };
 
 /**
- * Add an app in one of two ways. With from=directory, add an entry of listAppDirectory: a catalogue entry, with the instance host or vault credential it needs, or an app from the wider directory. With from=address, add a server by its HTTPS address. The app is added for everyone in the organization. While the organization's apps are open (getAppsSetting), any member may add one, in the same press that connects it; where they're locked down only an administrator may, and anybody else is answered 403 PERMISSION_DENIED. Either way only an administrator gives a server a key that everyone's Bots use (token), or adds an app that needs what only an administrator can enter. OpenBot asks a server added by its address how it is reached first. It refuses an address the MCP allowlist doesn't approve, a server that needs a key nobody gave, and an address already added, naming that app in the problem's appId. A server that signs each person in answers with signIn true, and each person then connects their own account. Answers 201 with the app. Adding a directory entry that is already added updates that app with what the request names, and answers it the same way. An entry listAppDirectory offers as a sign-in in place of its key (keyVersion) is added as that sign-in; with connectsWith key it is added with its key instead, as its own app, and each person then connects it with their key. A repeated request with the same Idempotency-Key and body returns the first result.
+ * Add an app in one of two ways. With from=directory, add an entry of listAppDirectory: a catalogue entry, with the instance host or vault credential it needs, or an app from the wider directory. With from=address, add a server by its HTTPS address. An app from the directory is added for everyone in the organization. A server added by its address is added for whoever its visibility names: just the person adding it and their Bots (private), or everyone in the organization (public). Only an administrator may add one for everyone; anybody else asking for public is answered 403 PERMISSION_DENIED. Left out, visibility is public for an administrator and private for anybody else. While the organization's apps are open (getAppsSetting), any member may add one, in the same press that connects it; where they're locked down only an administrator may, and anybody else is answered 403 PERMISSION_DENIED. Either way only an administrator gives a server a key that everyone's Bots use (token), or adds an app that needs what only an administrator can enter. OpenBot asks a server added by its address how it is reached first. It refuses an address the MCP allowlist doesn't approve, a server that needs a key nobody gave, and an address already added for everyone or by the caller, naming that app in the problem's appId. Another person's private server at the same address is never named, and doesn't stop the add. A server that signs each person in answers with signIn true, and each person then connects their own account. Answers 201 with the app. Adding a directory entry that is already added updates that app with what the request names, and answers it the same way. An entry listAppDirectory offers as a sign-in in place of its key (keyVersion) is added as that sign-in; with connectsWith key it is added with its key instead, as its own app, and each person then connects it with their key. A repeated request with the same Idempotency-Key and body returns the first result.
  * @summary Add an app
  */
 export const createApp = async (
@@ -317,35 +378,14 @@ export const createApp = async (
   headers: CreateAppHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<App> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<App>(getCreateAppUrl(organizationId), {
     ...options,
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-      ...getHeaders(options?.headers),
-    },
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      headers,
+      options?.headers,
+    ),
     body: JSON.stringify(createAppRequest),
   });
 };
@@ -422,6 +462,7 @@ export type CreateAppMutationVariables = {
 };
 
 /**
+ * Add an app in one of two ways. With from=directory, add an entry of listAppDirectory: a catalogue entry, with the instance host or vault credential it needs, or an app from the wider directory. With from=address, add a server by its HTTPS address. An app from the directory is added for everyone in the organization. A server added by its address is added for whoever its visibility names: just the person adding it and their Bots (private), or everyone in the organization (public). Only an administrator may add one for everyone; anybody else asking for public is answered 403 PERMISSION_DENIED. Left out, visibility is public for an administrator and private for anybody else. While the organization's apps are open (getAppsSetting), any member may add one, in the same press that connects it; where they're locked down only an administrator may, and anybody else is answered 403 PERMISSION_DENIED. Either way only an administrator gives a server a key that everyone's Bots use (token), or adds an app that needs what only an administrator can enter. OpenBot asks a server added by its address how it is reached first. It refuses an address the MCP allowlist doesn't approve, a server that needs a key nobody gave, and an address already added for everyone or by the caller, naming that app in the problem's appId. Another person's private server at the same address is never named, and doesn't stop the add. A server that signs each person in answers with signIn true, and each person then connects their own account. Answers 201 with the app. Adding a directory entry that is already added updates that app with what the request names, and answers it the same way. An entry listAppDirectory offers as a sign-in in place of its key (keyVersion) is added as that sign-in; with connectsWith key it is added with its key instead, as its own app, and each person then connects it with their key. A repeated request with the same Idempotency-Key and body returns the first result.
  * @summary Add an app
  */
 export const useCreateApp = <
@@ -461,7 +502,7 @@ export const getGetAppUrl = (organizationId: string, appId: string) => {
 };
 
 /**
- * Return one app added here, as listApps answers it. Anybody signed in may read it.
+ * Return one app added here, as listApps answers it, with every action it offers. To read an app's actions a page at a time, or search them, use listAppTools. Anybody signed in may read it.
  * @summary Read one app
  */
 export const getApp = async (
@@ -476,7 +517,20 @@ export const getApp = async (
 };
 
 export const getGetAppQueryKey = (organizationId: string, appId: string) => {
-  return [`/api/v2/organizations/${organizationId}/apps/${appId}`] as const;
+  const queryKey = [
+    `/api/v2/organizations/${organizationId}/apps/${appId}`,
+  ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getApp>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | AppNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getGetAppQueryOptions = <
@@ -518,7 +572,7 @@ export const getGetAppQueryOptions = <
       appId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getApp>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getApp>>, TError>;
   };
 };
 
@@ -532,6 +586,10 @@ export type GetAppQueryError =
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return one app added here, as listApps answers it, with every action it offers. To read an app's actions a page at a time, or search them, use listAppTools. Anybody signed in may read it.
+ * @summary Read one app
+ */
 export function useGetApp<
   TData = Awaited<ReturnType<typeof getApp>>,
   TError =
@@ -561,8 +619,12 @@ export function useGetApp<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getApp>>, TError>;
 };
+/**
+ * Return one app added here, as listApps answers it, with every action it offers. To read an app's actions a page at a time, or search them, use listAppTools. Anybody signed in may read it.
+ * @summary Read one app
+ */
 export function useGetApp<
   TData = Awaited<ReturnType<typeof getApp>>,
   TError =
@@ -592,35 +654,12 @@ export function useGetApp<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetApp<
-  TData = Awaited<ReturnType<typeof getApp>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | AppNotFoundResponse
-    | TooManyRequestsResponse
-    | ServerErrorResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  appId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof getApp>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getApp>>, TError>;
 };
 /**
+ * Return one app added here, as listApps answers it, with every action it offers. To read an app's actions a page at a time, or search them, use listAppTools. Anybody signed in may read it.
  * @summary Read one app
  */
-
 export function useGetApp<
   TData = Awaited<ReturnType<typeof getApp>>,
   TError =
@@ -642,14 +681,43 @@ export function useGetApp<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getApp>>, TError>;
+};
+/**
+ * Return one app added here, as listApps answers it, with every action it offers. To read an app's actions a page at a time, or search them, use listAppTools. Anybody signed in may read it.
+ * @summary Read one app
+ */
+export function useGetApp<
+  TData = Awaited<ReturnType<typeof getApp>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | AppNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  appId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getApp>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getApp>>, TError>;
 } {
   const queryOptions = getGetAppQueryOptions(organizationId, appId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getApp>>, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -659,7 +727,7 @@ export const getReplaceAppUrl = (organizationId: string, appId: string) => {
 };
 
 /**
- * Add a server by its address at an id an administrator chooses, or replace the server at that id. It is for pointing OpenBot at a server of the organization's own, such as one reached as the signed-in person through Microsoft Entra ID (entraScope). Unlike createApp, it doesn't ask the server how it is reached and doesn't check the MCP allowlist. The id is 2 to 40 lower-case letters, numbers and hyphens, and can't be a catalogue entry's, a screen's, or one kept for apps from the directory. credentialId names a vault credential (createCredential) the server is reached with. An absent entraScope keeps the one the server has, and null takes it away. Recorded on the audit trail. Answers the server, whether it was added or replaced. Only an administrator may.
+ * Add a server by its address at an id an administrator chooses, or replace the server at that id. It is for pointing OpenBot at a server of the organization's own, such as one reached as the signed-in person through Microsoft Entra ID (entraScope), or one reached as the signed-in person through the host app that signs them in (hostToken). Unlike createApp, it doesn't ask the server how it is reached and doesn't check the MCP allowlist. The id is 2 to 40 lower-case letters, numbers and hyphens, and can't be a catalogue entry's, a screen's, or one kept for apps from the directory. credentialId names a vault credential (createCredential) the server is reached with. An absent entraScope or hostToken keeps the one the server has, and null takes it away. On a server already at the id, an absent title or url keeps the one it has too, so a change sends only what changes (where the deployment says partialAppChanges); adding one needs both. Recorded on the audit trail. Answers the server, whether it was added or replaced. Only an administrator may.
  * @summary Add or replace a server at a chosen id
  */
 export const replaceApp = async (
@@ -669,35 +737,14 @@ export const replaceApp = async (
   headers: ReplaceAppHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<App> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<App>(getReplaceAppUrl(organizationId, appId), {
     ...options,
     method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-      ...getHeaders(options?.headers),
-    },
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      headers,
+      options?.headers,
+    ),
     body: JSON.stringify(replaceAppRequest),
   });
 };
@@ -771,6 +818,7 @@ export type ReplaceAppMutationVariables = {
 };
 
 /**
+ * Add a server by its address at an id an administrator chooses, or replace the server at that id. It is for pointing OpenBot at a server of the organization's own, such as one reached as the signed-in person through Microsoft Entra ID (entraScope), or one reached as the signed-in person through the host app that signs them in (hostToken). Unlike createApp, it doesn't ask the server how it is reached and doesn't check the MCP allowlist. The id is 2 to 40 lower-case letters, numbers and hyphens, and can't be a catalogue entry's, a screen's, or one kept for apps from the directory. credentialId names a vault credential (createCredential) the server is reached with. An absent entraScope or hostToken keeps the one the server has, and null takes it away. On a server already at the id, an absent title or url keeps the one it has too, so a change sends only what changes (where the deployment says partialAppChanges); adding one needs both. Recorded on the audit trail. Answers the server, whether it was added or replaced. Only an administrator may.
  * @summary Add or replace a server at a chosen id
  */
 export const useReplaceApp = <
@@ -808,8 +856,8 @@ export const getUpdateAppUrl = (organizationId: string, appId: string) => {
 };
 
 /**
- * Change who may give the app to a Bot: any Bot's owner, for their own Bot (any), only an administrator (admin), or null for the default (AppOwnerGrants). Recorded on the audit trail. When owners stop deciding, the approvals to use the app's shared account that their gifts made are withdrawn. What they gave stays, for an administrator to keep or take back. everyBot gives the app to every Bot in the organization, Bots made later included, or takes back what giving it to every Bot gave, with one row on the audit trail for the change. Only an administrator may.
- * @summary Change who may give an app to a Bot, or give it to every Bot
+ * visibility changes who a server added by its address is for. private makes it just the caller's: every other person's connection to it is ended, and it is taken from every Bot the caller doesn't own. The person who added it may, and an administrator may for a server added for everyone; while the organization's apps are locked down, only an administrator. public adds it for everyone in the organization, and only an administrator may. Changing who it's for never removes it. Refused for any other app. Recorded on the audit trail. Change who may give the app to a Bot: any Bot's owner, for their own Bot (any), only an administrator (admin), or null for the default (AppOwnerGrants). Recorded on the audit trail. When owners stop deciding, the approvals to use the app's shared account that their gifts made are withdrawn. What they gave stays, for an administrator to keep or take back. everyBot gives the app to every Bot in the organization, Bots made later included, or takes back what giving it to every Bot gave, with one row on the audit trail for the change. Only an administrator may change ownerGrants or everyBot.
+ * @summary Change who may give an app to a Bot, give it to every Bot, or change who it's for
  */
 export const updateApp = async (
   organizationId: string,
@@ -818,35 +866,14 @@ export const updateApp = async (
   headers: UpdateAppHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<App> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<App>(getUpdateAppUrl(organizationId, appId), {
     ...options,
     method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-      ...getHeaders(options?.headers),
-    },
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      headers,
+      options?.headers,
+    ),
     body: JSON.stringify(updateAppRequest),
   });
 };
@@ -920,7 +947,8 @@ export type UpdateAppMutationVariables = {
 };
 
 /**
- * @summary Change who may give an app to a Bot, or give it to every Bot
+ * visibility changes who a server added by its address is for. private makes it just the caller's: every other person's connection to it is ended, and it is taken from every Bot the caller doesn't own. The person who added it may, and an administrator may for a server added for everyone; while the organization's apps are locked down, only an administrator. public adds it for everyone in the organization, and only an administrator may. Changing who it's for never removes it. Refused for any other app. Recorded on the audit trail. Change who may give the app to a Bot: any Bot's owner, for their own Bot (any), only an administrator (admin), or null for the default (AppOwnerGrants). Recorded on the audit trail. When owners stop deciding, the approvals to use the app's shared account that their gifts made are withdrawn. What they gave stays, for an administrator to keep or take back. everyBot gives the app to every Bot in the organization, Bots made later included, or takes back what giving it to every Bot gave, with one row on the audit trail for the change. Only an administrator may change ownerGrants or everyBot.
+ * @summary Change who may give an app to a Bot, give it to every Bot, or change who it's for
  */
 export const useUpdateApp = <
   TError =
@@ -957,7 +985,7 @@ export const getDeleteAppUrl = (organizationId: string, appId: string) => {
 };
 
 /**
- * Remove an app for everybody in the organization. Every member's connection to it is ended, at the app's own service too, every Bot stops being able to use its actions, and a server's key is retired. Recorded on the audit trail. Removing can stop partway when the service behind the app doesn't answer. The app then stays, and removing it again is safe and finishes the job. Routines can't be removed. An administrator of the organization may. While the organization's apps are open, so may the member who added the app, as addedBy records them. Nobody else may.
+ * Remove an app for everybody in the organization. Every member's connection to it is ended, at the app's own service too, every Bot stops being able to use its actions, and a server's key is retired. Recorded on the audit trail. Removing can stop partway when the service behind the app doesn't answer. The app then stays, and removing it again is safe and finishes the job. Routines can't be removed. An administrator of the organization may. While the organization's apps are open, so may the member who added the app, as addedBy records them. Nobody else may. A private server is removed only for the one person it is for, and only they may remove it, whether or not apps are locked down: it is not found for anybody else.
  * @summary Remove an app
  */
 export const deleteApp = async (
@@ -966,31 +994,10 @@ export const deleteApp = async (
   headers: DeleteAppHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<void> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<void>(getDeleteAppUrl(organizationId, appId), {
     ...options,
     method: "DELETE",
-    headers: { ...headers, ...getHeaders(options?.headers) },
+    headers: getHeaders(headers, options?.headers),
   });
 };
 
@@ -1066,6 +1073,7 @@ export type DeleteAppMutationVariables = {
 };
 
 /**
+ * Remove an app for everybody in the organization. Every member's connection to it is ended, at the app's own service too, every Bot stops being able to use its actions, and a server's key is retired. Recorded on the audit trail. Removing can stop partway when the service behind the app doesn't answer. The app then stays, and removing it again is safe and finishes the job. Routines can't be removed. An administrator of the organization may. While the organization's apps are open, so may the member who added the app, as addedBy records them. Nobody else may. A private server is removed only for the one person it is for, and only they may remove it, whether or not apps are locked down: it is not found for anybody else.
  * @summary Remove an app
  */
 export const useDeleteApp = <
@@ -1100,6 +1108,282 @@ export const useDeleteApp = <
 > => {
   return useMutation(getDeleteAppMutationOptions(options), queryClient);
 };
+export const getListAppToolsUrl = (
+  organizationId: string,
+  appId: string,
+  params?: ListAppToolsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/apps/${encodeURIComponent(String(appId))}/tools?${stringifiedParams}`
+    : `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/apps/${encodeURIComponent(String(appId))}/tools`;
+};
+
+/**
+ * Return one page of the actions an app added here offers, each as getApp's tools hold it, with the Bots that may use it. An app can offer hundreds of actions, so this reads them a page at a time where getApp answers every one. Actions come by name, compared character by character, so capitals come before small letters. search narrows the list to actions whose name or description holds it, ignoring case. total says how many actions match across every page. Anybody signed in may read it. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
+ * @summary List one app's actions
+ */
+export const listAppTools = async (
+  organizationId: string,
+  appId: string,
+  params?: ListAppToolsParams,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<AppToolPage> => {
+  return apiRequest<AppToolPage>(
+    getListAppToolsUrl(organizationId, appId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListAppToolsQueryKey = (
+  organizationId: string,
+  appId: string,
+  params?: ListAppToolsParams,
+) => {
+  const queryKey = [
+    `/api/v2/organizations/${organizationId}/apps/${appId}/tools`,
+    ...(params ? [params] : []),
+  ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listAppTools>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | AppNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse
+  >;
+};
+
+export const getListAppToolsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAppTools>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | AppNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  appId: string,
+  params?: ListAppToolsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAppTools>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListAppToolsQueryKey(organizationId, appId, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listAppTools>>> = ({
+    signal,
+  }) =>
+    listAppTools(organizationId, appId, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      organizationId !== null &&
+      organizationId !== undefined &&
+      appId !== null &&
+      appId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAppTools>>,
+    TError,
+    TData
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listAppTools>>,
+      TError
+    >;
+  };
+};
+
+export type ListAppToolsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAppTools>>
+>;
+export type ListAppToolsQueryError =
+  | InvalidRequestResponse
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | AppNotFoundResponse
+  | TooManyRequestsResponse
+  | ServerErrorResponse
+  | UnexpectedErrorResponse;
+
+/**
+ * Return one page of the actions an app added here offers, each as getApp's tools hold it, with the Bots that may use it. An app can offer hundreds of actions, so this reads them a page at a time where getApp answers every one. Actions come by name, compared character by character, so capitals come before small letters. search narrows the list to actions whose name or description holds it, ignoring case. total says how many actions match across every page. Anybody signed in may read it. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
+ * @summary List one app's actions
+ */
+export function useListAppTools<
+  TData = Awaited<ReturnType<typeof listAppTools>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | AppNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  appId: string,
+  params: undefined | ListAppToolsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAppTools>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAppTools>>,
+          TError,
+          Awaited<ReturnType<typeof listAppTools>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAppTools>>, TError>;
+};
+/**
+ * Return one page of the actions an app added here offers, each as getApp's tools hold it, with the Bots that may use it. An app can offer hundreds of actions, so this reads them a page at a time where getApp answers every one. Actions come by name, compared character by character, so capitals come before small letters. search narrows the list to actions whose name or description holds it, ignoring case. total says how many actions match across every page. Anybody signed in may read it. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
+ * @summary List one app's actions
+ */
+export function useListAppTools<
+  TData = Awaited<ReturnType<typeof listAppTools>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | AppNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  appId: string,
+  params?: ListAppToolsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAppTools>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAppTools>>,
+          TError,
+          Awaited<ReturnType<typeof listAppTools>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAppTools>>, TError>;
+};
+/**
+ * Return one page of the actions an app added here offers, each as getApp's tools hold it, with the Bots that may use it. An app can offer hundreds of actions, so this reads them a page at a time where getApp answers every one. Actions come by name, compared character by character, so capitals come before small letters. search narrows the list to actions whose name or description holds it, ignoring case. total says how many actions match across every page. Anybody signed in may read it. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
+ * @summary List one app's actions
+ */
+export function useListAppTools<
+  TData = Awaited<ReturnType<typeof listAppTools>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | AppNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  appId: string,
+  params?: ListAppToolsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAppTools>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAppTools>>, TError>;
+};
+/**
+ * Return one page of the actions an app added here offers, each as getApp's tools hold it, with the Bots that may use it. An app can offer hundreds of actions, so this reads them a page at a time where getApp answers every one. Actions come by name, compared character by character, so capitals come before small letters. search narrows the list to actions whose name or description holds it, ignoring case. total says how many actions match across every page. Anybody signed in may read it. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
+ * @summary List one app's actions
+ */
+export function useListAppTools<
+  TData = Awaited<ReturnType<typeof listAppTools>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | AppNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  appId: string,
+  params?: ListAppToolsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAppTools>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAppTools>>, TError>;
+} {
+  const queryOptions = getListAppToolsQueryOptions(
+    organizationId,
+    appId,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listAppTools>>,
+      TError
+    >;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getRefreshAppUrl = (organizationId: string, appId: string) => {
   return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/apps/${encodeURIComponent(String(appId))}/refresh`;
 };
@@ -1114,31 +1398,10 @@ export const refreshApp = async (
   headers: RefreshAppHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<App> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<App>(getRefreshAppUrl(organizationId, appId), {
     ...options,
     method: "POST",
-    headers: { ...headers, ...getHeaders(options?.headers) },
+    headers: getHeaders(headers, options?.headers),
   });
 };
 
@@ -1210,6 +1473,7 @@ export type RefreshAppMutationVariables = {
 };
 
 /**
+ * Ask the app what actions it offers now, replace the ones OpenBot has recorded, and answer the app. Where asking needs an account, it is asked with the administrator's own. An app that can't be asked still answers 200, with the reason in lastError and its actions as they were. Bots keep any action the app stopped offering, listed in withdrawn. Recorded on the audit trail when that changes. Only an administrator may.
  * @summary Ask an app what it offers now
  */
 export const useRefreshApp = <
@@ -1260,37 +1524,16 @@ export const setAppAccountMode = async (
   headers: SetAppAccountModeHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<AppAccountModeChange> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<AppAccountModeChange>(
     getSetAppAccountModeUrl(organizationId, appId),
     {
       ...options,
       method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(appAccountModeRequest),
     },
   );
@@ -1376,6 +1619,7 @@ export type SetAppAccountModeMutationVariables = {
 };
 
 /**
+ * Choose whose account an app from the directory acts in: each person's own (personal), or one account OpenBot holds for everybody in the organization (shared). Every account the switch leaves behind is ended at the app's service first. Nothing changes unless all of them ended, and the problem's problems then names each account that didn't. Switching to shared gives each Bot that uses the app an approval, the one in approvals or its default, and makes the app ask before every action that changes something. With validateOnly true nothing changes, and the answer says what the switch would end and approve. Choosing the mode an app is already in puts back anything that mode needs and is missing. Recorded on the audit trail. Only an administrator may.
  * @summary Choose whose account an app acts in
  */
 export const useSetAppAccountMode = <
@@ -1428,35 +1672,14 @@ export const setAppOAuthClient = async (
   headers: SetAppOAuthClientHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<void> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<void>(getSetAppOAuthClientUrl(organizationId, appId), {
     ...options,
     method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-      ...getHeaders(options?.headers),
-    },
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      headers,
+      options?.headers,
+    ),
     body: JSON.stringify(appOAuthClientRequest),
   });
 };
@@ -1537,6 +1760,7 @@ export type SetAppOAuthClientMutationVariables = {
 };
 
 /**
+ * Set the OAuth client OpenBot signs people in to an app with, for a catalogue app whose vendor doesn't let OpenBot register one itself. Register redirectUri from getAppSetup with the vendor first. Setting a client again replaces the one before. The secret is kept in the vault and never answered. Recorded on the audit trail. Only an administrator may.
  * @summary Set the OAuth client people sign in to an app with
  */
 export const useSetAppOAuthClient = <
@@ -1610,10 +1834,24 @@ export const getListAppDirectoryQueryKey = (
   organizationId: string,
   params?: ListAppDirectoryParams,
 ) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/app-directory`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listAppDirectory>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | AdminOnlyResponse
+    | OrganizationNotFoundResponse
+    | AppStateConflictResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | AppServiceFailedResponse
+    | AppDirectoryUnavailableResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getListAppDirectoryQueryOptions = <
@@ -1663,7 +1901,13 @@ export const getListAppDirectoryQueryOptions = <
     Awaited<ReturnType<typeof listAppDirectory>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listAppDirectory>>,
+      TError
+    >;
+  };
 };
 
 export type ListAppDirectoryQueryResult = NonNullable<
@@ -1681,6 +1925,10 @@ export type ListAppDirectoryQueryError =
   | AppDirectoryUnavailableResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return one page of what can be added with createApp: the apps in OpenBot's own catalogue (source catalogue) in the catalogue's own order, then apps from the wider directory (source directory), the ones a person signs in to before the ones that take a key, each by title, ignoring case, and then by id. So a screen can show the pages as they arrive, in the order it shows them. appId names the app an entry was added as, or is null. An app that connects with a key but signs in through its vendor is listed once, as the sign-in, with keyVersion naming the same app connected with its key. search narrows the list to entries whose name or description holds it, ignoring case. source narrows it to one kind. Anybody signed in may read it, the wider directory included. While the organization's apps are open (getAppsSetting), anybody may add what they find (createApp); where they're locked down an administrator adds it, and anybody else asks for it (createAppAccessRequest). Where no directory is set up, the list holds the catalogue only and source=directory is unavailable. In the personal edition the catalogue leaves out entries meant for a team, unless they're already added. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search and source that made it, so changing either starts again without one.
+ * @summary List the apps that can be added
+ */
 export function useListAppDirectory<
   TData = Awaited<ReturnType<typeof listAppDirectory>>,
   TError =
@@ -1717,8 +1965,16 @@ export function useListAppDirectory<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listAppDirectory>>,
+    TError
+  >;
 };
+/**
+ * Return one page of what can be added with createApp: the apps in OpenBot's own catalogue (source catalogue) in the catalogue's own order, then apps from the wider directory (source directory), the ones a person signs in to before the ones that take a key, each by title, ignoring case, and then by id. So a screen can show the pages as they arrive, in the order it shows them. appId names the app an entry was added as, or is null. An app that connects with a key but signs in through its vendor is listed once, as the sign-in, with keyVersion naming the same app connected with its key. search narrows the list to entries whose name or description holds it, ignoring case. source narrows it to one kind. Anybody signed in may read it, the wider directory included. While the organization's apps are open (getAppsSetting), anybody may add what they find (createApp); where they're locked down an administrator adds it, and anybody else asks for it (createAppAccessRequest). Where no directory is set up, the list holds the catalogue only and source=directory is unavailable. In the personal edition the catalogue leaves out entries meant for a team, unless they're already added. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search and source that made it, so changing either starts again without one.
+ * @summary List the apps that can be added
+ */
 export function useListAppDirectory<
   TData = Awaited<ReturnType<typeof listAppDirectory>>,
   TError =
@@ -1755,42 +2011,16 @@ export function useListAppDirectory<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListAppDirectory<
-  TData = Awaited<ReturnType<typeof listAppDirectory>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | AdminOnlyResponse
-    | OrganizationNotFoundResponse
-    | AppStateConflictResponse
-    | TooManyRequestsResponse
-    | ServerErrorResponse
-    | AppServiceFailedResponse
-    | AppDirectoryUnavailableResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  params?: ListAppDirectoryParams,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof listAppDirectory>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listAppDirectory>>,
+    TError
+  >;
 };
 /**
+ * Return one page of what can be added with createApp: the apps in OpenBot's own catalogue (source catalogue) in the catalogue's own order, then apps from the wider directory (source directory), the ones a person signs in to before the ones that take a key, each by title, ignoring case, and then by id. So a screen can show the pages as they arrive, in the order it shows them. appId names the app an entry was added as, or is null. An app that connects with a key but signs in through its vendor is listed once, as the sign-in, with keyVersion naming the same app connected with its key. search narrows the list to entries whose name or description holds it, ignoring case. source narrows it to one kind. Anybody signed in may read it, the wider directory included. While the organization's apps are open (getAppsSetting), anybody may add what they find (createApp); where they're locked down an administrator adds it, and anybody else asks for it (createAppAccessRequest). Where no directory is set up, the list holds the catalogue only and source=directory is unavailable. In the personal edition the catalogue leaves out entries meant for a team, unless they're already added. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search and source that made it, so changing either starts again without one.
  * @summary List the apps that can be added
  */
-
 export function useListAppDirectory<
   TData = Awaited<ReturnType<typeof listAppDirectory>>,
   TError =
@@ -1819,7 +2049,49 @@ export function useListAppDirectory<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listAppDirectory>>,
+    TError
+  >;
+};
+/**
+ * Return one page of what can be added with createApp: the apps in OpenBot's own catalogue (source catalogue) in the catalogue's own order, then apps from the wider directory (source directory), the ones a person signs in to before the ones that take a key, each by title, ignoring case, and then by id. So a screen can show the pages as they arrive, in the order it shows them. appId names the app an entry was added as, or is null. An app that connects with a key but signs in through its vendor is listed once, as the sign-in, with keyVersion naming the same app connected with its key. search narrows the list to entries whose name or description holds it, ignoring case. source narrows it to one kind. Anybody signed in may read it, the wider directory included. While the organization's apps are open (getAppsSetting), anybody may add what they find (createApp); where they're locked down an administrator adds it, and anybody else asks for it (createAppAccessRequest). Where no directory is set up, the list holds the catalogue only and source=directory is unavailable. In the personal edition the catalogue leaves out entries meant for a team, unless they're already added. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search and source that made it, so changing either starts again without one.
+ * @summary List the apps that can be added
+ */
+export function useListAppDirectory<
+  TData = Awaited<ReturnType<typeof listAppDirectory>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | AdminOnlyResponse
+    | OrganizationNotFoundResponse
+    | AppStateConflictResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | AppServiceFailedResponse
+    | AppDirectoryUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  params?: ListAppDirectoryParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAppDirectory>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listAppDirectory>>,
+    TError
+  >;
 } {
   const queryOptions = getListAppDirectoryQueryOptions(
     organizationId,
@@ -1830,7 +2102,13 @@ export function useListAppDirectory<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listAppDirectory>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1854,7 +2132,19 @@ export const getAppSetup = async (
 };
 
 export const getGetAppSetupQueryKey = (organizationId: string) => {
-  return [`/api/v2/organizations/${organizationId}/app-setup`] as const;
+  const queryKey = [
+    `/api/v2/organizations/${organizationId}/app-setup`,
+  ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getAppSetup>>,
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getGetAppSetupQueryOptions = <
@@ -1893,7 +2183,13 @@ export const getGetAppSetupQueryOptions = <
     Awaited<ReturnType<typeof getAppSetup>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getAppSetup>>,
+      TError
+    >;
+  };
 };
 
 export type GetAppSetupQueryResult = NonNullable<
@@ -1907,6 +2203,10 @@ export type GetAppSetupQueryError =
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return how apps are set up on this OpenBot: whether the app directory is available and the service it comes from, the address an administrator registers with an app's vendor, whether a connection approves one action at a time, and whether a Bot with no key of its own can still use an app's actions. Anybody signed in may read it. It holds no secret.
+ * @summary Read how apps are set up here
+ */
 export function useGetAppSetup<
   TData = Awaited<ReturnType<typeof getAppSetup>>,
   TError =
@@ -1934,8 +2234,12 @@ export function useGetAppSetup<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAppSetup>>, TError>;
 };
+/**
+ * Return how apps are set up on this OpenBot: whether the app directory is available and the service it comes from, the address an administrator registers with an app's vendor, whether a connection approves one action at a time, and whether a Bot with no key of its own can still use an app's actions. Anybody signed in may read it. It holds no secret.
+ * @summary Read how apps are set up here
+ */
 export function useGetAppSetup<
   TData = Awaited<ReturnType<typeof getAppSetup>>,
   TError =
@@ -1963,33 +2267,12 @@ export function useGetAppSetup<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetAppSetup<
-  TData = Awaited<ReturnType<typeof getAppSetup>>,
-  TError =
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | OrganizationNotFoundResponse
-    | TooManyRequestsResponse
-    | ServerErrorResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof getAppSetup>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAppSetup>>, TError>;
 };
 /**
+ * Return how apps are set up on this OpenBot: whether the app directory is available and the service it comes from, the address an administrator registers with an app's vendor, whether a connection approves one action at a time, and whether a Bot with no key of its own can still use an app's actions. Anybody signed in may read it. It holds no secret.
  * @summary Read how apps are set up here
  */
-
 export function useGetAppSetup<
   TData = Awaited<ReturnType<typeof getAppSetup>>,
   TError =
@@ -2009,14 +2292,45 @@ export function useGetAppSetup<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAppSetup>>, TError>;
+};
+/**
+ * Return how apps are set up on this OpenBot: whether the app directory is available and the service it comes from, the address an administrator registers with an app's vendor, whether a connection approves one action at a time, and whether a Bot with no key of its own can still use an app's actions. Anybody signed in may read it. It holds no secret.
+ * @summary Read how apps are set up here
+ */
+export function useGetAppSetup<
+  TData = Awaited<ReturnType<typeof getAppSetup>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAppSetup>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAppSetup>>, TError>;
 } {
   const queryOptions = getGetAppSetupQueryOptions(organizationId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getAppSetup>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -2043,9 +2357,19 @@ export const getShortenedToolNames = async (
 };
 
 export const getGetShortenedToolNamesQueryKey = (organizationId: string) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/shortened-tool-names`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getShortenedToolNames>>,
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getGetShortenedToolNamesQueryOptions = <
@@ -2089,7 +2413,13 @@ export const getGetShortenedToolNamesQueryOptions = <
     Awaited<ReturnType<typeof getShortenedToolNames>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getShortenedToolNames>>,
+      TError
+    >;
+  };
 };
 
 export type GetShortenedToolNamesQueryResult = NonNullable<
@@ -2103,6 +2433,10 @@ export type GetShortenedToolNamesQueryError =
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return every app action name that was cut to fit a model's limit of 64 characters, with the whole name it stands for, so a client shows a step by the action's own name. Names only, and nothing about who may use them. Anybody signed in may read them.
+ * @summary Read the action names that were shortened
+ */
 export function useGetShortenedToolNames<
   TData = Awaited<ReturnType<typeof getShortenedToolNames>>,
   TError =
@@ -2134,8 +2468,16 @@ export function useGetShortenedToolNames<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getShortenedToolNames>>,
+    TError
+  >;
 };
+/**
+ * Return every app action name that was cut to fit a model's limit of 64 characters, with the whole name it stands for, so a client shows a step by the action's own name. Names only, and nothing about who may use them. Anybody signed in may read them.
+ * @summary Read the action names that were shortened
+ */
 export function useGetShortenedToolNames<
   TData = Awaited<ReturnType<typeof getShortenedToolNames>>,
   TError =
@@ -2167,37 +2509,16 @@ export function useGetShortenedToolNames<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetShortenedToolNames<
-  TData = Awaited<ReturnType<typeof getShortenedToolNames>>,
-  TError =
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | OrganizationNotFoundResponse
-    | TooManyRequestsResponse
-    | ServerErrorResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof getShortenedToolNames>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getShortenedToolNames>>,
+    TError
+  >;
 };
 /**
+ * Return every app action name that was cut to fit a model's limit of 64 characters, with the whole name it stands for, so a client shows a step by the action's own name. Names only, and nothing about who may use them. Anybody signed in may read them.
  * @summary Read the action names that were shortened
  */
-
 export function useGetShortenedToolNames<
   TData = Awaited<ReturnType<typeof getShortenedToolNames>>,
   TError =
@@ -2221,7 +2542,44 @@ export function useGetShortenedToolNames<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getShortenedToolNames>>,
+    TError
+  >;
+};
+/**
+ * Return every app action name that was cut to fit a model's limit of 64 characters, with the whole name it stands for, so a client shows a step by the action's own name. Names only, and nothing about who may use them. Anybody signed in may read them.
+ * @summary Read the action names that were shortened
+ */
+export function useGetShortenedToolNames<
+  TData = Awaited<ReturnType<typeof getShortenedToolNames>>,
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getShortenedToolNames>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getShortenedToolNames>>,
+    TError
+  >;
 } {
   const queryOptions = getGetShortenedToolNamesQueryOptions(
     organizationId,
@@ -2231,7 +2589,13 @@ export function useGetShortenedToolNames<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getShortenedToolNames>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

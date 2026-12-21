@@ -22,10 +22,10 @@ case "${1:-}" in
   --internal-release-file) [[ "$#" == 2 && -s "$2" ]] || usage; internal_file="$2" ;;
   *) usage ;;
 esac
-get() { curl --fail --silent --show-error --max-time 20 --proto '=https' "$base$1"; }
+get() { curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-connrefused --retry-max-time 120 --connect-timeout 10 --max-time 20 --proto '=https' "$base$1"; }
 get /health | jq -e '.status == "ok"' >/dev/null
 get /api/auth/get-session | jq -e '. == null' >/dev/null
-status="$(curl --silent --show-error --max-time 20 --proto '=https' --output /dev/null --write-out '%{http_code}' "$base/api/v2/organizations/00000000-0000-0000-0000-000000000000/bots")"
+status="$(curl --silent --show-error --retry 5 --retry-all-errors --retry-connrefused --retry-max-time 120 --connect-timeout 10 --max-time 20 --proto '=https' --output /dev/null --write-out '%{http_code}' "$base/api/v2/organizations/00000000-0000-0000-0000-000000000000/bots")"
 test "$status" = 401
 if [[ -z "$internal_file" ]]; then
   echo "PASS: $environment public health and anonymous denial ONLY. Runtime release identity NOT VERIFIED."
