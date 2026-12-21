@@ -46,7 +46,7 @@ Think of it like a new kitchen supplier. We have tasted the ingredients in the t
 | PR #62 CI `0ff4f731` | GitHub check runs | lint/types, changed tests **PASS**; Codacy **action required**; browser jobs pending |
 | PR #62 review threads | `pulls/62/ccr/review_threads` | 2 unresolved (Autosana: deadline reported as unrelated failure, line 380; request-budget assertion lost in gateway handler, line 96) |
 | Railway staging | Railway deployments | `ipix-planner` and `ipix-open-staging` both **SUCCESS** at `b5c87f2af` (07:35 and 08:46 UTC) |
-| Installed versions | `services/ipix-planner/package.json` + lock | Mastra Core 1.89.0, CLI 1.43.0, `@ag-ui/mastra` 2.1.0, `@ai-sdk/openai` 4.0.109, Zod 4.6.7, Bun 1.4.3 pin |
+| Installed versions | `services/ipix-planner/package.json` + lock | Mastra Core 1.89.0, CLI 1.43.0, `@ag-ui/mastra` 2.1.0 (Dec 19 snapshot; `main` now 2.1.1 via PR #82), `@ai-sdk/openai` 4.0.109, Zod 4.6.7, Bun 1.4.3 pin |
 | NVIDIA hosted API | [API reference](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference), read 2026-12-19 | See §3 |
 | Production provider | Not inspected (variable values are secrets) | **NOT VERIFIED**. Project notes say the owner switched production to NVIDIA under PR #48; PR #48 itself says production chat was refused for its key. Do not change production in this plan. |
 
