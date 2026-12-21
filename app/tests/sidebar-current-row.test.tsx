@@ -21,10 +21,21 @@ import { still } from "./page-still";
  *
  *   OPENBOT_APP_BROWSER=1 bun test app/tests/sidebar-current-row.test.tsx
  *
+ * Chromium by default; OPENBOT_APP_ENGINES=chromium,webkit adds WebKit.
  * With OPENBOT_APP_SHOTS=<dir> it also saves the sidebar on /invitations in each browser.
  */
 const asked = process.env.OPENBOT_APP_BROWSER === "1";
 const shots = process.env.OPENBOT_APP_SHOTS;
+const engines = (process.env.OPENBOT_APP_ENGINES ?? "chromium")
+  .split(",")
+  .map((engine) => engine.trim())
+  .map((engine) => {
+    if (engine !== "chromium" && engine !== "webkit")
+      throw new Error(
+        `OPENBOT_APP_ENGINES names an unknown browser: ${engine}`,
+      );
+    return engine;
+  });
 
 const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";
@@ -156,33 +167,42 @@ async function open(engine: BrowserType, path: string): Promise<Page> {
   return page;
 }
 
-/** What the sidebar's rows say about themselves, and the fill each is drawn with. */
+/** What the strip's sections say about themselves, and the fill each square has. */
 async function rows(page: Page) {
   return page.evaluate(() => {
-    const footer = document.querySelector("[data-sidebar=footer]");
-    const links = [
-      ...(footer?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? []),
-    ];
+    const label = (item: Element) =>
+      (item.querySelector("[data-slot=strip-label]")?.textContent ?? "").trim();
+    const items = [
+      ...document.querySelectorAll<HTMLElement>("[data-slot=strip-item]"),
+    ].filter((item) => item.getBoundingClientRect().width > 0);
     return {
-      marked: links
-        .filter(
-          (link) =>
-            link.dataset.status === "active" ||
-            link.getAttribute("aria-current") === "page",
-        )
-        .map((link) => link.textContent?.trim()),
-      filled: links
-        .filter((link) => {
-          const fill = getComputedStyle(link).backgroundColor;
-          return fill !== "rgba(0, 0, 0, 0)" && fill !== "transparent";
+      open: items.filter((item) => item.hasAttribute("data-active")).map(label),
+      current: items
+        .filter((item) => item.getAttribute("aria-current") === "page")
+        .map(label),
+      pressed: items
+        .filter((item) => item.getAttribute("aria-pressed") === "true")
+        .map(label),
+      filledButNotOpen: items
+        .filter((item) => {
+          const square = item.querySelector("[data-slot=strip-icon]");
+          const fill = square
+            ? getComputedStyle(square).backgroundColor.trim()
+            : "";
+          const filled = square
+            ? !/^(transparent|rgba\(0, 0, 0, 0\)|oklab\([^)]*\/ 0\))$/.test(
+                fill,
+              )
+            : false;
+          return filled && !item.hasAttribute("data-active");
         })
-        .map((link) => link.textContent?.trim()),
+        .map(label),
     };
   });
 }
 
 describe.skipIf(!asked)("the sidebar on the invitations page", () => {
-  for (const name of ["chromium", "webkit"] as const) {
+  for (const name of engines) {
     test(`in ${name}, after choosing Invitations from the account menu on Bots, no row looks open`, async () => {
       const playwright = await import("playwright-core");
       const page = await open(playwright[name], "/bots");
@@ -190,22 +210,18 @@ describe.skipIf(!asked)("the sidebar on the invitations page", () => {
       await account.waitFor();
       await style(page);
       await page.waitForFunction(() =>
-        [...document.querySelectorAll("[data-sidebar=footer] a")].some(
-          (link) => (link as HTMLElement).dataset.status === "active",
+        [...document.querySelectorAll("[data-slot=strip-item]")].some((item) =>
+          item.hasAttribute("data-active"),
         ),
       );
-      expect((await rows(page)).marked).toEqual(["Bots"]);
+      expect((await rows(page)).open).toEqual(["Bots"]);
+      expect((await rows(page)).current).toEqual([]);
+      expect((await rows(page)).pressed).toEqual(["Bots"]);
 
       await account.click();
       const entry = page.getByRole("menuitem", { name: /Invitations/ });
       await entry.waitFor();
       await style(page);
-      const box = await entry.boundingBox();
-      const bots = await page
-        .locator("[data-sidebar=footer] a", { hasText: "Bots" })
-        .boundingBox();
-      // The premise: the menu opens over the rows above it, and Invitations sits over Bots.
-      expect(box && bots).toBeTruthy();
       await entry.click();
       await page.waitForURL(`${ORIGIN}/invitations`);
       await page.getByRole("menu").waitFor({ state: "detached" });
@@ -217,13 +233,7 @@ describe.skipIf(!asked)("the sidebar on the invitations page", () => {
           ),
       );
       await page.waitForTimeout(300);
-      const pointerOn = await page.evaluate(
-        ([x, y]) => document.elementFromPoint(x, y)?.closest("a")?.textContent,
-        [
-          (box?.x ?? 0) + (box?.width ?? 0) / 2,
-          (box?.y ?? 0) + (box?.height ?? 0) / 2,
-        ],
-      );
+      await style(page);
       if (shots) {
         mkdirSync(shots, { recursive: true });
         await page.screenshot({
@@ -234,22 +244,23 @@ describe.skipIf(!asked)("the sidebar on the invitations page", () => {
       const unanswered = await page.evaluate(
         () => (window as unknown as { unanswered: string[] }).unanswered,
       );
-      expect({ ...(await rows(page)), pointerOn, unanswered }).toMatchObject({
-        marked: [],
-        filled: [],
+      expect({
+        current: (await rows(page)).current,
+        filledButNotOpen: (await rows(page)).filledButNotOpen,
+        unanswered,
+      }).toMatchObject({
+        current: [],
+        filledButNotOpen: [],
+        unanswered: [],
       });
 
-      // The pointer moves: the row it is on fills, as hover always did.
-      const botsNow = await page
-        .locator("[data-sidebar=footer] a", { hasText: "Bots" })
-        .boundingBox();
-      await page.mouse.move(
-        (botsNow?.x ?? 0) + 40,
-        (botsNow?.y ?? 0) + (botsNow?.height ?? 0) / 2,
-        { steps: 4 },
-      );
+      // The pointer moves onto a section: its square fills, as hover always did.
+      const routines = page.locator("[data-slot=strip-item]", {
+        hasText: "Routines",
+      });
+      await routines.hover();
       await still(page);
-      expect((await rows(page)).filled).toEqual(["Bots"]);
+      expect((await rows(page)).filledButNotOpen).toEqual(["Routines"]);
     }, 120_000);
   }
 });
