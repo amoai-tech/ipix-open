@@ -4,7 +4,7 @@ Status: proposed documentation, 2026-12-20. No runtime certification. Linear rem
 
 ## Outcome and constraints
 
-A fashion operator signs in, selects an authorized brand, asks the native Chief of Staff/Planner for a six-look shoot, sees accurate editable costs and references, approves the exact revision and reopens one saved shoot. MVP extends that journey to brand, campaign, assets and commerce. Advanced adds governed research, scheduled intelligence and learning only after demonstrated demand.
+A fashion operator signs in, selects an authorized brand, asks the native Chief of Staff/Planner for a six-look shoot, sees accurate editable costs and references, approves the exact revision and reopens one saved shoot. MVP extends that journey to brand, campaign and assets. Advanced adds commerce, publishing, analytics and governed research, scheduled intelligence and learning only after demonstrated demand.
 
 Read [repository docs](../README.md), [engineering rules](engineering-rules.md), [development](development.md), [app guidelines](../app-guidelines.md), [design system](../design-system.md), [API/migrations](../api-and-migrations.md). Native OpenBot first, installed dependency second, official example third, custom last. Keep config/ipix/ canonical; upstream examples unchanged. Target native shared Mastra destination agent-mastra/ (IPI-1489, PR #83 pending merge); services/ipix-planner/ is migration source and temporary rollback only. Plan separate Railway project ipix-openbot-v2 modeled on [MDE](https://railway.com/project/d456d918-b057-4685-ac5a-6f584ccf8ac5), one OpenBot and one private Mastra per isolated environment. IPI-1542 owns infrastructure; IPI-1552 owns migration. No deployment authorized. No legacy production dependency, second provider/runtime, parallel catalog, thread store or approval service.
 
@@ -32,7 +32,7 @@ flowchart TD
 
 | Slice / existing owner | Destination and implementation | PASS / STOP |
 |---|---|---|
-| Runtime and identity IPI-1552, IPI-1492, IPI-1504 | Existing server runtime, private services/ipix-planner; verify installed adapter, signed identity, native registration and scoped tools | Genuine A/B users, denied foreign/revoked identity, guidance once on continuation; STOP on shared-token authorization |
+| Runtime and identity IPI-1552, IPI-1492, IPI-1504 | Existing server runtime; target shared agent-mastra/ after PR #83 acceptance; verify installed adapter, signed identity, native registration and scoped tools | Genuine A/B users, denied foreign/revoked identity, guidance once on continuation; STOP on shared-token authorization |
 | Delegation IPI-1541 | Native Bot registration and Chief of Staff; no second router | Correct Planner selected, one run |
 | Catalog IPI-1508 / IPI-1387 | Existing native component registry and config/ipix; allowlisted typed shoot summary, cost table, shot list, reference grid, approval status | Unknown component/action rejected; fixtures clearly labeled; no new renderer |
 | Plan IPI-1493/1494 | Production Planner typed schema in shared Mastra and read tools; native tool result rendering | Six looks, deterministic totals, source provenance, missing rates explicit |
@@ -61,7 +61,8 @@ sequenceDiagram
  S->>S: Validate identity membership revision
  alt Valid approval
  S->>D: Atomic save
- D-->>O: Durable shoot ID
+ D-->>S: Durable shoot ID
+ S-->>O: Authorized durable shoot ID
  else Invalid or stale
  S-->>O: Reject without write
  end
@@ -79,9 +80,6 @@ Reuse existing product owners; reconcile IPI-1425 children IPI-1387, 1426–1430
 | Creative brief | Moodboard, concept comparison, editable form | Creative draft workflow | Preserve edits and asset references |
 | Shoot | Shot list, schedule, talent cards, cost breakdown, approval panel | Existing Planner | One approved saved shoot |
 | Assets | Image grid, filters, detail sheet, rights/status | Cloudinary + authorized metadata | No cross-brand media; no unapproved deletion |
-| Commerce | Product cards, SKU mapping, inventory table | Commerce provider reads | Correct product association; no autonomous changes |
-| Publishing | Content calendar, channel preview, approval status | Draft workflow; provider adapter only after approval | No autonomous publication |
-| Analytics | Metric cards, charts, comparisons, source/date filters | Read-only aggregated data | Numbers reconcile to source; no invented metrics |
 
 Desktop/web first; mobile scope follows app guidelines. Use native page shell, tokenized shadcn/Base UI primitives, accessible keyboard/focus, light/dark, responsive tables and image alt text. No second theme or UI kit.
 
@@ -91,6 +89,14 @@ flowchart LR
 ```
 
 ## Advanced — P2, gated
+
+Per [doc 15](15-dashboards.md), these dashboards are Advanced, owned by IPI-1524/1525/1526.
+
+| Dashboard | Components and interactions | Mastra / data | Acceptance |
+|---|---|---|---|
+| Commerce | Product cards, SKU mapping, inventory table | Commerce provider reads | Correct product association; no autonomous changes |
+| Publishing | Content calendar, channel preview, approval status | Draft workflow; provider adapter only after approval | No autonomous publication |
+| Analytics | Metric cards, charts, comparisons, source/date filters | Read-only aggregated data | Numbers reconcile to source; no invented metrics |
 
 Native routines and background tasks for weekly intelligence; native subagent delegation only when a specialist has distinct tools/permissions; approved learning with retention controls; governed WebMCP/MCP apps for narrowly scoped integrations; research/browser via native gateway; optional multi-agent canvas only after real multi-artifact need. Reuse IPI-993/997/1001/1003/780 activation gates. No unattended publishing, payments, deletion, self-approval or arbitrary model-generated executable UI.
 
@@ -163,7 +169,7 @@ All supplied directories are candidate source references; exact file names, curr
 | https://github.com/CopilotKit/open-multi-agent-canvas | Advanced multi-artifact UX reference; locate state ownership and delegation | No parallel runtime/router |
 | https://github.com/CopilotKit/agents-everywhere-starter-kit | Advanced contextual assistant reference; locate page context and tool registration | No replacement app/auth |
 | https://github.com/orgs/CopilotKit/repositories | Discovery only; check maintenance/license/version | No dependency without demonstrated gap |
-| https://github.com/mastra-ai/template-genui-data-explorer | MVP analytics; locate chart/table schemas and renderer | No duplicate runtime or database; reconcile metrics |
+| https://github.com/mastra-ai/template-genui-data-explorer | Advanced analytics; locate chart/table schemas and renderer | No duplicate runtime or database; reconcile metrics |
 
 ## Execution checkpoints and evidence
 
@@ -172,10 +178,10 @@ All supplied directories are candidate source references; exact file names, curr
 3. Connect real Planner: use IPI-1552/1493/1494/1541; authorized tools, real six-look plan. PASS: exact totals, source evidence, signed actor. STOP: cross-tenant read or fabricated costs.
 4. Approve and persist: IPI-1495/1551. PASS: exact revision, rejection, stale approval, concurrent retry, original actor binding, durable readback. STOP: unauthorized write.
 5. Recover and certify: IPI-1496/1497/1509. PASS: refresh/restart, exact Stop, real A/B, dashboard readback, CI and staging SHA. STOP: fixture-only proof or missing approval.
-6. MVP: reuse product owners one dashboard at a time; first Brand Brain then campaign/brief, assets/commerce, analytics. PASS: each real journey, source data, edit conflict, accessibility. STOP: duplicate owner or unapproved scope.
-7. Advanced: measured need, security/entitlement review, native-first comparison, small pilot and rollback. PASS: measurable benefit and safe cancellation. STOP: speculative infrastructure.
+6. MVP: reuse product owners one dashboard at a time; first Brand Brain then campaign/brief, assets. PASS: each real journey, source data, edit conflict, accessibility; each new screen has a docs/ passage, app/src/routes/-screen-guide.json entry and server how_do_i guide; each new job has a governed OpenBot tool; route-guide CI and stock AG-UI agent end-to-end proof pass per AGENTS.md. STOP: duplicate owner or unapproved scope.
+7. Advanced: measured need, security/entitlement review, native-first comparison, small pilot and rollback. PASS: measurable benefit and safe cancellation; apply checkpoint 6 screen-guide, tool and stock AG-UI gates to every Advanced dashboard. STOP: speculative infrastructure.
 
-Before implementation use existing Bun scripts from manifests; focused unit/contract tests, API/RLS/RPC tests where affected, lint/typecheck/build, authenticated browser E2E, exact-head required CI. Do not invent script names. Use separate worktree /home/sk/ipix-open-wt/ipi-NNNN-short-description/. Preserve upstream examples. Before merge human approval of exact head; after approved deployment verify Railway SHA, health/logs, actual accounts, replay, one saved shoot, no cross-brand exposure. Roll back via prior approved release and compatible migrations, not destructive resets.
+Before implementation use existing Bun scripts from manifests; focused unit/contract tests, API/RLS/RPC tests where affected, lint/typecheck/build, authenticated browser E2E, exact-head required CI. Do not invent script names. Use a clean worktree under the configured sibling ipix-open-wt/ directory per [development.md](development.md). Preserve upstream examples. Before merge human approval of exact head; after approved deployment verify Railway SHA, health/logs, actual accounts, replay, one saved shoot, no cross-brand exposure. Roll back via prior approved release and compatible migrations, not destructive resets.
 
 ## Evidence and limitations
 
