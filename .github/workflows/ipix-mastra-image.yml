@@ -78,7 +78,13 @@ jobs:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: '[[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]'
       # Keyless: the attestation is signed by Sigstore with this workflow's GitHub OIDC identity, through
-      # the repository's own action (scripts/attest.test.ts forbids a bare `cosign sign`).
+      # the repository's own action (scripts/attest.test.ts forbids a bare `cosign sign`), and tried
+      # again when Sigstore fails for a moment (.github/actions/attest).
+      - uses: $/.github/actions/attest
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: "true"
       # The attestation is a Sigstore bundle pushed as an OCI referrer, which gh reads; it is checked
       # against this workflow's identity, the source commit and ref, and then shown to fail for a wrong
       # commit, so a pass cannot be a check that accepts anything.
@@ -96,10 +102,18 @@ jobs:
               --source-digest "$1" --source-ref refs/heads/main
           }
           verify "$REF" >/dev/null
-          if verify 0000000000000000000000000000000000000000 >/dev/null 2>&1; then
+          # Only gh's own verification failure counts as a rejection: not a rate limit (exit 75), a
+          # registry error or a network error, which would pass without proving anything.
+          set +e
+          wrong="$(verify 0000000000000000000000000000000000000000 2>&1)"
+          status=$?
+          set -e
+          [ "$status" -ne 75 ]
+          if [ "$status" -eq 0 ]; then
             echo "Verification accepted a wrong source commit" >&2
             exit 1
           fi
+          grep -qi "digest" <<<"$wrong"
       - name: Pull by digest and run the smoke test for both providers
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
