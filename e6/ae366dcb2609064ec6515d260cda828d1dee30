@@ -1,0 +1,19 @@
+extension/tests/launcher.test.ts
+  s_fb75f960787bba::t_cde509d22998f2 151-152,154,180,183-196,203,1438
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e6ae366dcb2609064ec6515d260cda828d1dee30",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
