@@ -11,8 +11,8 @@ import {
 } from "./planner";
 
 const readers = {
-  loadChannelSpecs: async () => [],
-  loadTrustedShotReferences: async () => [],
+  loadChannelSpecs: () => Promise.resolve(new Map()),
+  loadTrustedShotReferences: () => Promise.resolve([]),
 } as unknown as PlannerGrant["readers"];
 const grant: PlannerGrant = {
   actor: "actor-1",
@@ -43,8 +43,9 @@ const call = async (
         return new Response(null, { status: s });
       },
     },
-    async () => {
+    () => {
       passed = true;
+      return Promise.resolve();
     },
   );
   return { passed, status };

@@ -983,9 +983,13 @@ test("abort during the first reader prevents any later reference read and forwar
         return new Promise<Map<string, ChannelSpec>>((resolve) => {
           if (signal?.aborted) resolve(new Map());
           else
-            signal?.addEventListener("abort", () => resolve(new Map()), {
-              once: true,
-            });
+            signal?.addEventListener(
+              "abort",
+              () => {
+                resolve(new Map());
+              },
+              { once: true },
+            );
         });
       },
       loadTrustedShotReferences: () => {
