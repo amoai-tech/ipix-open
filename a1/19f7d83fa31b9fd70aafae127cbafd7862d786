@@ -1,0 +1,16 @@
+docs/ipix/18-mastra-master-plan.md
+  h_d6ab5cbf015cfa 22,214
+docs/ipix/19-openbot-copilotkit-plan.md
+  h_d6ab5cbf015cfa 9,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a119f7d83fa31b9fd70aafae127cbafd7862d786",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
