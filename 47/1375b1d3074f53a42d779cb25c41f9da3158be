@@ -1,0 +1,19 @@
+tests/ipix-runtime-upgrade.test.ts
+  s_0a6a2d89cf12bd::t_76d97a1e0a1570 469,493-515,567-575,588-599
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "471375b1d3074f53a42d779cb25c41f9da3158be",
+  "prompts": {},
+  "sessions": {
+    "s_0a6a2d89cf12bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f0a3527-9ef8-49ba-be3f-7f02a8b5c387",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
