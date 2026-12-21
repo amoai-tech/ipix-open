@@ -14,7 +14,7 @@
 
 This checkpoint supersedes conflicting historical statements below. [IPI-1557](https://linear.app/amo100/issue/IPI-1557) is the first live gate: resolve historical HTTP 403/404 and verify exact catalogue identifiers before inference. Preserve the OpenAI defaults (`provider: openai`, `default_model` in `config/ipix/model.yaml`); NVIDIA is added, not swapped in. PR #48 owns optional configuration; PR #65 is the existing routing workstream, not a reason to build another gateway. Reuse native model passes in `agent-mastra/`. [IPI-1558](https://linear.app/amo100/issue/IPI-1558) requires two individually certified models, actual routing, streaming, Stop, refresh, renewal, mobile and tenant isolation. MDE SAN-1895 is reference only.
 
-Superseded below, kept for history: the temperature fix in T2 step 1 and §11 step 1 (done in PR #62); PR #48 as fully "deferred" in §1 and §7 (it now owns optional configuration); and any live run in T0/T2 that starts before IPI-1557 passes.
+Superseded below, kept for history: the temperature fix in T2 step 1 and §11 step 1 (done in PR #62); PR #48 as fully "deferred" in §1 and §7 (it now owns optional configuration); any live run in T0/T2 that starts before IPI-1557 passes; and PR #61 as pending in T1, §8, §9 and §11 (merged to `main` on Dec 21 as `1c40ce29b`, which also added the retry processor in gap 3 and moved the `index.ts` line numbers; current lines are cited below).
 
 PR #62 at `4f47927d8` passed 11 focused tests (18 assertions), with three review threads resolved. Codacy failed and reviewer reapproval remains outstanding. The current inspected profile uses temperature 1 and top_p 0.95; temperature zero below is historical. No live inference was performed. Retain the shared 15-request / 300-second limit and separate authorization. The single live run certifies the code that the owner names when authorizing it. Per the flowchart, that is the private Mastra runtime unless the owner names the PR #62 QA script instead. Update the T2 recipe path to match before the run, and spend the budget on one target only.
 
@@ -58,9 +58,9 @@ Think of it like a new kitchen supplier. We have tasted the ingredients in the t
 
 ### Verified gaps
 
-1. **No production model path.** `createPlanner(() => null)` (`services/ipix-planner/src/mastra/index.ts:548`) has no authorizer and no gateway URL, so every live run is 403 by design.
-2. **The Planner does not declare `openbot.modelGateway`.** Only run guidance is registered (`index.ts:541`). Without it OpenBot never sends the model route.
-3. **Retry ownership is half done.** `maxRetries: 0` is set (`index.ts:458`), but OpenBot's guide also requires a `StreamErrorRetryProcessor` with `maxRetries: 0` in `errorProcessors`. It is installed (`@mastra/core/dist/processors/index.d.ts:930`) and not used.
+1. **No production model path.** `createPlanner(() => null)` (`services/ipix-planner/src/mastra/index.ts:554` on `main`) has no authorizer and no gateway URL, so every live run is 403 by design.
+2. **The Planner does not declare `openbot.modelGateway`.** Only run guidance is registered (`index.ts:547`). Without it OpenBot never sends the model route.
+3. **Retry ownership — done in PR #61.** As of `1c40ce29b`, `index.ts:462–464` sets `errorProcessors: [new StreamErrorRetryProcessor({ maxRetries: 0 })]`, `maxProcessorRetries: 3` and `maxRetries: 0`. T4 migrates this setting as is; it does not add a second one.
 4. **QA profile breaks the hosted API range.** PR #62 `qa-nvidia.ts:14` sends `temperature: 0` for the non-thinking profile; the hosted reference says temperature must be **greater than 0** (max 1). Use a small positive value or omit it.
 5. **Customer identity is not wired** (IPI-1504 Todo, IPI-1492 In Review). This blocks real data, not the NVIDIA work.
 
@@ -235,7 +235,7 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
 ### T4 — Native model gateway in the shared `agent-mastra/` Planner (IPI-1552 step 4) — depends on T1 and the ADR 001 Bun/Node, dependency, alias and Docker compatibility check; parallel with T2
 
 - **Purpose:** the Planner uses OpenBot's NVIDIA connection with no key of its own.
-- **Current / gap:** gaps 1–3 in §1. `PlannerGrant.gateway` (`services/ipix-planner/src/mastra/index.ts:34`) and `resolveGatewayEndpoint` (`:386`) already exist in the migration source — migrate and reuse them rather than rewrite.
+- **Current / gap:** gaps 1–3 in §1. `PlannerGrant.gateway` (`services/ipix-planner/src/mastra/index.ts:35`) and `resolveGatewayEndpoint` (`:387`) already exist in the migration source — migrate and reuse them rather than rewrite.
 - **Files:** the iPix module in the shared Mastra instance, `agent-mastra/src/mastra/ipix/` (proposed by ADR 001), registered from `agent-mastra/src/mastra/index.ts` with minimal native imports, plus its tests. Not `services/ipix-planner/`, which is rollback only.
 - **References (REFERENCE/ADAPT):** OpenBot [agent-frameworks.md#run-on-this-openbots-models @ `e0fd8e72`](https://github.com/CopilotKit/OpenBot/blob/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/docs/agent-frameworks.md#run-on-this-openbots-models); [OpenBot agent-mastra @ `e0fd8e72`](https://github.com/CopilotKit/OpenBot/tree/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/agent-mastra) (ADAPT model route and error processor, not its process-wide token); installed `StreamErrorRetryProcessor` from `@mastra/core/processors` 1.89.0; [AG-UI Mastra README @ `96caee88`](https://github.com/ag-ui-protocol/ag-ui/blob/96caee88f5e441d4901d626b5d199a3e9de7c667/integrations/mastra/typescript/README.md).
 - **Root form (one, shared by both paths):** the configured gateway root is `<OpenBot origin>/api/model-provider`, with no trailing `/v1`. Chat is `<root>/v1/chat/completions`; renewal is `<root>/pass`. This is the form native OpenBot uses (`agent-mastra/src/mastra/index.ts` builds `…/api/model-provider/v1`; `shared/model-pass.ts` `passUrl` derives `…/api/model-provider/pass`). The migrated `resolveGatewayEndpoint` appends only `chat/completions`, so pass it `<root>/v1/` as its base, never the bare root. Test the accepted root form and reject a root that already ends in `/v1` or lacks `/api/model-provider`.
@@ -243,7 +243,7 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
   1. Declare `openbot.modelGateway` v1 next to `registerMastraRunGuidanceCapabilities(plannerId)` in the migrated Planner.
   2. Read the token from the `OpenBot model route` context entry server-side. The route has no model id: read the model separately from `openbotModel.model`, require it to be non-empty and to equal the approved model (`nvidia/nemotron-3.5-lightning-30b-a3b`), and refuse the run otherwise. Only then build `grant.gateway` from both. The Planner keeps its own configured HTTPS gateway root (or explicitly approved fixed Railway private HTTP root after security review). It compares the route's `url` with that root and refuses the run if they differ. The form of the route `url` the OpenBot server sends (with or without `/v1`) is **NOT VERIFIED** in this repository; confirm it at the pinned server revision. The only normalization allowed is removing one trailing `/v1` or `/v1/` from the route `url`; then its origin and path must equal the configured root exactly, or the run is refused. The Planner never uses the route's `url` as a request address. Call exactly `<configured root>/v1/chat/completions`, no redirects.
   3. Renew once on `401` + `x-openbot-pass: expired` by posting to `<configured root>/pass`; stop on `403 openbot_connected_bot_off`. Reuse native `passFetch` and `RunPass` from `shared/model-pass.ts` (they already do renew-once, shared renewal and the `x-openbot-agent-token` engine header) rather than writing new renewal code.
-  4. Add `errorProcessors: [new StreamErrorRetryProcessor({ maxRetries: 0 })]`; map failures to `RUN_ERROR` metadata (`refusalKind`, actual `retryCount`, documented retry hints). Assert native processor behavior on installed version; do not claim zero retries unless observed. Reauthorize on whole-run retry, prevent duplicate side effects and honor non-retryable errors.
+  4. Migrate the existing `errorProcessors: [new StreamErrorRetryProcessor({ maxRetries: 0 })]`, `maxProcessorRetries: 3` and `maxRetries: 0` from `index.ts:462–464` unchanged (do not add a duplicate); map failures to `RUN_ERROR` metadata (`refusalKind`, actual `retryCount`, documented retry hints). Assert native processor behavior on installed version; do not claim zero retries unless observed. Reauthorize on whole-run retry, prevent duplicate side effects and honor non-retryable errors.
   5. Keep the default-deny authorizer (today `createPlanner(() => null)`) as the default until T5 lands.
 - **Don't:** accept a URL from the request, forward the route token anywhere but the gateway, or send internal tokens to NVIDIA.
 - **Test:** loopback gateway fixture in the module's tests for: missing or different `openbotModel.model` → refused before any call, success, expired → one renewal, generic 401 → no renewal, 403 off → stop, 429 → one `RUN_ERROR`, Stop mid-stream cancels the fetch.
@@ -322,7 +322,7 @@ Order: deterministic tests → one bounded live NVIDIA run → authenticated sta
 
 | Task | Linear | PR | Notes |
 | --- | --- | --- | --- |
-| T1 core QA | IPI-1552 | [#61](https://github.com/amoai-tech/ipix-open/pull/61) | Base for #62 |
+| T1 core QA | IPI-1552 | [#61](https://github.com/amoai-tech/ipix-open/pull/61) | Merged `1c40ce29b` (Dec 21); #62 can now retarget to `main` (T2 step 4) |
 | T2/T3 NVIDIA certification | IPI-1514 | [#62](https://github.com/amoai-tech/ipix-open/pull/62) | Stacked on #61 |
 | T4 model gateway | IPI-1552 step 4 | none yet | One PR from the IPI-1552 worktree |
 | T5 identity and isolation | IPI-1504, IPI-1492, IPI-1494, IPI-1505 | [#15](https://github.com/amoai-tech/ipix-open/pull/15), [#16](https://github.com/amoai-tech/ipix-open/pull/16) | Existing plans |
@@ -338,14 +338,14 @@ Order: deterministic tests → one bounded live NVIDIA run → authenticated sta
 | --- | --- | --- |
 | Planner tests on main | **PASS** | 45/45 this review |
 | Planner tests with #61 + #62 | **PASS** | 64/64 this review |
-| PR #61 required CI | **NOT VERIFIED** | WebKit, desktop window pending |
+| PR #61 required CI | **PASS** | merged to `main` as `1c40ce29b` on Dec 21 |
 | PR #62 Codacy and review | **FAIL** | Codacy action required; 2 open threads |
 | QA profile parameters | **FAIL** | temperature 0 outside (0, 1] |
 | NVIDIA hosted inference + streaming | **PASS** (earlier) | IPI-1514 live runs |
 | Live tool call + continuation | **PASS** (earlier), latest **FAIL** | IPI-1514 phases A–C; later phase C/D failures |
 | Stop during active model stream | **FAIL** (latest) | IPI-1514 phase D |
 | Model gateway in Planner | **NOT STARTED** | gap 2 |
-| Retry processor | **NOT STARTED** | gap 3 |
+| Retry processor | **PASS (LOCAL, code read)** | in `services/ipix-planner` since PR #61; migrate in T4 |
 | Trusted identity | **BLOCKED** | IPI-1504 Todo; IPI-1552 STOP |
 | Tenant isolation | **BLOCKED** | depends on identity |
 | Staging deploy at main | **PASS** | Railway SUCCESS `b5c87f2af` |
