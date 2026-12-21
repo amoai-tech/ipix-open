@@ -466,6 +466,7 @@ function installImageIdentityDockerFixture(cwd: string) {
       "#!/bin/bash",
       "set -euo pipefail",
       'case "$*" in',
+      '  "run "*"find config/ipix -type f"*) cat "$FIXTURE_DIR/image-files.txt" ;;',
       '  "pull "*|"build "*|"run "*) ;;',
       '  "image inspect "*".Config.Entrypoint"*) echo \'["/init"]\' ;;',
       '  "image inspect "*".Config.Env"*)',
@@ -489,6 +490,29 @@ function createImageIdentityFixture(cwd: string) {
   // Fixture isolates the OCI checks. The actual build/run remains a separate CI gate.
   const imageSmoke = join(cwd, "scripts/check-ipix-railway-image.sh");
   writeFileSync(imageSmoke, read("scripts/check-ipix-railway-image.sh"));
+  mkdirSync(join(cwd, "config/ipix"));
+  writeFileSync(join(cwd, "config/ipix/brand.yaml"), "name: fixture\n");
+  writeFileSync(join(cwd, "image-files.txt"), "config/ipix/brand.yaml\n");
+  const git = (args: string[]) => {
+    const result = Bun.spawnSync(["git", ...args], { cwd });
+    expect(result.exitCode).toBe(0);
+  };
+  git(["init", "-q"]);
+  git([
+    "add",
+    "config",
+    "Dockerfile.railway",
+    "scripts/check-ipix-railway-image.sh",
+  ]);
+  git([
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.invalid",
+    "commit",
+    "-qm",
+    "fixture",
+  ]);
   installImageIdentityDockerFixture(cwd);
   return { pinPath, vendor, commit };
 }
@@ -540,8 +564,15 @@ test("image smoke independently validates original and branded image identity", 
       writeFileSync(join(cwd, "vendor.json"), JSON.stringify(original));
       writeFileSync(join(cwd, "final.json"), JSON.stringify(derivative));
     };
-    const run = () =>
-      runShell(cwd, env, "bash scripts/check-ipix-railway-image.sh");
+    const run = () => {
+      const staged = runShell(
+        cwd,
+        env,
+        "git add config/openbot-runtime.json && git -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm pin --allow-empty",
+      );
+      expect(staged.exitCode).toBe(0);
+      return runShell(cwd, env, "bash scripts/check-ipix-railway-image.sh");
+    };
     writeFileSync(
       pinPath,
       JSON.stringify({
@@ -554,6 +585,18 @@ test("image smoke independently validates original and branded image identity", 
     );
     save(neutral, final);
     expect(run().exitCode).toBe(0);
+    for (const inventory of [
+      "",
+      "config/ipix/brand.yaml\nconfig/ipix/extra.yaml\n",
+    ]) {
+      writeFileSync(join(cwd, "image-files.txt"), inventory);
+      const result = run();
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr.toString()).toContain(
+        "Tenant package files differ from Git",
+      );
+    }
+    writeFileSync(join(cwd, "image-files.txt"), "config/ipix/brand.yaml\n");
     for (const [original, derivative] of invalidManifestImageEnvironments(
       neutral,
       final,
