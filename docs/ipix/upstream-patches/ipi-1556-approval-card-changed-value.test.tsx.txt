@@ -1,0 +1,23 @@
+import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ActionDetails } from "@/components/approvals/action-details";
+
+// IPI-1556, upstream CopilotKit/OpenBot#4410: the card dropped the proposed value when it shared a
+// label with the item's current value, so a person approved a change they could not see.
+const item = { subject: "Spring lookbook shoot", budget: "$2,000" };
+const args = { subject: "Winter lookbook shoot", budget: "$5,000" };
+
+test("a changed value shows both the current and the proposed value", () => {
+  const html = renderToStaticMarkup(<ActionDetails args={args} item={item} />);
+  expect(html).toContain("Winter lookbook shoot");
+  expect(html).toContain("$5,000");
+  expect(html).toContain("Spring lookbook shoot");
+  expect(html).toContain("$2,000");
+});
+
+test("a value the item and the arguments agree on is shown once", () => {
+  const html = renderToStaticMarkup(
+    <ActionDetails args={{ subject: "Same" }} item={{ subject: "Same" }} />,
+  );
+  expect(html.match(/Same/g)?.length).toBe(1);
+});
