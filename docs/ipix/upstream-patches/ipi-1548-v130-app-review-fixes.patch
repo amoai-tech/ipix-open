@@ -1,0 +1,960 @@
+diff --git a/app/src/components/admin/controls/controls-section.tsx b/app/src/components/admin/controls/controls-section.tsx
+index 6c52d6392..83c04cd57 100644
+--- a/app/src/components/admin/controls/controls-section.tsx
++++ b/app/src/components/admin/controls/controls-section.tsx
+@@ -5,9 +5,8 @@ import { PageSection } from "@/components/layout/page-shell";
+ import {
+   type AllowlistChange,
+   type CapabilityChange,
+-  capabilityWriteKey,
+   type EnterpriseSettingChange,
+-  enterpriseSettingWriteKey,
++  enterpriseWriteKey,
+   setCapabilityMutationOptions,
+   setEnterpriseSettingMutationOptions,
+ } from "@/lib/enterprise/mutations";
+@@ -18,6 +17,7 @@ import {
+   enterpriseOverviewQueryOptions,
+ } from "@/lib/enterprise/queries";
+ import { failureSaid, loadFailure } from "@/lib/load-failure";
++import { useCurrentOrganizationId } from "@/lib/organizations/current";
+ import { queryClient } from "@/query-client";
+ 
+ /** What a section of the admin's controls reads and changes. */
+@@ -52,15 +52,21 @@ export type Controls = {
+  * every section on the page: a row waits on its own write, and the others stay as they were.
+  */
+ export function useEnterpriseWrites() {
+-  const settings = useMutationState({
+-    filters: { mutationKey: enterpriseSettingWriteKey, status: "pending" },
+-    select: (write) =>
+-      write.state.variables as EnterpriseSettingChange | undefined,
+-  });
+-  const capabilities = useMutationState({
+-    filters: { mutationKey: capabilityWriteKey, status: "pending" },
+-    select: (write) => write.state.variables as CapabilityChange | undefined,
+-  });
++  const organization = useCurrentOrganizationId();
++  const pending = useMutationState({
++    filters: { mutationKey: enterpriseWriteKey, status: "pending" },
++    select: (write) => ({
++      organization: write.options.mutationKey?.[2],
++      kind: write.options.mutationKey?.[3],
++      change: write.state.variables,
++    }),
++  }).filter((write) => write.organization === organization);
++  const settings = pending.flatMap((write) =>
++    write.kind === "setting" ? [write.change as EnterpriseSettingChange] : [],
++  );
++  const capabilities = pending.flatMap((write) =>
++    write.kind === "capability" ? [write.change as CapabilityChange] : [],
++  );
+   return {
+     savingSetting: (key: keyof EnterpriseSettings) =>
+       settings.some((change) => change?.key === key),
+diff --git a/app/src/components/agents/callback-token-panel.tsx b/app/src/components/agents/callback-token-panel.tsx
+index 984cffd22..f4b98717b 100644
+--- a/app/src/components/agents/callback-token-panel.tsx
++++ b/app/src/components/agents/callback-token-panel.tsx
+@@ -38,15 +38,22 @@ const NO_KEY_NEEDED =
+ const KEY_HELD =
+   "This Bot has a key, so your agent can call OpenBot's tools itself. If you make a new key, the old one stops working right away.";
+ 
+-export function CallbackTokenPanel({
+-  agentId,
+-  hasToken,
+-  fromOpenBot = false,
+-}: {
++type CallbackTokenPanelProps = {
+   agentId: string;
+   hasToken: boolean;
+   fromOpenBot?: boolean;
+-}) {
++};
++
++export function CallbackTokenPanel(props: CallbackTokenPanelProps) {
++  // Confirmation, one-time key and pending writes belong to the Bot that opened the panel.
++  return <BotKeyPanel key={props.agentId} {...props} />;
++}
++
++function BotKeyPanel({
++  agentId,
++  hasToken,
++  fromOpenBot = false,
++}: CallbackTokenPanelProps) {
+   const queryClient = useQueryClient();
+   const issue = useMutation(issueCallbackTokenMutationOptions(queryClient));
+   const revoke = useMutation(revokeCallbackTokenMutationOptions(queryClient));
+diff --git a/app/src/components/approvals/action-details.tsx b/app/src/components/approvals/action-details.tsx
+index 5e6cdcad7..b351749bf 100644
+--- a/app/src/components/approvals/action-details.tsx
++++ b/app/src/components/approvals/action-details.tsx
+@@ -61,17 +61,31 @@ export function ActionDetails({
+ }) {
+   const described = actionSummary(item);
+   const called = actionSummary(args);
++  const current = [...described.where, ...described.title, ...described.rest];
++  const requested = [...called.where, ...called.title, ...called.rest];
++  const different = (
++    line: { label: string; value: string },
++    others: typeof current,
++  ) =>
++    others.some(
++      (other) => other.label === line.label && other.value !== line.value,
++    );
+   const lines = [
+-    ...described.where,
+-    ...described.title,
+-    ...described.rest,
+-    ...called.where,
+-    ...called.title,
+-    ...called.rest,
++    ...current.map((line) =>
++      different(line, requested)
++        ? { ...line, label: `Current ${line.label.toLowerCase()}` }
++        : line,
++    ),
++    ...requested.map((line) =>
++      different(line, current)
++        ? { ...line, label: `Requested ${line.label.toLowerCase()}` }
++        : line,
++    ),
+   ].filter(
+-    // A row the item and the arguments both give (a subject) is shown once, as the app has it.
+     (line, index, all) =>
+-      all.findIndex((other) => other.label === line.label) === index,
++      all.findIndex(
++        (other) => other.label === line.label && other.value === line.value,
++      ) === index,
+   );
+   const message = called.message ?? described.message;
+   if (lines.length === 0 && !message) return null;
+@@ -98,7 +112,10 @@ export function DetailRows({
+   return (
+     <dl className="grid gap-1 text-sm">
+       {lines.map((line) => (
+-        <div className="flex min-w-0 gap-3" key={line.label}>
++        <div
++          className="flex min-w-0 gap-3"
++          key={JSON.stringify([line.label, line.value])}
++        >
+           <dt className="w-24 shrink-0 text-muted-foreground">{line.label}</dt>
+           <dd className="min-w-0 flex-1 whitespace-pre-line break-words">
+             {line.value}
+diff --git a/app/src/components/approvals/filed-approvals.tsx b/app/src/components/approvals/filed-approvals.tsx
+index 85ba6ff9a..80c71debe 100644
+--- a/app/src/components/approvals/filed-approvals.tsx
++++ b/app/src/components/approvals/filed-approvals.tsx
+@@ -36,19 +36,18 @@ export function FiledApprovals({
+         : [],
+     ),
+   );
+-  const calls = (inbox.data?.requests ?? []).flatMap((request) =>
++  const ids = (inbox.data?.requests ?? []).flatMap((request) =>
+     request.status === "pending" &&
+     filed.has(request.id) &&
+-    request.action.threadId !== threadId &&
+-    request.action.toolCallId
+-      ? [request.action.toolCallId]
++    request.action.threadId !== threadId
++      ? [request.id]
+       : [],
+   );
+-  if (calls.length === 0) return null;
++  if (ids.length === 0) return null;
+   return (
+     <div className="flex flex-col gap-2 pb-2" data-slot="filed-approvals">
+-      {calls.map((call) => (
+-        <InlineApproval fallback={null} key={call} toolCallId={call} />
++      {ids.map((id) => (
++        <InlineApproval approvalId={id} fallback={null} key={id} />
+       ))}
+     </div>
+   );
+diff --git a/app/src/components/approvals/inline-approval.tsx b/app/src/components/approvals/inline-approval.tsx
+index 750c9f5a1..3a9e8da2a 100644
+--- a/app/src/components/approvals/inline-approval.tsx
++++ b/app/src/components/approvals/inline-approval.tsx
+@@ -34,7 +34,6 @@ import {
+ } from "@/components/settings-tools/settings-change-card";
+ import { settingsApprovalBodyFor } from "@/components/settings-tools/settings-tool-card";
+ import { GONE_BOT, useBotNames } from "@/lib/agents/bot-names";
+-import { useAppTitleOf } from "@/lib/apps/app-titles";
+ import {
+   type ApprovalDecision,
+   type ApprovalRequest,
+@@ -43,6 +42,7 @@ import {
+   decideApproval,
+   markDecided,
+ } from "@/lib/approvals";
++import { useAppTitleOf } from "@/lib/apps/app-titles";
+ import { noteAnswered } from "@/lib/computers/activity";
+ import { LeftSaidUnderTurn } from "@/lib/copilot/left-said-under-turn";
+ import { failureSaid } from "@/lib/load-failure";
+@@ -108,9 +108,11 @@ function useRequestsHere(): ApprovalRequest[] {
+ 
+ export function InlineApproval({
+   toolCallId,
++  approvalId,
+   fallback,
+ }: {
+   toolCallId?: string;
++  approvalId?: string;
+   fallback: ReactNode;
+ }) {
+   const cache = useQueryClient();
+@@ -134,13 +136,16 @@ export function InlineApproval({
+     onSuccess: (answer, choice) => {
+       setAnswered(choice);
+       // Answered here, so the step's entry in Activity says when, even on a page opened after it was asked.
+-      if (toolCallId) noteAnswered(toolCallId);
++      const call = request?.action.toolCallId;
++      if (call) noteAnswered(call);
+       if (request) markDecided(cache, request.id, answer);
+     },
+   });
+-  const request = toolCallId
+-    ? requests.find((candidate) => candidate.action.toolCallId === toolCallId)
+-    : undefined;
++  const request = approvalId
++    ? requests.find((candidate) => candidate.id === approvalId)
++    : toolCallId
++      ? requests.find((candidate) => candidate.action.toolCallId === toolCallId)
++      : undefined;
+   const elsewhere = useContext(PendingCardsElsewhere);
+   // Its card drawn elsewhere on the page (`PendingCardsElsewhere`): the line stays the step's own.
+   const pending = request?.status === "pending" && !elsewhere;
+diff --git a/app/src/components/artifacts/comments/comment-composer.tsx b/app/src/components/artifacts/comments/comment-composer.tsx
+index ef9069cbf..31d60e70e 100644
+--- a/app/src/components/artifacts/comments/comment-composer.tsx
++++ b/app/src/components/artifacts/comments/comment-composer.tsx
+@@ -50,7 +50,7 @@ export function CommentComposer({
+   const [body, setBody] = useCommentDraft(draft);
+   const id = useId();
+   const blank = body.trim() === "";
+-  const clear = () => setBody("");
++  const clear = () => setBody((current) => (current === body ? "" : current));
+   const submit = async () => {
+     if (blank || pending) return;
+     if (await onSubmit(body)) clear();
+diff --git a/app/src/lib/artifacts/comments/draft.ts b/app/src/lib/artifacts/comments/draft.ts
+index a4b44e0ec..e62115ff0 100644
+--- a/app/src/lib/artifacts/comments/draft.ts
++++ b/app/src/lib/artifacts/comments/draft.ts
+@@ -1,7 +1,11 @@
+ import { localStore } from "@openbot/shared/browser-storage";
+ import { useCallback, useSyncExternalStore } from "react";
+ import { signedInPersonId } from "@/lib/auth/signed-in-person";
+-import { currentOrganizationId } from "@/lib/organizations/current";
++import {
++  currentOrganizationId,
++  useCurrentOrganizationId,
++} from "@/lib/organizations/current";
++import { queryClient } from "@/query-client";
+ 
+ /**
+  * AN UNSENT COMMENT, KEPT PER ARTIFACT IN THIS BROWSER.
+@@ -69,8 +73,7 @@ function readStored(name: string): string {
+   }
+ }
+ 
+-function read(target: string): string {
+-  const { name, kept } = draftName(target);
++function read({ name, kept }: ReturnType<typeof draftName>): string {
+   const held = inMemory.get(name);
+   if (held !== undefined) return held;
+   const body = kept ? readStored(name) : "";
+@@ -84,7 +87,13 @@ function tell(name: string) {
+ 
+ /** Keep `body` as what is written to `target`; nothing but spaces forgets it. */
+ export function writeCommentDraft(target: string, body: string) {
+-  const { name, kept } = draftName(target);
++  writeNamedDraft(draftName(target), body);
++}
++
++function writeNamedDraft(
++  { name, kept }: ReturnType<typeof draftName>,
++  body: string,
++) {
+   inMemory.set(name, body);
+   if (kept) {
+     try {
+@@ -140,8 +149,7 @@ function hearOtherWindows() {
+   });
+ }
+ 
+-function subscribe(target: string, listener: () => void) {
+-  const { name } = draftName(target);
++function subscribe(name: string, listener: () => void) {
+   hearOtherWindows();
+   const set = listeners.get(name) ?? new Set();
+   set.add(listener);
+@@ -156,20 +164,30 @@ function subscribe(target: string, listener: () => void) {
+  * The words written to `target` so far, and how to change them: the same in every box for that
+  * target, and still there when a box is drawn again.
+  */
++function subscribeToPerson(listener: () => void) {
++  return queryClient.getQueryCache().subscribe(listener);
++}
++
+ export function useCommentDraft(
+   target: string,
+-): [string, (body: string) => void] {
++): [string, (body: string | ((current: string) => string)) => void] {
++  useCurrentOrganizationId();
++  useSyncExternalStore(subscribeToPerson, signedInPersonId, signedInPersonId);
++  const { name, kept } = draftName(target);
+   const body = useSyncExternalStore(
+-    useCallback(
+-      (listener: () => void) => subscribe(target, listener),
+-      [target],
+-    ),
+-    () => read(target),
++    useCallback((listener: () => void) => subscribe(name, listener), [name]),
++    () => read({ name, kept }),
+     () => "",
+   );
+   const write = useCallback(
+-    (next: string) => writeCommentDraft(target, next),
+-    [target],
++    (next: string | ((current: string) => string)) => {
++      const draft = { name, kept };
++      writeNamedDraft(
++        draft,
++        typeof next === "function" ? next(read(draft)) : next,
++      );
++    },
++    [name, kept],
+   );
+   return [body, write];
+ }
+diff --git a/app/src/lib/enterprise/mutations.ts b/app/src/lib/enterprise/mutations.ts
+index e47949b34..0c5a3158a 100644
+--- a/app/src/lib/enterprise/mutations.ts
++++ b/app/src/lib/enterprise/mutations.ts
+@@ -30,6 +30,7 @@ import { inBackground } from "@/lib/in-background";
+ import { takesListEntryChanges } from "@/lib/list-change";
+ import { modelKeys } from "@/lib/models/queries";
+ import { optimistically } from "@/lib/optimistic";
++import { currentOrganizationId } from "@/lib/organizations/current";
+ import { invalidatePlugins } from "@/lib/plugins/mutations";
+ import {
+   type CapabilityKey,
+@@ -54,16 +55,26 @@ function invalidateEnterprise(queryClient: QueryClient) {
+  * an earlier answer would draw over a later press.
+  */
+ export const enterpriseWriteKey = ["enterprise", "write"] as const;
+-/** A write of one of the organization's settings, read by its row (`variables.key`). */
+-export const enterpriseSettingWriteKey = [
+-  ...enterpriseWriteKey,
+-  "setting",
+-] as const;
++const enterpriseWritesIn = (organization: string | undefined) =>
++  [...enterpriseWriteKey, organization] as const;
++/** A write of one of the organization's settings, read by its row. */
++export const enterpriseSettingWriteKey = (organization: string | undefined) =>
++  [...enterpriseWritesIn(organization), "setting"] as const;
+ /** A write of one permission switch at one scope, read by its row. */
+-export const capabilityWriteKey = [
+-  ...enterpriseWriteKey,
+-  "capability",
+-] as const;
++export const capabilityWriteKey = (organization: string | undefined) =>
++  [...enterpriseWritesIn(organization), "capability"] as const;
++
++function activeOrganization(organization: string | undefined) {
++  return organization !== undefined && currentOrganizationId() === organization;
++}
++
++function organizationForWrite(organization: string | undefined) {
++  if (!activeOrganization(organization))
++    throw new Error(
++      "The organization changed before this setting could be saved.",
++    );
++  return organizationId();
++}
+ 
+ /**
+  * What is read again once the last write is settled. The admin's settings and switches; the
+@@ -121,6 +132,21 @@ function withCapability(
+   };
+ }
+ 
++function capabilityValue(
++  setting: EnterpriseOverview["capabilities"][number],
++  { scopeKind, scopeId }: CapabilityChange,
++) {
++  if (scopeKind === "organization") return setting.organization;
++  const values =
++    scopeKind === "role"
++      ? setting.roles
++      : scopeKind === "team"
++        ? setting.teams
++        : setting.groups;
++  const value = Object.entries(values).find(([key]) => key === scopeId)?.[1];
++  return typeof value === "boolean" ? value : null;
++}
++
+ /**
+  * `allowed: null` removes the switch at that scope, so it inherits again.
+  *
+@@ -129,13 +155,14 @@ function withCapability(
+  * as the server stored it at every scope, which replaces the guess.
+  */
+ export function setCapabilityMutationOptions(queryClient: QueryClient) {
++  const organization = currentOrganizationId();
+   return mutationOptions({
+     mutationFn: async (variables: CapabilityChange): Promise<Capability> => {
+       const { scopeKind, scopeId, capability, allowed } = variables;
+       // One level of one switch: the organization's, one role's by name, one team's by id, or one
+       // directory group's by name.
+       return updateCapability(
+-        organizationId(),
++        organizationForWrite(organization),
+         capability,
+         scopeKind === "organization"
+           ? { organization: allowed }
+@@ -149,25 +176,39 @@ export function setCapabilityMutationOptions(queryClient: QueryClient) {
+       );
+     },
+     ...optimistically<CapabilityChange, EnterpriseOverview>(queryClient, {
+-      mutationKey: capabilityWriteKey,
+-      among: enterpriseWriteKey,
++      mutationKey: capabilityWriteKey(organization),
++      among: enterpriseWritesIn(organization),
++      active: () => activeOrganization(organization),
++      rollback: (overview, before, change) => {
++        const previous = before.capabilities.find(
++          (row) => row.capability === change.capability,
++        );
++        return previous
++          ? withCapability(overview, {
++              ...change,
++              allowed: capabilityValue(previous, change),
++            })
++          : overview;
++      },
+       queryKey: enterpriseKeys.overview(),
+       apply: withCapability,
+       refresh: AFTER_A_WRITE,
+     }),
+-    onSuccess: ({ id, teams, ...saved }) =>
++    onSuccess: ({ id, teams, ...saved }, change) => {
++      if (!activeOrganization(organization)) return;
+       queryClient.setQueryData<EnterpriseOverview>(
+         enterpriseKeys.overview(),
+         (overview) =>
+-          overview && {
+-            ...overview,
+-            capabilities: overview.capabilities.map((setting) =>
+-              setting.capability === id
+-                ? { ...saved, capability: id, teams: teams ?? {} }
+-                : setting,
++          overview &&
++          withCapability(overview, {
++            ...change,
++            allowed: capabilityValue(
++              { ...saved, capability: id, teams: teams ?? {} },
++              change,
+             ),
+-          },
+-      ),
++          }),
++      );
++    },
+   });
+ }
+ 
+@@ -227,6 +268,7 @@ function entries(
+  * before.
+  */
+ export function setEnterpriseSettingMutationOptions(queryClient: QueryClient) {
++  const organization = currentOrganizationId();
+   return mutationOptions({
+     mutationFn: async (
+       variables: EnterpriseSettingChange,
+@@ -236,7 +278,7 @@ export function setEnterpriseSettingMutationOptions(queryClient: QueryClient) {
+       if (byEntry && key === "modelAllowlist")
+         return {
+           value: await updateModelAllowlist(
+-            organizationId(),
++            organizationForWrite(organization),
+             entries(change, "addModels", "removeModels"),
+             { "Idempotency-Key": idempotencyKey() },
+             { fallback: FALLBACK },
+@@ -245,14 +287,14 @@ export function setEnterpriseSettingMutationOptions(queryClient: QueryClient) {
+       if (byEntry && key === "mcpAllowlist")
+         return {
+           value: await updateMcpAllowlist(
+-            organizationId(),
++            organizationForWrite(organization),
+             entries(change, "addServers", "removeServers"),
+             { "Idempotency-Key": idempotencyKey() },
+             { fallback: FALLBACK },
+           ),
+         };
+       const saved = await updateOrganizationSettings(
+-        organizationId(),
++        organizationForWrite(organization),
+         { [key]: value },
+         { "Idempotency-Key": idempotencyKey() },
+         { fallback: FALLBACK },
+@@ -262,8 +304,13 @@ export function setEnterpriseSettingMutationOptions(queryClient: QueryClient) {
+     ...optimistically<EnterpriseSettingChange, EnterpriseOverview>(
+       queryClient,
+       {
+-        mutationKey: enterpriseSettingWriteKey,
+-        among: enterpriseWriteKey,
++        mutationKey: enterpriseSettingWriteKey(organization),
++        among: enterpriseWritesIn(organization),
++        active: () => activeOrganization(organization),
++        rollback: (overview, before, { key }) => ({
++          ...overview,
++          settings: { ...overview.settings, [key]: before.settings[key] },
++        }),
+         queryKey: enterpriseKeys.overview(),
+         apply: (overview, { key, value }) =>
+           CONFIRMED_FIRST.has(key)
+@@ -273,7 +320,8 @@ export function setEnterpriseSettingMutationOptions(queryClient: QueryClient) {
+       },
+     ),
+     // The setting as saved: the whole answer of an allowlist's own address, or its key of every setting.
+-    onSuccess: (saved, { key }) =>
++    onSuccess: (saved, { key }) => {
++      if (!activeOrganization(organization)) return;
+       queryClient.setQueryData<EnterpriseOverview>(
+         enterpriseKeys.overview(),
+         (overview) =>
+@@ -281,7 +329,8 @@ export function setEnterpriseSettingMutationOptions(queryClient: QueryClient) {
+             ...overview,
+             settings: { ...overview.settings, [key]: saved.value },
+           },
+-      ),
++      );
++    },
+   });
+ }
+ 
+@@ -344,6 +393,7 @@ export type WindowsAllowlistChange =
+   | { removeApps: string[] };
+ 
+ export function setWindowsAllowlistMutationOptions(queryClient: QueryClient) {
++  const organization = currentOrganizationId();
+   return mutationOptions({
+     mutationFn: async (change: WindowsAllowlistChange) => {
+       const partial =
+@@ -364,9 +414,10 @@ export function setWindowsAllowlistMutationOptions(queryClient: QueryClient) {
+           ],
+         };
+       };
++      const body = partial ? change : await whole();
+       return updateWindowsAllowlist(
+-        organizationId(),
+-        partial ? change : await whole(),
++        organizationForWrite(organization),
++        body,
+         { "Idempotency-Key": idempotencyKey() },
+         {
+           fallback:
+@@ -375,15 +426,18 @@ export function setWindowsAllowlistMutationOptions(queryClient: QueryClient) {
+       );
+     },
+     ...optimistically<WindowsAllowlistChange, WindowsAllowlist>(queryClient, {
+-      mutationKey: [...enterpriseWriteKey, "windows-allowlist"],
+-      among: enterpriseWriteKey,
++      mutationKey: [...enterpriseWritesIn(organization), "windows-allowlist"],
++      among: enterpriseWritesIn(organization),
++      active: () => activeOrganization(organization),
+       queryKey: enterpriseKeys.windowsAllowlist(),
+       apply: (list, change) =>
+         "enabled" in change ? { ...list, enabled: change.enabled } : list,
+       refresh: AFTER_A_WRITE,
+     }),
+-    onSuccess: (saved) =>
+-      queryClient.setQueryData(enterpriseKeys.windowsAllowlist(), saved),
++    onSuccess: (saved) => {
++      if (activeOrganization(organization))
++        queryClient.setQueryData(enterpriseKeys.windowsAllowlist(), saved);
++    },
+   });
+ }
+ 
+diff --git a/app/src/lib/optimistic.ts b/app/src/lib/optimistic.ts
+index 68a74e023..ab4001919 100644
+--- a/app/src/lib/optimistic.ts
++++ b/app/src/lib/optimistic.ts
+@@ -29,6 +29,8 @@ export function optimistically<Variables, Data>(
+     apply,
+     refresh = [queryKey],
+     among = mutationKey,
++    active = () => true,
++    rollback = (_data, before) => before,
+   }: {
+     /** The write's own key. */
+     mutationKey: QueryKey;
+@@ -43,12 +45,18 @@ export function optimistically<Variables, Data>(
+     apply: (data: Data, variables: Variables) => Data;
+     /** What to read again once the write is settled. */
+     refresh?: QueryKey[];
++    /** Whether this write still belongs to the active context. */
++    active?: () => boolean;
++    /** Restore only the field this write changed when writes can overlap. */
++    rollback?: (data: Data, before: Data, variables: Variables) => Data;
+   },
+ ) {
+   return {
+     mutationKey,
+     onMutate: async (variables: Variables) => {
++      if (!active()) return { before: undefined };
+       await queryClient.cancelQueries({ queryKey });
++      if (!active()) return { before: undefined };
+       const before = queryClient.getQueryData<Data>(queryKey);
+       if (before !== undefined)
+         queryClient.setQueryData<Data>(queryKey, apply(before, variables));
+@@ -56,15 +64,18 @@ export function optimistically<Variables, Data>(
+     },
+     onError: (
+       _error: Error,
+-      _variables: Variables,
++      variables: Variables,
+       kept: { before: Data | undefined } | undefined,
+     ) => {
+-      if (kept?.before !== undefined)
+-        queryClient.setQueryData<Data>(queryKey, kept.before);
++      const before = kept?.before;
++      if (active() && before !== undefined)
++        queryClient.setQueryData<Data>(queryKey, (data) =>
++          data === undefined ? before : rollback(data, before, variables),
++        );
+     },
+     onSettled: () => {
+       // This write is still counted while it settles, so 1 means no other is in flight.
+-      if (queryClient.isMutating({ mutationKey: among }) === 1)
++      if (active() && queryClient.isMutating({ mutationKey: among }) === 1)
+         inBackground(
+           ...refresh.map((key) =>
+             queryClient.invalidateQueries({ queryKey: key }),
+diff --git a/app/tests/admin-controls-concurrency.test.tsx b/app/tests/admin-controls-concurrency.test.tsx
+new file mode 100644
+index 000000000..3ff67cfa6
+--- /dev/null
++++ b/app/tests/admin-controls-concurrency.test.tsx
+@@ -0,0 +1,125 @@
++import {
++  afterAll,
++  afterEach,
++  beforeAll,
++  beforeEach,
++  expect,
++  test,
++} from "bun:test";
++import { GlobalRegistrator } from "@happy-dom/global-registrator";
++import { MutationObserver, QueryClientProvider } from "@tanstack/react-query";
++import { act, cleanup, render, waitFor } from "@testing-library/react";
++import { useEnterpriseWrites } from "@/components/admin/controls/controls-section";
++import { setEnterpriseSettingMutationOptions } from "@/lib/enterprise/mutations";
++import {
++  type EnterpriseOverview,
++  enterpriseKeys,
++} from "@/lib/enterprise/queries";
++import { setCurrentOrganization } from "@/lib/organizations/current";
++import { queryClient } from "@/query-client";
++import { settingsBody } from "./admin-settings-api";
++import { settleReactWork } from "./settle-react-work";
++
++const originalFetch = global.fetch;
++const pending: { path: string; respond: (response: Response) => void }[] = [];
++
++function seed() {
++  queryClient.setQueryData<EnterpriseOverview>(enterpriseKeys.overview(), {
++    settings: settingsBody({}),
++    capabilities: [],
++    groups: [],
++    network: [],
++    defaultDestinations: [],
++    mcpServers: [],
++    builtInModel: null,
++    scim: {
++      configured: false,
++      connectionId: "scim",
++      baseUrl: null,
++      rotating: false,
++    },
++    otel: { configured: false },
++    actionRecordRetentionDays: 90,
++  });
++}
++function settings() {
++  return queryClient.getQueryData<EnterpriseOverview>(enterpriseKeys.overview())
++    ?.settings;
++}
++function write(key: "actionRecording" | "skillSharing" | "ssoRequired") {
++  return new MutationObserver(
++    queryClient,
++    setEnterpriseSettingMutationOptions(queryClient),
++  ).mutate({ key, value: true });
++}
++beforeAll(() => GlobalRegistrator.register());
++beforeEach(() => {
++  setCurrentOrganization("default");
++  queryClient.clear();
++  seed();
++  pending.length = 0;
++  global.fetch = (async (input: RequestInfo | URL) =>
++    new Promise<Response>((respond) =>
++      pending.push({ path: String(input), respond }),
++    )) as typeof fetch;
++});
++afterEach(() => {
++  cleanup();
++  queryClient.clear();
++  global.fetch = originalFetch;
++  setCurrentOrganization("default");
++});
++afterAll(async () => {
++  await settleReactWork();
++  GlobalRegistrator.unregister();
++});
++
++test("two refused settings roll back only their own fields, in completion order", async () => {
++  const a = write("actionRecording").catch(() => undefined);
++  await waitFor(() => expect(pending).toHaveLength(1));
++  const b = write("skillSharing").catch(() => undefined);
++  await waitFor(() => expect(pending).toHaveLength(2));
++  expect(settings()?.actionRecording).toBe(true);
++  expect(settings()?.skillSharing).toBe(true);
++  pending[0]?.respond(Response.json({ error: "refused" }, { status: 403 }));
++  await a;
++  expect(settings()?.actionRecording).toBe(false);
++  expect(settings()?.skillSharing).toBe(true);
++  pending[1]?.respond(Response.json({ error: "refused" }, { status: 403 }));
++  await b;
++  expect(settings()?.actionRecording).toBe(false);
++  expect(settings()?.skillSharing).toBe(false);
++});
++
++function Pressed() {
++  const writes = useEnterpriseWrites();
++  return <output>{String(writes.pressed("ssoRequired"))}</output>;
++}
++
++test("switching organizations hides the old pending press and ignores its late answer", async () => {
++  const view = render(
++    <QueryClientProvider client={queryClient}>
++      <Pressed />
++    </QueryClientProvider>,
++  );
++  const done = write("ssoRequired");
++  await waitFor(() => expect(pending).toHaveLength(1));
++  await waitFor(() =>
++    expect(view.getByRole("status").textContent).toBe("true"),
++  );
++  expect(pending[0]?.path).toContain("/organizations/default/");
++  act(() => {
++    setCurrentOrganization("other");
++    seed();
++  });
++  await waitFor(() =>
++    expect(view.getByRole("status").textContent).toBe("undefined"),
++  );
++  await act(async () => {
++    pending[0]?.respond(
++      Response.json(settingsBody({ settings: { ssoRequired: true } })),
++    );
++    await done;
++  });
++  expect(settings()?.ssoRequired).toBe(false);
++});
+diff --git a/app/tests/artifact-comments-panel.test.tsx b/app/tests/artifact-comments-panel.test.tsx
+index 743f11a08..3a95a4e92 100644
+--- a/app/tests/artifact-comments-panel.test.tsx
++++ b/app/tests/artifact-comments-panel.test.tsx
+@@ -15,8 +15,9 @@ import {
+   createRouter,
+   RouterProvider,
+ } from "@tanstack/react-router";
+-import { cleanup, render, waitFor, within } from "@testing-library/react";
++import { act, cleanup, render, waitFor, within } from "@testing-library/react";
+ import userEvent from "@testing-library/user-event";
++import { CommentComposer } from "@/components/artifacts/comments/comment-composer";
+ import {
+   CommentsPanel,
+   type CommentsPanelProps,
+@@ -24,8 +25,12 @@ import {
+ import { PresenceAvatars } from "@/components/artifacts/presence/presence-avatars";
+ import type { ArtifactCommentThread } from "@/lib/api/generated/model";
+ import { deliverArtifactActivity } from "@/lib/artifacts/activity";
+-import { forgetCommentDraftsInMemory } from "@/lib/artifacts/comments/draft";
++import {
++  forgetCommentDraftsInMemory,
++  writeCommentDraft,
++} from "@/lib/artifacts/comments/draft";
+ import { authKeys } from "@/lib/auth/queries";
++import { setCurrentOrganization } from "@/lib/organizations/current";
+ import { queryClient } from "@/query-client";
+ import { fakeArtifactServer } from "./artifact-pages-api";
+ import { answerBotsList } from "./bots-api";
+@@ -562,3 +567,85 @@ test("presence draws nobody while the person is alone, and the others first, the
+     "2 more: Fay Wu, Ana Ruiz (you)",
+   ]);
+ });
++
++test("saving one shared comment composer does not erase newer text in another", async () => {
++  let submitted = "";
++  let finish!: (saved: boolean) => void;
++  const pending = new Promise<boolean>((resolve) => {
++    finish = resolve;
++  });
++  const view = render(
++    <>
++      <CommentComposer
++        draft="shared"
++        label="First"
++        placeholder="First"
++        submitLabel="Send first"
++        pending={false}
++        onSubmit={(body) => {
++          submitted = body;
++          return pending;
++        }}
++      />
++      <CommentComposer
++        draft="shared"
++        label="Second"
++        placeholder="Second"
++        submitLabel="Send second"
++        pending={false}
++        onSubmit={async () => true}
++      />
++    </>,
++  );
++  const person = userEvent.setup({ document });
++  await person.type(view.getByLabelText("First"), "Original");
++  await person.click(view.getByRole("button", { name: "Send first" }));
++  expect(submitted).toBe("Original");
++  await person.clear(view.getByLabelText("Second"));
++  await person.type(view.getByLabelText("Second"), "New draft");
++  await act(async () => {
++    finish(true);
++    await pending;
++  });
++  expect((view.getByLabelText("Second") as HTMLTextAreaElement).value).toBe(
++    "New draft",
++  );
++});
++
++test("a comment composer follows the new organization and never clears its draft on an old save", async () => {
++  let finish!: (saved: boolean) => void;
++  const pending = new Promise<boolean>((resolve) => {
++    finish = resolve;
++  });
++  const view = render(
++    <CommentComposer
++      draft="same-target"
++      label="Comment"
++      placeholder="Comment"
++      submitLabel="Send"
++      pending={false}
++      onSubmit={() => pending}
++    />,
++  );
++  const person = userEvent.setup({ document });
++  const value = () =>
++    (view.getByLabelText("Comment") as HTMLTextAreaElement).value;
++  try {
++    await person.type(view.getByLabelText("Comment"), "Org A draft");
++    await person.click(view.getByRole("button", { name: "Send" }));
++    act(() => {
++      setCurrentOrganization("other");
++      queryClient.setQueryData(authKeys.currentUser(), { id: "user_ana" });
++    });
++    expect(value()).toBe("");
++    act(() => writeCommentDraft("same-target", "Org B draft"));
++    expect(value()).toBe("Org B draft");
++    await act(async () => {
++      finish(true);
++      await pending;
++    });
++    expect(value()).toBe("Org B draft");
++  } finally {
++    act(() => setCurrentOrganization("default"));
++  }
++});
+diff --git a/app/tests/bot-callback-token.test.tsx b/app/tests/bot-callback-token.test.tsx
+index 5ba9e3441..6305c9365 100644
+--- a/app/tests/bot-callback-token.test.tsx
++++ b/app/tests/bot-callback-token.test.tsx
+@@ -162,3 +162,19 @@ test("a refused revoke is said inside the dialog that asked, and the dialog stay
+   // Said once, in the dialog, not again on the page behind it.
+   expect(view.getAllByRole("alert", { hidden: true })).toHaveLength(1);
+ });
++
++test("switching Bots closes the old revoke confirmation without writing", async () => {
++  const writes = serving();
++  const client = new QueryClient();
++  const panel = (agentId: string) => (
++    <QueryClientProvider client={client}>
++      <CallbackTokenPanel agentId={agentId} hasToken />
++    </QueryClientProvider>
++  );
++  const view = render(panel(BOT));
++  fireEvent.click(view.getByRole("button", { name: "Revoke key" }));
++  await view.findByRole("dialog");
++  view.rerender(panel("another-bot"));
++  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
++  expect(writes).toEqual([]);
++});
+diff --git a/app/tests/entry-places.test.tsx b/app/tests/entry-places.test.tsx
+index a9a3386f3..8d49a7210 100644
+--- a/app/tests/entry-places.test.tsx
++++ b/app/tests/entry-places.test.tsx
+@@ -313,7 +313,7 @@ test("in the Needs you sheet each row opens its own place, and one with nowhere
+ });
+ 
+ test("the Chief of Staff's conversation draws the cards of the approvals its look asked, and no other", async () => {
+-  const pending = (id: string, threadId: string, toolCallId: string) => ({
++  const pending = (id: string, threadId: string, toolCallId?: string) => ({
+     id,
+     action: {
+       botId: "cos",
+@@ -329,7 +329,7 @@ test("the Chief of Staff's conversation draws the cards of the approvals its loo
+   });
+   inbox = [
+     // Asked in the look's run, filed here: drawn.
+-    pending("a1", "look-thread", "call-look"),
++    pending("a1", "look-thread"),
+     // Asked in another conversation, filed there: not drawn here.
+     pending("a2", "sales-thread", "call-sales"),
+   ];
+@@ -355,3 +355,31 @@ test("the Chief of Staff's conversation draws the cards of the approvals its loo
+     within(cards[0] as HTMLElement).getAllByRole("radio").length,
+   ).toBeGreaterThan(0);
+ });
++
++test("an approval shows the requested value even when the described item has the same field", async () => {
++  inbox = [
++    {
++      id: "a1",
++      action: {
++        botId: "cos",
++        toolRef: "arcade-Slack/SendMessage",
++        effect: "write",
++        scope: "arcade-Slack",
++        threadId: "look-thread",
++        toolCallId: "call-look",
++        args: { channel: "new-channel", text: "Renewal attached" },
++        target: { item: { channel: "old-channel" } },
++        policy: { behaviour: "ask", source: "default", reason: "Asks first." },
++      },
++    },
++  ];
++  list = listing([LOOK_APPROVAL]);
++  const view = await draw(
++    <FiledApprovals channelId="conv_cos" threadId="cos-thread" />,
++  );
++  const card = await view.findByRole("region", {
++    name: "Waiting for your approval",
++  });
++  expect(within(card).getByText("old-channel")).toBeTruthy();
++  expect(within(card).getByText("new-channel")).toBeTruthy();
++});

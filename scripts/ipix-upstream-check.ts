@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { GH_SH } from "./gh";
 import { resolveUpstreamRepository } from "./ipix-upstream-repository";
 import { parseVersion } from "./release-version";
 
@@ -179,7 +181,8 @@ if (import.meta.main) {
   const release = greatestStableRelease(releases);
   if (!release) throw new Error("No published stable upstream release found");
   const pulls: Pull[] = JSON.parse(
-    command("gh", [
+    command("bash", [
+      GH_SH,
       "pr",
       "list",
       "-R",
@@ -195,7 +198,8 @@ if (import.meta.main) {
   // GitHub's retained workflow history is the retry ledger. Paginate rather than
   // forgetting older attempts after 100 runs. Only runs that actually reached integration count as attempts.
   const pages = JSON.parse(
-    command("gh", [
+    command("bash", [
+      GH_SH,
       "api",
       "--paginate",
       "--slurp",
@@ -214,7 +218,8 @@ if (import.meta.main) {
         run.conclusion !== "skipped"
       ) {
         const jobs = JSON.parse(
-          command("gh", [
+          command("bash", [
+            GH_SH,
             "api",
             "--paginate",
             "--slurp",
@@ -229,7 +234,9 @@ if (import.meta.main) {
   console.log(`OpenBot ${current} -> ${release.tag_name}: ${decision}`);
   if (decision === "dispatch") {
     const tag = `refs/tags/${release.tag_name}`;
-    const refs = command("git", [
+    const refs = command("bash", [
+      join(import.meta.dir, "retry.sh"),
+      "git",
       "ls-remote",
       "--exit-code",
       `https://github.com/${upstream}.git`,
@@ -243,7 +250,8 @@ if (import.meta.main) {
       refs.find(([, ref]) => ref === tag)?.[0];
     if (!sha || !/^[0-9a-f]{40}$/.test(sha))
       throw new Error("Could not verify upstream tag");
-    command("gh", [
+    command("bash", [
+      GH_SH,
       "workflow",
       "run",
       workflow,
