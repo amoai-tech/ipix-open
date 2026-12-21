@@ -1,0 +1,20 @@
+services/ipix-planner/src/compose-shoot-plan.test.ts
+  s_fb75f960787bba::t_8baf00aaf17da5 654-659
+  s_fb75f960787bba::t_39d9a4a02cb19a 627-653,660-661
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfcc51262f5983d7326fbb411a4014ed4be48510",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
