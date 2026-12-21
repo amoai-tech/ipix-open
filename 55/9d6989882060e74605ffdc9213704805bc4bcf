@@ -1,0 +1,20 @@
+agent-mastra/src/mastra/ipix/planner-eval.test.ts
+  s_fb75f960787bba::t_6c77a71148e25e 1-148
+  s_fb75f960787bba::t_46b0ea44b09c52 149-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "559d6989882060e74605ffdc9213704805bc4bcf",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
