@@ -311,3 +311,131 @@ test("a number field writes a number, so a total the Bot computes adds instead o
   await user.type(view.getByLabelText("Note"), "5");
   expect(await view.findByText("Note 51")).toBeTruthy();
 });
+
+// IPI-1559: synthetic draft only; no customer data or approval action.
+function ShootPlan() {
+  const runtime = useGenerativeUIRuntime();
+  useEffect(() => {
+    if (!runtime) return;
+    const looks = [
+      "Ivory linen",
+      "Sand linen",
+      "Olive linen",
+      "Black linen",
+      "Blue linen",
+      "White linen",
+    ];
+    runtime.manager.setActiveThread(THREAD);
+    runtime.manager.ingest(THREAD, undefined, {
+      surfaceId: "shoot-plan",
+      target: "shoot-plan",
+      catalogId: OPENBOT_UI.id,
+      status: "ready",
+      rejected: [],
+      operations: [
+        {
+          version: "1.0",
+          createSurface: {
+            surfaceId: "shoot-plan",
+            catalogId: OPENBOT_UI.id,
+            dataModel: { crew: 3000, studio: 2000 },
+          },
+        },
+        {
+          version: "1.0",
+          updateComponents: {
+            surfaceId: "shoot-plan",
+            components: [
+              {
+                id: "root",
+                component: "Column",
+                children: [
+                  "title",
+                  "state",
+                  "shots",
+                  "count",
+                  "crew",
+                  "studio",
+                  "total",
+                  "location",
+                ],
+              },
+              { id: "title", component: "Text", text: "Summer linen shoot" },
+              {
+                id: "state",
+                component: "Text",
+                text: "Synthetic draft — not approved or saved",
+              },
+              {
+                id: "shots",
+                component: "Table",
+                columns: ["Look", "Requested photos"],
+                rows: looks.map((look) => [look, 4]),
+              },
+              {
+                id: "count",
+                component: "Text",
+                text: `${looks.length * 4} requested photos`,
+              },
+              {
+                id: "crew",
+                component: "TextField",
+                label: "Crew (USD)",
+                variant: "number",
+                value: { "@path": "/crew" },
+              },
+              {
+                id: "studio",
+                component: "TextField",
+                label: "Studio (USD)",
+                variant: "number",
+                value: { "@path": "/studio" },
+              },
+              {
+                id: "total",
+                component: "Text",
+                text: {
+                  "@call": "calc",
+                  args: {
+                    expression: "'Estimated USD ' + (crew + studio)",
+                    crew: { "@path": "/crew" },
+                    studio: { "@path": "/studio" },
+                  },
+                },
+              },
+              {
+                id: "location",
+                component: "Text",
+                text: "Location: not specified",
+              },
+            ],
+          },
+        },
+      ],
+    });
+  }, [runtime]);
+  return null;
+}
+
+test("a synthetic fashion draft renders six looks and recalculates the estimated budget without saving", async () => {
+  const view = render(
+    <CopilotKitProvider {...generativeUiProviderOptions(true)}>
+      <ShootPlan />
+      <GenerativeUISurface id="shoot-plan" />
+    </CopilotKitProvider>,
+  );
+  expect(await view.findByText("Summer linen shoot")).toBeTruthy();
+  expect(
+    view.getByText("Synthetic draft — not approved or saved"),
+  ).toBeTruthy();
+  expect(view.getByText("24 requested photos")).toBeTruthy();
+  expect(view.getByText("Location: not specified")).toBeTruthy();
+  expect(view.getByRole("table").querySelectorAll("tbody tr")).toHaveLength(6);
+  expect(view.getByText("Estimated USD 5000")).toBeTruthy();
+  const user = userEvent.setup({ document });
+  const studio = view.getByRole("spinbutton", { name: "Studio (USD)" });
+  await user.clear(studio);
+  await user.type(studio, "2500");
+  expect(await view.findByText("Estimated USD 5500")).toBeTruthy();
+  expect(view.queryByRole("button", { name: /approve|save/i })).toBeNull();
+});

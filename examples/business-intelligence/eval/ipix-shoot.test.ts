@@ -1,0 +1,207 @@
+import { expect, test } from "bun:test";
+import type { RunAgentInput } from "@ag-ui/core";
+import { captureBrowserRun } from "./capture";
+import { fromApp } from "./from-app";
+import { newConversation, runTurn } from "./harness";
+
+test("iPix shoot draft passes native middleware and updates the same surface", async () => {
+  const { GlobalRegistrator } = await fromApp<
+    typeof import("@happy-dom/global-registrator")
+  >("@happy-dom/global-registrator");
+  GlobalRegistrator.register();
+  const browser = await captureBrowserRun("ipix-shoot-fixture").finally(() =>
+    GlobalRegistrator.unregister(),
+  );
+  const op = (body: object) => ({ version: "1.0", ...body });
+  const surfaceId = "shoot-plan";
+  const create = op({
+    createSurface: {
+      surfaceId,
+      components: [
+        {
+          id: "root",
+          component: "Column",
+          children: ["title", "shots", "total"],
+        },
+      ],
+    },
+  });
+  const update = (total: number) =>
+    op({
+      updateComponents: {
+        surfaceId,
+        components: [
+          {
+            id: "title",
+            component: "Text",
+            text: "Synthetic draft — not approved",
+          },
+          {
+            id: "shots",
+            component: "Table",
+            columns: ["Look", "Photos"],
+            rows: ["Ivory", "Sand", "Olive", "Black", "Blue", "White"].map(
+              (look) => [look, 4],
+            ),
+          },
+          { id: "total", component: "Text", text: `Estimated USD ${total}` },
+        ],
+      },
+    });
+  let operations: object[] = [create, update(5000)];
+  let draw = true;
+  let serial = 0;
+  const stock = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      const input = (await request.json()) as RunAgentInput;
+      const id = `call-${++serial}`;
+      const events = [
+        { type: "RUN_STARTED", threadId: input.threadId, runId: input.runId },
+        ...(draw
+          ? [
+              {
+                type: "TOOL_CALL_START",
+                toolCallId: id,
+                toolCallName: "render_ui",
+              },
+              {
+                type: "TOOL_CALL_ARGS",
+                toolCallId: id,
+                delta: JSON.stringify({ target: "chat", operations }),
+              },
+              { type: "TOOL_CALL_END", toolCallId: id },
+            ]
+          : [
+              { type: "TEXT_MESSAGE_START", messageId: id, role: "assistant" },
+              {
+                type: "TEXT_MESSAGE_CONTENT",
+                messageId: id,
+                delta: "Draft only.",
+              },
+              { type: "TEXT_MESSAGE_END", messageId: id },
+            ]),
+        { type: "RUN_FINISHED", threadId: input.threadId, runId: input.runId },
+      ];
+      draw = false;
+      return new Response(
+        events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""),
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+  });
+  try {
+    const options = {
+      endpoint: { url: `http://127.0.0.1:${stock.port}` },
+      bot: {
+        id: "ipix-shoot-fixture",
+        name: "Shoot fixture",
+        instructions: "Synthetic draft only.",
+        now: new Date("2026-12-21T12:00:00Z"),
+        timeZone: "UTC",
+      },
+      browser,
+      apps: [],
+    };
+    const conversation = newConversation();
+    const first = await runTurn(conversation, "Plan shoot", options);
+
+    expect(first.error).toBeUndefined();
+    expect(first.created).toEqual([surfaceId]);
+    expect(first.surfaces[0]?.rejected).toEqual([]);
+    operations = [update(5500)];
+    draw = true;
+    const second = await runTurn(conversation, "Update budget", options);
+    expect(second.error).toBeUndefined();
+    expect(second.created).toEqual([]);
+    expect(second.surfaces[0]?.rejected).toEqual([]);
+    expect(conversation.surfaces.size).toBe(1);
+    expect(JSON.stringify(second.surfaces)).toContain("Estimated USD 5500");
+    for (const [name, invalid] of [
+      [
+        "unknown property",
+        op({
+          updateComponents: {
+            surfaceId,
+            components: [
+              {
+                id: "bad",
+                component: "Text",
+                text: "Invalid",
+                listingId: "fake",
+              },
+            ],
+          },
+        }),
+      ],
+      [
+        "inline child",
+        op({
+          updateComponents: {
+            surfaceId,
+            components: [
+              {
+                id: "root",
+                component: "Column",
+                children: [{ id: "bad", component: "Text", text: "Invalid" }],
+              },
+            ],
+          },
+        }),
+      ],
+      [
+        "malformed rows",
+        op({
+          updateComponents: {
+            surfaceId,
+            components: [
+              {
+                id: "shots",
+                component: "Table",
+                columns: ["Look"],
+                rows: "invalid",
+              },
+            ],
+          },
+        }),
+      ],
+      [
+        "missing reference",
+        op({
+          updateComponents: {
+            surfaceId,
+            components: [
+              { id: "root", component: "Column", children: ["nonexistent"] },
+            ],
+          },
+        }),
+      ],
+      [
+        "misplaced surfaceId",
+        {
+          ...op({
+            updateComponents: {
+              components: [{ id: "total", component: "Text", text: "Invalid" }],
+            },
+          }),
+          surfaceId,
+        },
+      ],
+    ] as const) {
+      operations = [invalid];
+      draw = true;
+      const result = await runTurn(conversation, name, options);
+      expect(result.error).toBeUndefined();
+      const outcome = JSON.parse(result.calls[0]!.result);
+      // Known native validator gaps: these two malformed operations currently pass.
+      // Keep this characterization explicit until a supported guard is implemented.
+      const knownGap =
+        name === "malformed rows" || name === "missing reference";
+      expect(outcome.applied).toBe(knownGap ? 1 : 0);
+      expect(outcome.rejected).toHaveLength(knownGap ? 0 : 1);
+    }
+  } finally {
+    stock.stop(true);
+  }
+});
