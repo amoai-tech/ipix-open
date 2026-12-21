@@ -1,0 +1,16 @@
+app/tests/a2ui.test.tsx
+  h_d6ab5cbf015cfa 420
+tests/ipix-shoot-native.test.ts
+  h_d6ab5cbf015cfa 3-8,10-20,120-138,140,145,151-165,167-180,182-196,198-218,220-242,245-249
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "32b3580af5225d65bb27b6650215f632f64c6fc0",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
