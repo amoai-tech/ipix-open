@@ -3,6 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 image=ipix-railway-check:local
+printf 'Source revision: %s\n' "$(git rev-parse HEAD)"
+reviewed_status="$(git status --porcelain --untracked-files=all --ignored -- config/ipix Dockerfile.railway Dockerfile.railway.dockerignore config/openbot-runtime.json backend-images.env scripts/check-ipix-railway-image.sh)"
+if [[ -n "$reviewed_status" ]]; then
+    echo "Build inputs differ from reviewed revision" >&2
+    exit 1
+fi
 # The hosted pin must be reviewed when the checkout upgrades its backend.
 if [[ -f config/openbot-runtime.json ]]; then
     expected_tag="$(jq -er .version config/openbot-runtime.json)"
@@ -53,7 +59,24 @@ if [[ -f config/openbot-runtime.json ]]; then
         ' <<<"$env_json" >/dev/null
     done
 fi
+# Compare the entire reviewed package, not just the required YAML files.
+expected_files="$(git ls-files -- config/ipix | LC_ALL=C sort)"
+actual_files="$(docker run --rm --pull=never --network none --user apiuser --entrypoint /bin/sh "$image" -ec 'cd /app && find config/ipix -type f' | LC_ALL=C sort)"
+if ! diff -u <(printf '%s\n' "$expected_files") <(printf '%s\n' "$actual_files"); then
+    echo "FAIL: Tenant package files differ from Git" >&2
+    exit 1
+fi
+echo "PASS: Complete tenant package verified"
+
+# Preserve vendor init; verify its API service drops privileges before testing access.
+docker run --rm --pull=never --network none --entrypoint /bin/sh "$image" -ec '
+    grep -Fxq "exec s6-setuidgid apiuser /app/bin/openbot server" /etc/s6-overlay/s6-rc.d/api/run
+    test "$(id -u apiuser)" != 0
+'
 docker run --rm --pull=never --network none --user apiuser --entrypoint /bin/sh "$image" -ec '
+    test "$(id -u)" != 0
+    test ! -w /app/config
+    test ! -w /app/config/ipix
     test -x /app/bin/openbot
     test "$TENANT_PACKAGE_DIR" = /app/config/ipix
     test "$PORT" = 3001
@@ -64,7 +87,7 @@ docker run --rm --pull=never --network none --user apiuser --entrypoint /bin/sh 
         echo "Dev-only socket port in production HTML" >&2
         exit 1
     fi
-    grep -q iPix /app/app/dist/assets/application-config-*.js
+    find /app/app/dist/assets -type f -name "*.js" -exec grep -lF iPix {} + | grep -q .
     for name in brand agents channels model knowledge; do
         path="/app/config/ipix/$name.yaml"
         test -s "$path"
