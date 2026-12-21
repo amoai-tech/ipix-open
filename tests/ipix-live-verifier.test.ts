@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import {
   chmodSync,
   copyFileSync,
@@ -10,6 +10,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+
+// Each test starts processes or reads trees: room for a loaded runner.
+setDefaultTimeout(15_000);
 
 const root = resolve(import.meta.dir, "..");
 
@@ -87,7 +90,7 @@ function createFixture(cwd: string) {
         cwd,
         env: {
           ...process.env,
-          PATH: join(cwd, "bin") + ":" + process.env.PATH,
+          PATH: `${join(cwd, "bin")}:${process.env.PATH}`,
           FIXTURE_REQUESTS: marker,
           FIXTURE_HEALTH: '{"status":"ok"}',
           FIXTURE_SESSION: "null",
@@ -154,7 +157,7 @@ test("invalid usage and missing or empty evidence fail before HTTP requests", ()
       ["--public-only", "extra"],
       ["--internal-release-file"],
       ["--internal-release-file", evidence],
-      ["--internal-release-file", evidence + ".missing"],
+      ["--internal-release-file", `${evidence}.missing`],
       ["--internal-release-file", evidence, "extra"],
     ]) {
       const result = run(args);

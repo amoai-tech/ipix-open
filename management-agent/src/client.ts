@@ -3,9 +3,17 @@
  * certificate. Every call is started here; nothing listens for the service in the cluster.
  */
 import {
+  AGENT_CHART_HEADER,
+  BOUND_COMMANDS_HEADER,
+  BOUND_COMMANDS_VERSION,
+  CERTIFICATE_RENEWAL_PATH,
+  CertificateIssued,
+  COMMAND_KEYS_HEADER,
+  COMMAND_KEYS_VERSION,
   type CommandResult,
   commandResultPath,
   HEARTBEAT_PATH,
+  HELD_MANIFEST_HEADER,
   type Heartbeat,
   HeartbeatReplyWire,
 } from "../../shared/management-contract";
@@ -51,14 +59,23 @@ async function boundedText(response: Response, limit: number) {
 export class ManagementClient {
   constructor(
     private readonly baseUrl: string,
-    private readonly credentials: Credentials,
+    private credentials: Credentials,
     private readonly timeoutMs = 20_000,
   ) {}
 
-  private async post(path: string, body: unknown) {
+  /** Every call from now on goes with these: a renewed certificate (certificate-renewal.ts). */
+  useCredentials(credentials: Credentials) {
+    this.credentials = credentials;
+  }
+
+  private async post(
+    path: string,
+    body: unknown,
+    headers: Record<string, string> = {},
+  ) {
     const response = await fetch(new URL(path, this.baseUrl), {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(this.timeoutMs),
       tls: {
@@ -76,10 +93,32 @@ export class ManagementClient {
     return response;
   }
 
-  async heartbeat(heartbeat: Heartbeat) {
-    const response = await this.post(HEARTBEAT_PATH, heartbeat);
+  /** `held`: the SHA-256 of the release manifest the agent holds, so the reply can leave it out.
+   * `agentChart`: the agent chart version this agent runs from, when it moves its own release, so
+   * the desired state names the release's agent chart (`AGENT_CHART_HEADER`). */
+  async heartbeat(
+    heartbeat: Heartbeat,
+    held: string | null = null,
+    agentChart: string | null = null,
+  ) {
+    const response = await this.post(HEARTBEAT_PATH, heartbeat, {
+      // This agent reads commands bound to its install, and refuses one bound to another.
+      [BOUND_COMMANDS_HEADER]: BOUND_COMMANDS_VERSION,
+      // This agent trusts command keys by id, and stages and revokes them as the service says.
+      [COMMAND_KEYS_HEADER]: COMMAND_KEYS_VERSION,
+      ...(held ? { [HELD_MANIFEST_HEADER]: held } : {}),
+      ...(agentChart ? { [AGENT_CHART_HEADER]: agentChart } : {}),
+    });
     return HeartbeatReplyWire.parse(
       JSON.parse(await boundedText(response, MAX_REPLY_BODY_BYTES)),
+    );
+  }
+
+  /** A certificate for the key in `csrPem`, renewed with the current one (CertificateRenewal). */
+  async renewCertificate(csrPem: string) {
+    const response = await this.post(CERTIFICATE_RENEWAL_PATH, { csrPem });
+    return CertificateIssued.parse(
+      JSON.parse(await boundedText(response, MAX_ERROR_BODY_BYTES * 32)),
     );
   }
 

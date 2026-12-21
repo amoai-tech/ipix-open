@@ -184,7 +184,8 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
           },
           { once: true },
         );
-        await Promise.race([stopped.promise, Bun.sleep(2500)]);
+        // Held until the client disconnects; the test's own limit bounds it.
+        await stopped.promise;
       }
       const first = prompts.length <= 2 || prompts.length === 4;
       const delta = first
@@ -526,12 +527,8 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
     await started.promise;
     agent.abortRun();
     await second;
-    expect(
-      await Promise.race([
-        stopped.promise.then(() => true),
-        Bun.sleep(1500).then(() => false),
-      ]),
-    ).toBe(true);
+    // The gateway saw the disconnect; the test's own limit bounds the wait (tests/real-clock-bounds.test.ts).
+    expect(await stopped.promise).toBe(true);
     expect(prompts).toHaveLength(7);
     outage = true;
     const before = prompts.length;
@@ -685,15 +682,9 @@ test("Stop during reader execution aborts the reader and prevents later referenc
         });
     });
     agent.abortRun();
-    expect(
-      await Promise.race([
-        running.then(() => "settled" as const),
-        Bun.sleep(3000).then(() => "timeout" as const),
-      ]),
-    ).toBe("settled");
-    expect(
-      await Promise.race([abortObserved, Bun.sleep(2000).then(() => false)]),
-    ).toBe(true);
+    // Both settle on the abort; the test's own limit bounds the waits (tests/real-clock-bounds.test.ts).
+    await running;
+    expect(await abortObserved).toBe(true);
     expect(referenceReads).toBe(0);
   } finally {
     server?.stop(true);

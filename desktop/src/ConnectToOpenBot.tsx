@@ -3,7 +3,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ExternalLink } from "./ExternalLink";
 import { asProblem, type Problem } from "./Problem";
 import { StatusLine } from "./SetupProgress";
-import { type ConnectScreen, recordSetupEvent } from "./telemetry";
+import {
+  type ConnectScreen,
+  connectFailure,
+  recordSetupEvent,
+} from "./telemetry";
 import {
   APP_TOO_OLD,
   APP_TOO_OLD_SECURITY,
@@ -35,6 +39,8 @@ function offerFor(kind: string | null | undefined): Offer {
       return "update";
     case "sign-in-cancelled":
     case "sign-in-failed":
+    // The window's own sign-in didn't go through: a new one gets a new code.
+    case "sign-in-expired":
     case "access-refused":
     case "session-ended":
       return "sign-in";
@@ -118,7 +124,7 @@ export function useConnectToOpenBot({
    * How the go at connecting ended, with how long it took. Said once for each go. `completed` is
    * the shell's to say (`connect_to_openbot`).
    */
-  function ended(outcome: "failed" | "cancelled") {
+  function ended(outcome: "failed" | "cancelled", problem?: Problem) {
     const began = startedAt.current;
     startedAt.current = null;
     if (!screen || began === null) return;
@@ -127,6 +133,10 @@ export function useConnectToOpenBot({
       screen,
       outcome,
       duration_ms: Math.max(0, Math.round(Date.now() - began)),
+      // Why, from the closed list only: never the address or the sentence shown.
+      ...(outcome === "failed"
+        ? { reason: connectFailure(problem?.kind) }
+        : {}),
     });
   }
 
@@ -175,6 +185,8 @@ export function useConnectToOpenBot({
         address: checked.address,
         // The shell counts a connection that worked, since this page has gone to OpenBot by
         // the time it answers: which screen asked, and how long since the button was pressed.
+        // Through the window's own sign-in, it counts once OpenBot's page says it traded the
+        // window's code (`window_signed_in`).
         ...(screen && startedAt.current !== null
           ? {
               screen,
@@ -184,14 +196,15 @@ export function useConnectToOpenBot({
       });
       if (!current()) return;
       waiting.current = false;
-      // Signed in: the shell is showing that OpenBot in this window, and has counted it.
+      // Signed in: the shell is showing that OpenBot in this window, and has counted it, or
+      // counts it once OpenBot's page there signed the window in.
       startedAt.current = null;
       setPhase("opening");
     } catch (error) {
       if (!current()) return;
       waiting.current = false;
-      ended("failed");
       const problem = asProblem(error);
+      ended("failed", problem);
       const offer = offerFor(problem.kind);
       setTrouble({ problem, offer });
       // Only Try again opens it with the sign-in this computer has: any other way on signs in anew.
@@ -376,6 +389,8 @@ export function ConnectToOpenBot({
           {phase === "checking" && (
             <StatusLine>Checking the address…</StatusLine>
           )}
+          {/* Back to this computer signs out of that OpenBot first, which waits on it. */}
+          {phase === "leaving" && <StatusLine>Signing out…</StatusLine>}
           <button
             type="button"
             className="text-link"

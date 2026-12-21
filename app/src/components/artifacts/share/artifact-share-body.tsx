@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useId, useState } from "react";
 import {
   IconCopy,
@@ -7,8 +7,10 @@ import {
   IconUserQuestion,
   IconUsersGroup,
 } from "@/components/icons";
+import { ConfirmDialog } from "@/components/layout/confirm-dialog";
 import { PersonAvatar } from "@/components/organizations/person-avatar";
 import { PeopleTypeahead } from "@/components/teams/people-typeahead";
+import { TeamCombobox } from "@/components/teams/team-combobox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -62,7 +64,7 @@ import {
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { failureSaid, loadFailure } from "@/lib/load-failure";
-import { teamListQueryOptions } from "@/lib/teams/queries";
+import { teamPickerPagesQueryOptions } from "@/lib/teams/queries";
 import { queryClient } from "@/query-client";
 
 const ROLES: Record<ArtifactGrantRole, string> = {
@@ -161,6 +163,12 @@ function ShareSections({
     dismissArtifactAccessRequestMutationOptions(queryClient),
   );
   const revoke = useMutation(revokeArtifactInviteMutationOptions(queryClient));
+  /** The invite asked about before it is removed, kept while the dialog closes. */
+  const [uninviting, setUninviting] = useState<{
+    id: string;
+    email: string;
+  } | null>(null);
+  const [askingUninvite, setAskingUninvite] = useState(false);
   const failure =
     visibility.error ??
     sharePerson.error ??
@@ -168,7 +176,8 @@ function ShareSections({
     shareTeam.error ??
     unshareTeam.error ??
     dismiss.error ??
-    revoke.error;
+    // Said in the dialog that asked, while it is open.
+    (askingUninvite ? null : revoke.error);
   const busy =
     visibility.isPending ||
     sharePerson.isPending ||
@@ -280,11 +289,39 @@ function ShareSections({
       {canShare && outsideOffered ? (
         <OutsidePeople
           busy={busy}
-          onRevoke={(inviteId) => revoke.mutate({ ...reference, inviteId })}
+          onRevoke={(inviteId) => {
+            const invited = sharing.invites.find((one) => one.id === inviteId);
+            if (!invited) return;
+            revoke.reset();
+            setUninviting({ id: invited.id, email: invited.email });
+            setAskingUninvite(true);
+          }}
           reference={reference}
           sharing={sharing}
         />
       ) : null}
+      <ConfirmDialog
+        action="Remove"
+        error={revoke.error}
+        onConfirm={() => {
+          if (!uninviting) return;
+          revoke.mutate(
+            { ...reference, inviteId: uninviting.id },
+            { onSuccess: () => setAskingUninvite(false) },
+          );
+        }}
+        onOpenChange={setAskingUninvite}
+        open={askingUninvite}
+        pending={revoke.isPending}
+        pendingAction="Removing…"
+        stacked
+        title={`Remove ${uninviting?.email ?? "this person"}?`}
+      >
+        <p>
+          Their code stops working, so they can't open it anymore. You can
+          invite them again.
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }
@@ -434,10 +471,14 @@ function AddPeopleAndTeams({
 }) {
   const id = useId();
   const [role, setRole] = useState<ArtifactGrantRole>("viewer");
-  const teams = useQuery(teamListQueryOptions());
   const shared = alreadyShared(sharing);
-  const offered = (teams.data?.teams ?? []).filter(
-    (team) => !shared.teams.has(team.id),
+  // The first short page of teams says whether there is one to add: the picker searches the rest.
+  const firstPage = useInfiniteQuery(teamPickerPagesQueryOptions()).data
+    ?.pages[0];
+  const offerTeams = Boolean(
+    firstPage &&
+      (firstPage.nextCursor ||
+        firstPage.teams.some((team) => !shared.teams.has(team.id))),
   );
   return (
     <section className="flex min-w-0 flex-col gap-2">
@@ -474,28 +515,18 @@ function AddPeopleAndTeams({
             : null
         }
       />
-      {offered.length > 0 ? (
-        <Select
+      {offerTeams ? (
+        <TeamCombobox
+          className="w-full"
           disabled={busy}
-          items={Object.fromEntries(
-            offered.map((team) => [team.id, team.name]),
-          )}
-          onValueChange={(value) => {
-            if (value) onTeam(String(value), role);
+          label="Add a team"
+          offer={(team) => !shared.teams.has(team.id)}
+          onChange={(team) => {
+            if (team) onTeam(team.id, role);
           }}
+          placeholder="Add a team"
           value={null}
-        >
-          <SelectTrigger aria-label="Add a team" className="w-full">
-            <SelectValue placeholder="Add a team" />
-          </SelectTrigger>
-          <SelectContent>
-            {offered.map((team) => (
-              <SelectItem key={team.id} value={team.id}>
-                {team.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        />
       ) : null}
     </section>
   );

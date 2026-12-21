@@ -1,13 +1,15 @@
-# Exact release source is downloaded with a pinned checksum; only tracked tenant inputs are needed.
+# Only reviewed tenant package files enter the build context.
 *
 !Dockerfile.railway
-!config/
-!config/ipix/
-!config/ipix/**
-**/.env
-**/.env.*
-**/.npmrc
-**/.git
-**/node_modules
-**/dist
-**/*.log
+!config/ipix/README.md
+!config/ipix/agents.yaml
+!config/ipix/agents/README.md
+!config/ipix/brand.yaml
+!config/ipix/catalog/README.md
+!config/ipix/catalog/feedback-digest.yaml
+!config/ipix/catalog/meeting-follow-ups.yaml
+!config/ipix/catalog/research-desk.yaml
+!config/ipix/channels.yaml
+!config/ipix/knowledge.yaml
+!config/ipix/model.yaml
+!config/ipix/skills.yaml
