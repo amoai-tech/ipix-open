@@ -400,17 +400,28 @@ export function createProductionPlanner(
   ) => {
     const req = c.req.raw;
     const url = new URL(req.url);
-    const mine =
-      url.pathname === PLANNER_PATH ||
-      url.pathname.startsWith(`${PLANNER_PATH}/`);
-    // Any other route that names the Planner (workflows, memory, ...) is refused too.
+    // The router decodes percent-encoding before matching, so decode the same way; an
+    // undecodable path on a write is refused rather than guessed at.
+    let path: string;
+    try {
+      path = decodeURIComponent(url.pathname);
+    } catch {
+      return req.method === "GET"
+        ? next()
+        : c.json({ error: "Forbidden" }, 403);
+    }
+    const mine = path === PLANNER_PATH || path.startsWith(`${PLANNER_PATH}/`);
+    // Any other write that names the Planner, in the path or as ?agentId= (memory routes), is refused.
     if (!mine) {
-      return url.pathname.includes(plannerId) && req.method !== "GET"
+      const names =
+        path.includes(plannerId) ||
+        url.searchParams.getAll("agentId").includes(plannerId);
+      return names && req.method !== "GET"
         ? c.json({ error: "Forbidden" }, 403)
         : next();
     }
     if (req.method === "GET") return next();
-    if (req.method !== "POST" || url.pathname !== `${PLANNER_PATH}/stream`) {
+    if (req.method !== "POST" || path !== `${PLANNER_PATH}/stream`) {
       return c.json({ error: "Forbidden" }, 403);
     }
     // Bound and consume the body before authorization so an authorizer can never buffer an unbounded stream.
