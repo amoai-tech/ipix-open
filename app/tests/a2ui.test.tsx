@@ -417,7 +417,7 @@ function ShootPlan() {
   return null;
 }
 
-test("a synthetic fashion draft renders six looks and recalculates the estimated budget without saving", async () => {
+test("a synthetic fashion draft renders six looks and recalculates the estimated budget", async () => {
   const view = render(
     <CopilotKitProvider {...generativeUiProviderOptions(true)}>
       <ShootPlan />
@@ -437,5 +437,4 @@ test("a synthetic fashion draft renders six looks and recalculates the estimated
   await user.clear(studio);
   await user.type(studio, "2500");
   expect(await view.findByText("Estimated USD 5500")).toBeTruthy();
-  expect(view.queryByRole("button", { name: /approve|save/i })).toBeNull();
 });

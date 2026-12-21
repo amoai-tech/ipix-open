@@ -1,10 +1,23 @@
 import { expect, test } from "bun:test";
 import type { RunAgentInput } from "@ag-ui/core";
-import { captureBrowserRun } from "./capture";
-import { fromApp } from "./from-app";
-import { newConversation, runTurn } from "./harness";
+import { captureBrowserRun } from "../examples/business-intelligence/eval/capture";
+import { fromApp } from "../examples/business-intelligence/eval/from-app";
+import {
+  newConversation,
+  runTurn,
+} from "../examples/business-intelligence/eval/harness";
 
-test("iPix shoot draft passes native middleware and updates the same surface", async () => {
+async function withShootFixture(
+  check: (
+    run: (
+      operations: object[],
+      conversation: ReturnType<typeof newConversation>,
+      prompt: string,
+    ) => ReturnType<typeof runTurn>,
+    create: object,
+    update: (total: number) => object,
+  ) => Promise<void>,
+) {
   const { GlobalRegistrator } = await fromApp<
     typeof import("@happy-dom/global-registrator")
   >("@happy-dom/global-registrator");
@@ -104,104 +117,133 @@ test("iPix shoot draft passes native middleware and updates the same surface", a
       browser,
       apps: [],
     };
+    await check(
+      (next, conversation, prompt) => {
+        operations = next;
+        draw = true;
+        return runTurn(conversation, prompt, options);
+      },
+      create,
+      update,
+    );
+  } finally {
+    stock.stop(true);
+  }
+}
+
+const surfaceId = "shoot-plan";
+const op = (body: object) => ({ version: "1.0", ...body });
+
+test("iPix shoot draft accepts forward references and updates the same surface", async () => {
+  await withShootFixture(async (run, create, update) => {
     const conversation = newConversation();
-    const first = await runTurn(conversation, "Plan shoot", options);
+    const first = await run([create, update(5000)], conversation, "Plan shoot");
 
     expect(first.error).toBeUndefined();
     expect(first.created).toEqual([surfaceId]);
     expect(first.surfaces[0]?.rejected).toEqual([]);
-    operations = [update(5500)];
-    draw = true;
-    const second = await runTurn(conversation, "Update budget", options);
+    const second = await run([update(5500)], conversation, "Update budget");
     expect(second.error).toBeUndefined();
     expect(second.created).toEqual([]);
     expect(second.surfaces[0]?.rejected).toEqual([]);
     expect(conversation.surfaces.size).toBe(1);
     expect(JSON.stringify(second.surfaces)).toContain("Estimated USD 5500");
-    for (const [name, invalid] of [
-      [
-        "unknown property",
-        op({
-          updateComponents: {
-            surfaceId,
-            components: [
-              {
-                id: "bad",
-                component: "Text",
-                text: "Invalid",
-                listingId: "fake",
-              },
-            ],
+  });
+});
+
+const invalidCases = [
+  [
+    "unknown property",
+    op({
+      updateComponents: {
+        surfaceId,
+        components: [
+          {
+            id: "bad",
+            component: "Text",
+            text: "Invalid",
+            listingId: "fake",
           },
-        }),
-      ],
-      [
-        "inline child",
-        op({
-          updateComponents: {
-            surfaceId,
-            components: [
-              {
-                id: "root",
-                component: "Column",
-                children: [{ id: "bad", component: "Text", text: "Invalid" }],
-              },
-            ],
+        ],
+      },
+    }),
+  ],
+  [
+    "inline child",
+    op({
+      updateComponents: {
+        surfaceId,
+        components: [
+          {
+            id: "root",
+            component: "Column",
+            children: [{ id: "bad", component: "Text", text: "Invalid" }],
           },
-        }),
-      ],
-      [
-        "malformed rows",
-        op({
-          updateComponents: {
-            surfaceId,
-            components: [
-              {
-                id: "shots",
-                component: "Table",
-                columns: ["Look"],
-                rows: "invalid",
-              },
-            ],
+        ],
+      },
+    }),
+  ],
+  [
+    "malformed rows",
+    op({
+      updateComponents: {
+        surfaceId,
+        components: [
+          {
+            id: "shots",
+            component: "Table",
+            columns: ["Look"],
+            rows: "invalid",
           },
-        }),
-      ],
-      [
-        "missing reference",
-        op({
-          updateComponents: {
-            surfaceId,
-            components: [
-              { id: "root", component: "Column", children: ["nonexistent"] },
-            ],
-          },
-        }),
-      ],
-      [
-        "misplaced surfaceId",
-        {
-          ...op({
-            updateComponents: {
-              components: [{ id: "total", component: "Text", text: "Invalid" }],
-            },
-          }),
-          surfaceId,
+        ],
+      },
+    }),
+  ],
+  [
+    "missing reference",
+    op({
+      updateComponents: {
+        surfaceId,
+        components: [
+          { id: "root", component: "Column", children: ["nonexistent"] },
+        ],
+      },
+    }),
+  ],
+  [
+    "misplaced surfaceId",
+    {
+      ...op({
+        updateComponents: {
+          components: [{ id: "total", component: "Text", text: "Invalid" }],
         },
-      ],
-    ] as const) {
-      operations = [invalid];
-      draw = true;
-      const result = await runTurn(conversation, name, options);
+      }),
+      surfaceId,
+    },
+  ],
+] as const;
+
+for (const [name, invalid] of invalidCases) {
+  // These upstream gaps must reject, but currently do not.
+  const register =
+    name === "malformed rows" || name === "missing reference"
+      ? test.failing
+      : test;
+  register(`native shoot validation: ${name}`, async () => {
+    await withShootFixture(async (run, create, update) => {
+      const conversation = newConversation();
+      const first = await run(
+        [create, update(5000)],
+        conversation,
+        "Plan shoot",
+      );
+      expect(first.error).toBeUndefined();
+      expect(first.created).toEqual([surfaceId]);
+      const result = await run([invalid], conversation, name);
       expect(result.error).toBeUndefined();
       const outcome = JSON.parse(result.calls[0]!.result);
-      // Known native validator gaps: these two malformed operations currently pass.
-      // Keep this characterization explicit until a supported guard is implemented.
-      const knownGap =
-        name === "malformed rows" || name === "missing reference";
-      expect(outcome.applied).toBe(knownGap ? 1 : 0);
-      expect(outcome.rejected).toHaveLength(knownGap ? 0 : 1);
-    }
-  } finally {
-    stock.stop(true);
-  }
-});
+      expect(outcome.applied).toBe(0);
+      expect(outcome.rejected).toHaveLength(1);
+    });
+  });
+}
