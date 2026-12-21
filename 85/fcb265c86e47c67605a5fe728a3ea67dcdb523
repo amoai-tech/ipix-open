@@ -1,0 +1,16 @@
+Dockerfile.railway.dockerignore
+  h_d6ab5cbf015cfa 1,6-17
+scripts/check-ipix-railway-image.sh
+  h_d6ab5cbf015cfa 7-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "85fcb265c86e47c67605a5fe728a3ea67dcdb523",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
