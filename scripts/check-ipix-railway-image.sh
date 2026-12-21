@@ -16,7 +16,7 @@ if [[ -f config/openbot-runtime.json ]]; then
         *) echo "Unsupported release identity mode" >&2; exit 1 ;;
     esac
     [[ "$expected_commit" =~ ^[0-9a-f]{40}$ ]]
-    docker pull "$(jq -er .image config/openbot-runtime.json)"
+    bash scripts/pull-image.sh "$(jq -er .image config/openbot-runtime.json)"
 else
     expected_tag="$(sed -n 's/^OPENBOT_BACKEND_TAG=//p' backend-images.env)"
 fi
@@ -53,7 +53,7 @@ if [[ -f config/openbot-runtime.json ]]; then
         ' <<<"$env_json" >/dev/null
     done
 fi
-docker run --rm --network none --user apiuser --entrypoint /bin/sh "$image" -ec '
+docker run --rm --pull=never --network none --user apiuser --entrypoint /bin/sh "$image" -ec '
     test -x /app/bin/openbot
     test "$TENANT_PACKAGE_DIR" = /app/config/ipix
     test "$PORT" = 3001

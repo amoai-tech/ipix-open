@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, test, setDefaultTimeout } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -11,6 +11,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
+
+// It starts real processes (scripts/test-timeouts.ts): 5x its slowest test (39 ms on a laptop), at least 15 s, not bun's default 5 s.
+setDefaultTimeout(15_000);
 
 /**
  * The 1.0.2 and 1.0.3 apps, put back over an installation a newer app updated, must start it as it
@@ -394,19 +397,23 @@ test.skipIf(!compose)(
           },
         ]),
       );
-      // iPix validates the package before exec'ing the same server binary.
-      // Retain the exact image, shell and final command checks for older apps.
-      const serverRuns = startedAs.server?.runs ?? [];
-      expect(serverRuns.slice(0, 2)).toEqual(["/bin/sh", "-ec"]);
-      expect(serverRuns).toHaveLength(3);
-      const guard = serverRuns[2] ?? "";
+      // iPix checks the selected tenant package inside the same shell, before it starts the
+      // same server binary, and waits as after a refusal when a file is missing.
+      const guard = startedAs.server?.runs?.[2] ?? "";
       expect(guard).toContain(
         "for file in brand agents channels model knowledge",
       );
-      expect(guard).toContain("exit 78");
-      expect(guard.trimEnd()).toEndWith("exec /app/bin/openbot server");
+      expect(guard).toContain("code=78");
       expect(startedAs).toEqual({
-        server: { image: OPENBOT_IMAGE, runs: ["/bin/sh", "-ec", guard] },
+        // The server, in the shell that waits after a refusal (docker-compose.yml).
+        server: {
+          image: OPENBOT_IMAGE,
+          runs: [
+            "/bin/sh",
+            "-c",
+            expect.stringContaining("/app/bin/openbot server &\n"),
+          ],
+        },
         "agent-computer": {
           image: OPENBOT_IMAGE,
           runs: ["/app/bin/openbot-computer"],
