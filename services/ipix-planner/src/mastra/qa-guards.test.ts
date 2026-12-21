@@ -113,6 +113,7 @@ test("open provider response remains eligible for cancellation", async () => {
   const stopped = new AbortController();
   const activity = observeActiveReader(reader, stopped.signal);
   stopped.abort();
+  await activity.beginCancellation();
   await reader.cancel();
   await activity.observation;
   activity.assertActive();
@@ -149,4 +150,23 @@ test("provider failure before Stop is preserved even when Stop reasons match", a
   await expect(
     cancelProviderReader(reader, upstream, stop.signal),
   ).rejects.toThrow("provider failed");
+});
+
+test("EOF immediately before Stop cannot certify cancellation", async () => {
+  const { observeActiveReader } = await import("./qa-guards");
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const reader = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+    },
+  }).getReader();
+  const stopped = new AbortController();
+  const activity = observeActiveReader(reader, stopped.signal);
+  controller.close();
+  stopped.abort();
+  await reader.cancel();
+  await activity.observation;
+  expect(() => {
+    activity.assertActive();
+  }).toThrow("Provider completed before Stop");
 });

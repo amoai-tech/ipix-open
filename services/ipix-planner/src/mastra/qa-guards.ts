@@ -48,18 +48,25 @@ export function observeActiveReader(
   stopped: AbortSignal,
 ) {
   let completed = false;
+  let cancelling = false;
   const observation = (async () => {
     try {
       while (!(await reader.read()).done) {
         if (stopped.aborted) return;
       }
-      completed = !stopped.aborted;
+      completed = !cancelling;
     } catch (error) {
       if (!stopped.aborted) throw error;
     }
   })();
   return {
     observation,
+    async beginCancellation() {
+      // Let an already queued EOF settle before initiating cancellation.
+      await Promise.resolve();
+      if (completed) throw new Error("Provider completed before Stop");
+      cancelling = true;
+    },
     assertActive() {
       if (completed) throw new Error("Provider completed before Stop");
     },

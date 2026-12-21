@@ -56,9 +56,10 @@ async function holdProviderStream(
   void activity.observation.catch(() => {
     modelStopped.reject(new Error("Provider reader cancellation failed"));
   });
-  const cancel = cancelOnce(() =>
-    cancelProviderReader(reader, upstream, signal),
-  );
+  const cancel = cancelOnce(async () => {
+    await activity.beginCancellation();
+    await cancelProviderReader(reader, upstream, signal);
+  });
   const observeCancellation = async () => {
     try {
       activity.assertActive();
