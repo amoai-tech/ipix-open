@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { beforeAll, expect, test } from "bun:test";
 import type { RunAgentInput } from "@ag-ui/core";
 import { captureBrowserRun } from "../examples/business-intelligence/eval/capture";
 import { fromApp } from "../examples/business-intelligence/eval/from-app";
@@ -6,6 +6,18 @@ import {
   newConversation,
   runTurn,
 } from "../examples/business-intelligence/eval/harness";
+
+let browser: Awaited<ReturnType<typeof captureBrowserRun>>;
+
+beforeAll(async () => {
+  const { GlobalRegistrator } = await fromApp<
+    typeof import("@happy-dom/global-registrator")
+  >("@happy-dom/global-registrator");
+  GlobalRegistrator.register();
+  browser = await captureBrowserRun("ipix-shoot-fixture").finally(() =>
+    GlobalRegistrator.unregister(),
+  );
+});
 
 async function withShootFixture(
   check: (
@@ -18,13 +30,6 @@ async function withShootFixture(
     update: (total: number) => object,
   ) => Promise<void>,
 ) {
-  const { GlobalRegistrator } = await fromApp<
-    typeof import("@happy-dom/global-registrator")
-  >("@happy-dom/global-registrator");
-  GlobalRegistrator.register();
-  const browser = await captureBrowserRun("ipix-shoot-fixture").finally(() =>
-    GlobalRegistrator.unregister(),
-  );
   const op = (body: object) => ({ version: "1.0", ...body });
   const surfaceId = "shoot-plan";
   const create = op({
@@ -241,9 +246,33 @@ for (const [name, invalid] of invalidCases) {
       expect(first.created).toEqual([surfaceId]);
       const result = await run([invalid], conversation, name);
       expect(result.error).toBeUndefined();
+      expect(result.calls).toHaveLength(1);
       const outcome = JSON.parse(result.calls[0]!.result);
       expect(outcome.applied).toBe(0);
       expect(outcome.rejected).toHaveLength(1);
+    });
+  });
+}
+
+for (const [name, invalid] of invalidCases) {
+  if (name !== "malformed rows" && name !== "missing reference") continue;
+  test(`native shoot validation setup: ${name}`, async () => {
+    await withShootFixture(async (run, create, update) => {
+      const conversation = newConversation();
+      const first = await run(
+        [create, update(5000)],
+        conversation,
+        "Plan shoot",
+      );
+      expect(first.error).toBeUndefined();
+      expect(first.created).toEqual([surfaceId]);
+      expect(first.surfaces[0]?.rejected).toEqual([]);
+      const result = await run([invalid], conversation, name);
+      expect(result.error).toBeUndefined();
+      expect(result.calls).toHaveLength(1);
+      const outcome = JSON.parse(result.calls[0]!.result);
+      expect(typeof outcome.applied).toBe("number");
+      expect(Array.isArray(outcome.rejected)).toBe(true);
     });
   });
 }
