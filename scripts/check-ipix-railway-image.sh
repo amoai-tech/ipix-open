@@ -3,6 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 image=ipix-railway-check:local
+printf 'Source revision: %s\n' "$(git rev-parse HEAD)"
+if [[ -n "$(git status --porcelain --untracked-files=all -- config/ipix Dockerfile.railway Dockerfile.railway.dockerignore)" ]]; then
+    echo "Build inputs differ from reviewed revision" >&2
+    exit 1
+fi
 # The hosted pin must be reviewed when the checkout upgrades its backend.
 if [[ -f config/openbot-runtime.json ]]; then
     expected_tag="$(jq -er .version config/openbot-runtime.json)"
@@ -72,7 +77,7 @@ docker run --rm --pull=never --network none --user apiuser --entrypoint /bin/sh 
         echo "Dev-only socket port in production HTML" >&2
         exit 1
     fi
-    grep -q iPix /app/app/dist/assets/application-config-*.js
+    find /app/app/dist/assets -type f -name "*.js" -exec grep -lF iPix {} + | grep -q .
     for name in brand agents channels model knowledge; do
         path="/app/config/ipix/$name.yaml"
         test -s "$path"

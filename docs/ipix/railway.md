@@ -13,3 +13,11 @@ References: https://github.com/just-containers/s6-overlay#dropping-privileges an
 ## Deployment gate
 
 Verify merged-commit CI, backup recovery and staging first. Require separate production deployment approval. Preserve the existing volume and runtime credentials. Verify health, release identity, actual service process users, Google sign-in, conversation persistence and tenant isolation. Never restore over production without separate approval.
+
+### Staging and artifact evidence
+
+Use the existing `ipix-open-staging` service in the staging environment of the iPix Railway project. Verify its separate volume, synthetic accounts and non-production credentials before starting it. Record the reviewed source SHA, Railway deployment SHA, vendor digest and release identity. A source build is not proof of identical image digest; if Railway does not expose an artifact digest, record that limitation rather than claim equality. Require staging health, sign-in, persistence and isolation before production approval.
+
+### Recovery gate
+
+Use Railway native volume backups (https://docs.railway.com/volumes/backups). Record the backup timestamp and retain matching encryption and authentication keys securely in the existing secret store. Restore only to a separate service; remove inherited production integrations and verify isolation before starting a compatible database-only runtime. Check migration history, database integrity and aggregate counts. Reuse `scripts/ipix-native-recovery.sh` for synthetic migration rehearsal; it does not certify a production snapshot. Never restore in place without separate authorization. Record recovery evidence and the potential loss of writes after the backup.
