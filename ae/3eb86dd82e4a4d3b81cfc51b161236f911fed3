@@ -1,0 +1,36 @@
+.claude/skills/README-ipix.md
+  h_d6ab5cbf015cfa 12
+.claude/skills/evals/critical-routing.json
+  h_d6ab5cbf015cfa 9-10
+.claude/skills/graphify/SKILL.md
+  h_d6ab5cbf015cfa 44
+.claude/skills/mastra/SKILL.md
+  h_d6ab5cbf015cfa 21
+.claude/skills/mastra/references/planner-migration.md
+  h_d6ab5cbf015cfa 3,7-8,16
+docs/ipix/11-openbot-postgres-supabase-mastra-plan.md
+  h_d6ab5cbf015cfa 4,12,14-16,29,49,55,57,59,78,142,165,167-169,176-177,180,312,364,375
+docs/ipix/18-mastra-master-plan.md
+  h_d6ab5cbf015cfa 1-214
+docs/ipix/README.md
+  h_d6ab5cbf015cfa 28,31
+docs/ipix/adr/001-migrate-ipix-into-openbot.md
+  h_d6ab5cbf015cfa 14-24,50,80
+docs/ipix/engineering-rules.md
+  h_d6ab5cbf015cfa 21-22
+docs/ipix/mastra-upgrades.md
+  h_d6ab5cbf015cfa 3
+tests/ipix-skill-contract.test.ts
+  h_d6ab5cbf015cfa 97-109,169,171-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ae3eb86dd82e4a4d3b81cfc51b161236f911fed3",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
