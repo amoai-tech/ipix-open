@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 image=ipix-railway-check:local
 printf 'Source revision: %s\n' "$(git rev-parse HEAD)"
-if [[ -n "$(git status --porcelain --untracked-files=all -- config/ipix Dockerfile.railway Dockerfile.railway.dockerignore)" ]]; then
+reviewed_status="$(git status --porcelain --untracked-files=all --ignored -- config/ipix Dockerfile.railway Dockerfile.railway.dockerignore config/openbot-runtime.json backend-images.env scripts/check-ipix-railway-image.sh)"
+if [[ -n "$reviewed_status" ]]; then
     echo "Build inputs differ from reviewed revision" >&2
     exit 1
 fi
