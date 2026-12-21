@@ -59,7 +59,7 @@ Three paths, used in order:
 - **Native baseline (T0):** installed Mastra model router, direct hosted NVIDIA, synthetic input and no business tools or persistence.
 
 - **QA path (now):** a loopback relay inside `nvidia-live.qa.ts` calls NVIDIA directly with a 1Password key. Synthetic data only. Proves the model, tools, streaming and Stop.
-- **Product path (next):** OpenBot keeps the NVIDIA key. The Planner declares `openbot.modelGateway`; OpenBot sends a short-lived token and the gateway URL in the `OpenBot model route` context entry; the Planner calls `<url>/v1/chat/completions`. The Planner never sees the NVIDIA key.
+- **Product path (next):** OpenBot keeps the NVIDIA key. The Planner declares `openbot.modelGateway`; OpenBot sends a short-lived token and the gateway URL in the `OpenBot model route` context entry; the Planner checks that URL against its own configured gateway root and calls `<configured root>/v1/chat/completions`. The Planner never sees the NVIDIA key.
 
 ```mermaid
 sequenceDiagram
@@ -120,8 +120,8 @@ Source: hosted [API reference](https://build.nvidia.com/nvidia/nemotron-3.5-ligh
 | --- | --- |
 | Capability | `custom["openbot.modelGateway"] = { "version": 1 }` |
 | Admin switch | **Use this OpenBot's models** on the Bot's Setup (off by default; changing the Bot address turns it off) |
-| Route | context entry `OpenBot model route`: `{ via, token, refresh, policy, url }`; call `<url>/v1/chat/completions` with `token` |
-| Renewal | only on `401` + `x-openbot-pass: expired`: `POST <url>/pass` with `refresh`, retry once; never past 2 hours |
+| Route | context entry `OpenBot model route`: `{ via, token, refresh, policy, url }`. The Planner calls `<configured gateway root>/v1/chat/completions` with `token`. The route `url` is only compared with the configured root (mismatch → refuse the run); it is never used as a request address |
+| Renewal | only on `401` + `x-openbot-pass: expired`: `POST <configured gateway root>/pass` with `refresh`, retry once; never past 2 hours |
 | Switch off | `403 openbot_connected_bot_off` — stop, do not retry |
 | Retries | OpenBot owns eligible agent-run retries; gateway HTTP retries are a distinct layer. Verify both limits in the pinned runtime; Planner sets `maxRetries: 0` **and** `StreamErrorRetryProcessor({ maxRetries: 0 })` |
 | Errors | emit `RUN_ERROR` with `metadata.refusalKind` and the actual observed `retryCount` (never hard-code 0) so OpenBot can decide retries |
@@ -148,7 +148,7 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
 ### T0 — Official Mastra NVIDIA baseline (IPI-1514, PR #62)
 
 - **Reference:** https://mastra.ai/models/providers/nvidia and https://github.com/mastra-ai/mastra/releases/tag/@mastra%2Fcore@1.89.0 (REFERENCE). Installed `node_modules/@mastra/core/dist/provider-registry.json`, `providers.nvidia`: verified NVIDIA endpoint, `NVIDIA_API_KEY` and exact Lightning model entry on Dec 19. Registry support is not live proof.
-- **Destination:** existing `services/ipix-planner/` QA workstream, not a second production agent/service. Use an ephemeral Agent with `model: "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"` and synthetic prompt. Verify installed Agent generate/stream options and model settings before execution. No customer data or persistent memory.
+- **Destination:** existing `services/ipix-planner/` QA workstream, not a second production agent/service. Use an ephemeral Agent with `model: "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"` and synthetic prompt. The double prefix is intended: Mastra's router string is `<provider>/<registry key>`, and the `nvidia` provider's registry key is `nvidia/nemotron-3.5-lightning-30b-a3b` (the wire model id used in §1 and §3). Confirm both in the installed `provider-registry.json` and a mocked request before any paid call. Verify installed Agent generate/stream options and model settings before execution. No customer data or persistent memory.
 - **Local first:** frozen root and service installs, TypeScript and mocked transport; assert exact endpoint/model, no fallback, correct authentication and bounded retries. Inspect actual serialized options; do not assume provider-specific thinking flags pass through.
 - **Live gate:** basic inference then streaming, tool execution and exact continuation. Share the single authorized T2 budget (maximum 15 HTTP requests total, 300 seconds, no automatic paid rerun) as fixed shares: T0 at most 3 requests, the T2 Planner run at most 12. Each script enforces its own share; stop before live execution if either cannot. Record exact revision, request counts, latency, token usage when available and sanitized errors.
 - **Decision:** adopt native routing only if it passes equivalent scoped credential, fixed endpoint, cancellation and tool tests. Otherwise retain existing controlled OpenBot transport and use native direct routing as reference only. Never replace customer authorization with a provider key.
@@ -191,11 +191,14 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
   qa_env=$(mktemp)
   trap 'rm -f "$qa_env"' EXIT
   printf 'IPIX_LIVE_QA=1\nNVIDIA_API_KEY=op://<vault>/<nvidia-item>/credential\n' > "$qa_env"
-  env -u NVIDIA_API_KEY -u OPENAI_API_KEY \
-    op run --env-file="$qa_env" -- \
-    timeout --kill-after=5s 300s bun --no-env-file services/ipix-planner/src/mastra/nvidia-live.qa.ts
+  op run --env-file="$qa_env" -- sh -c '
+    # Allowlist: drop every inherited variable except these four, without putting the key in argv.
+    for v in $(env | cut -d= -f1); do
+      case "$v" in PATH|HOME|IPIX_LIVE_QA|NVIDIA_API_KEY) ;; *) unset "$v" 2>/dev/null ;; esac
+    done
+    exec timeout --kill-after=5s 300s bun --no-env-file services/ipix-planner/src/mastra/nvidia-live.qa.ts'
   ```
-  Before running, verify the child environment contains only approved variables (including required PATH/HOME), no unrelated provider keys or production storage settings; use an allowlisted launcher if necessary. The command above is the Planner portion only, not proof of the shared cap. `op run` puts the key in the child's environment, not on the command line, so `ps` cannot show it. The 1Password item path is **NOT VERIFIED**; use the existing item the owner approved.
+  The child keeps only `PATH`, `HOME`, `IPIX_LIVE_QA` and `NVIDIA_API_KEY`; unrelated provider keys, Supabase or Railway tokens in the parent shell do not reach it. The command above is the Planner portion only, not proof of the shared cap. `op run` puts the key in the child's environment, not on the command line, so `ps` cannot show it. The 1Password item path is **NOT VERIFIED**; use the existing item the owner approved.
 - **PASS:** native baseline passes and Planner exit 0; phases A (tool call + exact result + grounded status), B (Stop during tool), C (fresh recovery), D (Stop during active model stream), E (recovery after model Stop) all print PASS; every request HTTP 200; no invalid tool arguments; result recorded with SHA in IPI-1514.
 - **Failure:** 403 → key or model access (check in NVIDIA dashboard, not by retrying). 429 → record retry-after and stop; another paid attempt requires explicit approval. Invalid arguments → fix tool description or profile, never weaken the schema. Any failed authorized attempt → stop and report. No automatic paid reruns.
 
