@@ -1,0 +1,14 @@
+CLAUDE.md
+  h_d6ab5cbf015cfa 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "03637f0bdb3bb6d0195732c85874cfbbf02e0743",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
