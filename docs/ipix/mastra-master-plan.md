@@ -4,7 +4,7 @@ Status: proposed roadmap, not production verification. Related: [IPI-1548](https
 
 ## Summary
 
-Core proves one secure Production Planner journey. MVP connects brand intelligence, campaigns, briefs, shoots, assets and commerce/content drafts. Advanced adds approved publishing, analytics and proactive learning. Reuse existing native OpenBot functionality before custom code.
+Core proves one secure six-look Production Planner journey with Chief of Staff, Brand Knowledge and Production Planner. MVP connects brand intelligence, campaigns, briefs, shoots, assets and commerce/content drafts. Advanced adds approved publishing, analytics and proactive learning. Reuse existing native OpenBot functionality before custom code.
 
 ## Architecture
 
@@ -19,17 +19,17 @@ flowchart TD
  E --> H[Approved commerce and publishing providers]
 ```
 
-Follow [engineering rules](engineering-rules.md). Target: native shared `agent-mastra/` (IPI-1489, PR #83 pending merge). Existing `services/ipix-planner/` is migration source and temporary rollback only. Distribution: `config/ipix/`. Plan separate Railway project ipix-openbot-v2, modeled on [MDE](https://railway.com/project/d456d918-b057-4685-ac5a-6f584ccf8ac5), with one OpenBot and one private Mastra per isolated environment. IPI-1542 owns infrastructure; IPI-1552 owns migration. No provisioning or cutover until separately approved. Legacy iPix is migration reference only. No second Planner, runtime, memory system, approval registry or storage service without demonstrated need.
+Current implementation must follow [engineering rules](engineering-rules.md). The following target is proposed and blocked until [PR #83](https://github.com/amoai-tech/ipix-open/pull/83) merges and the architecture decision is accepted. Target: native shared `agent-mastra/` (IPI-1489, PR #83 pending merge). Existing `services/ipix-planner/` is migration source and temporary rollback only. Distribution: `config/ipix/`. Plan separate Railway project ipix-openbot-v2, modeled on [MDE](https://railway.com/project/d456d918-b057-4685-ac5a-6f584ccf8ac5), with one OpenBot and one private Mastra per isolated environment. IPI-1542 owns infrastructure; IPI-1552 owns migration. No provisioning or cutover until separately approved. Legacy iPix is migration reference only. No second Planner, runtime, memory system, approval registry or storage service without demonstrated need.
 
 ## Core, MVP and Advanced
 
 | Phase | Agents or logical roles | Workflows | Proposed tools | CopilotKit UI |
 |---|---|---|---|---|
-| Core | Existing Production Planner | Context, draft, validate, approve, save | getBrandContext, getProductionContext, calculateBudget, generatePlanDraft, validatePlan, requestApproval, getApprovedResult | Streaming, plan card, approval, history |
-| MVP | Brand Intelligence, Brand Strategist, Campaign Planner, Production Planner, Asset Intelligence, Content Strategist, Commerce Assistant | Brand intake, campaign, brief, shoot, asset review, product linking, content draft | researchBrand, searchBrandKnowledge, getProducts, generateCampaignDraft, generateShotList, getChannelSpecifications, calculateSchedule, analyzeAsset, getAssetMetadata, matchProducts, generateContentDraft | Shared state, editable artifacts, page context, tool rendering |
-| Advanced | Performance Analyst, Talent Matching, Research, CRM, Production Risk, Learning, optional Supervisor | Publishing, talent shortlist, performance, learning | getCampaignMetrics, searchTalent, detectProductionRisks, publishApprovedContent, generatePerformanceReport | Alerts, reports, dynamic surfaces |
+| Core | Chief of Staff, Brand Knowledge, Production Planner (exactly three logical roles) | Context, draft, validate, approve, save | getBrandContext, getProductionContext, calculateBudget, generatePlanDraft, validatePlan, requestApproval, getApprovedResult | Streaming, plan card, approval, history |
+| MVP | Retain all Core roles; extend with approved creative, content, asset and crew capabilities per doc 12 | Brand intake, campaign, brief, shoot, asset review, product linking, content draft | researchBrand, searchBrandKnowledge, getProducts, generateCampaignDraft, generateShotList, getChannelSpecifications, calculateSchedule, analyzeAsset, getAssetMetadata, matchProducts, generateContentDraft | Shared state, editable artifacts, page context, tool rendering |
+| Advanced | Retain Core and MVP roles; add approved commerce, publishing, analytics and events capabilities per doc 12 | Publishing, talent shortlist, performance, learning | getCampaignMetrics, searchTalent, detectProductionRisks, publishApprovedContent, generatePerformanceReport | Alerts, reports, dynamic surfaces |
 
-Roles need not be separate registered agents. Promote only when specialist reasoning warrants it. Tool names are proposals, not claims of existing symbols. Reconcile with current code. Commerce depends on approved provider boundary. Events and contests remain separate.
+[Doc 12 — Chief of Staff and fashion AI team](12-chief-of-staff-agent-plan.md) owns the phased role roster. Chief of Staff remains the coordinator; no separate Supervisor. Roles need not be separate registered agents. Promote only when specialist reasoning warrants it. Tool names are proposals, not claims of existing symbols. Reconcile with current code. Commerce is outside Core and requires an approved provider boundary and phase decision; a 20-product Shopify shoot is a later-phase example only. Events and contests remain separate.
 
 ## P0 priority journey
 
@@ -49,7 +49,7 @@ flowchart TD
  K --> L[Read back and reopen plan]
 ```
 
-Example: plan a 20-product Shopify shoot for $5,000. AI proposes shot list, timeline, deliverables and budget. Manager edits and approves. Server saves exactly that revision once and returns the durable result. Rejected drafts never mutate approved records.
+Core example: plan a six-look fashion shoot within a $5,000 budget using the six-look golden fixture. No Shopify or commerce dependency. AI proposes shot list, timeline, deliverables and budget. Manager edits and approves. Server saves exactly that revision once and returns the durable result. Rejected drafts never mutate approved records.
 
 Native suspend/resume is orchestration, not authorization. Validate input/output, recheck membership on resume, audit approver and revision, reject stale approvals and reconcile external side effects before retry. Never authorize via browser orgId, thread ID, shared token, user metadata or model output. No autonomous publishing, payment, deletion or self-approval.
 
@@ -62,7 +62,7 @@ Core: persistent conversation and workflow state. MVP: approved brand documents,
 | Step | Priority | Outcome | Destination to inspect | PASS / STOP |
 |---|---|---|---|---|
 | 1 | P0 | Reconcile IPI-1548 and existing PRs | lockfile, manifests, AGENTS.md | Exact versions and compatible CI; stop on mismatch |
-| 2 | P0 | Native Planner registration and guidance | agent-mastra/ native registry and adapter; migrate verified Planner logic/tests | Role and tool guidance exactly once per model request including continuation; stop on duplication |
+| 2 | P0 | Native Planner registration and guidance | agent-mastra/ native registry and adapter; migrate verified Planner logic/tests | Role and tool guidance once per run, retained across model-request continuation without duplicate injection; stop on missing or duplicated guidance |
 | 3 | P0 | Trusted identity and tenancy | existing auth, domain APIs, RLS | Org A/B denial; stop on leakage |
 | 4 | P0 | Streaming and persistent history | existing adapter and storage | refresh, restart, cancellation; stop on loss |
 | 5 | P0 | Real typed tools and structured plan | existing Planner tools and agents | grounded data and schema validation; stop on fake facts |
@@ -88,7 +88,7 @@ Before implementation read live Linear, AGENTS.md, engineering rules, relevant s
 | https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md | Preserve native boundaries |
 | https://github.com/CopilotKit/OpenBot/blob/main/docs/deployment.md | Compare Railway deployment |
 | https://github.com/CopilotKit/OpenBot/tree/main/agent-mastra | ADAPT native shared registry and HTTP server; pin compatible source |
-| https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md | Verify guidance once per run and continuation; upstream identifies @ag-ui/mastra 2.1.0 as first run-guidance release, not an iPix version pin |
+| https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md | Verify guidance once per run, retained across continuation without duplicate injection; upstream identifies @ag-ui/mastra 2.1.0 as first run-guidance release, not an iPix version pin |
 | https://github.com/CopilotKit/OpenBot/releases | Verify compatible release |
 | https://github.com/ag-ui-protocol/ag-ui/tree/main/integrations/mastra/typescript | Inspect adapter receiver |
 | https://mastra.ai/integrations/agentic-ui/copilotkit | ADAPT integration |
@@ -117,7 +117,7 @@ Before implementation read live Linear, AGENTS.md, engineering rules, relevant s
 | https://mastra.ai/docs/memory/multi-user-threads | Isolate ownership |
 | https://mastra.ai/docs/storage | Reuse storage |
 | https://mastra.ai/docs/auth/agent-identity | Verify identity propagation |
-| https://mastra.ai/docs/auth/simple-auth | Protect endpoints |
+| https://mastra.ai/docs/auth/simple-auth | REFERENCE ONLY: static token for service-to-service ingress, never end-user or tenant authorization. Follow the [trusted identity and Supabase authorization contract](supa/03-Supabase-business-schema-plan.md) and [Phase 2 identity guidance](phase-2-upgradeable-architecture.md#step-3--p0-prove-identity-and-data-access-decide-profile-service); fail closed without verified actor and current membership. |
 | https://mastra.ai/docs/guides/authentication-identity | Trusted server identity |
 | https://mastra.ai/docs/guides/context-engineering | Relevant brand context |
 
@@ -197,7 +197,7 @@ Before implementation read live Linear, AGENTS.md, engineering rules, relevant s
 ## Verification and release gates
 
 - [ ] Authenticated streaming, role and guidance continuation.
-- [ ] Org A/B isolation across tools, memory, knowledge and approvals.
+- [ ] Org A/B isolation across tools, memory, knowledge, approvals, Cloudinary media references and Supabase approved-plan save/read-back. With two real QA identities, verify own assets and saved plans are accessible, foreign asset references/delivery and direct plan reads/writes are denied, including after revocation and reload; no leaked media URL or unauthorized business mutation.
 - [ ] Refresh, restart, cancellation and retry.
 - [ ] Structured output and interactive card.
 - [ ] Edit, approve, reject, stale revision and replay.
