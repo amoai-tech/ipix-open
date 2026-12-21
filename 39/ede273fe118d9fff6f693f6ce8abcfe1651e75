@@ -1,0 +1,16 @@
+docs/ipix/railway.md
+  h_d6ab5cbf015cfa 16-23
+scripts/check-ipix-railway-image.sh
+  h_d6ab5cbf015cfa 6-10,80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "39ede273fe118d9fff6f693f6ce8abcfe1651e75",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
