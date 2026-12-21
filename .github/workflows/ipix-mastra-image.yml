@@ -1,0 +1,134 @@
+name: iPix Mastra image
+
+# Builds, publishes and signs the iPix Mastra image (agent-mastra/Dockerfile: the vendor's native
+# Mastra server plus the Production Planner). Run by hand, from main only, for a commit that is on
+# main. It never publishes code from a pull request. Nothing here deploys or changes a pin: the
+# digest it prints is for a reviewed config/openbot-runtime.json change (docs/ipix/railway.md).
+#
+# Signing is keyless: a Sigstore-signed build provenance attestation with this workflow's GitHub OIDC
+# identity, made through .github/actions/attest and verified with gh and cosign. No signing key exists. The package stays private until a person makes it public.
+on:
+  workflow_dispatch:
+    inputs:
+      # A full commit SHA, not a branch or a tag: a name can move between choosing and checkout.
+      ref:
+        description: "Full commit SHA on main to build"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipix-mastra-image
+  cancel-in-progress: false
+
+# Every run: step as `bash --noprofile --norc -eo pipefail {0}` (scripts/shell-parse.test.ts).
+defaults:
+  run:
+    shell: bash
+
+env:
+  IMAGE: ghcr.io/amoai-tech/ipix-mastra
+
+jobs:
+  publish:
+    name: publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40 # one image on one architecture, plus both provider smoke tests
+    permissions:
+      contents: read
+      packages: write
+      # Keyless signing and the build provenance attestation.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: The commit is the one this run was started from, on main
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]]
+          test "$REF" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$REF"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: agent-mastra/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE }}:sha-${{ inputs.ref }}
+          cache-from: type=gha,scope=ipix-mastra
+          cache-to: type=gha,mode=max,ignore-error=true,scope=ipix-mastra
+          provenance: true
+      - name: The digest is a digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: '[[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]'
+      - name: Retry the cosign installer's downloads on any error
+        run: |
+          mkdir -p "$RUNNER_TEMP/cosign-curl"
+          printf '%s\n' retry-all-errors 'retry-delay = 10' 'retry-max-time = 120' > "$RUNNER_TEMP/cosign-curl/.curlrc"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        env:
+          CURL_HOME: ${{ runner.temp }}/cosign-curl
+        with:
+          cosign-release: v2.6.5
+      # Tried again when Sigstore fails for a moment (.github/actions/attest).
+      - uses: $/.github/actions/attest
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: "true"
+      # Keyless: the attestation is signed by Sigstore with this workflow's GitHub OIDC identity, through
+      # the repository's own action (scripts/attest.test.ts forbids a bare `cosign sign`). Verified
+      # twice, with different clients: gh, then cosign.
+      - name: Verify the signature, workflow identity, source commit and digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          REF: ${{ inputs.ref }}
+          REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          workflow="$REPOSITORY/.github/workflows/ipix-mastra-image.yml"
+          gh attestation verify "oci://$IMAGE@$DIGEST" --repo "$REPOSITORY" \
+            --signer-workflow "$workflow" --source-digest "$REF" --source-ref refs/heads/main >/dev/null
+          verified="$(cosign verify-attestation --type https://slsa.dev/provenance/v1 \
+            --certificate-identity "https://github.com/$workflow@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$IMAGE@$DIGEST")"
+          test -n "$verified"
+      - name: Pull by digest and run the smoke test for both providers
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          bash scripts/pull-image.sh "$IMAGE@$DIGEST"
+          bash scripts/ipix-mastra-docker-smoke.sh "$IMAGE@$DIGEST"
+      - name: Record the digest and the rollback
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### iPix Mastra image"
+            echo "- Image: \`$IMAGE@$DIGEST\`"
+            echo "- Source commit: \`$REF\`"
+            echo "- Keyless signed provenance attestation (Sigstore, this workflow identity); verified with gh and cosign by workflow identity, source commit and digest; smoke tests passed for both providers."
+            echo "- For review: set \`managedMastraImage\` in config/openbot-runtime.json to the digest above. Do not change it here."
+            echo "- Rollback: restore the previous vendor digest (\`ghcr.io/copilotkit/openbot-agent-mastra@sha256:95d4d03c9df2f4334ca72c7cf17bb48ee3b29562e94a76d0577e8464f9369ddc\`). That removes the specialist Planner."
+          } >> "$GITHUB_STEP_SUMMARY"
