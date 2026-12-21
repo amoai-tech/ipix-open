@@ -10,6 +10,7 @@ expected="$(jq -er '.dependencies["@mastra/core"]' agent-mastra/package.json)"
 cli="$(jq -er '.dependencies.mastra' agent-mastra/package.json)"
 # The vendor runtime is a separate immutable artifact; never relax local harness version checks.
 # The local harness image is agent-mastra/Dockerfile: its pinned Bun (1.4.5 since OpenBot v1.3.0).
+agents="openbot,production-planner" # this tree's harness image; the vendor image serves openbot alone
 expected_bun="$(sed -nE 's#^FROM oven/bun[:]([0-9.]+)-alpine@sha256:[0-9a-f]{64}$#\1#p' agent-mastra/Dockerfile)"
 [[ "$expected_bun" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 case "${2:-}" in
@@ -20,6 +21,7 @@ case "${2:-}" in
     expected="$(jq -er .managedMastraCore config/openbot-runtime.json)"
     cli="$(jq -er .managedMastraCli config/openbot-runtime.json)"
     expected_bun="$(jq -er .managedMastraBun config/openbot-runtime.json)"
+    agents="openbot"
     ;;
   *) echo "Unknown Mastra smoke mode" >&2; exit 2 ;;
 esac
@@ -47,7 +49,7 @@ for provider in openai anthropic; do
     docker logs "$name" || true
     exit 1
   fi
-  docker exec -e EXPECTED_CORE="$expected" -e EXPECTED_CLI="$cli" -e EXPECTED_BUN="$expected_bun" "$name" bun -e '
+  docker exec -e EXPECTED_AGENTS="$agents" -e EXPECTED_CORE="$expected" -e EXPECTED_CLI="$cli" -e EXPECTED_BUN="$expected_bun" "$name" bun -e '
     const base="http://127.0.0.1:4213";
     const token=process.env.MANAGED_AGENT_TOKEN;
     for(const path of ["/api/agents","/openbot/capabilities"]){
@@ -56,13 +58,15 @@ for provider in openai anthropic; do
         if(r.status!==status)throw Error("Unexpected authorization status for "+path);
         if(r.ok){
           const body=await r.json();
-          if(path==="/api/agents" && (Object.keys(body).length!==2 || !Object.hasOwn(body,"openbot") || !Object.hasOwn(body,"production-planner")))throw Error("Unexpected agent roster");
+          if(path==="/api/agents" && Object.keys(body).sort().join(",")!==process.env.EXPECTED_AGENTS.split(",").sort().join(","))throw Error("Unexpected agent roster");
           if(path.endsWith("/capabilities") && body.custom?.["openbot.runGuidance"]?.version!==1)throw Error("Missing guidance contract");
         }
       }
     }
+    if(process.env.EXPECTED_AGENTS.includes("production-planner")){
     const refused=await fetch(base+"/api/agents/production-planner/stream",{method:"POST",headers:{"x-openbot-agent-token":token,"content-type":"application/json"},body:"{}",signal:AbortSignal.timeout(5000)});
     if(refused.status!==403)throw Error("Planner run was not refused without a customer grant");
+    }
     const core=await Bun.file("/app/.mastra/output/node_modules/@mastra/core/package.json").json();
     const cli=await Bun.file("/app/node_modules/mastra/package.json").json();
     if(core.version!==process.env.EXPECTED_CORE || cli.version!==process.env.EXPECTED_CLI)throw Error("Bundled Core or installed CLI version mismatch");
