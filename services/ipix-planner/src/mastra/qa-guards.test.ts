@@ -164,9 +164,8 @@ test("EOF immediately before Stop cannot certify cancellation", async () => {
   const activity = observeActiveReader(reader, stopped.signal);
   controller.close();
   stopped.abort();
-  await reader.cancel();
+  await expect(activity.beginCancellation()).rejects.toThrow(
+    "Provider completed before Stop",
+  );
   await activity.observation;
-  expect(() => {
-    activity.assertActive();
-  }).toThrow("Provider completed before Stop");
 });
