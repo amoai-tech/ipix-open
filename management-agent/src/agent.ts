@@ -5,30 +5,40 @@
  * only along the release policy's upgrade paths, with a verified backup first whenever the
  * database changes), and runs the few signed commands it knows.
  *
+ * What it moves to comes only from the reply's signed desired state (readDesiredState): signed with
+ * the command key, for this install, not expired, not replayed. The reply's unsigned desired, window
+ * and paused fields are never read. It never moves to a release older than the one it accepted: going
+ * back is the signed rollback command, to the release it accepted before.
+ *
  * It never rolls back by itself. A promotion that stops after the database may have changed ends
  * in `recovery-required`, which blocks every further upgrade until a person clears it.
  */
 import {
   identityMatches,
   imageParts,
-  needsMaintenance,
+  needsFreshBackup,
+  needsQuiescing,
   type PromotionJournal,
   promotionValues,
   type ReleaseIdentity,
   runPromotion,
   selectedImage,
-  serverDeployment,
   verifyDeployment,
 } from "../../shared/kubernetes-promotion";
 import {
+  type AcceptedDesiredState,
   type Command,
   type CommandResult,
+  DESIRED_STATE_KIND,
   type DesiredState,
-  type HeartbeatReply,
+  type HeldManifest,
   type MaintenanceWindow,
   ROLLBACK_REFUSED_REASON,
   readCommands,
+  readDesiredState,
   releaseManifestDigest,
+  type SignedDesiredState,
+  type TrustedCommandKeys,
   type UpgradeState,
 } from "../../shared/management-contract";
 import {
@@ -37,19 +47,55 @@ import {
   type ReleaseManifest,
 } from "../../shared/release-manifest";
 import { BackupTargetRefused, confirmBackupTarget } from "./backup-target";
+import type { CertificateRenewal } from "./certificate-renewal";
 import type { ManagementClient } from "./client";
-import { heartbeatIntervalMs, type ReadyAgent } from "./config";
-import { Flux } from "./flux";
+import { AgentCluster } from "./cluster";
+import {
+  applyCommandKeys,
+  type CommandKeyState,
+  configuredKeys,
+  trustedKeys,
+} from "./command-keys";
+import { heartbeatIntervalMs, type ReadyAgent, upgradesOn } from "./config";
+import {
+  ChartRefused,
+  Flux,
+  type FluxView,
+  pinnedOf,
+  SIGNATURE_CHECK_SECONDS,
+} from "./flux";
 import { operationId, runJob } from "./jobs";
-import { CommandFailed, type Kube, run } from "./kube";
+import {
+  DEPLOYMENT,
+  type Kind,
+  type Kube,
+  KubeApiError,
+  POD,
+  STATEFUL_SET,
+} from "./kube";
 import { internalStatusPins } from "./pins";
+import {
+  type AgentJournal,
+  agentUpgradeTarget,
+  fillAgentUpgradeJob,
+  isAgentJournal,
+  jobVerdict,
+} from "./self-upgrade";
 import {
   type AcceptedRelease,
   type AgentState,
+  type CommandLedger,
+  HANDLED_COMMANDS_MAX,
   journalBlocks,
   StateStore,
+  withoutExpired,
 } from "./state";
-import { collectHeartbeat, productTarget, readIdentity } from "./status";
+import {
+  collectHeartbeat,
+  internalIdentity,
+  productTarget,
+  readIdentity,
+} from "./status";
 import { upgradeAllowedNow } from "./window";
 
 const PHASE_STATE: Record<PromotionJournal["phase"], UpgradeState> = {
@@ -68,7 +114,24 @@ const PROMOTION_TIMEOUT_SECONDS = 900;
 export const RETRY_AFTER_FAILURE_MS = 30 * 60_000;
 const WORKLOAD = /^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$/;
 
+/** What a person does to let the agent run upgrades, where the agent was installed without them. */
+export const UPGRADES_NOT_SET_UP =
+  "set them up as https://github.com/CopilotKit/OpenBot/blob/main/docs/managed-upgrades.md says";
+
 export type Log = (message: string, fields?: Record<string, unknown>) => void;
+
+const RELEASE_VERSION =
+  /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
+/**
+ * Whether release `to` is older than release `from`, by semantic version (a leading v allowed), as
+ * every published release is named. A build named otherwise (a main build, main-<date>-<run>) has no
+ * version to order by: then the signed release manifest's upgrade path decides, as for any move.
+ */
+export function olderRelease(to: string, from: string) {
+  if (!RELEASE_VERSION.test(to) || !RELEASE_VERSION.test(from)) return false;
+  return Bun.semver.order(to, from) < 0;
+}
 
 interface StatefulSet {
   metadata: { name: string; generation?: number };
@@ -85,9 +148,22 @@ interface Pod {
   status?: { conditions?: { type: string; status: string }[] };
 }
 
+/** What one heartbeat read, shared by every step of it: the agent's state ConfigMap once and the
+ * product's Flux objects once (null when they could not be read, or without upgrades). */
+interface TickView {
+  state: AgentState;
+  journal: PromotionJournal | null;
+  flux: FluxView | null;
+  /** Whether a person suspended the HelmRelease, worked out once from the above. */
+  suspendedByPerson: boolean;
+}
+
 export class ManagementAgent {
   readonly store: StateStore;
   readonly flux: Flux;
+  readonly cluster: AgentCluster;
+  /** Called after every failed heartbeat (main.ts: has OpenBot connected a new install?). */
+  onHeartbeatFailure?: (error: unknown) => Promise<void>;
   /** The upgrade, rollback or support bundle running now, if any. */
   private operation: Promise<void> | null = null;
   private operationTarget: string | null = null;
@@ -96,9 +172,23 @@ export class ManagementAgent {
   private serviceWindow: MaintenanceWindow | null = null;
   private servicePaused = false;
   private message: string | null = null;
+  /** Why the last reply's desired state was refused, if it was; logged when it changes. */
+  private refusal: string | null = null;
+  /** The release manifest of the last signed desired state accepted, named in each heartbeat so
+   * the reply can leave its text out. In memory only: after a restart the next reply carries it. */
+  private held: HeldManifest | null = null;
+  /** Whether the ledger already says commands must name this install, so it is written once. */
+  private boundCommands = false;
+  /** Why the trusted command keys could not be read, if they could not; logged when it changes. */
+  private keysRefusal: string | null = null;
+  /** Renews the install's client certificate before it expires (certificate-renewal.ts). */
+  renewal?: CertificateRenewal;
   private stateLock: Promise<unknown> = Promise.resolve();
   /** The release whose last attempt was undone, and when. */
   private lastFailure: { digest: string; at: number; error: string } | null =
+    null;
+  /** The chart Flux last refused for its signature, and when: not checked again at once. */
+  private refusedChart: { digest: string; at: number; message: string } | null =
     null;
 
   constructor(
@@ -118,6 +208,7 @@ export class ManagementAgent {
       config.stateConfigMap,
     );
     this.flux = new Flux(kube, config);
+    this.cluster = new AgentCluster(kube, () => internalIdentity(config));
   }
 
   private get config() {
@@ -136,20 +227,14 @@ export class ManagementAgent {
     return next;
   }
 
-  private async upgradeStatus(
-    state: AgentState,
-    journal: PromotionJournal | null,
-  ) {
+  private upgradeStatus(view: TickView) {
+    const { state, journal } = view;
     const live = this.liveJournal ?? journal;
     let upgradeState: UpgradeState = "idle";
     if (this.operation && this.liveJournal)
       upgradeState = PHASE_STATE[this.liveJournal.phase];
     else if (journalBlocks(journal)) upgradeState = "recovery-required";
-    else if (
-      state.paused ||
-      this.servicePaused ||
-      (await this.suspendedByPerson(state))
-    )
+    else if (state.paused || this.servicePaused || view.suspendedByPerson)
       upgradeState = "paused";
     else if (this.waitingWindow) upgradeState = "waiting-window";
     const line =
@@ -167,39 +252,217 @@ export class ManagementAgent {
   }
 
   /** A person suspended the product's HelmRelease (off level 1): the agent leaves it alone. */
-  private async suspendedByPerson(state: AgentState) {
-    const release = await this.flux.helmRelease().catch(() => null);
+  private suspendedByPerson(state: AgentState, flux: FluxView | null) {
+    if (!upgradesOn(this.config) || !flux) return false;
     return (
-      release?.spec.suspend === true &&
+      flux.helmRelease?.spec.suspend === true &&
       !state.suspendedByAgent &&
-      (await this.flux.pinnedDigest().catch(() => null)) !== null
+      pinnedOf(flux.ociRepository) !== null
     );
   }
 
-  /** The product's Flux objects, then one heartbeat, then commands, then the desired version. */
-  async tick() {
+  /** The product's Flux objects, read once for the whole heartbeat; null when they cannot be read
+   * (logged), as reading one failed before. Without upgrades there is no Flux to read. */
+  private async readFlux() {
+    if (!upgradesOn(this.config)) return null;
     try {
-      const created = await this.flux.ensure();
-      if (created.length > 0)
-        this.log("created the product's Flux objects", { created });
+      return await this.flux.view();
     } catch (error) {
-      this.log("could not create or update the product's Flux objects", {
+      this.log("could not read the product's Flux objects", {
         error: String(error),
       });
+      return null;
     }
-    const { state, journal } = await this.store.read();
+  }
+
+  /** One read of the state ConfigMap and the Flux objects, for a heartbeat to share. */
+  private async readView(): Promise<
+    TickView & {
+      desired: () => AcceptedDesiredState | null;
+      commandKeys: () => CommandKeyState;
+    }
+  > {
+    const [snapshot, flux] = await Promise.all([
+      this.store.snapshot(),
+      this.readFlux(),
+    ]);
+    return {
+      ...snapshot,
+      flux,
+      suspendedByPerson: this.suspendedByPerson(snapshot.state, flux),
+    };
+  }
+
+  /**
+   * One heartbeat: read the agent's state and the product's Flux objects once, bring the Flux
+   * objects to the chart's settings where they have drifted (or create them, at the first one),
+   * report, run the reply's commands, then move towards the desired version. A heartbeat where
+   * nothing changed writes nothing and starts no process.
+   */
+  async tick() {
+    let view = await this.readView();
+    // Without upgrades set up there is no Flux beside the agent, and nothing of Flux's to create.
+    if (upgradesOn(this.config))
+      try {
+        const { created, updated } = await this.flux.ensure(
+          view.flux ?? undefined,
+        );
+        if (created.length > 0)
+          this.log("created the product's Flux objects", { created });
+        if (updated.length > 0)
+          this.log(
+            "brought the product's Flux objects back to the chart's settings",
+            {
+              updated,
+            },
+          );
+        // What it just wrote is read again by the steps below.
+        if (created.length > 0 || updated.length > 0)
+          view = await this.readView();
+      } catch (error) {
+        this.log("could not create or update the product's Flux objects", {
+          error: String(error),
+        });
+      }
+    // The agent's own upgrade carries on across the restart it causes: before the heartbeat, so it
+    // reports upgrading rather than a journal that blocks.
+    this.resumeAgentUpgrade(view.journal);
     const heartbeat = await collectHeartbeat({
       config: this.config,
       kube: this.kube,
-      flux: this.flux,
-      upgrade: await this.upgradeStatus(state, journal),
-      acceptedVersion: state.accepted?.version ?? null,
+      cluster: this.cluster,
+      helmRelease: view.flux?.helmRelease ?? null,
+      upgrade: this.upgradeStatus(view),
+      acceptedVersion: view.state.accepted?.version ?? null,
     });
-    const reply = await this.client.heartbeat(heartbeat);
-    this.serviceWindow = reply.window;
-    this.servicePaused = reply.paused;
-    await this.handleCommands(reply.commands);
-    await this.reconcile(reply);
+    // Before the heartbeat, so the heartbeat already goes with a renewed certificate. Never in the
+    // heartbeat's way: the certificate it renews from is still valid.
+    await this.renewal?.renewIfDue();
+    const reply = await this.client.heartbeat(
+      heartbeat,
+      this.held?.sha256 ?? null,
+      // Only an agent that moves its own release asks for the release's agent chart.
+      this.agent.selfUpgrade?.config.chartVersion ?? null,
+    );
+    // The window and the pause come from the signed desired state too; with none, nothing moves.
+    const keys = await this.trusted(view.commandKeys);
+    const { signed, keys: after } = await this.signedDesired(
+      reply.commands,
+      view.desired,
+      keys,
+      view.commandKeys,
+    );
+    this.serviceWindow = signed?.window ?? null;
+    this.servicePaused = signed?.paused ?? false;
+    // A key the desired state staged or revoked counts for the commands in the same reply.
+    const handled = await this.handleCommands(reply.commands, after);
+    // A command may have changed the state or the HelmRelease (a pause, a resume): read again.
+    await this.reconcile(signed, handled ? undefined : view);
+  }
+
+  /**
+   * The reply's signed desired state when the agent may act on it (readDesiredState), keeping its
+   * counter when it is newer; null, logged and reported in the heartbeat, when it is refused.
+   */
+  private async signedDesired(
+    commands: unknown[],
+    last: () => AcceptedDesiredState | null,
+    keys: TrustedCommandKeys,
+    keyState: () => CommandKeyState,
+  ): Promise<{ signed: SignedDesiredState | null; keys: TrustedCommandKeys }> {
+    let reason: string;
+    try {
+      const reading = await readDesiredState(commands, {
+        keys,
+        installId: this.config.installId,
+        last: last(),
+        held: this.held,
+        now: this.clock(),
+      });
+      // Held only from a desired state that was accepted, its manifest checked against the signed
+      // digest; a refused one names none, so the next reply carries the manifest again.
+      this.held =
+        reading.ok && reading.signed.desired
+          ? {
+              sha256: reading.signed.desired.releaseManifestSha256,
+              manifest: reading.signed.desired.releaseManifest,
+            }
+          : reading.ok
+            ? this.held
+            : null;
+      if (reading.ok) {
+        if (reading.newer)
+          await this.store.saveDesired({
+            installId: reading.signed.installId,
+            counter: reading.signed.counter,
+            signature: reading.signed.signature,
+          });
+        // The service's cut-over: from here on, a command must name this install.
+        if (reading.signed.boundCommands) await this.keepBoundCommands();
+        this.refusal = null;
+        // Keys are staged and revoked only by a desired state that names the key that signed it.
+        const after =
+          reading.signed.commandKeys && reading.signed.keyId
+            ? await this.keepCommandKeys(
+                reading.signed.commandKeys,
+                reading.signed.keyId,
+                keyState,
+              )
+            : null;
+        return { signed: reading.signed, keys: after ?? keys };
+      }
+      reason = reading.reason;
+    } catch (error) {
+      this.held = null;
+      reason = `the last one accepted could not be read or kept: ${error instanceof Error ? error.message : error}`;
+    }
+    if (reason !== this.refusal) this.log("desired state refused", { reason });
+    this.refusal = reason;
+    return { signed: null, keys };
+  }
+
+  /**
+   * The command keys the agent trusts now (command-keys.ts). When they cannot be read (a
+   * command-keys.json that does not parse, or a configured key under another id), none: a revoked
+   * key must never be trusted again for want of the list that revoked it.
+   */
+  private async trusted(
+    keyState: () => CommandKeyState,
+  ): Promise<TrustedCommandKeys> {
+    try {
+      const keys = await trustedKeys(this.config, keyState());
+      this.keysRefusal = null;
+      return keys;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      if (reason !== this.keysRefusal)
+        this.log("command keys could not be read: nothing signed is trusted", {
+          reason,
+        });
+      this.keysRefusal = reason;
+      return { keys: new Map(), acceptUnkeyed: false };
+    }
+  }
+
+  /**
+   * Keeps the keys a signed desired state staged and the ids it revoked; the trusted keys after
+   * that, or null when nothing changed.
+   */
+  private async keepCommandKeys(
+    published: NonNullable<SignedDesiredState["commandKeys"]>,
+    signedBy: string,
+    keyState: () => CommandKeyState,
+  ): Promise<TrustedCommandKeys | null> {
+    const { state, changes } = await applyCommandKeys(
+      keyState(),
+      published,
+      signedBy,
+      await configuredKeys(this.config),
+    );
+    if (changes.length === 0) return null;
+    await this.store.updateCommandKeys(() => state);
+    for (const change of changes) this.log("command key", { change });
+    return this.trusted(() => state);
   }
 
   /** Runs forever: a heartbeat every interval (a minute unless the config says otherwise) with up
@@ -211,6 +474,11 @@ export class ManagementAgent {
         await this.tick();
       } catch (error) {
         this.log("heartbeat failed", { error: String(error) });
+        await this.onHeartbeatFailure?.(error).catch((failure) =>
+          this.log("after a failed heartbeat, the check failed too", {
+            error: String(failure),
+          }),
+        );
       }
       const jitter = 1 + Math.random() * 0.1;
       await Bun.sleep(interval * jitter);
@@ -248,15 +516,27 @@ export class ManagementAgent {
     );
   }
 
-  async reconcile(
-    reply: Pick<HeartbeatReply, "desired" | "paused" | "window">,
-  ) {
+  /** Moves towards the signed desired state; `signed` is null when the reply's was refused.
+   * `read` is what this heartbeat already read, when nothing has changed it since. */
+  async reconcile(signed: SignedDesiredState | null, read?: TickView) {
     this.waitingWindow = false;
     if (this.operation) return;
-    const { state, journal } = await this.store.read();
-    if (journalBlocks(journal) || state.paused || reply.paused) return;
-    if (await this.suspendedByPerson(state)) return;
-    const desired = reply.desired;
+    if (!signed) {
+      this.message = `desired state refused: ${this.refusal ?? "none was signed"}`;
+      return;
+    }
+    // Upgrades are not set up: a desired version waits for a person to set them up.
+    if (!upgradesOn(this.config)) {
+      this.message = signed.desired
+        ? `upgrades are not set up, so ${signed.desired.version} waits: ${UPGRADES_NOT_SET_UP}`
+        : null;
+      return;
+    }
+    const view = read ?? (await this.readView());
+    const { state, journal } = view;
+    if (journalBlocks(journal) || state.paused || signed.paused) return;
+    if (view.suspendedByPerson) return;
+    const desired = signed.desired;
     if (!desired) {
       this.message = null;
       return;
@@ -269,8 +549,54 @@ export class ManagementAgent {
       return;
     }
     if (state.rolledBackFrom === desired.version) return;
+    // Never back to an older release on a desired state, signed or not: going back is the signed
+    // rollback command, to the release accepted before, and only where its policy allows.
+    if (
+      state.accepted &&
+      olderRelease(desired.version, state.accepted.version)
+    ) {
+      const message = `downgrade to ${desired.version} refused: ${state.accepted.version} is installed; going back to an earlier release is the signed rollback command`;
+      if (message !== this.message)
+        this.log("downgrade refused", {
+          to: desired.version,
+          installed: state.accepted.version,
+        });
+      this.message = message;
+      return;
+    }
+    // The agent's own release first, inside the window, so the release's agent runs the product's
+    // upgrade (self-upgrade.ts). The product waits for the next heartbeat, from the new agent.
+    const agentChart = agentUpgradeTarget(
+      this.agent.selfUpgrade?.config,
+      desired,
+    );
+    if (agentChart) {
+      if (this.chartRefused(agentChart.digest)) return;
+      if (!this.insideWindow()) {
+        // The product it runs is kept as it is meanwhile.
+        if (state.accepted?.digest === candidate.digest)
+          await this.converge(state.accepted, candidate.manifest, view.flux);
+        this.waitingWindow = true;
+        this.operationTarget = desired.version;
+        this.message = `waiting for the maintenance window to upgrade the agent to chart ${agentChart.version}`;
+        return;
+      }
+      const marker: AcceptedRelease = {
+        version: `agent chart ${agentChart.version}`,
+        manifest: desired.releaseManifest,
+        digest: agentChart.digest,
+      };
+      if (this.retryLater(marker)) return;
+      this.start(desired.version, () =>
+        this.remembering(marker, () =>
+          this.upgradeAgent(agentChart, desired.version),
+        ),
+      );
+      return;
+    }
+    if (this.chartRefused(candidate.digest)) return;
     if (state.accepted?.digest === candidate.digest) {
-      await this.converge(state.accepted, candidate.manifest);
+      await this.converge(state.accepted, candidate.manifest, view.flux);
       return;
     }
     const release: AcceptedRelease = {
@@ -279,7 +605,7 @@ export class ManagementAgent {
       digest: candidate.digest,
     };
     if (!state.accepted) {
-      await this.firstRelease(release, candidate.manifest);
+      await this.firstRelease(release, candidate.manifest, state, view.flux);
       return;
     }
     const current = parseReleaseManifest(JSON.parse(state.accepted.manifest));
@@ -327,15 +653,21 @@ export class ManagementAgent {
    *
    * No quiescing and no backup. The database is the one the accepted release was accepted with
    * (or the backup the person restored for it), so returning to that release changes nothing in
-   * it, and the failed promotion already left the server stopped. Quiescing would also record
-   * those zero replicas as the ones to put back.
+   * it, and a failed promotion of a release that declared downtime already left the server stopped.
+   * Quiescing would also record those zero replicas as the ones to put back.
    *
    * Pods of a StatefulSet that the failed release left stuck are deleted while it goes back on
    * (`forcedRollback`), as Kubernetes asks. Then every workload of the release is restarted, so
    * none keeps the address of the database the person restored away from.
    */
-  private async converge(accepted: AcceptedRelease, manifest: ReleaseManifest) {
-    const pinned = await this.flux.pinnedDigest();
+  private async converge(
+    accepted: AcceptedRelease,
+    manifest: ReleaseManifest,
+    flux: FluxView | null,
+  ) {
+    const pinned = flux
+      ? pinnedOf(flux.ociRepository)
+      : await this.flux.pinnedDigest();
     if (pinned === accepted.digest) {
       this.message = null;
       return;
@@ -349,6 +681,7 @@ export class ManagementAgent {
     if (this.retryLater(accepted)) return;
     this.start(accepted.version, () =>
       this.remembering(accepted, async () => {
+        await this.checkChart(accepted);
         const target = {
           ...productTarget(this.config),
           timeoutSeconds: PROMOTION_TIMEOUT_SECONDS,
@@ -357,17 +690,19 @@ export class ManagementAgent {
           pinned ? `chart ${pinned}` : "none",
           accepted.version,
         );
-        // The failed promotion scaled the server to zero. The chart puts its replicas back; when
-        // an autoscaler owns them, one replica lets the autoscaler take over again.
+        // A failed promotion that declared downtime scaled the server to zero. The chart puts its
+        // replicas back; when an autoscaler owns them, one replica lets the autoscaler take over
+        // again.
         journal.previousReplicas = 1;
         await runPromotion({
           target,
-          run,
+          cluster: this.cluster,
           candidate: manifest,
           journal,
           save: (entry) => this.saveJournal(entry),
-          before: await serverDeployment(target, run),
-          maintenance: false,
+          before: await this.cluster.serverDeployment(target),
+          quiesce: false,
+          freshBackup: false,
           backup: async () => {},
           apply: async () => {
             const done = new AbortController();
@@ -395,8 +730,9 @@ export class ManagementAgent {
    * A StatefulSet stays stuck on a pod the failed release started that never became Ready, even
    * once its template is put back: Kubernetes asks for those pods to be deleted
    * (https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#forced-rollback).
-   * While the accepted release goes back on, the agent deletes exactly those pods: owned by one of
-   * the release's StatefulSets, not Ready, and not at the revision the StatefulSet now rolls out.
+   * While the accepted release goes back on (or a first install goes on again after one failed),
+   * the agent deletes exactly those pods: owned by one of the release's StatefulSets, not Ready, and
+   * not at the revision the StatefulSet now rolls out.
    */
   private async forcedRollback(signal: AbortSignal) {
     const target = productTarget(this.config);
@@ -404,7 +740,7 @@ export class ManagementAgent {
       try {
         const sets = await this.kube.list<StatefulSet>(
           target.namespace,
-          "statefulset",
+          STATEFUL_SET,
           `app.kubernetes.io/instance=${target.release}`,
         );
         for (const set of sets) {
@@ -418,7 +754,7 @@ export class ManagementAgent {
             continue;
           const pods = await this.kube.list<Pod>(
             target.namespace,
-            "pod",
+            POD,
             labels.map(([key, value]) => `${key}=${value}`).join(","),
           );
           for (const pod of pods) {
@@ -441,14 +777,7 @@ export class ManagementAgent {
               pod: pod.metadata.name,
               revision: hash,
             });
-            await this.kube.kubectl([
-              "--namespace",
-              target.namespace,
-              "delete",
-              "pod",
-              pod.metadata.name,
-              "--wait=false",
-            ]);
+            await this.kube.delete(target.namespace, POD, pod.metadata.name);
           }
         }
       } catch (error) {
@@ -465,6 +794,166 @@ export class ManagementAgent {
           { once: true },
         );
       });
+    }
+  }
+
+  /** After Flux refused `digest`'s signature, says so and waits before checking it again. */
+  private chartRefused(digest: string) {
+    const refused = this.refusedChart;
+    if (
+      refused?.digest !== digest ||
+      this.clock().getTime() - refused.at >= RETRY_AFTER_FAILURE_MS
+    )
+      return false;
+    this.message = refused.message;
+    return true;
+  }
+
+  /**
+   * Before anything is touched for `release`: Flux checks its chart's signature (Flux.checkSignature).
+   * A refused chart is remembered, so the status keeps saying why and the next heartbeats do not
+   * pull it again at once.
+   */
+  private async checkChart(
+    release: AcceptedRelease,
+    chart?: { name: string; url: string },
+  ) {
+    try {
+      return await this.flux.checkSignature(
+        release.digest,
+        SIGNATURE_CHECK_SECONDS,
+        chart,
+      );
+    } catch (error) {
+      if (error instanceof ChartRefused) {
+        this.refusedChart = {
+          digest: release.digest,
+          at: this.clock().getTime(),
+          message: `${release.version} refused, nothing was changed: ${error.message}`,
+        };
+        this.log("chart refused", {
+          version: release.version,
+          digest: release.digest,
+          reason: error.reason,
+        });
+        throw new Error(this.refusedChart.message);
+      }
+      throw error;
+    }
+  }
+
+  // --- the agent's own release (self-upgrade.ts) ------------------------------------------------
+
+  /**
+   * Moves the agent's own Helm release to the release's agent chart: Flux pulls it by digest and
+   * checks its signature (nothing is touched for a refused one), then the chart's upgrade Job runs
+   * `helm upgrade` on the archive Flux verified. This agent is replaced while it waits; the agent
+   * that runs after the Job finishes reads its verdict (`finishAgentUpgrade`).
+   */
+  private async upgradeAgent(
+    chart: { version: string; digest: string },
+    release: string,
+  ) {
+    const self = this.agent.selfUpgrade;
+    if (!self)
+      throw new Error("this agent's chart does not set up its own upgrade");
+    const source = await this.checkChart(
+      {
+        version: `agent chart ${chart.version}`,
+        manifest: "",
+        digest: chart.digest,
+      },
+      { name: self.config.ociRepository, url: self.config.url },
+    );
+    const url = source?.status?.artifact?.url;
+    if (!url)
+      throw new Error(
+        `Flux pulled the agent chart ${chart.digest} but serves no archive of it`,
+      );
+    const operation = operationId(this.clock());
+    const job = fillAgentUpgradeJob(self.job, operation, url);
+    const journal: AgentJournal = {
+      ...this.newJournal(
+        `agent chart ${self.config.chartVersion}`,
+        `agent chart ${chart.version}`,
+      ),
+      namespace: this.config.agentNamespace,
+      release: self.config.releaseName,
+      component: "agent",
+      chart: { version: chart.version, digest: chart.digest },
+      job: job.name,
+      startedAt: this.clock().toISOString(),
+      phase: "promoting",
+      recovery: `Nothing of the product was changed. Helm put the agent's previous release back (helm history ${self.config.releaseName} -n ${this.config.agentNamespace}); the upgrade Job's log says why (kubectl -n ${this.config.agentNamespace} logs job/${job.name}). Fix the cause, then remove journal.json from the agent's state ConfigMap: the agent tries again inside the window.`,
+    };
+    // Journaled before the Job exists, so whichever agent runs next knows to wait for it.
+    await this.saveJournal(journal);
+    this.log("upgrading the agent", {
+      release,
+      chart: chart.version,
+      digest: chart.digest,
+      job: job.name,
+    });
+    await this.kube.create(job.object);
+    await this.finishAgentUpgrade(journal);
+  }
+
+  /** An agent upgrade journaled as running and no operation here: wait for its Job's verdict. */
+  private resumeAgentUpgrade(journal: PromotionJournal | null) {
+    if (this.operation || !isAgentJournal(journal)) return;
+    if (journal.phase !== "promoting") return;
+    this.start(journal.toVersion, () => this.finishAgentUpgrade(journal));
+    // So the heartbeat says upgrading, not a journal that blocks.
+    this.liveJournal = { ...journal };
+  }
+
+  /**
+   * Waits for the upgrade Job and journals its verdict. Succeeded, and this agent runs from the new
+   * chart: accepted. Failed: Helm has put the previous release back (`--rollback-on-failure`), so
+   * this is that agent, and it stops in `recovery-required` with Helm's reason. A Job that succeeded
+   * while this agent still runs from the old chart is one this agent will be replaced after; if it is
+   * not, that is a person's to look at too.
+   */
+  private async finishAgentUpgrade(journal: AgentJournal) {
+    const self = this.agent.selfUpgrade;
+    const namespace = this.config.agentNamespace;
+    const deadline =
+      Date.parse(journal.startedAt) +
+      ((self?.config.timeoutSeconds ?? 900) + 600) * 1000;
+    const stop = async (error: string) => {
+      journal.phase = "recovery-required";
+      journal.error = error;
+      await this.saveJournal(journal);
+      throw new Error(error);
+    };
+    while (true) {
+      const verdict = journal.job
+        ? await jobVerdict(this.kube, namespace, journal.job)
+        : ({ state: "missing" } as const);
+      if (
+        verdict.state === "succeeded" &&
+        self?.config.chartVersion === journal.chart.version
+      ) {
+        journal.phase = "accepted";
+        await this.saveJournal(journal);
+        this.log("the agent is upgraded", { chart: journal.chart.version });
+        return;
+      }
+      if (verdict.state === "failed")
+        return stop(
+          `the agent's own upgrade to chart ${journal.chart.version} failed, and Helm put the previous agent back: ${verdict.reason}`,
+        );
+      if (verdict.state === "missing")
+        return stop(
+          `the agent's own upgrade to chart ${journal.chart.version} has no Job (${journal.job ?? "none"}) to say how it ended`,
+        );
+      if (this.clock().getTime() > deadline)
+        return stop(
+          verdict.state === "succeeded"
+            ? `Helm upgraded the agent's release to chart ${journal.chart.version}, but the agent running is chart ${self?.config.chartVersion ?? "unknown"}`
+            : `the agent's own upgrade to chart ${journal.chart.version} did not finish in time (Job ${journal.job})`,
+        );
+      await Bun.sleep(5_000);
     }
   }
 
@@ -498,21 +987,49 @@ export class ManagementAgent {
     }
   }
 
-  /** No release accepted yet: install on an empty namespace, or adopt the running release when it
-   * is the desired one. */
+  /**
+   * No release accepted yet: install on an empty namespace, install again after the agent's own
+   * first install failed, or adopt the running release when it is the desired one.
+   *
+   * A failed first install leaves Flux pinned to its chart and the release's workloads in the
+   * namespace, but no server that answers /release, so it can never be adopted. The agent knows it
+   * put that release there (`firstInstall`) and that none was ever accepted, so there is no data to
+   * keep and no backup to take: once a person has cleared the journal, it installs the desired
+   * release (the same one after its cause is fixed, or the new one CopilotKit names) inside the
+   * window, journaled like the first attempt.
+   */
   private async firstRelease(
     release: AcceptedRelease,
     manifest: ReleaseManifest,
+    state: AgentState,
+    flux: FluxView | null,
   ) {
     const target = productTarget(this.config);
-    const server = await serverDeployment(target, run).catch(() => null);
-    if (!server && (await this.flux.pinnedDigest()) === null) {
+    const server = await this.cluster
+      .serverDeployment(target)
+      .catch(() => null);
+    const pinned = flux
+      ? pinnedOf(flux.ociRepository)
+      : await this.flux.pinnedDigest();
+    if (!server && pinned === null) {
       this.start(release.version, () =>
         this.install(release, manifest, "install"),
       );
       return;
     }
-    const identity = await readIdentity(this.config);
+    if (state.firstInstall !== null) {
+      if (!this.insideWindow()) {
+        this.waitingWindow = true;
+        this.operationTarget = release.version;
+        this.message = `the first install of ${state.firstInstall} did not complete; waiting for the maintenance window to install ${release.version}`;
+        return;
+      }
+      this.start(release.version, () =>
+        this.install(release, manifest, "install", true),
+      );
+      return;
+    }
+    const identity = await readIdentity(this.config, this.cluster);
     if (!identity || !identityMatches(identity, manifest)) {
       this.message = `the running release (${identity?.version ?? "unknown"}) is not ${release.version}, and the agent has no record of it to plan an upgrade from; set the desired version to the running one first`;
       return;
@@ -577,6 +1094,21 @@ export class ManagementAgent {
     );
   }
 
+  /** `applyRelease`, deleting the pods a failed release left stuck while it goes on. */
+  private async applyReleaseUnstuck(
+    release: AcceptedRelease,
+    manifest: ReleaseManifest,
+  ) {
+    const done = new AbortController();
+    const unstuck = this.forcedRollback(done.signal);
+    try {
+      await this.applyRelease(release, manifest);
+    } finally {
+      done.abort();
+      await unstuck;
+    }
+  }
+
   private newJournal(
     from: string,
     to: string,
@@ -606,21 +1138,44 @@ export class ManagementAgent {
     });
   }
 
-  /** First install, or taking over a running release that already is the desired one. */
+  /**
+   * First install, or taking over a running release that already is the desired one. `retry`: the
+   * agent's own first install failed and a person cleared it, so the failed release is uninstalled
+   * first when it never once deployed (Flux.uninstallNeverDeployed says why), and this is an install
+   * again. Only here, right before the retry: with none, the failure stays as it was for a person.
+   */
   private async install(
     release: AcceptedRelease,
     manifest: ReleaseManifest,
     mode: "install" | "adopt",
+    retry = false,
   ) {
+    // Before the first install is recorded or Flux moved: a refused chart leaves no trace.
+    await this.checkChart(release);
     const journal = this.newJournal(
       mode === "adopt" ? release.version : "none",
       release.version,
     );
     try {
+      // Before Flux is moved: from here until a release is accepted, what runs in the namespace is
+      // the agent's own install, which a person may clear and the agent may install again.
+      if (mode === "install")
+        await this.updateState((state) => {
+          state.firstInstall = release.version;
+        });
       journal.databaseMayHaveChanged = true;
       journal.phase = "promoting";
       await this.saveJournal(journal);
-      await this.applyRelease(release, manifest);
+      if (retry && (await this.flux.uninstallNeverDeployed()))
+        this.log(
+          "uninstalled the failed first install before installing again",
+          {
+            to: release.version,
+          },
+        );
+      // After a failed first install, its StatefulSet pods are stuck on the failed release.
+      if (mode === "install") await this.applyReleaseUnstuck(release, manifest);
+      else await this.applyRelease(release, manifest);
       journal.phase = "verifying";
       await this.saveJournal(journal);
       await this.verify(manifest);
@@ -628,6 +1183,7 @@ export class ManagementAgent {
         state.accepted = release;
         state.previous = null;
         state.rolledBackFrom = null;
+        state.firstInstall = null;
       });
       journal.phase = "accepted";
       await this.saveJournal(journal);
@@ -641,22 +1197,16 @@ export class ManagementAgent {
 
   private async verify(manifest: ReleaseManifest) {
     const target = productTarget(this.config);
-    await run(
-      [
-        "kubectl",
-        "--namespace",
-        target.namespace,
-        "rollout",
-        "status",
-        "deployment",
-        "--selector",
-        `app.kubernetes.io/instance=${target.release},app.kubernetes.io/component=server`,
-        `--timeout=${PROMOTION_TIMEOUT_SECONDS}s`,
-      ],
-      { cwd: target.cwd },
+    await this.cluster.waitForServerRollout(target, PROMOTION_TIMEOUT_SECONDS);
+    verifyDeployment(
+      await this.cluster.serverDeployment(target),
+      manifest,
+      true,
     );
-    verifyDeployment(await serverDeployment(target, run), manifest, true);
-    const identity: ReleaseIdentity | null = await readIdentity(this.config);
+    const identity: ReleaseIdentity | null = await readIdentity(
+      this.config,
+      this.cluster,
+    );
     if (!identity || !identityMatches(identity, manifest))
       throw new Error(
         "Running server release identity does not match the candidate",
@@ -669,30 +1219,38 @@ export class ManagementAgent {
     release: AcceptedRelease,
     candidate: ReleaseManifest,
   ) {
+    // Before anything is quiesced or backed up: a refused chart changes nothing.
+    await this.checkChart(release);
     const target = {
       ...productTarget(this.config),
       timeoutSeconds: PROMOTION_TIMEOUT_SECONDS,
     };
-    const before = await serverDeployment(target, run);
+    const before = await this.cluster.serverDeployment(target);
     verifyDeployment(before, current, false);
     const operation = operationId(this.clock());
-    const maintenance =
-      needsMaintenance(candidate) ||
+    // The server stops only for a release that declares downtime. Every upgrade that changes the
+    // database, or whose recovery is restoring a backup, takes a fresh one first; without downtime
+    // it runs while the server serves, and the chart's rolling update carries the release, its
+    // migration first (shared/kubernetes-promotion.ts says why).
+    const quiesce = needsQuiescing(candidate);
+    const freshBackup =
+      needsFreshBackup(candidate) ||
       current.compatibility.database.to !== candidate.compatibility.database.to;
     const journal = this.newJournal(
       current.version,
       candidate.version,
-      maintenance ? `openbot-${operation}` : "none",
+      freshBackup ? `openbot-${operation}` : "none",
     );
-    if (maintenance) await this.confirmBackupTarget(journal, operation);
+    if (freshBackup) await this.confirmBackupTarget(journal, operation);
     await runPromotion({
       target,
-      run,
+      cluster: this.cluster,
       candidate,
       journal,
       save: (journal) => this.saveJournal(journal),
       before,
-      maintenance,
+      quiesce,
+      freshBackup,
       backup: async () => {
         await runJob(
           this.kube,
@@ -731,7 +1289,7 @@ export class ManagementAgent {
         template: this.agent.jobs.backupTarget,
         operation,
         timeoutSeconds: Math.min(this.config.backup.timeoutSeconds, 900),
-        identity: await readIdentity(this.config),
+        identity: await readIdentity(this.config, this.cluster),
       });
       if (confirmation.verified)
         this.log("backup target confirmed", {
@@ -761,26 +1319,77 @@ export class ManagementAgent {
 
   // --- commands ------------------------------------------------------------------------------
 
-  async handleCommands(commands: unknown[]) {
-    if (!commands.length) return;
+  /**
+   * Runs the reply's commands; says whether there were any. A command runs only when it is signed,
+   * for this install (`readCommands`), and its id is not one already handled: ids are kept until
+   * their command expires (commands.json), and after that the command's expiry refuses it, so no
+   * command runs twice in its lifetime however many come after it.
+   */
+  async handleCommands(commands: unknown[], keys?: TrustedCommandKeys) {
+    if (
+      !commands.some(
+        (value) =>
+          !(
+            value &&
+            typeof value === "object" &&
+            (value as { kind?: unknown }).kind === DESIRED_STATE_KIND
+          ),
+      )
+    )
+      return false;
+    let ledger: CommandLedger;
+    try {
+      ledger = withoutExpired(await this.store.readLedger(), this.clock());
+    } catch (error) {
+      // Without the ids already handled, any command could be a replay: none runs.
+      this.log("commands refused: the handled commands could not be read", {
+        error: String(error),
+      });
+      return false;
+    }
+    // The signed desired state rides among the commands; it is not one to run.
+    const { accepted, ignored } = await readCommands(commands, {
+      keys:
+        keys ?? (await this.trusted((await this.store.snapshot()).commandKeys)),
+      installId: this.config.installId,
+      requireInstall: ledger.boundCommands,
+      now: this.clock(),
+    });
+    if (!accepted.length && !ignored.length) return false;
     const { state } = await this.store.read();
-    const { accepted, ignored } = await readCommands(
-      commands,
-      this.config.commandPublicKey,
-      this.clock(),
-    );
+    // Ids already handled, plus the ones taken in this reply: both are read once, so a repeated id
+    // would otherwise look fresh again. `handledCommands` is the list agents before the ledger kept.
+    const seen = new Set([
+      ...state.handledCommands,
+      ...ledger.handled.map((entry) => entry.id),
+    ]);
     const fresh = (id: string | null): id is string =>
-      id !== null && !state.handledCommands.includes(id);
+      id !== null && !seen.has(id);
     for (const entry of ignored) {
       this.log("command ignored", { ...entry });
-      if (!fresh(entry.id) || entry.reason === "signature does not verify")
-        continue;
-      await this.markHandled(entry.id);
+      // Only a command that was signed and has terminally expired is recorded: any other reason
+      // (malformed, unknown, not yet issued, another install's) could otherwise use up an id a
+      // later, correctly signed command still needs.
+      if (!fresh(entry.id) || entry.reason !== "expired") continue;
+      seen.add(entry.id);
+      await this.markHandled(entry.id, null);
       await this.report(entry.id, false, `ignored: ${entry.reason}`);
     }
     for (const command of accepted) {
       if (!fresh(command.id)) continue;
-      await this.markHandled(command.id);
+      seen.add(command.id);
+      try {
+        await this.markHandled(command.id, command.expiresAt);
+      } catch (error) {
+        // Not kept, so not run: a command whose id could not be kept could be run again.
+        this.log("command refused", { id: command.id, error: String(error) });
+        await this.report(
+          command.id,
+          false,
+          `refused: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        continue;
+      }
       this.log("command", { id: command.id, kind: command.kind });
       try {
         await this.execute(command);
@@ -792,12 +1401,37 @@ export class ManagementAgent {
         );
       }
     }
+    return true;
   }
 
-  private markHandled(id: string) {
-    return this.updateState((state) => {
+  /**
+   * Keeps a handled command's id: in the ledger until the command expires (`expiresAt`; null for
+   * one already expired, which its expiry refuses), and in state.json's last 200, which an agent
+   * from before the ledger reads if it is ever put back. Throws, before anything runs, when the
+   * ledger is full of ids still in force.
+   */
+  private async markHandled(id: string, expiresAt: string | null) {
+    if (expiresAt !== null)
+      await this.store.updateLedger((ledger) => {
+        if (ledger.handled.length >= HANDLED_COMMANDS_MAX)
+          throw new Error(
+            `${HANDLED_COMMANDS_MAX} commands handled are still in force; try again once some expire`,
+          );
+        ledger.handled.push({ id, expiresAt });
+      }, this.clock());
+    await this.updateState((state) => {
       state.handledCommands = [...state.handledCommands, id].slice(-200);
     });
+  }
+
+  /** Sets, for good, that commands must name this install, once a signed desired state says so. */
+  private async keepBoundCommands() {
+    if (this.boundCommands) return;
+    await this.store.updateLedger((ledger) => {
+      ledger.boundCommands = true;
+    }, this.clock());
+    this.boundCommands = true;
+    this.log("commands must now name this install");
   }
 
   private async report(commandId: string, ok: boolean, reason: string) {
@@ -818,6 +1452,19 @@ export class ManagementAgent {
   }
 
   private async execute(command: Command) {
+    if (
+      !upgradesOn(this.config) &&
+      (command.kind === "pause" ||
+        command.kind === "resume" ||
+        command.kind === "rollback")
+    ) {
+      await this.report(
+        command.id,
+        false,
+        `upgrades are not set up: ${UPGRADES_NOT_SET_UP}`,
+      );
+      return;
+    }
     switch (command.kind) {
       case "pause": {
         const release = await this.flux.helmRelease();
@@ -871,8 +1518,8 @@ export class ManagementAgent {
       (typeof workload !== "string" || !WORKLOAD.test(workload))
     )
       throw new Error("restart: workload must be a workload name");
-    const names: string[] = [];
-    for (const kind of ["deployment", "statefulset"]) {
+    const workloads: { kind: Kind; name: string }[] = [];
+    for (const kind of [DEPLOYMENT, STATEFUL_SET]) {
       const items = await this.kube.list<{ metadata: { name: string } }>(
         target.namespace,
         kind,
@@ -880,31 +1527,21 @@ export class ManagementAgent {
       );
       for (const item of items)
         if (workload === undefined || item.metadata.name === workload)
-          names.push(`${kind}/${item.metadata.name}`);
+          workloads.push({ kind, name: item.metadata.name });
     }
-    if (!names.length)
+    if (!workloads.length)
       throw new Error(
         `restart: no workload of release ${target.release} named ${workload ?? "(any)"}`,
       );
-    for (const name of names)
-      await this.kube.kubectl([
-        "--namespace",
+    const now = this.clock();
+    for (const { kind, name } of workloads)
+      await this.cluster.restart(target.namespace, kind, name, now);
+    for (const { kind, name } of workloads)
+      await this.cluster.waitForRollout(
         target.namespace,
-        "rollout",
-        "restart",
+        kind,
         name,
-      ]);
-    for (const name of names)
-      await this.kube.kubectl(
-        [
-          "--namespace",
-          target.namespace,
-          "rollout",
-          "status",
-          name,
-          `--timeout=${PROMOTION_TIMEOUT_SECONDS}s`,
-        ],
-        { timeoutMs: (PROMOTION_TIMEOUT_SECONDS + 30) * 1000 },
+        PROMOTION_TIMEOUT_SECONDS,
       );
   }
 
@@ -932,12 +1569,13 @@ export class ManagementAgent {
         };
         await runPromotion({
           target,
-          run,
+          cluster: this.cluster,
           candidate: manifest,
           journal: this.newJournal(from.version, previous.version),
           save: (entry) => this.saveJournal(entry),
-          before: await serverDeployment(target, run),
-          maintenance: false,
+          before: await this.cluster.serverDeployment(target),
+          quiesce: false,
+          freshBackup: false,
           backup: async () => {},
           apply: () => this.applyRelease(previous, manifest),
           declaredSuspension: async () => new Set(),
@@ -980,7 +1618,7 @@ export class ManagementAgent {
         await this.report(
           command.id,
           false,
-          error instanceof CommandFailed ? error.message : String(error),
+          error instanceof KubeApiError ? error.message : String(error),
         );
       }
     })();

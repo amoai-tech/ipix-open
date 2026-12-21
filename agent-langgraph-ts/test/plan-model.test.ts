@@ -229,7 +229,9 @@ test("A harness's error category is relayed with its words", async () => {
   }
 });
 
-test("On the last step the plan's model is sent no tools, and told it answers only", async () => {
+// A step with tools off keeps its tool list, so the plan's model reads its cache (OpenAI's caching
+// guide: set tool_choice "none" instead of removing the tool definitions; candidate 2, 12 Dec 2026).
+test("A call with tools switched off (tool_choice none) sends the plan's model the same tools, with tool_choice none", async () => {
   const fake = await harness(fixture("text"));
   try {
     const model = new PlanHarnessChatModel({
@@ -252,7 +254,47 @@ test("On the last step the plan's model is sent no tools, and told it answers on
     const answer = await bound.invoke([{ role: "user", content: "hi" }]);
     assert.equal(answer.text, "hello from the plan harness");
     const { body } = fake.requests[0]!;
-    assert.deepEqual(body.tools, []);
+    assert.deepEqual(
+      (body.tools as { name: string }[]).map((tool) => tool.name),
+      ["get_weather"],
+    );
+    assert.deepEqual(body.forwardedProps, {
+      openbotModelOnly: true,
+      openbotToolChoice: "none",
+    });
+  } finally {
+    await fake.close();
+  }
+});
+
+test("A Claude answer-only call retains tool definitions and sends the Claude harness its answer-only flag", async () => {
+  const fake = await harness(fixture("text"));
+  try {
+    const model = new PlanHarnessChatModel({
+      url: fake.url,
+      plan: "claude",
+      token: "plan-harness-token",
+    });
+    const bound = model.bindTools(
+      [
+        {
+          type: "function",
+          function: {
+            name: "get_weather",
+            description: "d",
+            parameters: { type: "object", properties: {} },
+          },
+        },
+      ],
+      { tool_choice: "none" },
+    );
+    const answer = await bound.invoke([{ role: "user", content: "hi" }]);
+    assert.equal(answer.text, "hello from the plan harness");
+    const { body } = fake.requests[0]!;
+    assert.deepEqual(
+      (body.tools as { name: string }[]).map((tool) => tool.name),
+      ["get_weather"],
+    );
     assert.deepEqual(body.forwardedProps, {
       openbotModelOnly: true,
       openbotAnswerOnly: true,

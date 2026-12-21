@@ -22,10 +22,12 @@ import type {
   CreateTeamHeaders,
   CreateTeamRequest,
   DeleteTeamHeaders,
+  DeleteTeamModelsHeaders,
   ForbiddenResponse,
   IdempotencyConflictResponse,
   InvalidRequestResponse,
   InvalidTeamMemberResponse,
+  InvalidTeamModelsResponse,
   InvalidTeamResponse,
   ListTeamMembersParams,
   ListTeamsParams,
@@ -33,28 +35,69 @@ import type {
   PutTeamMemberHeaders,
   PutTeamMemberRequest,
   RemoveTeamMemberHeaders,
+  ReplaceTeamModelsHeaders,
   ServerErrorResponse,
   TeamConflictResponse,
   TeamForbiddenResponse,
   TeamMemberPage,
   TeamMemberResponse,
+  TeamModels,
+  TeamModelsAdminOnlyResponse,
+  TeamModelsChange,
+  TeamModelsInput,
   TeamNotFoundResponse,
   TeamOrPersonNotFoundResponse,
   TeamPage,
   TeamResponse,
+  TooManyRequestsResponse,
   UnauthenticatedResponse,
   UnexpectedErrorResponse,
   UpdateTeamHeaders,
+  UpdateTeamModelsHeaders,
   UpdateTeamRequest,
 } from "../model";
 
 import { apiRequest } from "../../request";
 
-type AwaitedInput<T> = PromiseLike<T> | T;
-
-type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
-
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+const getHeaders = (
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<
+        string,
+        string | number | boolean | bigint | readonly string[] | undefined
+      >
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<
+              string | number | boolean | bigint | readonly string[] | undefined
+            >(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === "object" ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit["headers"],
+    Record<string, unknown>
+  >;
+};
 
 const withQueryKey = <T extends object, K>(
   query: T,
@@ -94,7 +137,7 @@ export const getListTeamsUrl = (
 };
 
 /**
- * Return one page of the organization's teams, in the order they were created. Any member of the organization can read it. Each team says the caller's own role in it and whether the caller may manage it. A missing cursor starts at the first page and nextCursor null ends the list.
+ * Return one page of the organization's teams, in the order they were created. Any member of the organization can read it. Each team says the caller's own role in it and whether the caller may manage it. search narrows the list to the teams whose name holds it, ignoring case; it finds only this organization's teams. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
  * @summary List an organization's teams
  */
 export const listTeams = async (
@@ -112,10 +155,21 @@ export const getListTeamsQueryKey = (
   organizationId: string,
   params?: ListTeamsParams,
 ) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/teams`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listTeams>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getListTeamsQueryOptions = <
@@ -125,6 +179,7 @@ export const getListTeamsQueryOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -152,7 +207,7 @@ export const getListTeamsQueryOptions = <
     enabled: organizationId !== null && organizationId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof listTeams>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTeams>>, TError>;
   };
 };
 
@@ -164,9 +219,14 @@ export type ListTeamsQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | OrganizationNotFoundResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return one page of the organization's teams, in the order they were created. Any member of the organization can read it. Each team says the caller's own role in it and whether the caller may manage it. search narrows the list to the teams whose name holds it, ignoring case; it finds only this organization's teams. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
+ * @summary List an organization's teams
+ */
 export function useListTeams<
   TData = Awaited<ReturnType<typeof listTeams>>,
   TError =
@@ -174,6 +234,7 @@ export function useListTeams<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -195,8 +256,12 @@ export function useListTeams<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTeams>>, TError>;
 };
+/**
+ * Return one page of the organization's teams, in the order they were created. Any member of the organization can read it. Each team says the caller's own role in it and whether the caller may manage it. search narrows the list to the teams whose name holds it, ignoring case; it finds only this organization's teams. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
+ * @summary List an organization's teams
+ */
 export function useListTeams<
   TData = Awaited<ReturnType<typeof listTeams>>,
   TError =
@@ -204,6 +269,7 @@ export function useListTeams<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -225,34 +291,12 @@ export function useListTeams<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListTeams<
-  TData = Awaited<ReturnType<typeof listTeams>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | OrganizationNotFoundResponse
-    | ServerErrorResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  params?: ListTeamsParams,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof listTeams>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTeams>>, TError>;
 };
 /**
+ * Return one page of the organization's teams, in the order they were created. Any member of the organization can read it. Each team says the caller's own role in it and whether the caller may manage it. search narrows the list to the teams whose name holds it, ignoring case; it finds only this organization's teams. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
  * @summary List an organization's teams
  */
-
 export function useListTeams<
   TData = Awaited<ReturnType<typeof listTeams>>,
   TError =
@@ -260,6 +304,7 @@ export function useListTeams<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -273,7 +318,34 @@ export function useListTeams<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTeams>>, TError>;
+};
+/**
+ * Return one page of the organization's teams, in the order they were created. Any member of the organization can read it. Each team says the caller's own role in it and whether the caller may manage it. search narrows the list to the teams whose name holds it, ignoring case; it finds only this organization's teams. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
+ * @summary List an organization's teams
+ */
+export function useListTeams<
+  TData = Awaited<ReturnType<typeof listTeams>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  params?: ListTeamsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listTeams>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTeams>>, TError>;
 } {
   const queryOptions = getListTeamsQueryOptions(
     organizationId,
@@ -284,7 +356,9 @@ export function useListTeams<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTeams>>, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -303,35 +377,14 @@ export const createTeam = async (
   headers: CreateTeamHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<TeamResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<TeamResponse>(getCreateTeamUrl(organizationId), {
     ...options,
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-      ...getHeaders(options?.headers),
-    },
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      headers,
+      options?.headers,
+    ),
     body: JSON.stringify(createTeamRequest),
   });
 };
@@ -345,6 +398,7 @@ export const getCreateTeamMutationOptions = <
     | AdminOnlyResponse
     | OrganizationNotFoundResponse
     | TeamConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -393,6 +447,7 @@ export type CreateTeamMutationError =
   | AdminOnlyResponse
   | OrganizationNotFoundResponse
   | TeamConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type CreateTeamMutationVariables = {
@@ -402,6 +457,7 @@ export type CreateTeamMutationVariables = {
 };
 
 /**
+ * Create a team in the organization. Only an owner or an admin of the organization can. A team's name is unique in its organization, whatever its case. A team may sit under a parent team, and then its members can use everything granted to the parent as well. A repeated request with the same Idempotency-Key and body returns the first result.
  * @summary Create a team
  */
 export const useCreateTeam = <
@@ -411,6 +467,7 @@ export const useCreateTeam = <
     | AdminOnlyResponse
     | OrganizationNotFoundResponse
     | TeamConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -453,7 +510,20 @@ export const getTeam = async (
 };
 
 export const getGetTeamQueryKey = (organizationId: string, teamId: string) => {
-  return [`/api/v2/organizations/${organizationId}/teams/${teamId}`] as const;
+  const queryKey = [
+    `/api/v2/organizations/${organizationId}/teams/${teamId}`,
+  ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getTeam>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | TeamNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getGetTeamQueryOptions = <
@@ -463,6 +533,7 @@ export const getGetTeamQueryOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | TeamNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -494,7 +565,7 @@ export const getGetTeamQueryOptions = <
       teamId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getTeam>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTeam>>, TError>;
   };
 };
 
@@ -506,9 +577,14 @@ export type GetTeamQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | TeamNotFoundResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return one of the organization's teams. Any member of the organization can read it. A team of another organization is not found.
+ * @summary Read one team
+ */
 export function useGetTeam<
   TData = Awaited<ReturnType<typeof getTeam>>,
   TError =
@@ -516,6 +592,7 @@ export function useGetTeam<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | TeamNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -537,8 +614,12 @@ export function useGetTeam<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTeam>>, TError>;
 };
+/**
+ * Return one of the organization's teams. Any member of the organization can read it. A team of another organization is not found.
+ * @summary Read one team
+ */
 export function useGetTeam<
   TData = Awaited<ReturnType<typeof getTeam>>,
   TError =
@@ -546,6 +627,7 @@ export function useGetTeam<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | TeamNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -567,34 +649,12 @@ export function useGetTeam<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetTeam<
-  TData = Awaited<ReturnType<typeof getTeam>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | TeamNotFoundResponse
-    | ServerErrorResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  teamId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof getTeam>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTeam>>, TError>;
 };
 /**
+ * Return one of the organization's teams. Any member of the organization can read it. A team of another organization is not found.
  * @summary Read one team
  */
-
 export function useGetTeam<
   TData = Awaited<ReturnType<typeof getTeam>>,
   TError =
@@ -602,6 +662,7 @@ export function useGetTeam<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | TeamNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -615,14 +676,43 @@ export function useGetTeam<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTeam>>, TError>;
+};
+/**
+ * Return one of the organization's teams. Any member of the organization can read it. A team of another organization is not found.
+ * @summary Read one team
+ */
+export function useGetTeam<
+  TData = Awaited<ReturnType<typeof getTeam>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | TeamNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  teamId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getTeam>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTeam>>, TError>;
 } {
   const queryOptions = getGetTeamQueryOptions(organizationId, teamId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTeam>>, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -642,35 +732,14 @@ export const updateTeam = async (
   headers: UpdateTeamHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<TeamResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<TeamResponse>(getUpdateTeamUrl(organizationId, teamId), {
     ...options,
     method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-      ...getHeaders(options?.headers),
-    },
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      headers,
+      options?.headers,
+    ),
     body: JSON.stringify(updateTeamRequest),
   });
 };
@@ -684,6 +753,7 @@ export const getUpdateTeamMutationOptions = <
     | TeamForbiddenResponse
     | TeamNotFoundResponse
     | TeamConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -732,6 +802,7 @@ export type UpdateTeamMutationError =
   | TeamForbiddenResponse
   | TeamNotFoundResponse
   | TeamConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type UpdateTeamMutationVariables = {
@@ -742,6 +813,7 @@ export type UpdateTeamMutationVariables = {
 };
 
 /**
+ * Change a team's name, its description or its parent team; a field that is absent stays as it is, and a null parent takes the team out from under its parent. An owner or an admin of the organization can, and so can one of the team's maintainers, except that only an owner or an admin changes its parent. A team that comes from the company's directory keeps the directory's name. A team can't be put under itself or under a team beneath it.
  * @summary Change a team
  */
 export const useUpdateTeam = <
@@ -751,6 +823,7 @@ export const useUpdateTeam = <
     | TeamForbiddenResponse
     | TeamNotFoundResponse
     | TeamConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -787,31 +860,10 @@ export const deleteTeam = async (
   headers: DeleteTeamHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<void> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<void>(getDeleteTeamUrl(organizationId, teamId), {
     ...options,
     method: "DELETE",
-    headers: { ...headers, ...getHeaders(options?.headers) },
+    headers: getHeaders(headers, options?.headers),
   });
 };
 
@@ -824,6 +876,7 @@ export const getDeleteTeamMutationOptions = <
     | TeamForbiddenResponse
     | OrganizationNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -872,6 +925,7 @@ export type DeleteTeamMutationError =
   | TeamForbiddenResponse
   | OrganizationNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type DeleteTeamMutationVariables = {
@@ -881,6 +935,7 @@ export type DeleteTeamMutationVariables = {
 };
 
 /**
+ * Delete a team. Its members stay in the organization and lose what was granted to the team, at once. Teams under it move up to its own parent. Only an owner or an admin of the organization can. A team that comes from the company's directory is removed there, not here. Deleting a team that is not there changes nothing.
  * @summary Delete a team
  */
 export const useDeleteTeam = <
@@ -890,6 +945,7 @@ export const useDeleteTeam = <
     | TeamForbiddenResponse
     | OrganizationNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -933,7 +989,7 @@ export const getListTeamMembersUrl = (
 };
 
 /**
- * Return one page of the people in a team, in the order they joined it. Any member of the organization can read it. People who are only in a team beneath this one are not listed. A missing cursor starts at the first page and nextCursor null ends the list.
+ * Return one page of the people in a team, in the order they joined it. Any member of the organization can read it. People who are only in a team beneath this one are not listed, and nor is anybody who is not a member of the organization now: somebody removed from it is listed again once they are restored. search narrows the list to the people whose address or name holds it, ignoring case. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
  * @summary List a team's members
  */
 export const listTeamMembers = async (
@@ -956,10 +1012,21 @@ export const getListTeamMembersQueryKey = (
   teamId: string,
   params?: ListTeamMembersParams,
 ) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/teams/${teamId}/members`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listTeamMembers>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | TeamNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getListTeamMembersQueryOptions = <
@@ -969,6 +1036,7 @@ export const getListTeamMembersQueryOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | TeamNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1013,7 +1081,13 @@ export const getListTeamMembersQueryOptions = <
     Awaited<ReturnType<typeof listTeamMembers>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listTeamMembers>>,
+      TError
+    >;
+  };
 };
 
 export type ListTeamMembersQueryResult = NonNullable<
@@ -1024,9 +1098,14 @@ export type ListTeamMembersQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | TeamNotFoundResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return one page of the people in a team, in the order they joined it. Any member of the organization can read it. People who are only in a team beneath this one are not listed, and nor is anybody who is not a member of the organization now: somebody removed from it is listed again once they are restored. search narrows the list to the people whose address or name holds it, ignoring case. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
+ * @summary List a team's members
+ */
 export function useListTeamMembers<
   TData = Awaited<ReturnType<typeof listTeamMembers>>,
   TError =
@@ -1034,6 +1113,7 @@ export function useListTeamMembers<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | TeamNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1060,8 +1140,16 @@ export function useListTeamMembers<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listTeamMembers>>,
+    TError
+  >;
 };
+/**
+ * Return one page of the people in a team, in the order they joined it. Any member of the organization can read it. People who are only in a team beneath this one are not listed, and nor is anybody who is not a member of the organization now: somebody removed from it is listed again once they are restored. search narrows the list to the people whose address or name holds it, ignoring case. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
+ * @summary List a team's members
+ */
 export function useListTeamMembers<
   TData = Awaited<ReturnType<typeof listTeamMembers>>,
   TError =
@@ -1069,6 +1157,7 @@ export function useListTeamMembers<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | TeamNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1095,39 +1184,16 @@ export function useListTeamMembers<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListTeamMembers<
-  TData = Awaited<ReturnType<typeof listTeamMembers>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | TeamNotFoundResponse
-    | ServerErrorResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  teamId: string,
-  params?: ListTeamMembersParams,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof listTeamMembers>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listTeamMembers>>,
+    TError
+  >;
 };
 /**
+ * Return one page of the people in a team, in the order they joined it. Any member of the organization can read it. People who are only in a team beneath this one are not listed, and nor is anybody who is not a member of the organization now: somebody removed from it is listed again once they are restored. search narrows the list to the people whose address or name holds it, ignoring case. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
  * @summary List a team's members
  */
-
 export function useListTeamMembers<
   TData = Awaited<ReturnType<typeof listTeamMembers>>,
   TError =
@@ -1135,6 +1201,7 @@ export function useListTeamMembers<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | TeamNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1153,7 +1220,47 @@ export function useListTeamMembers<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listTeamMembers>>,
+    TError
+  >;
+};
+/**
+ * Return one page of the people in a team, in the order they joined it. Any member of the organization can read it. People who are only in a team beneath this one are not listed, and nor is anybody who is not a member of the organization now: somebody removed from it is listed again once they are restored. search narrows the list to the people whose address or name holds it, ignoring case. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
+ * @summary List a team's members
+ */
+export function useListTeamMembers<
+  TData = Awaited<ReturnType<typeof listTeamMembers>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | TeamNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  teamId: string,
+  params?: ListTeamMembersParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listTeamMembers>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listTeamMembers>>,
+    TError
+  >;
 } {
   const queryOptions = getListTeamMembersQueryOptions(
     organizationId,
@@ -1165,7 +1272,13 @@ export function useListTeamMembers<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listTeamMembers>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1190,37 +1303,16 @@ export const putTeamMember = async (
   headers: PutTeamMemberHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<TeamMemberResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<TeamMemberResponse>(
     getPutTeamMemberUrl(organizationId, teamId, memberId),
     {
       ...options,
       method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(putTeamMemberRequest),
     },
   );
@@ -1235,6 +1327,7 @@ export const getPutTeamMemberMutationOptions = <
     | TeamForbiddenResponse
     | TeamOrPersonNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -1290,6 +1383,7 @@ export type PutTeamMemberMutationError =
   | TeamForbiddenResponse
   | TeamOrPersonNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type PutTeamMemberMutationVariables = {
@@ -1301,6 +1395,7 @@ export type PutTeamMemberMutationVariables = {
 };
 
 /**
+ * Put a member of the organization in the team with a role, or change the role of somebody already in it. What is granted to the team is theirs from their next request. An owner or an admin of the organization can, and so can one of the team's maintainers. A team that comes from the company's directory takes its people from the directory, so nobody is added to it here.
  * @summary Add a person to a team, or change their role in it
  */
 export const usePutTeamMember = <
@@ -1310,6 +1405,7 @@ export const usePutTeamMember = <
     | TeamForbiddenResponse
     | TeamOrPersonNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -1351,33 +1447,12 @@ export const removeTeamMember = async (
   headers: RemoveTeamMemberHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<void> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<void>(
     getRemoveTeamMemberUrl(organizationId, teamId, memberId),
     {
       ...options,
       method: "DELETE",
-      headers: { ...headers, ...getHeaders(options?.headers) },
+      headers: getHeaders(headers, options?.headers),
     },
   );
 };
@@ -1392,6 +1467,7 @@ export const getRemoveTeamMemberMutationOptions = <
     | TeamForbiddenResponse
     | TeamNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -1446,6 +1522,7 @@ export type RemoveTeamMemberMutationError =
   | TeamForbiddenResponse
   | TeamNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type RemoveTeamMemberMutationVariables = {
@@ -1456,6 +1533,7 @@ export type RemoveTeamMemberMutationVariables = {
 };
 
 /**
+ * Take a person out of the team. They stay in the organization and lose what was granted to the team from their next request. An owner or an admin of the organization can, so can one of the team's maintainers, and anybody can take themselves out. A team that comes from the company's directory takes its people from the directory, so nobody is removed from it here. Removing somebody who is not in the team changes nothing.
  * @summary Take a person out of a team
  */
 export const useRemoveTeamMember = <
@@ -1465,6 +1543,7 @@ export const useRemoveTeamMember = <
     | TeamForbiddenResponse
     | TeamNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -1486,4 +1565,676 @@ export const useRemoveTeamMember = <
   TContext
 > => {
   return useMutation(getRemoveTeamMemberMutationOptions(options), queryClient);
+};
+export const getGetTeamModelsUrl = (organizationId: string, teamId: string) => {
+  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/teams/${encodeURIComponent(String(teamId))}/models`;
+};
+
+/**
+ * Return the models a team allows its people to run, or null when the team sets none. A person in teams with lists may run any model one of those lists names (their teams' parents' lists included), within what the organization allows: its model allowlist when that narrows anything, otherwise every model. A team with no list sets nothing, and a person in no team with a list runs what the organization allows. Admins and owners are held to it like anyone else. Any member of the organization can read it. A team of another organization is not found.
+ * @summary Read which models a team's people may run
+ */
+export const getTeamModels = async (
+  organizationId: string,
+  teamId: string,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<TeamModels> => {
+  return apiRequest<TeamModels>(getGetTeamModelsUrl(organizationId, teamId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetTeamModelsQueryKey = (
+  organizationId: string,
+  teamId: string,
+) => {
+  const queryKey = [
+    `/api/v2/organizations/${organizationId}/teams/${teamId}/models`,
+  ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getTeamModels>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | TeamNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse
+  >;
+};
+
+export const getGetTeamModelsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getTeamModels>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | TeamNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  teamId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getTeamModels>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetTeamModelsQueryKey(organizationId, teamId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getTeamModels>>> = ({
+    signal,
+  }) => getTeamModels(organizationId, teamId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      organizationId !== null &&
+      organizationId !== undefined &&
+      teamId !== null &&
+      teamId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getTeamModels>>,
+    TError,
+    TData
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getTeamModels>>,
+      TError
+    >;
+  };
+};
+
+export type GetTeamModelsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getTeamModels>>
+>;
+export type GetTeamModelsQueryError =
+  | InvalidRequestResponse
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | TeamNotFoundResponse
+  | TooManyRequestsResponse
+  | ServerErrorResponse
+  | UnexpectedErrorResponse;
+
+/**
+ * Return the models a team allows its people to run, or null when the team sets none. A person in teams with lists may run any model one of those lists names (their teams' parents' lists included), within what the organization allows: its model allowlist when that narrows anything, otherwise every model. A team with no list sets nothing, and a person in no team with a list runs what the organization allows. Admins and owners are held to it like anyone else. Any member of the organization can read it. A team of another organization is not found.
+ * @summary Read which models a team's people may run
+ */
+export function useGetTeamModels<
+  TData = Awaited<ReturnType<typeof getTeamModels>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | TeamNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  teamId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getTeamModels>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTeamModels>>,
+          TError,
+          Awaited<ReturnType<typeof getTeamModels>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getTeamModels>>,
+    TError
+  >;
+};
+/**
+ * Return the models a team allows its people to run, or null when the team sets none. A person in teams with lists may run any model one of those lists names (their teams' parents' lists included), within what the organization allows: its model allowlist when that narrows anything, otherwise every model. A team with no list sets nothing, and a person in no team with a list runs what the organization allows. Admins and owners are held to it like anyone else. Any member of the organization can read it. A team of another organization is not found.
+ * @summary Read which models a team's people may run
+ */
+export function useGetTeamModels<
+  TData = Awaited<ReturnType<typeof getTeamModels>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | TeamNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  teamId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getTeamModels>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTeamModels>>,
+          TError,
+          Awaited<ReturnType<typeof getTeamModels>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getTeamModels>>,
+    TError
+  >;
+};
+/**
+ * Return the models a team allows its people to run, or null when the team sets none. A person in teams with lists may run any model one of those lists names (their teams' parents' lists included), within what the organization allows: its model allowlist when that narrows anything, otherwise every model. A team with no list sets nothing, and a person in no team with a list runs what the organization allows. Admins and owners are held to it like anyone else. Any member of the organization can read it. A team of another organization is not found.
+ * @summary Read which models a team's people may run
+ */
+export function useGetTeamModels<
+  TData = Awaited<ReturnType<typeof getTeamModels>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | TeamNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  teamId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getTeamModels>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getTeamModels>>,
+    TError
+  >;
+};
+/**
+ * Return the models a team allows its people to run, or null when the team sets none. A person in teams with lists may run any model one of those lists names (their teams' parents' lists included), within what the organization allows: its model allowlist when that narrows anything, otherwise every model. A team with no list sets nothing, and a person in no team with a list runs what the organization allows. Admins and owners are held to it like anyone else. Any member of the organization can read it. A team of another organization is not found.
+ * @summary Read which models a team's people may run
+ */
+export function useGetTeamModels<
+  TData = Awaited<ReturnType<typeof getTeamModels>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | TeamNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  teamId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getTeamModels>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getTeamModels>>,
+    TError
+  >;
+} {
+  const queryOptions = getGetTeamModelsQueryOptions(
+    organizationId,
+    teamId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getTeamModels>>,
+      TError
+    >;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getReplaceTeamModelsUrl = (
+  organizationId: string,
+  teamId: string,
+) => {
+  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/teams/${encodeURIComponent(String(teamId))}/models`;
+};
+
+/**
+ * Replace the models a team allows its people to run. At least one, each one the organization's model catalogue offers (getModelCatalogue with view=all), named as the organization's model allowlist names models: provider/model. A model the organization's allowlist leaves out may be listed, and runs only once the organization allows it too. From the next request, the team's people (and the people of the teams beneath it) run only models one of their teams allows. Only an owner or an admin of the organization can, for a team made here or one from the company's directory alike. A repeated request with the same Idempotency-Key and body returns the first result.
+ * @summary Set which models a team's people may run
+ */
+export const replaceTeamModels = async (
+  organizationId: string,
+  teamId: string,
+  teamModelsInput: TeamModelsInput,
+  headers: ReplaceTeamModelsHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<TeamModels> => {
+  return apiRequest<TeamModels>(
+    getReplaceTeamModelsUrl(organizationId, teamId),
+    {
+      ...options,
+      method: "PUT",
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
+      body: JSON.stringify(teamModelsInput),
+    },
+  );
+};
+
+export const getReplaceTeamModelsMutationKey = () =>
+  ["replaceTeamModels"] as const;
+
+export const getReplaceTeamModelsMutationOptions = <
+  TError =
+    | InvalidTeamModelsResponse
+    | UnauthenticatedResponse
+    | TeamModelsAdminOnlyResponse
+    | TeamNotFoundResponse
+    | IdempotencyConflictResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof replaceTeamModels>>,
+    TError,
+    ReplaceTeamModelsMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiRequest>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof replaceTeamModels>>,
+  TError,
+  ReplaceTeamModelsMutationVariables,
+  TContext
+> => {
+  const mutationKey = getReplaceTeamModelsMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof replaceTeamModels>>,
+    ReplaceTeamModelsMutationVariables
+  > = (props) => {
+    const { organizationId, teamId, data, headers } = props ?? {};
+
+    return replaceTeamModels(
+      organizationId,
+      teamId,
+      data,
+      headers,
+      requestOptions,
+    );
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReplaceTeamModelsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof replaceTeamModels>>
+>;
+export type ReplaceTeamModelsMutationBody = TeamModelsInput;
+export type ReplaceTeamModelsMutationError =
+  | InvalidTeamModelsResponse
+  | UnauthenticatedResponse
+  | TeamModelsAdminOnlyResponse
+  | TeamNotFoundResponse
+  | IdempotencyConflictResponse
+  | TooManyRequestsResponse
+  | ServerErrorResponse
+  | UnexpectedErrorResponse;
+export type ReplaceTeamModelsMutationVariables = {
+  organizationId: string;
+  teamId: string;
+  data: TeamModelsInput;
+  headers: ReplaceTeamModelsHeaders;
+};
+
+/**
+ * Replace the models a team allows its people to run. At least one, each one the organization's model catalogue offers (getModelCatalogue with view=all), named as the organization's model allowlist names models: provider/model. A model the organization's allowlist leaves out may be listed, and runs only once the organization allows it too. From the next request, the team's people (and the people of the teams beneath it) run only models one of their teams allows. Only an owner or an admin of the organization can, for a team made here or one from the company's directory alike. A repeated request with the same Idempotency-Key and body returns the first result.
+ * @summary Set which models a team's people may run
+ */
+export const useReplaceTeamModels = <
+  TError =
+    | InvalidTeamModelsResponse
+    | UnauthenticatedResponse
+    | TeamModelsAdminOnlyResponse
+    | TeamNotFoundResponse
+    | IdempotencyConflictResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof replaceTeamModels>>,
+      TError,
+      ReplaceTeamModelsMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof replaceTeamModels>>,
+  TError,
+  ReplaceTeamModelsMutationVariables,
+  TContext
+> => {
+  return useMutation(getReplaceTeamModelsMutationOptions(options), queryClient);
+};
+export const getUpdateTeamModelsUrl = (
+  organizationId: string,
+  teamId: string,
+) => {
+  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/teams/${encodeURIComponent(String(teamId))}/models`;
+};
+
+/**
+ * Put the models named in addModels on a team's list and take the ones named in removeModels off it, worked out from the list as it is stored now, so a model another admin added or took off since the caller read the list stays as they left it. A team that sets none starts from an empty list. Each model added is one the organization's model catalogue offers (getModelCatalogue with view=all); one taken off may be any. One added that is already on the list, or one taken off that isn't, changes nothing. A list left with no model is refused: clear it with deleteTeamModels instead. Only an owner or an admin of the organization can. getDeployment says listEntryChanges where this is served.
+ * @summary Add or take off some of a team's models
+ */
+export const updateTeamModels = async (
+  organizationId: string,
+  teamId: string,
+  teamModelsChange: TeamModelsChange,
+  headers: UpdateTeamModelsHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<TeamModels> => {
+  return apiRequest<TeamModels>(
+    getUpdateTeamModelsUrl(organizationId, teamId),
+    {
+      ...options,
+      method: "PATCH",
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
+      body: JSON.stringify(teamModelsChange),
+    },
+  );
+};
+
+export const getUpdateTeamModelsMutationKey = () =>
+  ["updateTeamModels"] as const;
+
+export const getUpdateTeamModelsMutationOptions = <
+  TError =
+    | InvalidTeamModelsResponse
+    | UnauthenticatedResponse
+    | TeamModelsAdminOnlyResponse
+    | TeamNotFoundResponse
+    | IdempotencyConflictResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateTeamModels>>,
+    TError,
+    UpdateTeamModelsMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiRequest>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateTeamModels>>,
+  TError,
+  UpdateTeamModelsMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateTeamModelsMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateTeamModels>>,
+    UpdateTeamModelsMutationVariables
+  > = (props) => {
+    const { organizationId, teamId, data, headers } = props ?? {};
+
+    return updateTeamModels(
+      organizationId,
+      teamId,
+      data,
+      headers,
+      requestOptions,
+    );
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateTeamModelsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateTeamModels>>
+>;
+export type UpdateTeamModelsMutationBody = TeamModelsChange;
+export type UpdateTeamModelsMutationError =
+  | InvalidTeamModelsResponse
+  | UnauthenticatedResponse
+  | TeamModelsAdminOnlyResponse
+  | TeamNotFoundResponse
+  | IdempotencyConflictResponse
+  | TooManyRequestsResponse
+  | ServerErrorResponse
+  | UnexpectedErrorResponse;
+export type UpdateTeamModelsMutationVariables = {
+  organizationId: string;
+  teamId: string;
+  data: TeamModelsChange;
+  headers: UpdateTeamModelsHeaders;
+};
+
+/**
+ * Put the models named in addModels on a team's list and take the ones named in removeModels off it, worked out from the list as it is stored now, so a model another admin added or took off since the caller read the list stays as they left it. A team that sets none starts from an empty list. Each model added is one the organization's model catalogue offers (getModelCatalogue with view=all); one taken off may be any. One added that is already on the list, or one taken off that isn't, changes nothing. A list left with no model is refused: clear it with deleteTeamModels instead. Only an owner or an admin of the organization can. getDeployment says listEntryChanges where this is served.
+ * @summary Add or take off some of a team's models
+ */
+export const useUpdateTeamModels = <
+  TError =
+    | InvalidTeamModelsResponse
+    | UnauthenticatedResponse
+    | TeamModelsAdminOnlyResponse
+    | TeamNotFoundResponse
+    | IdempotencyConflictResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateTeamModels>>,
+      TError,
+      UpdateTeamModelsMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateTeamModels>>,
+  TError,
+  UpdateTeamModelsMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateTeamModelsMutationOptions(options), queryClient);
+};
+export const getDeleteTeamModelsUrl = (
+  organizationId: string,
+  teamId: string,
+) => {
+  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/teams/${encodeURIComponent(String(teamId))}/models`;
+};
+
+/**
+ * Clear a team's models, so the team sets none again and its people run what their other teams and the organization allow. Only an owner or an admin of the organization can. Clearing a team that sets none changes nothing.
+ * @summary Stop limiting a team's models
+ */
+export const deleteTeamModels = async (
+  organizationId: string,
+  teamId: string,
+  headers: DeleteTeamModelsHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<void> => {
+  return apiRequest<void>(getDeleteTeamModelsUrl(organizationId, teamId), {
+    ...options,
+    method: "DELETE",
+    headers: getHeaders(headers, options?.headers),
+  });
+};
+
+export const getDeleteTeamModelsMutationKey = () =>
+  ["deleteTeamModels"] as const;
+
+export const getDeleteTeamModelsMutationOptions = <
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | TeamModelsAdminOnlyResponse
+    | TeamNotFoundResponse
+    | IdempotencyConflictResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteTeamModels>>,
+    TError,
+    DeleteTeamModelsMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiRequest>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteTeamModels>>,
+  TError,
+  DeleteTeamModelsMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteTeamModelsMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteTeamModels>>,
+    DeleteTeamModelsMutationVariables
+  > = (props) => {
+    const { organizationId, teamId, headers } = props ?? {};
+
+    return deleteTeamModels(organizationId, teamId, headers, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteTeamModelsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteTeamModels>>
+>;
+
+export type DeleteTeamModelsMutationError =
+  | InvalidRequestResponse
+  | UnauthenticatedResponse
+  | TeamModelsAdminOnlyResponse
+  | TeamNotFoundResponse
+  | IdempotencyConflictResponse
+  | TooManyRequestsResponse
+  | ServerErrorResponse
+  | UnexpectedErrorResponse;
+export type DeleteTeamModelsMutationVariables = {
+  organizationId: string;
+  teamId: string;
+  headers: DeleteTeamModelsHeaders;
+};
+
+/**
+ * Clear a team's models, so the team sets none again and its people run what their other teams and the organization allow. Only an owner or an admin of the organization can. Clearing a team that sets none changes nothing.
+ * @summary Stop limiting a team's models
+ */
+export const useDeleteTeamModels = <
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | TeamModelsAdminOnlyResponse
+    | TeamNotFoundResponse
+    | IdempotencyConflictResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteTeamModels>>,
+      TError,
+      DeleteTeamModelsMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteTeamModels>>,
+  TError,
+  DeleteTeamModelsMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteTeamModelsMutationOptions(options), queryClient);
 };

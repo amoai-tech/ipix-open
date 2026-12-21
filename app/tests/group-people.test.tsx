@@ -33,14 +33,54 @@ afterEach(() => {
 
 let people: GroupFixture["people"] = [];
 const requests: string[] = [];
+/** What was searched for among the organization's members, in order. */
+const searched: string[] = [];
+const MEMBERS_PATH = "/api/v2/organizations/default/members";
+const member = (id: string, email: string, name: string | null) => ({
+  id,
+  email,
+  name,
+  image: null,
+  role: "member" as const,
+  joinedAt: "2026-11-01T09:00:00.000Z",
+  removable: true,
+  assignableRoles: [],
+});
+/** The organization's members: who can be added to a group. */
+const ORGANIZATION = [
+  member("me", "me@example.test", null),
+  member("u2", "alex@example.test", "Alex"),
+  member("u3", "sam@example.test", "Sam"),
+];
+/** A write, or a read of the group, kept waiting until the test lets it go. */
+type Hold = { promise: Promise<void>; release: () => void };
+function hold(): Hold {
+  let release = () => {};
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+const server: {
+  writes: Hold | null;
+  reads: Hold | null;
+  refuse: string | null;
+} = { writes: null, reads: null, refuse: null };
+
 function serving(initial: GroupFixture["people"]) {
   people = initial;
   requests.length = 0;
+  searched.length = 0;
+  server.writes = null;
+  server.reads = null;
+  server.refuse = null;
   global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
     if (method !== "GET") {
       requests.push(`${method} ${url} ${init?.body ?? ""}`);
+      if (server.writes) await server.writes.promise;
+      if (server.refuse) return problem(403, server.refuse);
       // Adding answers 201 with the person added; taking one out answers with nothing.
       if (
         method === "POST" &&
@@ -67,11 +107,26 @@ function serving(initial: GroupFixture["people"]) {
       }
       return problem(404, "Not found.");
     }
+    // The organization's members, searched as a name or address is typed to add somebody.
+    const asked = new URL(url, "http://openbot.invalid");
+    if (asked.pathname === MEMBERS_PATH) {
+      searched.push(asked.searchParams.get("search") ?? "");
+      const typed = (asked.searchParams.get("search") ?? "").toLowerCase();
+      return Response.json({
+        members: ORGANIZATION.filter(
+          (one) =>
+            one.email.includes(typed) ||
+            one.name?.toLowerCase().includes(typed),
+        ),
+        nextCursor: null,
+      });
+    }
     if (url === ME_PATH) {
       return meResponse({
         user: { id: "me", role: "user", email: "me@example.test" },
       });
     }
+    if (server.reads) await server.reads.promise;
     return (
       answerGroupRead(input, init, "group-1", {
         bots: [],
@@ -128,20 +183,134 @@ test("the creator sees everyone and can take another person out", async () => {
   );
 });
 
-test("adding someone by email lists them without reopening the dialog", async () => {
-  serving([ME]);
+test("adding someone finds them among the organization's members as they type, and lists them without reopening the dialog", async () => {
+  serving([ME, ALEX]);
   const view = draw();
-  fireEvent.click(await view.findByRole("button", { name: "1 person" }));
+  fireEvent.click(await view.findByRole("button", { name: "2 people" }));
   const user = userEvent.setup({ document });
   await user.type(
-    await view.findByRole("textbox", { name: "Their email" }),
-    "sam@example.test",
+    await view.findByRole("combobox", { name: "Name or email" }),
+    "a",
   );
-  fireEvent.click(view.getByRole("button", { name: "Add" }));
+  // Alex is in the group already, and says so; Sam is offered.
+  const alex = await view.findByRole("option", { name: /^Alex,/ });
+  expect(alex.getAttribute("aria-disabled")).toBe("true");
+  expect(alex.textContent).toContain("In this group");
+  await user.click(await view.findByRole("option", { name: /^Sam,/ }));
   await waitFor(() =>
     expect(requests).toContain(
       'POST /api/v2/organizations/default/conversations/group-1/members {"email":"sam@example.test"}',
     ),
   );
   expect(await view.findByText("Sam")).toBeTruthy();
+  // Only the organization's own members were searched.
+  expect(searched).toContain("a");
+});
+
+/** Open the dialog and choose Sam from the typeahead, with the server held as the test set it. */
+async function chooseSam(view: ReturnType<typeof draw>) {
+  fireEvent.click(await view.findByRole("button", { name: "2 people" }));
+  const user = userEvent.setup({ document });
+  await user.type(
+    await view.findByRole("combobox", { name: "Name or email" }),
+    "sam",
+  );
+  const sam = await view.findByRole("option", { name: /^Sam,/ });
+  server.writes = hold();
+  await user.click(sam);
+}
+
+test("someone added is listed from the press, said to be on the way until the server has added them", async () => {
+  serving([ME, ALEX]);
+  const view = draw();
+  await chooseSam(view);
+  // The server hasn't answered: Sam is listed, and the row says it is still being done.
+  expect(await view.findByText("Sam")).toBeTruthy();
+  expect(view.getByText("Adding…")).toBeTruthy();
+  expect(requests).toHaveLength(1);
+  // The server adds them; the group's read after it is still out, and Sam stays, added.
+  server.reads = hold();
+  server.writes?.release();
+  await waitFor(() => expect(view.queryByText("Adding…")).toBeNull());
+  expect(view.getByText("Sam")).toBeTruthy();
+  server.reads.release();
+});
+
+test("someone the server refuses to add leaves the list again, and the dialog says why", async () => {
+  serving([ME, ALEX]);
+  const view = draw();
+  await chooseSam(view);
+  expect(await view.findByText("Sam")).toBeTruthy();
+  server.refuse = "Sam can't be added to this group.";
+  server.writes?.release();
+  expect(
+    (await view.findByRole("alert")).textContent?.includes(
+      "Sam can't be added to this group.",
+    ),
+  ).toBe(true);
+  expect(view.queryByText("Sam")).toBeNull();
+  expect(view.getByText("Alex")).toBeTruthy();
+});
+
+test("someone taken out stays listed until the server has taken them out, and leaves without waiting for the group to be read again", async () => {
+  serving([
+    ME,
+    ALEX,
+    { ...ALEX, userId: "u3", email: "sam@example.test", name: "Sam" },
+  ]);
+  const view = draw();
+  fireEvent.click(await view.findByRole("button", { name: "3 people" }));
+  await view.findByText("Alex");
+  server.writes = hold();
+  fireEvent.click(
+    view.getByRole("button", { name: "Remove alex@example.test" }),
+  );
+  // Still in the group until the server says so: listed, its button waiting, and only its own.
+  await waitFor(() =>
+    expect(
+      (
+        view.getByRole("button", {
+          name: "Remove alex@example.test",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true),
+  );
+  expect(
+    (
+      view.getByRole("button", {
+        name: "Remove sam@example.test",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(false);
+  server.reads = hold();
+  server.writes.release();
+  await waitFor(() => expect(view.queryByText("Alex")).toBeNull());
+  expect(view.getByText("Sam")).toBeTruthy();
+  server.reads.release();
+});
+
+test("someone the server refuses to take out stays listed, and the dialog says why", async () => {
+  serving([ME, ALEX]);
+  const view = draw();
+  fireEvent.click(await view.findByRole("button", { name: "2 people" }));
+  await view.findByText("Alex");
+  server.writes = hold();
+  server.refuse = "Only the person who started this group can take people out.";
+  fireEvent.click(
+    view.getByRole("button", { name: "Remove alex@example.test" }),
+  );
+  server.writes.release();
+  expect(
+    (await view.findByRole("alert")).textContent?.includes(
+      "Only the person who started this group can take people out.",
+    ),
+  ).toBe(true);
+  expect(view.getByText("Alex")).toBeTruthy();
+  expect(
+    (
+      view.getByRole("button", {
+        name: "Remove alex@example.test",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(false);
 });

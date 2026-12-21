@@ -15,6 +15,8 @@ import {
   setAccountModeMutationOptions,
   setOwnerGrantsMutationOptions,
 } from "../src/lib/apps/mutations";
+import { appKeys } from "../src/lib/apps/queries";
+import { enterpriseKeys } from "../src/lib/enterprise/queries";
 import { authorizeActionMutationOptions } from "../src/lib/plugins/grants";
 import {
   brokeredConnectionFieldsMutationOptions,
@@ -51,7 +53,7 @@ import { myConnectionPath } from "./connections-api";
  * below — a re-check the vendor refused, whose verdict the store wrote before raising, and a key
  * whose account Composio would not take back — beside the twelve that share their shape.
  *
- * THE STATUS EACH CASE SENDS IS THE ONE ITS OWN ROUTE SENDS, read off `server/src/plugins/routes.ts`
+ * THE STATUS EACH CASE SENDS IS THE ONE ITS OWN ROUTE SENDS, read off the server
  * rather than chosen for convenience. A stub answering a shape a route cannot produce is what let
  * the two findings survive a review in the first place, and repeating that here would buy a green
  * file and nothing else.
@@ -114,14 +116,29 @@ async function refetchedOnRefusal<TVariables>(
 }
 
 /** What every one of these mutations has to ask for, and the only thing any of them asks for. */
-const EVERY_PLUGIN_QUERY = [{ queryKey: pluginKeys.all }];
+/** Every plugin screen, and Connectors on Admin, Apps, which lists every app added. */
+const EVERY_PLUGIN_QUERY = [
+  { queryKey: pluginKeys.all },
+  { queryKey: enterpriseKeys.overview() },
+];
+
+/**
+ * Every plugin read too, for a write that waits on the one read its control is drawn from: the rest
+ * behind the screen, and that one last.
+ */
+const settledOn = (drawnFrom: readonly unknown[]) => [
+  { queryKey: pluginKeys.all, predicate: expect.any(Function) },
+  { queryKey: enterpriseKeys.overview() },
+  { queryKey: drawnFrom },
+];
 
 /**
  * The second argument react-query hands a `mutationFn`, for the one case below that calls one by hand.
  *
  * Spelled out rather than cast away, because `app/tests` sits outside `app/tsconfig.json` and
  * `bun test` does not typecheck — so a call written to the wrong arity here is a green test against
- * a signature that does not exist. None of these mutation functions reads it.
+ * a signature that does not exist. The connect and authorize ones read its client, to ask whether
+ * an embedded sign-in comes back to a page that closes its tab (lib/plugins/consent-tab.ts).
  */
 function mutationContext(): MutationFunctionContext {
   return { client: new QueryClient(), meta: undefined };
@@ -142,6 +159,8 @@ const REFUSALS: {
   message: string;
   factory: (queryClient: QueryClient) => unknown;
   variables: unknown;
+  /** What it refetches, where that is not every plugin query. */
+  refetches?: { queryKey: readonly unknown[]; predicate?: unknown }[];
 }[] = [
   {
     name: "granting a plugin to a Bot",
@@ -214,6 +233,8 @@ const REFUSALS: {
       title: "Triage",
       tools: [],
     },
+    // A skill is no app, so Connectors has nothing to show for it.
+    refetches: [{ queryKey: pluginKeys.all }],
   },
   {
     name: "removing a skill",
@@ -222,6 +243,7 @@ const REFUSALS: {
     message: "That did not work.",
     factory: removeSkillMutationOptions,
     variables: "triage",
+    refetches: [{ queryKey: pluginKeys.all }],
   },
   {
     name: "registering an OAuth client",
@@ -234,6 +256,8 @@ const REFUSALS: {
       clientSecret: "shh",
       serverId: "linear",
     },
+    // The list of apps waited on, every other plugin read behind it (`settledOn`).
+    refetches: settledOn(appKeys.list()),
   },
   {
     name: "confirming a brokered connection",
@@ -262,6 +286,8 @@ const REFUSALS: {
       serverId: "gmail",
       values: { api_key: "wrong" },
     },
+    // The person's connections waited on, every other plugin read behind them (`settledOn`).
+    refetches: settledOn(pluginKeys.connections()),
   },
   {
     name: "re-checking a key",
@@ -297,7 +323,7 @@ for (const refusal of REFUSALS) {
     refusing(refusal.status, refusal.message);
     expect(
       await refetchedOnRefusal(refusal.factory, refusal.variables),
-    ).toEqual(EVERY_PLUGIN_QUERY);
+    ).toEqual(refusal.refetches ?? EVERY_PLUGIN_QUERY);
   });
 }
 

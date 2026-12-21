@@ -162,7 +162,9 @@ export type ContentToBackground = z.infer<typeof contentToBackgroundSchema>;
  * `background.capture` says whether a frame captures, and, for a tab the recording follows, what its recording mark
  * shows (content/indicator.ts): `site` is the site the tab shows, `excluded` that the person keeps it out of their
  * recordings (nothing there is captured), and `narrating` whether the Recorder hears them now (absent where it does not
- * hear them itself). Without `site`, no mark: nothing is being recorded in the tab.
+ * hear them itself). Without `site`, no mark: nothing is being recorded in the tab. `idle`: no recording follows the
+ * tab (it stopped, or never took the tab), so the frame closes its port until the service worker injects it again
+ * (content/port.ts): an open port would wake the worker each time Chrome stops it.
  */
 export type BackgroundToContent =
   | {
@@ -172,6 +174,7 @@ export type BackgroundToContent =
       site?: string;
       excluded?: boolean;
       narrating?: boolean;
+      idle?: true;
     }
   | { type: "background.notice"; show: boolean; actions: number };
 
@@ -327,7 +330,37 @@ export type PageToBackground =
   /** Whether the security floor holds this copy (background/security-floor.ts), and Update and restart. */
   | { type: "page.floor" }
   | { type: "page.update" }
-  | { type: "RECORDER_E2E_FLOOD"; count: number }; // e2e variant only: the router ignores it in a release build (Task 9), and a type emits no code
+  /** Whether Bots may use this browser, and the conversations whose Bot uses it now (background/bot-browser). */
+  | { type: "page.browser" }
+  /** The person's switch "Let your Bots use this browser", on the popup or the options page. */
+  | { type: "page.browser.allow"; on: boolean }
+  /** Stop: one conversation's Bot, or every Bot using this browser when `sessionId` is absent. */
+  | { type: "page.browser.stop"; sessionId?: string }
+  /** The consent page's question, and the person's answer to it. */
+  | { type: "page.browser.consent.pending" }
+  | { type: "page.browser.consent"; taskId: string; allow: boolean }
+  | { type: "RECORDER_E2E_FLOOD"; count: number };
+/** A Bot using this browser now, for the popup and the options page. */
+export type BotBrowserSession = {
+  sessionId: string;
+  botName: string;
+  tabs: number;
+};
+/** page.browser's answer. */
+export type BotBrowserState = {
+  ok: true;
+  browser: { allowed: boolean; sessions: BotBrowserSession[] };
+};
+/** page.browser.consent.pending's answer: the question, or null when nothing waits. */
+export type BotConsentState = {
+  ok: true;
+  consent: {
+    taskId: string;
+    botName: string;
+    openbot: string;
+    site: string;
+  } | null;
+}; // e2e variant only: the router ignores it in a release build (Task 9), and a type emits no code
 export type PageStateResponse = {
   ok: true;
   state: RecorderState;
@@ -335,6 +368,9 @@ export type PageStateResponse = {
     openbotUrl: string;
     user: { name: string; email: string };
     via: RecorderConnectVia;
+    /** The organization it records into, by name: OpenBot's latest answer, else the grant's. Absent from an OpenBot that
+     * keeps every connection in `default`. */
+    organizationName?: string;
   } | null;
   me: RecorderMe | null;
   policy: { openbotUrl: string | null; invalid: boolean };
@@ -346,6 +382,8 @@ export type PageStateResponse = {
 };
 export type PageResponse =
   | PageStateResponse
+  | BotBrowserState
+  | BotConsentState
   | {
       ok: true;
       pending: { origin: string; via: "web" | "desktop" } | null;
@@ -354,6 +392,7 @@ export type PageResponse =
     }
   | { ok: true; learning: LearningSpaceState }
   | { ok: true; available: boolean }
+  | { ok: true; organizationName?: string } // an approved Connect, and the organization this browser now records into
   | { ok: true; connected: true } // OpenBot Desktop connected this browser, with no Connect page
   | { ok: true; connected: false; reason: string } // why OpenBot Desktop did not connect this browser, as a code (DesktopConnect)
   | { ok: true; floor: { release: string } | null } // the release to update to while the security floor holds this copy

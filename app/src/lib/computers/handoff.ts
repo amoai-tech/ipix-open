@@ -1,8 +1,9 @@
+import { sessionStore } from "@openbot/shared/browser-storage";
 import type {
   BrowserChallenge,
   HandoffRequest,
 } from "@openbot/shared/computer-control";
-import { callComputer, type ToolOutcome } from "./call";
+import { callComputer, stepOf, type ToolOutcome } from "./call";
 import { cancelControl, readControl } from "./control";
 
 export type PendingHandoff = { requestId: string; toolCallId: string };
@@ -18,8 +19,7 @@ const key = (botId: string) => `openbot:pending-handoff:${botId}`;
 
 /** Bookkeeping only. Never persist page text, credentials, or the human's input. */
 export function pendingHandoff(botId: string): PendingHandoff | null {
-  if (typeof sessionStorage === "undefined") return null;
-  const text = sessionStorage.getItem(key(botId));
+  const text = sessionStore().getItem(key(botId));
   if (!text) return null;
   try {
     const value: unknown = JSON.parse(text);
@@ -40,15 +40,15 @@ export function rememberHandoff(
   requestId: string,
   toolCallId?: string,
 ) {
-  if (toolCallId && typeof sessionStorage !== "undefined")
-    sessionStorage.setItem(
+  if (toolCallId)
+    sessionStore().setItem(
       key(botId),
       JSON.stringify({ requestId, toolCallId }),
     );
 }
 export function forgetHandoff(botId: string, requestId: string) {
   if (pendingHandoff(botId)?.requestId === requestId)
-    sessionStorage.removeItem(key(botId));
+    sessionStore().removeItem(key(botId));
 }
 export function hasActiveHandoff(botId: string, requestId: string) {
   return (active.get(`${botId}:${requestId}`) ?? 0) > 0;
@@ -232,6 +232,8 @@ export async function runHelpRequest(
   reason: string,
   toolCallId?: string,
   signal?: AbortSignal,
+  /** The conversation's thread the call is in: with `toolCallId`, the step the server runs once. */
+  threadId?: string,
 ): Promise<ToolOutcome> {
   const stored = pendingHandoff(botId);
   if (toolCallId && stored?.toolCallId === toolCallId)
@@ -239,7 +241,11 @@ export async function runHelpRequest(
   const asked = await callComputer(
     botId,
     "/control/request",
-    { method: "POST", body: { reason, ...(toolCallId ? { toolCallId } : {}) } },
+    {
+      method: "POST",
+      body: { reason, ...(toolCallId ? { toolCallId } : {}) },
+      step: stepOf({ agent: { threadId }, toolCall: { id: toolCallId } }),
+    },
     signal,
   );
   if (!asked.ok) return asked;
@@ -258,6 +264,8 @@ export async function runNavigation(
   url: string,
   toolCallId?: string,
   signal?: AbortSignal,
+  /** The conversation's thread the call is in: with `toolCallId`, the step the server runs once. */
+  threadId?: string,
 ): Promise<ToolOutcome> {
   const stored = pendingHandoff(botId);
   if (toolCallId && stored?.toolCallId === toolCallId)
@@ -265,7 +273,11 @@ export async function runNavigation(
   const result = await callComputer(
     botId,
     "/navigate",
-    { method: "POST", body: { url, ...(toolCallId ? { toolCallId } : {}) } },
+    {
+      method: "POST",
+      body: { url, ...(toolCallId ? { toolCallId } : {}) },
+      step: stepOf({ agent: { threadId }, toolCall: { id: toolCallId } }),
+    },
     signal,
   );
   const challenge = challengeFrom(result);
@@ -285,7 +297,9 @@ function challengeFrom(result: ToolOutcome): BrowserChallenge | undefined {
     !("requestId" in value) ||
     typeof value.requestId !== "string" ||
     !("kind" in value) ||
-    (value.kind !== "cloudflare" && value.kind !== "visible-challenge") ||
+    (value.kind !== "cloudflare" &&
+      value.kind !== "visible-challenge" &&
+      value.kind !== "passkey") ||
     !("reason" in value) ||
     typeof value.reason !== "string"
   )
@@ -298,6 +312,8 @@ export async function runBrowserRead(
   path: "/read" | "/snapshot",
   toolCallId?: string,
   signal?: AbortSignal,
+  /** The conversation's thread the call is in: with `toolCallId`, the step the server runs once. */
+  threadId?: string,
 ): Promise<ToolOutcome> {
   const stored = pendingHandoff(botId);
   if (toolCallId && stored?.toolCallId === toolCallId)
@@ -305,7 +321,10 @@ export async function runBrowserRead(
   const result = await callComputer(
     botId,
     path,
-    path === "/snapshot" ? { method: "POST" } : undefined,
+    {
+      ...(path === "/snapshot" ? { method: "POST" } : {}),
+      step: stepOf({ agent: { threadId }, toolCall: { id: toolCallId } }),
+    },
     signal,
   );
   const challenge = challengeFrom(result);

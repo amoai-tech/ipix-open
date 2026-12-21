@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test, setDefaultTimeout } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { connect, createServer, type Socket } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
@@ -9,8 +9,12 @@ import {
   fileFor,
   isApiCall,
   isClientRoute,
+  servedHeaders,
   upstreamWebSocketHeaders,
 } from "../serve";
+
+// It starts real processes (scripts/test-timeouts.ts): 5x its slowest test (13,035 ms on a laptop), at least 15 s, not bun's default 5 s.
+setDefaultTimeout(70_000);
 
 async function probeServingPorts(env: {
   APP_PORT?: string;
@@ -145,6 +149,29 @@ describe("what answers a request", () => {
     expect(isClientRoute("/channel/channel_1ed78a89")).toBe(true);
     expect(isClientRoute("/agents")).toBe(true);
     expect(isClientRoute("/")).toBe(true);
+  });
+});
+
+/**
+ * The service worker that shows push notifications. A browser refuses a worker script served with a
+ * type that isn't JavaScript, and one kept in a cache would hold a release's old worker in place.
+ */
+describe("the service worker's script", () => {
+  test("is served as JavaScript, asked for again every time, from the root", () => {
+    expect(fileFor("/sw.js")).toEndWith(join("/dist/sw.js"));
+    expect(isClientRoute("/sw.js")).toBe(false);
+    expect(new Headers(servedHeaders("/sw.js"))).toEqual(
+      new Headers({
+        "content-type": "text/javascript; charset=utf-8",
+        "cache-control": "no-cache",
+      }),
+    );
+  });
+
+  test("every other file keeps the type its extension names", () => {
+    expect(servedHeaders("/assets/index-abc.js")).toBeUndefined();
+    expect(servedHeaders("/manifest.webmanifest")).toBeUndefined();
+    expect(servedHeaders("/assets/sw.js")).toBeUndefined();
   });
 });
 
@@ -363,6 +390,58 @@ test.each([
     }
   },
   20_000,
+);
+
+/*
+ * A CALL THE APP GIVES UP ON IS GIVEN UP ON THE SERVER TOO. The app gives up on a read past its
+ * deadline, and on everything a page asked for when the page goes. The proxy passed that on only for
+ * dictation and voice, so the server went on with the rest: a long conversation's history built to
+ * the end for a read nobody was waiting for any more, while the next read asked for it again.
+ */
+test.each([
+  ["a conversation's history", "/api/copilotkit/threads/thread-1/messages"],
+  ["a Bot list", "/api/v2/organizations/default/bots"],
+  ["a computer step", "/api/v2/organizations/default/people/me/computer-steps"],
+])(
+  "%s the browser stops waiting for is stopped at the server",
+  async (_name, path) => {
+    let gaveUp: (() => void) | undefined;
+    const serverSawItGo = new Promise<void>((resolve) => {
+      gaveUp = resolve;
+    });
+    const upstream = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch(request) {
+        request.signal.addEventListener("abort", () => gaveUp?.(), {
+          once: true,
+        });
+        // Building an answer that takes far longer than the caller will wait.
+        await Bun.sleep(8_000);
+        return Response.json({ messages: [] });
+      },
+    });
+    if (upstream.port === undefined) {
+      upstream.stop(true);
+      throw new Error("The test upstream did not bind a TCP port");
+    }
+    const proxy = await startProxy(upstream.port);
+    try {
+      const asked = fetch(`http://127.0.0.1:${proxy.port}${path}`, {
+        signal: AbortSignal.timeout(300),
+      });
+      await expect(asked).rejects.toThrow();
+      const seen = await Promise.race([
+        serverSawItGo.then(() => true),
+        Bun.sleep(3_000).then(() => false),
+      ]);
+      expect(seen).toBe(true);
+    } finally {
+      await proxy.stop();
+      upstream.stop(true);
+    }
+  },
+  15_000,
 );
 
 async function failedHandshake(url: string, headers: HeadersInit = {}) {

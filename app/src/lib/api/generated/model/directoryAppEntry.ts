@@ -3,6 +3,7 @@
  */
 import type { DirectoryAppEntryConnectsWith } from "./directoryAppEntryConnectsWith";
 import type { DirectoryAppEntrySource } from "./directoryAppEntrySource";
+import type { DirectoryKeyVersion } from "./directoryKeyVersion";
 
 /**
  * An app from the wider app directory.
@@ -19,6 +20,11 @@ export interface DirectoryAppEntry {
    * @nullable
    */
   appId: string | null;
+  /**
+   * Why this OpenBot can't connect the app, in words to show the person, or null where it can. Set only when the list was asked for with unavailable=true. Such an app can't be added: show it as not available here, with this sentence and no button. Absent means null.
+   * @nullable
+   */
+  cannotConnect?: string | null;
   /**
    * The address of the app's logo, where it has one.
    * @nullable
@@ -50,4 +56,5 @@ export interface DirectoryAppEntry {
   scopedActionCount: number | null;
   /** How a person connects the app once it is added. */
   connectsWith: DirectoryAppEntryConnectsWith;
+  keyVersion?: DirectoryKeyVersion;
 }

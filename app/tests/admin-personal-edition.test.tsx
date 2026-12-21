@@ -5,6 +5,7 @@ import {
   beforeEach,
   expect,
   mock,
+  setDefaultTimeout,
   test,
 } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -33,6 +34,9 @@ import { CHECK_IN_USAGE_PATH } from "./schedules-api";
 import { settleReactWork } from "./settle-react-work";
 import { vendoredMarkFor } from "./vendored-marks";
 
+// It reads a directory tree, which grows with the repository (scripts/test-timeouts.ts).
+setDefaultTimeout(15_000);
+
 /*
  * Admin in the personal edition. Every page opens where it is. One whose settings need a team says
  * so, with the sentence the personal edition shows, and never asks the server for an API the
@@ -44,10 +48,10 @@ import { vendoredMarkFor } from "./vendored-marks";
 mock.module("@/lib/marks", () => ({ markFor: vendoredMarkFor }));
 
 const { Route: PeopleRoute } = await import("@/routes/_authed/admin/people");
-// Admin lists Teams, whose pages are outside it, where everybody in an organization opens them.
-const { Route: TeamsRoute } = await import("@/routes/_authed/_app/teams");
+// Admin's Teams: the pages everybody opens at /teams, drawn inside Admin.
+const { Route: TeamsRoute } = await import("@/routes/_authed/admin/teams");
 const { Route: NewTeamRoute } = await import(
-  "@/routes/_authed/_app/teams_.new"
+  "@/routes/_authed/admin/teams_.new"
 );
 const { Route: IdentityProvidersRoute } = await import(
   "@/routes/_authed/admin/identity-providers"
@@ -237,27 +241,31 @@ test("Approvals and Automatic learning link to where the person sets their own",
   ).toBe("/skills");
 });
 
-test("Providers shows who serves the models and what the Bots ran on, without the team's settings", async () => {
+test("AI providers shows who serves the models and what the Bots ran on, without the team's settings", async () => {
   const view = await draw(ProvidersPage);
   expect(await view.findByText("OpenAI")).toBeTruthy();
   expect(
-    await view.findByText("Default gpt-5.6-terra · 2 models listed"),
+    await view.findByText("Default GPT-5.6 Terra · 2 models listed"),
   ).toBeTruthy();
   expect(await view.findByText("Every listed model")).toBeTruthy();
-  expect(await view.findByText("openai/gpt-5.6-terra")).toBeTruthy();
+  // Usage names the model as the provider lists it, not by its id.
+  expect(await view.findByText("GPT-5.6 Terra")).toBeTruthy();
   expect(view.getByText(/3 runs by 1 person/)).toBeTruthy();
   expect(view.queryByRole("alert")).toBeNull();
   expect(view.queryByText(FOR_A_TEAM)).toBeNull();
   expect(asked.filter(isOverviewRead)).toEqual([]);
 });
 
-test("Routines shows how check-ins went, and the check-in switch is for a team", async () => {
+test("Proactivity shows how proactivity went, and the switch is for a team", async () => {
   const view = await draw(CheckInsPage);
   expect(
-    await view.findByRole("heading", { level: 2, name: "How check-ins went" }),
+    await view.findByRole("heading", {
+      level: 2,
+      name: "How proactivity went",
+    }),
   ).toBeTruthy();
   const checkIns = (
-    await view.findByRole("heading", { level: 2, name: "Check-ins" })
+    await view.findByRole("heading", { level: 2, name: "For everybody" })
   ).closest("section") as HTMLElement;
   expect(within(checkIns).getByText(FOR_A_TEAM)).toBeTruthy();
   expect(within(checkIns).queryByRole("switch")).toBeNull();

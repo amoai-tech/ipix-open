@@ -1,6 +1,13 @@
 import "./home-fallback-routing.fixture";
 
-import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  test,
+} from "bun:test";
 import { RunAgentInputSchema } from "@ag-ui/core/schemas";
 import { CopilotKitProvider } from "@copilotkit/react-core/v2";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -19,6 +26,7 @@ import { ChannelChat } from "@/components/channels/channel-chat";
 import { Toaster, toast } from "@/components/ui/toast";
 import { type AgentProfile, agentKeys } from "@/lib/agents/queries";
 import { type AgentChannel, channelQueryOptions } from "@/lib/channels/queries";
+import { PICKER_MODE_STORAGE_KEY } from "@/lib/models/picker-mode";
 import type { ConversationModel, ModelCatalogue } from "@/lib/models/queries";
 import { queryClient } from "@/query-client";
 import { Route as HomeRoute } from "@/routes/_authed/_app/index";
@@ -46,8 +54,8 @@ import { settleReactWork } from "./settle-react-work";
  *
  * The home screen starts a conversation with whichever Bot the message is routed to, so the picker
  * there starts on the catalogue default and the pick is saved with the conversation that Bot answers
- * in, before the first message runs, as `/channel/new` saves it. A Bot that hands work to agents
- * takes no pick: nothing is saved, and the person is told where its model is set.
+ * in, before the first message runs, as `/channel/new` saves it. A Bot connected from outside
+ * OpenBot takes no pick: nothing is saved, and the person is told the Bot picks its own model.
  *
  * Everything below the HTTP boundary is real: the home route, its composer and picker, routing, the
  * start sequence, the hand-over to `ChannelChat` and the run request. Only `fetch` is a fixture.
@@ -73,9 +81,11 @@ const bot: AgentProfile = {
   mine: true,
   name: "Terra Bot",
   roleDescription: "Answers on OpenBot's model.",
+  // The person's own General Assistant: where a message nobody was named for goes.
   systemOwned: false,
+  packageBotId: "general-assistant",
   title: "Analyst",
-  visibility: "public",
+  visibility: "private",
   id: BOT,
   runsOnOpenBotModel: true,
 };
@@ -118,6 +128,10 @@ let trail: string[] = [];
 let saved: ConversationModel = { model: null, effort: null };
 /** How the Bot works: on OpenBot's model itself, or handing work to agents. */
 let mode: "self" | "orchestrate" = "self";
+/** Whether the Bot's Bot admin allows it only GPT-6.1 Terra (Bot Admin). */
+let botAllowsOnlyTerra = false;
+/** The Bot each catalogue read named, or null for none. */
+let catalogueReads: (string | null)[] = [];
 let originalFetch: typeof fetch;
 
 function sse(events: unknown[]) {
@@ -163,8 +177,23 @@ beforeAll(() => {
       }
       if (url.pathname === CONVERSATIONS_PATH)
         return NativeResponse.json(conversationPage([]));
-      if (catalogueView(url) === "offered")
-        return NativeResponse.json(catalogueBody(catalogue));
+      if (catalogueView(url) === "offered") {
+        catalogueReads.push(url.searchParams.get("bot"));
+        // As the server answers for a Bot chosen first, where its Bot admin narrowed it (Bot Admin).
+        return NativeResponse.json(
+          catalogueBody(
+            botAllowsOnlyTerra && url.searchParams.get("bot") === BOT
+              ? {
+                  ...catalogue,
+                  default: "gpt-6.1-terra",
+                  models: catalogue.models.filter(
+                    (model) => model.id === "gpt-6.1-terra",
+                  ),
+                }
+              : catalogue,
+          ),
+        );
+      }
       if (modelChoiceConversation(url.pathname) === channel.id) {
         if (method === "PUT") {
           const pick = JSON.parse(String(init?.body)) as ConversationModel;
@@ -251,6 +280,8 @@ beforeAll(() => {
     },
   );
 });
+// These tests cover the full list of models and efforts: All models (lib/models/picker-mode.ts).
+beforeEach(() => window.localStorage.setItem(PICKER_MODE_STORAGE_KEY, "all"));
 
 afterEach(() => {
   cleanup();
@@ -259,6 +290,9 @@ afterEach(() => {
   trail = [];
   saved = { model: null, effort: null };
   mode = "self";
+  bot.runsOnOpenBotModel = true;
+  botAllowsOnlyTerra = false;
+  catalogueReads = [];
 });
 
 afterAll(async () => {
@@ -267,7 +301,7 @@ afterAll(async () => {
   GlobalRegistrator.unregister();
 });
 
-function renderHome() {
+function renderHome(entry = "/") {
   queryClient.setQueryData(agentKeys.list(false), [bot]);
   const rootRoute = createRootRoute({ component: Outlet });
   /** The channel screen, as far as sending goes: the channel record and `ChannelChat` on it. */
@@ -302,7 +336,7 @@ function renderHome() {
   ]);
   const router = createRouter({
     routeTree,
-    history: createMemoryHistory({ initialEntries: ["/"] }),
+    history: createMemoryHistory({ initialEntries: [entry] }),
   });
   const view = render(
     <QueryClientProvider client={queryClient}>
@@ -344,7 +378,7 @@ async function pickTerraExtraHigh(
   ).toBeTruthy();
 }
 
-test("a model picked on the home composer is saved with the routed Bot's conversation before it runs", async () => {
+test("a model picked on the home composer is saved with the default Bot's conversation before it runs", async () => {
   const view = renderHome();
   const user = userEvent.setup({ document });
 
@@ -356,8 +390,8 @@ test("a model picked on the home composer is saved with the routed Bot's convers
   await user.keyboard("Summarise the quarter.{Enter}");
 
   await waitFor(() => expect(trail).toContain("run"), { timeout: 5000 });
-  expect(trail.slice(0, 4)).toEqual([
-    "route",
+  // No routing request first: the default Bot is picked in the app.
+  expect(trail.slice(0, 3)).toEqual([
     "create",
     "save gpt-6.1-terra xhigh",
     "run",
@@ -379,12 +413,71 @@ test("a routed Bot set to hand work to agents takes the pick, as a Bot that does
   await user.keyboard("Plan the launch.{Enter}");
 
   await waitFor(() => expect(trail).toContain("run"), { timeout: 5000 });
-  expect(trail.slice(0, 4)).toEqual([
-    "route",
+  // No routing request first: the default Bot is picked in the app.
+  expect(trail.slice(0, 3)).toEqual([
     "create",
     "save gpt-6.1-terra xhigh",
     "run",
   ]);
   expect(saved).toEqual({ model: "gpt-6.1-terra", effort: "xhigh" });
   expect(view.queryByText(/hands work to agents/)).toBeNull();
+});
+
+/*
+ * A Bot connected from outside OpenBot picks its own model. The pick is not saved, and the person is
+ * told so in words about the Bot, with nothing about agents or what runs it.
+ */
+test("a routed Bot that picks its own model saves no pick, and says so", async () => {
+  bot.runsOnOpenBotModel = false;
+  const view = renderHome();
+  const user = userEvent.setup({ document });
+
+  await pickTerraExtraHigh(view, user);
+  await user.click(await view.findByRole("textbox", { name: "Message" }));
+  await user.keyboard("Plan the launch.{Enter}");
+
+  await waitFor(() => expect(trail).toContain("run"), { timeout: 5000 });
+  expect(trail.some((step) => step.startsWith("save"))).toBe(false);
+  expect(
+    await view.findByText(
+      "Terra Bot picks its own model, so it doesn't use the one you picked.",
+    ),
+  ).toBeTruthy();
+  expect(view.queryByText(/agent/i)).toBeNull();
+});
+
+/*
+ * BOT ADMIN ON HOME. With a Bot chosen before its conversation exists, home's picker asks the server
+ * for that Bot's list and offers only what it returns, as a conversation's picker does for its Bot
+ * (Claude Code's `availableModels` hides what it leaves out of /model). With no Bot chosen yet,
+ * home's picker is the organization's list, and names no Bot.
+ */
+test("home's picker with a Bot chosen lists only the models that Bot allows", async () => {
+  botAllowsOnlyTerra = true;
+  const view = renderHome(`/?bot=${BOT}`);
+  const user = userEvent.setup({ document });
+  await user.click(
+    await view.findByRole("combobox", { name: /^Model: GPT-6\.1 Terra/ }),
+  );
+  const popup = await view.findByRole("dialog");
+  expect(within(popup).getAllByRole("option", { name: /^GPT-/ })).toHaveLength(
+    1,
+  );
+  expect(within(popup).queryByRole("option", { name: /GPT-5\.5/ })).toBeNull();
+  expect(catalogueReads).toContain(BOT);
+});
+
+test("home's picker with no Bot chosen yet is the organization's list, and names no Bot", async () => {
+  botAllowsOnlyTerra = true;
+  const view = renderHome();
+  const user = userEvent.setup({ document });
+  await user.click(
+    await view.findByRole("combobox", { name: /^Model: GPT-5\.5/ }),
+  );
+  const popup = await view.findByRole("dialog");
+  expect(
+    within(popup).getByRole("option", { name: /GPT-6\.1 Terra/ }),
+  ).toBeTruthy();
+  expect(within(popup).getByRole("option", { name: /GPT-5\.5/ })).toBeTruthy();
+  expect(catalogueReads.every((named) => named === null)).toBe(true);
 });

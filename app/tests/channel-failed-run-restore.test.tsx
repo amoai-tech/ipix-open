@@ -1,17 +1,42 @@
-import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  expect,
+  setSystemTime,
+  test,
+} from "bun:test";
 import type { Message, RunAgentInput } from "@ag-ui/core";
 import { RunAgentInputSchema } from "@ag-ui/core/schemas";
 import { CopilotKitProvider, useFrontendTool } from "@copilotkit/react-core/v2";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { type InfiniteData, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChannelChat } from "@/components/channels/channel-chat";
 import {
   type AgentChannel,
   type ChannelPage,
   channelKeys,
+  type RefusedTurn,
 } from "@/lib/channels/queries";
+import {
+  askTimes,
+  QUIET_RUN_MS,
+  quietRunPeriod,
+  RUN_ENDED_UNHEARD,
+  RUN_ENDING_RETRY_MS,
+  UNANSWERED_RETRY_MS,
+} from "@/lib/copilot/quiet-run";
+import { clockAt } from "@/lib/copilot/reconnecting";
+import {
+  BOT_CANNOT_RUN_MESSAGE_NOT_SENT,
+  CONNECTION_CUT_OFF,
+  RUN_NOT_STARTED,
+  TURN_CUT_OFF,
+  TURN_INTERRUPTED,
+  UNREADABLE_REPLY,
+} from "@/lib/copilot/stopped-turn";
 import { queryClient } from "@/query-client";
 import { MY_CAPABILITIES_PATH } from "./admin-settings-api";
 import { botGrantsPath, botGrantsResponse } from "./bot-grants-api";
@@ -55,6 +80,18 @@ const REJECTED = "invalid x-api-key";
 /** How the next `/run` goes. A fresh one per test. */
 type RunPlan =
   | { kind: "fails"; message: string }
+  /**
+   * The plan's usage limit, which says when it resets, as OpenBot's server ends such a run: the
+   * RUN_ERROR says when the turn goes on by itself (`metadata.resumesAt`, api/asyncapi.yaml), and
+   * the server takes the turn up again then.
+   */
+  | { kind: "limited"; message: string; resumesAt: number }
+  /**
+   * The Bot's engine can't take the run (it isn't answering), as OpenBot's server ends one: the run
+   * starts and ends in a RUN_ERROR coded BOT_ENGINE_UNAVAILABLE, and the turn is kept as a refused
+   * turn (`listRefusedTurns`). The person's message reaches the thread, as it does.
+   */
+  | { kind: "engineRefused"; message: string }
   /** The Bot works (it says what it found, and reads an app) and then the run fails. */
   | { kind: "worksThenFails"; text: string; message: string }
   | { kind: "calls"; tool: string }
@@ -62,18 +99,49 @@ type RunPlan =
   | { kind: "stalls"; text: string }
   /** The runtime refuses the run for a Bot that is not this person's, as it does: 404, agent not found. */
   | { kind: "refused" }
+  /**
+   * OpenBot's server refuses the run for the person, with its own problem and a sentence for them,
+   * as it does for a model their teams don't allow (403, MODEL_NOT_ALLOWED).
+   */
+  | { kind: "forbidden"; detail: string }
   /** The back end answers the run request with a server error. */
   | { kind: "breaks" }
   /** The run request never reaches a back end at all. */
-  | { kind: "unreachable" };
+  | { kind: "unreachable" }
+  /** The run request is taken and nothing of it ever comes back: its server died under it. */
+  | { kind: "silent" }
+  /**
+   * The run goes on to the end on the server, and this browser hears only its start: the phone it
+   * runs on slept through the rest. The thread holds the whole reply, and the server keeps the run's
+   * ending as it ended: `succeeded` when it finished, `failed` when it ended on a RUN_ERROR.
+   */
+  | { kind: "endsUnheard"; text: string; ends: "finished" | "fails" }
+  /**
+   * The same, on a run that ends by handing this browser a step, as a run that needs the Bot's
+   * computer does: it says what it will do and asks for the step, and the run finishes. The thread
+   * holds both, and the server keeps the run as `succeeded`; the step was never taken.
+   */
+  | { kind: "endsUnheardOnStep"; text: string; tool: string };
 
 let originalFetch: typeof fetch;
 let plans: RunPlan[] = [];
+/** What each run was sent, in order. */
+let runInputs: RunAgentInput[] = [];
 /** Every event the runtime has streamed for a thread, run after run: what `/connect` replays. */
 let recorded = new Map<string, unknown[]>();
 /** The thread's stored messages: what was said, and nothing about how a run ended. */
 let stored = new Map<string, Message[]>();
 let stopRequests: string[] = [];
+/**
+ * How each run ended, as the server keeps it (its `bot_runs` row) and getConversationRun answers:
+ * by run id, the outcome its last event said and when. A run with no row is not found.
+ */
+let endings = new Map<
+  string,
+  { threadId: string; outcome: "succeeded" | "failed"; endedAt: string }
+>();
+/** The turns the server refused, as it keeps them: what `listRefusedTurns` answers, oldest first. */
+let refusedTurns: RefusedTurn[] = [];
 /**
  * How the API answers a read of the Bot once a run has been asked for: it is this person's, it is not
  * (404), or the server broke. Before that it is found, as it was for a person already talking to the
@@ -131,9 +199,55 @@ function run(input: RunAgentInput): Response {
       },
       { status: 404 },
     );
+  if (plan.kind === "forbidden") {
+    /*
+     * The server keeps the turn it refused (`listRefusedTurns`): the person's message, the thread
+     * message it came after as this app sent it, and the sentence. Nothing reaches the thread.
+     */
+    const asked = input.messages.at(-1);
+    const before = input.messages.at(-2);
+    refusedTurns.push({
+      id: `refused-${refusedTurns.length + 1}`,
+      botId: "failed-run-bot",
+      threadId: input.threadId,
+      afterMessageId: before?.id ?? null,
+      message:
+        asked?.role === "user"
+          ? {
+              id: asked.id,
+              text: typeof asked.content === "string" ? asked.content : "",
+            }
+          : null,
+      initiator: "person",
+      code: "MODEL_NOT_ALLOWED",
+      detail: plan.detail,
+      model: "openai/gpt-4.1",
+      createdAt: new Date(Date.now() + refusedTurns.length).toISOString(),
+    });
+    return NativeResponse.json(
+      {
+        type: "https://open.bot/errors/model-not-allowed",
+        title: "That model isn't allowed.",
+        status: 403,
+        detail: plan.detail,
+        code: "MODEL_NOT_ALLOWED",
+        category: "permission",
+        retryable: false,
+        error: plan.detail,
+      },
+      {
+        status: 403,
+        headers: { "content-type": "application/problem+json" },
+      },
+    );
+  }
   if (plan.kind === "breaks")
     return NativeResponse.json({ error: "Bad gateway" }, { status: 502 });
   if (plan.kind === "unreachable") throw new TypeError("Failed to fetch");
+  if (plan.kind === "silent")
+    return new NativeResponse(new ReadableStream<Uint8Array>(), {
+      headers: { "content-type": "text/event-stream" },
+    });
   const started = {
     type: "RUN_STARTED",
     threadId: input.threadId,
@@ -170,6 +284,61 @@ function run(input: RunAgentInput): Response {
     record(input.threadId, events);
     return sse(events);
   }
+  if (plan.kind === "limited") {
+    const events = [
+      started,
+      {
+        type: "CUSTOM",
+        name: "openbot.reconnecting",
+        value: {
+          reason: "usage_limit",
+          retryInMs: plan.resumesAt - Date.now(),
+        },
+      },
+      {
+        type: "RUN_ERROR",
+        message: plan.message,
+        code: "rate_limit",
+        metadata: {
+          refusalKind: "usage_limit",
+          resumesAt: new Date(plan.resumesAt).toISOString(),
+        },
+      },
+    ];
+    record(input.threadId, events);
+    return sse(events);
+  }
+  if (plan.kind === "engineRefused") {
+    const asked = input.messages.findLast((message) => message.role === "user");
+    const at = asked ? input.messages.indexOf(asked) : -1;
+    refusedTurns.push({
+      id: `refused-${refusedTurns.length + 1}`,
+      botId: "failed-run-bot",
+      threadId: input.threadId,
+      afterMessageId: at > 0 ? (input.messages[at - 1]?.id ?? null) : null,
+      message: asked
+        ? {
+            id: asked.id,
+            text: typeof asked.content === "string" ? asked.content : "",
+          }
+        : null,
+      initiator: "person",
+      code: "BOT_ENGINE_UNAVAILABLE",
+      detail: plan.message,
+      model: null,
+      createdAt: new Date(Date.now() + refusedTurns.length).toISOString(),
+    });
+    const events = [
+      started,
+      {
+        type: "RUN_ERROR",
+        message: plan.message,
+        code: "BOT_ENGINE_UNAVAILABLE",
+      },
+    ];
+    record(input.threadId, events);
+    return sse(events);
+  }
   if (plan.kind === "worksThenFails") {
     const said = `said-${input.runId}`;
     const read = `read-${input.runId}`;
@@ -195,9 +364,127 @@ function run(input: RunAgentInput): Response {
       { type: "RUN_ERROR", message: plan.message, code: "agent_error" },
     ];
     record(input.threadId, events);
+    // What it said and read stays in the thread: the work the turn saved.
+    remember(input.threadId, [
+      {
+        id: said,
+        role: "assistant",
+        content: plan.text,
+        toolCalls: [
+          {
+            id: read,
+            type: "function",
+            function: {
+              name: "mcp__composio-hubspot__HUBSPOT_SEARCH_DEALS",
+              arguments: "{}",
+            },
+          },
+        ],
+      },
+      {
+        id: `result-${input.runId}`,
+        role: "tool",
+        toolCallId: read,
+        content: '{"deals":2}',
+      },
+    ]);
     return sse(events);
   }
   const messageId = `reply-${input.runId}`;
+  if (plan.kind === "endsUnheardOnStep") {
+    const toolCallId = `call-${input.runId}`;
+    const head = plan.text.slice(0, Math.floor(plan.text.length / 2));
+    // The run as it went on the server: what the Bot said, its step, and RUN_FINISHED.
+    record(input.threadId, [
+      started,
+      { type: "TEXT_MESSAGE_START", messageId, role: "assistant" },
+      { type: "TEXT_MESSAGE_CONTENT", messageId, delta: plan.text },
+      { type: "TEXT_MESSAGE_END", messageId },
+      {
+        type: "TOOL_CALL_START",
+        toolCallId,
+        toolCallName: plan.tool,
+        parentMessageId: messageId,
+      },
+      { type: "TOOL_CALL_ARGS", toolCallId, delta: "{}" },
+      { type: "TOOL_CALL_END", toolCallId },
+      { type: "RUN_FINISHED", threadId: input.threadId, runId: input.runId },
+    ]);
+    remember(input.threadId, [
+      {
+        id: messageId,
+        role: "assistant",
+        content: plan.text,
+        toolCalls: [
+          {
+            id: toolCallId,
+            type: "function",
+            function: { name: plan.tool, arguments: "{}" },
+          },
+        ],
+      },
+    ]);
+    endings.set(input.runId, {
+      threadId: input.threadId,
+      outcome: "succeeded",
+      endedAt: new Date().toISOString(),
+    });
+    // What reached this browser: the start, the first half of what the Bot said, and then nothing.
+    const heard = [
+      started,
+      { type: "TEXT_MESSAGE_START", messageId, role: "assistant" },
+      { type: "TEXT_MESSAGE_CONTENT", messageId, delta: head },
+    ];
+    return new NativeResponse(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(frames(heard)));
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  }
+  if (plan.kind === "endsUnheard") {
+    const cut = Math.floor(plan.text.length / 2);
+    const head = plan.text.slice(0, cut);
+    const said = plan.ends === "finished" ? plan.text : head;
+    // The run as it went on the server, recorded and stored whole.
+    record(input.threadId, [
+      started,
+      { type: "TEXT_MESSAGE_START", messageId, role: "assistant" },
+      { type: "TEXT_MESSAGE_CONTENT", messageId, delta: said },
+      { type: "TEXT_MESSAGE_END", messageId },
+      plan.ends === "finished"
+        ? { type: "RUN_FINISHED", threadId: input.threadId, runId: input.runId }
+        : {
+            type: "RUN_ERROR",
+            message: "Model connection dropped.",
+            code: "agent_error",
+          },
+    ]);
+    remember(input.threadId, [
+      { id: messageId, role: "assistant", content: said },
+    ]);
+    endings.set(input.runId, {
+      threadId: input.threadId,
+      outcome: plan.ends === "finished" ? "succeeded" : "failed",
+      endedAt: new Date().toISOString(),
+    });
+    // What reached this browser: the start, the first half of the reply, and then nothing.
+    const heard = [
+      started,
+      { type: "TEXT_MESSAGE_START", messageId, role: "assistant" },
+      { type: "TEXT_MESSAGE_CONTENT", messageId, delta: head },
+    ];
+    return new NativeResponse(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(frames(heard)));
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  }
   const reply = [
     { type: "TEXT_MESSAGE_START", messageId, role: "assistant" },
     { type: "TEXT_MESSAGE_CONTENT", messageId, delta: plan.text },
@@ -322,7 +609,9 @@ beforeAll(() => {
       }
       if (url.pathname.endsWith("/run")) {
         runAsked = true;
-        return run(RunAgentInputSchema.parse(await request().json()));
+        const input = RunAgentInputSchema.parse(await request().json());
+        runInputs.push(input);
+        return run(input);
       }
       /*
        * A stop, as the runtime carries it out: the runner closes what the run left open and ends it
@@ -357,6 +646,72 @@ beforeAll(() => {
         )
       )
         return NativeResponse.json({ sessions: [], nextCursor: null });
+      // Whether the conversation has a run going, as a quiet run asks: none, here.
+      if (
+        /^\/api\/v2\/organizations\/default\/conversations\/[^/]+\/join-tokens$/.test(
+          url.pathname,
+        )
+      )
+        return NativeResponse.json(
+          {
+            joinToken: "jt",
+            expiresAt: "2026-11-20T00:00:30.000Z",
+            threadId: channel.threadId,
+            runId: null,
+            realtime: { clientUrl: "ws://localhost/client", topic: "thread" },
+          },
+          { status: 201 },
+        );
+      /*
+       * How a run in this conversation ended (getConversationRun, api/openapi/conversations.yaml):
+       * the run with its outcome and when it ended, or the API's 404 for a run it keeps no ending of.
+       */
+      const asked = url.pathname.match(
+        /^\/api\/v2\/organizations\/default\/conversations\/([^/]+)\/runs\/([^/]+)$/,
+      );
+      if (asked) {
+        const conversation = [channel, other].find(
+          (row) => row.id === decodeURIComponent(asked[1] ?? ""),
+        );
+        const runId = decodeURIComponent(asked[2] ?? "");
+        const ending = endings.get(runId);
+        if (conversation && ending && ending.threadId === conversation.threadId)
+          return NativeResponse.json(
+            {
+              run: {
+                id: runId,
+                outcome: ending.outcome,
+                endedAt: ending.endedAt,
+              },
+            },
+            { headers: { "cache-control": "private, no-store" } },
+          );
+        return NativeResponse.json(
+          {
+            type: "https://open.bot/errors/conversation-run-not-found",
+            title: "Run not found.",
+            status: 404,
+            detail: "Couldn't find that run in this conversation.",
+            code: "CONVERSATION_RUN_NOT_FOUND",
+            category: "not_found",
+            retryable: false,
+          },
+          {
+            status: 404,
+            headers: { "content-type": "application/problem+json" },
+          },
+        );
+      }
+      // The turns the server refused in this conversation, newest first, on one page.
+      if (
+        /^\/api\/v2\/organizations\/default\/conversations\/[^/]+\/refused-turns$/.test(
+          url.pathname,
+        )
+      )
+        return NativeResponse.json({
+          refusedTurns: [...refusedTurns].reverse(),
+          nextCursor: null,
+        });
       const thread = url.pathname.match(/\/threads\/([^/]+)\/messages$/);
       if (thread)
         return NativeResponse.json({
@@ -375,9 +730,12 @@ afterEach(() => {
   cleanup();
   queryClient.clear();
   plans = [];
+  runInputs = [];
   recorded = new Map();
   stored = new Map();
   stopRequests = [];
+  endings = new Map();
+  refusedTurns = [];
   stalled = null;
   stepsRun = 0;
   botRead = "found";
@@ -385,7 +743,17 @@ afterEach(() => {
   botReads = 0;
   transport = "sse";
 });
+/*
+ * How soon the server is asked again about a run, at the scale of the 200 ms quiet period these tests
+ * watch with: the page asks about a run with no ending kept for about twenty seconds.
+ */
+const askedAgain = { ...askTimes };
+beforeAll(() => {
+  askTimes.retryMs = (UNANSWERED_RETRY_MS * 200) / QUIET_RUN_MS;
+  askTimes.endingRetryMs = (RUN_ENDING_RETRY_MS * 200) / QUIET_RUN_MS;
+});
 afterAll(() => {
+  Object.assign(askTimes, askedAgain);
   globalThis.fetch = originalFetch;
   GlobalRegistrator.unregister();
 });
@@ -487,6 +855,176 @@ test.each(["a reload", "coming back from another conversation"])(
   },
 );
 
+/*
+ * Found with the server killed and started again in the middle of a long turn: the backend ends that
+ * run "Runner connection dropped", and the conversation opened again said only that.
+ */
+test("a conversation whose server dropped its run says the Bot was interrupted, live and after a reload, with Continue", async () => {
+  plans = [{ kind: "fails", message: "Runner connection dropped" }];
+  const live = open();
+  await send(live, "Write the plan as six files");
+  const shown = await live.findByTestId("transcript-stopped");
+  // FOUND ON OPENBOT CLOUD, 2026-12-01: said to be the backend that stopped answering.
+  expect(within(shown).getByRole("alert").textContent).toBe(TURN_INTERRUPTED);
+  within(shown).getByRole("button", { name: "Continue" });
+  live.unmount();
+  const back = open();
+  await settled(back, "Write the plan as six files");
+  const restored = await back.findByTestId("transcript-stopped");
+  expect(within(restored).getByRole("alert").textContent).toBe(
+    TURN_INTERRUPTED,
+  );
+  within(restored).getByRole("button", { name: "Continue" });
+});
+
+/*
+ * FOUND ON OPENBOT CLOUD, 2026-12-01: a person whose turn was interrupted halfway through a week of
+ * meetings pressed Continue and asked whether it would pick up in the right place, with what it had
+ * already read. It does: the next run is sent the work the interrupted one saved.
+ */
+test("Continue after an interrupted turn sends the Bot what the turn already did, and the turn finishes", async () => {
+  plans = [
+    {
+      kind: "worksThenFails",
+      text: "Reading the first meeting.",
+      message: "Runner connection dropped",
+    },
+    { kind: "answers", text: "All five meetings are summarised." },
+  ];
+  const live = open();
+  await send(live, "Summarise last week's customer meetings");
+  const stopped = await live.findByTestId("transcript-stopped");
+  expect(within(stopped).getByRole("alert").textContent).toBe(TURN_INTERRUPTED);
+  // What it saved stays on screen.
+  await live.findAllByText("Reading the first meeting.");
+
+  const user = userEvent.setup({ document: live.container.ownerDocument });
+  await user.click(within(stopped).getByRole("button", { name: "Continue" }));
+  await live.findByText("All five meetings are summarised.");
+  expect(live.queryByTestId("transcript-stopped")).toBeNull();
+
+  const resumed = runInputs.at(-1);
+  const sent = JSON.stringify(resumed?.messages ?? []);
+  // The person's ask, the Bot's words, and the result it had already read, in front of it again.
+  expect(sent).toContain("Summarise last week's customer meetings");
+  expect(sent).toContain("Reading the first meeting.");
+  expect(sent).toContain('{\\"deals\\":2}');
+  expect(resumed?.messages.at(-1)).toMatchObject({ role: "user" });
+});
+
+/*
+ * FOUND IN A USER STUDY ON OPENBOT CLOUD, 2026-12-01: a turn was interrupted, the person tried to
+ * dismiss the notice, and it would not go. The notice had nothing to dismiss it with, and Escape did
+ * nothing. Dismissed, it stays dismissed for that turn: on a reload too, where the replay says again
+ * how the run ended. The next turn's notice is shown, and the person can still type to carry on.
+ */
+test.each(["Dismiss", "Escape"])(
+  "an interrupted turn's notice dismissed with %s stays dismissed after a reload, until the next turn",
+  async (how) => {
+    plans = [
+      {
+        kind: "worksThenFails",
+        text: "Reading the first meeting.",
+        message: "Runner connection dropped",
+      },
+      { kind: "fails", message: "Runner connection dropped" },
+    ];
+    const live = open();
+    const user = await send(live, "Summarise last week's customer meetings");
+    const shown = await live.findByTestId("transcript-stopped");
+    expect(within(shown).getByRole("alert").textContent).toBe(TURN_INTERRUPTED);
+    if (how === "Dismiss")
+      await user.click(within(shown).getByRole("button", { name: "Dismiss" }));
+    else {
+      within(shown).getByRole("button", { name: "Continue" }).focus();
+      await user.keyboard("{Escape}");
+    }
+    await waitFor(() =>
+      expect(live.queryByTestId("transcript-stopped")).toBeNull(),
+    );
+    // What it saved stays on screen.
+    // Said on the turn's line while it runs, and among its steps inside it.
+    await live.findAllByText("Reading the first meeting.");
+
+    live.unmount();
+    const back = open();
+    await settled(back, "Summarise last week's customer meetings");
+    // Said on the turn's line while it runs, and among its steps inside it.
+    await back.findAllByText("Reading the first meeting.");
+    // The replay says how the run ended again; the notice stays down.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(back.queryByTestId("transcript-stopped")).toBeNull();
+
+    // Typing carries on, and the next turn's notice is shown.
+    await send(back, "Please carry on");
+    const next = await back.findByTestId("transcript-stopped");
+    expect(within(next).getByRole("alert").textContent).toBe(TURN_INTERRUPTED);
+    within(next).getByRole("button", { name: "Continue" });
+    expect(JSON.stringify(runInputs.at(-1)?.messages ?? [])).toContain(
+      "Reading the first meeting.",
+    );
+  },
+);
+
+/*
+ * A Bot on a Claude plan whose engine went away part way through a reply: the server ends the turn
+ * "The connection to Claude dropped. Ask the Bot to carry on." It asks for the Bot to carry on, so
+ * the turn offers Continue, live and in a conversation opened again, as a turn cut off here does.
+ */
+test("a turn the server says to carry on offers Continue, live and after a reload", async () => {
+  const DROPPED = "The connection to Claude dropped. Ask the Bot to carry on.";
+  plans = [{ kind: "fails", message: DROPPED }];
+  const live = open();
+  await send(live, "Write the tide note for the harbour board");
+  const shown = await live.findByTestId("transcript-stopped");
+  expect(within(shown).getByRole("alert").textContent).toBe(DROPPED);
+  within(shown).getByRole("button", { name: "Continue" });
+  live.unmount();
+  const back = open();
+  await settled(back, "Write the tide note for the harbour board");
+  const restored = await back.findByTestId("transcript-stopped");
+  expect(within(restored).getByRole("alert").textContent).toBe(DROPPED);
+  within(restored).getByRole("button", { name: "Continue" });
+});
+
+/*
+ * FOUND BY THE AG-UI CONFORMANCE SUITE. A connected Bot's adapter streamed a tool call's start twice,
+ * the AG-UI client refused the stream, and the run ended in that client's own words, which the
+ * conversation showed word for word. The words are for whoever debugs it; the person is told what
+ * happened and how to go on.
+ */
+test("a run a connected Bot broke with a malformed stream says so plainly, live and after a reload, with Continue", async () => {
+  const RAW =
+    "Cannot send 'TOOL_CALL_START' event: A tool call with ID 'call_0f3' is already in progress. Complete it with 'TOOL_CALL_END' first.";
+  const warned: unknown[][] = [];
+  const warn = console.warn;
+  console.warn = (...said: unknown[]) => {
+    warned.push(said);
+  };
+  try {
+    plans = [{ kind: "fails", message: RAW }];
+    const live = open();
+    await send(live, "Chart our quarterly revenue");
+    const shown = await live.findByTestId("transcript-stopped");
+    expect(within(shown).getByRole("alert").textContent).toBe(UNREADABLE_REPLY);
+    within(shown).getByRole("button", { name: "Continue" });
+    expect(live.queryByText(/already in progress/)).toBeNull();
+    // Kept for whoever debugs it.
+    expect(warned.some((said) => said.includes(RAW))).toBe(true);
+
+    live.unmount();
+    const back = open();
+    await settled(back, "Chart our quarterly revenue");
+    const restored = await back.findByTestId("transcript-stopped");
+    expect(within(restored).getByRole("alert").textContent).toBe(
+      UNREADABLE_REPLY,
+    );
+    expect(back.queryByText(/already in progress/)).toBeNull();
+  } finally {
+    console.warn = warn;
+  }
+});
+
 test("a failure that a later run answered is not shown after a reload", async () => {
   plans = [
     { kind: "fails", message: REJECTED },
@@ -508,7 +1046,11 @@ test("a failure that a later run answered is not shown after a reload", async ()
   expect(back.queryByText(REJECTED)).toBeNull();
 });
 
-test("a run the person stopped is not shown as a failure, live or after a reload", async () => {
+/*
+ * A stop is said as a stop, quietly: a status, never an alert, as AI Studio says "You stopped this
+ * response" and Claude Code "Interrupted by user". Nothing said at all left a turn that just ended.
+ */
+test("a run the person stopped is said once as stopped, never as a failure, live and after a reload", async () => {
   plans = [{ kind: "stalls", text: "Reading your inbox" }];
   const live = open();
   const user = await send(live, "Summarise my inbox");
@@ -518,13 +1060,95 @@ test("a run the person stopped is not shown as a failure, live or after a reload
   await waitFor(() =>
     expect(live.queryByRole("button", { name: "Stop the Bot" })).toBeNull(),
   );
-  expect(live.queryByTestId("transcript-stopped")).toBeNull();
+  const said = await live.findByRole("group", { name: "How the turn ended" });
+  expect(said.getAttribute("data-ending")).toBe("stopped");
+  expect(within(said).queryByRole("alert")).toBeNull();
+  within(said).getByRole("status");
+  expect(live.getAllByTestId("transcript-stopped")).toHaveLength(1);
 
   live.unmount();
   const back = open();
   await settled(back, "Summarise my inbox");
   await back.findByText("Reading your inbox");
-  expect(back.queryByTestId("transcript-stopped")).toBeNull();
+  const again = await back.findByRole("group", { name: "How the turn ended" });
+  expect(again.getAttribute("data-ending")).toBe("stopped");
+  expect(within(again).queryByRole("alert")).toBeNull();
+  expect(back.getAllByTestId("transcript-stopped")).toHaveLength(1);
+});
+
+/*
+ * A USAGE LIMIT THAT SAYS WHEN IT RESETS: THE TURN GOES ON BY ITSELF THEN. As Claude Code says
+ * "Continuing automatically at 3:45pm" and goes on at the reset (code.claude.com/docs/en/
+ * interactive-mode, "Wait for a usage limit to reset"), the turn's notice says when, with Stop and no
+ * Carry on, live and after a reload; Stop takes the turn off the server's queue.
+ */
+const LIMITED = "You've hit your usage limit. It resets soon.";
+
+// A test that sets the clock gives it back.
+afterEach(() => setSystemTime());
+
+test("a turn stopped by a usage limit that says when it resets says when it goes on, with Stop and no Carry on, live and after a reload", async () => {
+  // The test's own clock, 1:00 PM in the zone it runs in: the turn goes on at 2:00 PM the same day,
+  // whatever the hour or zone it runs at.
+  const setAt = new Date(2026, 11, 15, 13, 0, 0).getTime();
+  setSystemTime(setAt);
+  const resumesAt = setAt + 60 * 60 * 1000;
+  const clock = clockAt(resumesAt, setAt);
+  plans = [{ kind: "limited", message: LIMITED, resumesAt }];
+  const live = open();
+  await send(live, "Summarise my inbox");
+  const said = await live.findByRole("group", { name: "How the turn ended" });
+  await waitFor(() => expect(said.getAttribute("data-ending")).toBe("resumes"));
+  expect(within(said).getByRole("status").textContent).toBe(
+    `Usage limit · continuing at ${clock}`,
+  );
+  expect(within(said).queryByRole("alert")).toBeNull();
+  within(said).getByRole("button", { name: "Stop" });
+  expect(within(said).queryByRole("button", { name: "Carry on" })).toBeNull();
+
+  live.unmount();
+  const back = open();
+  await settled(back, "Summarise my inbox");
+  const again = await back.findByRole("group", { name: "How the turn ended" });
+  await waitFor(() =>
+    expect(again.getAttribute("data-ending")).toBe("resumes"),
+  );
+  expect(within(again).getByRole("status").textContent).toBe(
+    `Usage limit · continuing at ${clock}`,
+  );
+  expect(within(again).queryByRole("button", { name: "Carry on" })).toBeNull();
+
+  // Stop: the server's stop for the thread, and the turn is said as stopped.
+  const user = userEvent.setup({ document: back.container.ownerDocument });
+  await user.click(within(again).getByRole("button", { name: "Stop" }));
+  await waitFor(() => expect(stopRequests).toEqual([channel.threadId]));
+  await waitFor(() =>
+    expect(
+      back
+        .getByRole("group", { name: "How the turn ended" })
+        .getAttribute("data-ending"),
+    ).toBe("stopped"),
+  );
+});
+
+test("a usage limit whose time to go on has passed is said as the limit it was", async () => {
+  const resumesAt = Date.now() + 1_500;
+  plans = [{ kind: "limited", message: LIMITED, resumesAt }];
+  const live = open();
+  await send(live, "Summarise my inbox");
+  const said = await live.findByRole("group", { name: "How the turn ended" });
+  await waitFor(() => expect(said.getAttribute("data-ending")).toBe("resumes"));
+  await waitFor(
+    () =>
+      expect(
+        live
+          .getByRole("group", { name: "How the turn ended" })
+          .getAttribute("data-ending"),
+      ).toBe("failed"),
+    { timeout: 5_000 },
+  );
+  expect(live.getByTestId("transcript-stopped").textContent).toBe(LIMITED);
+  expect(live.queryByRole("button", { name: "Stop" })).toBeNull();
 });
 
 const UNREACHABLE =
@@ -559,21 +1183,49 @@ test.each(["intelligence", "sse"] as const)(
   },
 );
 
+/*
+ * FOUND ON OPENBOT CLOUD, 2026-12-03 (Desktop 1.2.0-rc.5 connected to Cloud 1.2.9). A new
+ * conversation with a public Bot the runtime couldn't build: each run was answered 404 "Agent not
+ * found" while the Bot was still listed and read back, and the conversation said OpenBot couldn't
+ * reach its backend and to quit and reopen it. Only a backend that didn't answer is out of reach.
+ */
 test.each([
-  ["the back end cannot be reached at all", "unreachable", "found"],
-  ["the back end answers with a server error", "breaks", "breaks"],
-  ["the run is refused but the Bot is still theirs", "refused", "found"],
-  ["the run is refused and the Bot cannot be read", "refused", "breaks"],
+  [
+    "the back end cannot be reached at all",
+    "unreachable",
+    "found",
+    UNREACHABLE,
+  ],
+  [
+    "the back end answers with a server error",
+    "breaks",
+    "breaks",
+    RUN_NOT_STARTED,
+  ],
+  [
+    "the run is refused but the Bot is still theirs",
+    "refused",
+    "found",
+    BOT_CANNOT_RUN_MESSAGE_NOT_SENT,
+  ],
+  [
+    "the run is refused and the Bot cannot be read",
+    "refused",
+    "breaks",
+    RUN_NOT_STARTED,
+  ],
 ] as const)(
-  "a message that is not sent because %s still says the back end couldn't be reached",
-  async (_why, kind, read) => {
+  "a message that is not sent because %s says what happened",
+  async (_why, kind, read, sentence) => {
     transport = "intelligence";
     plans = [{ kind }];
     botRead = read;
     const live = open();
     await send(live, "Summarise my inbox");
     const shown = await live.findByTestId("transcript-stopped");
-    expect(shown.textContent).toBe(UNREACHABLE);
+    expect(shown.textContent).toBe(sentence);
+    if (kind !== "unreachable")
+      expect(live.queryByText(/couldn't reach|quit and reopen/)).toBeNull();
   },
 );
 
@@ -614,9 +1266,10 @@ test("a turn that failed after it had done some work keeps its message sent, and
   ];
   const live = open();
   await send(live, "Find all HubSpot deals at S1 and later");
-  expect((await live.findByTestId("transcript-stopped")).textContent).toBe(
-    FAILED,
-  );
+  const stopped = await live.findByTestId("transcript-stopped");
+  expect(within(stopped).getByRole("alert").textContent).toBe(FAILED);
+  // It asks for the Bot to carry on, so the turn offers that with one press.
+  within(stopped).getByRole("button", { name: "Continue" });
   await waitFor(() =>
     expect(live.queryByRole("button", { name: "Stop the Bot" })).toBeNull(),
   );
@@ -627,6 +1280,272 @@ test("a turn that failed after it had done some work keeps its message sent, and
   ).toHaveLength(1);
 });
 
+/*
+ * FOUND ON A CLOUD 1.2.0-rc.1 DOGFOOD. A Bot's connection to its model was cut part way, and the run
+ * ended with the fetch's own words, which the conversation showed in red: no sentence saying the
+ * turn ended, no Continue. Sent again, the next turn was cut before it did anything, and the words
+ * were put back in the box as if the message had never gone.
+ */
+const SOCKET_CLOSED =
+  "ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()";
+
+test("a turn whose connection is cut never shows the raw words: it says the Bot stopped, keeps the message sent, and Continue finishes it", async () => {
+  plans = [
+    { kind: "fails", message: SOCKET_CLOSED },
+    { kind: "answers", text: "Both pages say the app is free." },
+  ];
+  const live = open();
+  await send(live, "Compare the home page and the pricing page");
+  const stopped = await live.findByTestId("transcript-stopped");
+  // The Bot's connection, not OpenBot's backend, which was answering all along.
+  expect(within(stopped).getByRole("alert").textContent).toBe(
+    CONNECTION_CUT_OFF,
+  );
+  expect(live.queryByText(/ECONNRESET|socket connection/)).toBeNull();
+  await waitFor(() =>
+    expect(live.queryByRole("button", { name: "Stop the Bot" })).toBeNull(),
+  );
+  // The message went: it is not handed back to send again.
+  expect(typed(live)).toBe("");
+  expect(
+    live.getAllByText("Compare the home page and the pricing page"),
+  ).toHaveLength(1);
+
+  const user = userEvent.setup({ document: live.container.ownerDocument });
+  await user.click(within(stopped).getByRole("button", { name: "Continue" }));
+  await live.findByText("Both pages say the app is free.");
+  expect(live.queryByTestId("transcript-stopped")).toBeNull();
+});
+
+test("a turn the server says to carry on keeps its message sent, even before it did anything", async () => {
+  const DROPPED = "The connection to Claude dropped. Ask the Bot to carry on.";
+  plans = [{ kind: "fails", message: DROPPED }];
+  const live = open();
+  await send(live, "Compare the home page and the pricing page");
+  const stopped = await live.findByTestId("transcript-stopped");
+  expect(within(stopped).getByRole("alert").textContent).toBe(DROPPED);
+  within(stopped).getByRole("button", { name: "Continue" });
+  await waitFor(() =>
+    expect(live.queryByRole("button", { name: "Stop the Bot" })).toBeNull(),
+  );
+  expect(typed(live)).toBe("");
+});
+
+/*
+ * FOUND ON THE PER-TEAM MODELS END-TO-END RUN. A later turn the server refused (the Bot's model
+ * isn't one the person's teams allow) put its words back in the box with Send ready, under a notice
+ * saying an admin has to change the team's models; sent again, it was refused again. The same
+ * refusal on a conversation's first message leaves the box empty, its message sent. Now a later
+ * turn does too.
+ */
+test("a turn the server refused for the person keeps its message sent, and the box stays empty, as on a first message", async () => {
+  const MODEL_REFUSED =
+    "This Bot uses GPT-4.1, which your team's models don't include. Ask an admin to change your team's models.";
+  transport = "intelligence";
+  stored.set(channel.threadId, [
+    {
+      id: "asked",
+      role: "user",
+      content: "Name one primary colour, one word only.",
+    },
+    { id: "answered", role: "assistant", content: "Red" },
+  ]);
+  const live = open();
+  await settled(live, "Red");
+
+  plans = [{ kind: "forbidden", detail: MODEL_REFUSED }];
+  await send(live, "Name one more primary colour, one word only.");
+  const stopped = await live.findByTestId("transcript-stopped");
+  expect(within(stopped).getByRole("alert").textContent).toBe(MODEL_REFUSED);
+  await waitFor(() =>
+    expect(live.queryByRole("button", { name: "Stop the Bot" })).toBeNull(),
+  );
+  // Not handed back to be refused again: the box is empty, the message shown once, where it was sent.
+  expect(typed(live)).toBe("");
+  expect(
+    live.getAllByText("Name one more primary colour, one word only."),
+  ).toHaveLength(1);
+});
+
+test("two turns refused in a row each keep their own notice, under their own message", async () => {
+  const MODEL_REFUSED =
+    "This Bot uses GPT-4.1, which your team's models don't include. Ask an admin to change your team's models.";
+  transport = "intelligence";
+  stored.set(channel.threadId, [
+    {
+      id: "asked",
+      role: "user",
+      content: "Name one primary colour, one word only.",
+    },
+    { id: "answered", role: "assistant", content: "Red" },
+  ]);
+  const live = open();
+  await settled(live, "Red");
+
+  plans = [{ kind: "forbidden", detail: MODEL_REFUSED }];
+  await send(live, "Say goodbye in one word.");
+  await live.findByTestId("transcript-stopped");
+  await waitFor(() =>
+    expect(live.queryByRole("button", { name: "Stop the Bot" })).toBeNull(),
+  );
+
+  // The first turn is over: its message stays sent and the box is empty again.
+  await waitFor(() => expect(typed(live)).toBe(""));
+
+  plans = [{ kind: "forbidden", detail: MODEL_REFUSED }];
+  const user = userEvent.setup({ document: live.container.ownerDocument });
+  await user.type(
+    await live.findByRole("textbox", { name: "Message" }),
+    "And once more, one word.",
+  );
+  await user.click(await live.findByRole("button", { name: "Send message" }));
+  // The second refusal adds its notice; the first one's stays. One drew, the second's, before.
+  await waitFor(() =>
+    expect(live.getAllByTestId("transcript-stopped")).toHaveLength(2),
+  );
+  // Each under its own message: the message's row holds its notice.
+  for (const words of [
+    "Say goodbye in one word.",
+    "And once more, one word.",
+  ]) {
+    const row = live
+      .getByText(words)
+      .closest("[data-slot=message-scroller-item]") as HTMLElement;
+    expect(within(row).getByTestId("transcript-stopped").textContent).toBe(
+      MODEL_REFUSED,
+    );
+  }
+  // The server's record, read again after each live refusal, adds nothing twice.
+  await waitFor(() => expect(refusedTurns).toHaveLength(2));
+  await new Promise((settle) => setTimeout(settle, 50));
+  expect(live.getAllByTestId("transcript-stopped")).toHaveLength(2);
+  expect(live.getAllByText("Say goodbye in one word.")).toHaveLength(1);
+
+  // Reloaded: a fresh page and query cache, the thread holding none of it. The server's record
+  // puts both messages back where they were sent, each with its notice under it.
+  cleanup();
+  queryClient.clear();
+  const back = open();
+  await back.findByText("Red");
+  await waitFor(() =>
+    expect(back.getAllByTestId("transcript-stopped")).toHaveLength(2),
+  );
+  const rows = back
+    .getAllByText(
+      /^(Name one primary colour, one word only\.|Red|Say goodbye in one word\.|And once more, one word\.)$/,
+    )
+    .map((node) => node.textContent);
+  expect(rows).toEqual([
+    "Name one primary colour, one word only.",
+    "Red",
+    "Say goodbye in one word.",
+    "And once more, one word.",
+  ]);
+  for (const words of [
+    "Say goodbye in one word.",
+    "And once more, one word.",
+  ]) {
+    const row = back
+      .getByText(words)
+      .closest("[data-slot=message-scroller-item]") as HTMLElement;
+    expect(within(row).getByTestId("transcript-stopped").textContent).toBe(
+      MODEL_REFUSED,
+    );
+  }
+});
+
+/*
+ * FOUND IN TESTING. A Bot whose engine had stopped said so under the message, as the turn's last
+ * line. With the engine back the next message was answered, and that line went with the turn it
+ * belonged to: the message the engine never answered sat in the conversation with nothing under it,
+ * then and after every reload. The server keeps such a turn as a refused one, and the run's RUN_ERROR
+ * says so (BOT_ENGINE_UNAVAILABLE), so it stays under its message like any refusal.
+ */
+test("a turn refused because the Bot's engine isn't answering keeps its notice under its message, through the next turn and after a reload", async () => {
+  const ENGINE_DOWN =
+    "Tide Table Clerk can't run because OpenBot's LangGraph engine isn't answering. Try again in a moment, or ask an admin to check that it's running.";
+  const ASKED = "What is a spring tide, in one sentence?";
+  const AGAIN = "And again: what is a spring tide?";
+  const ANSWER = "A spring tide is an unusually large tide. Fair winds!";
+  const noticeUnder = (view: ReturnType<typeof open>, words: string) =>
+    within(
+      view
+        .getByText(words)
+        .closest("[data-slot=message-scroller-item]") as HTMLElement,
+    ).queryByTestId("transcript-stopped");
+
+  plans = [
+    { kind: "engineRefused", message: ENGINE_DOWN },
+    { kind: "answers", text: ANSWER },
+  ];
+  const live = open();
+  await send(live, ASKED);
+  await waitFor(() =>
+    expect(noticeUnder(live, ASKED)?.textContent).toBe(ENGINE_DOWN),
+  );
+  await waitFor(() =>
+    expect(live.queryByRole("button", { name: "Stop the Bot" })).toBeNull(),
+  );
+  // Refused, not failed: the message stays sent and the box is empty, as for any refusal.
+  await waitFor(() => expect(typed(live)).toBe(""));
+
+  // The server's record, read again after the live refusal, is in before the next turn.
+  await waitFor(() => expect(refusedTurns).toHaveLength(1));
+  await new Promise((settle) => setTimeout(settle, 50));
+
+  // The next turn is answered, and the refused one keeps its notice. Typed into the empty box.
+  const user = userEvent.setup({ document: live.container.ownerDocument });
+  await user.type(await live.findByRole("textbox", { name: "Message" }), AGAIN);
+  await user.click(await live.findByRole("button", { name: "Send message" }));
+  await live.findByText(ANSWER);
+  expect(noticeUnder(live, ASKED)?.textContent).toBe(ENGINE_DOWN);
+  expect(live.getAllByTestId("transcript-stopped")).toHaveLength(1);
+
+  // Reloaded: it comes back where it was, once.
+  cleanup();
+  queryClient.clear();
+  const back = open();
+  await settled(back, ANSWER);
+  await waitFor(() =>
+    expect(noticeUnder(back, ASKED)?.textContent).toBe(ENGINE_DOWN),
+  );
+  expect(back.getAllByTestId("transcript-stopped")).toHaveLength(1);
+  expect(back.getAllByText(ASKED)).toHaveLength(1);
+});
+
+/*
+ * The same refusal as the conversation's last turn, reloaded: drawn under its message from the
+ * server's record, and not a second time as how the last run ended.
+ */
+test("a conversation whose last turn the engine refused shows the notice once after a reload, under its message", async () => {
+  const ENGINE_DOWN =
+    "Tide Table Clerk can't run because OpenBot's LangGraph engine isn't answering. Try again in a moment, or ask an admin to check that it's running.";
+  const ASKED = "What is a neap tide, in one sentence?";
+  plans = [{ kind: "engineRefused", message: ENGINE_DOWN }];
+  const live = open();
+  await send(live, ASKED);
+  await live.findByTestId("transcript-stopped");
+  await waitFor(() =>
+    expect(live.queryByRole("button", { name: "Stop the Bot" })).toBeNull(),
+  );
+
+  cleanup();
+  queryClient.clear();
+  const back = open();
+  await settled(back, ASKED);
+  // The replay has to be all the way in before a second notice could be drawn from it.
+  await waitFor(() =>
+    expect(back.getAllByTestId("transcript-stopped")).toHaveLength(1),
+  );
+  await new Promise((settle) => setTimeout(settle, 100));
+  const shown = back.getAllByTestId("transcript-stopped");
+  expect(shown).toHaveLength(1);
+  expect(
+    (shown[0] as HTMLElement).closest("[data-slot=message-scroller-item]")
+      ?.textContent,
+  ).toContain(ASKED);
+});
+
 test("a turn that failed before it did anything hands the words back to send again", async () => {
   plans = [{ kind: "fails", message: REJECTED }];
   const live = open();
@@ -634,6 +1553,220 @@ test("a turn that failed before it did anything hands the words back to send aga
   await live.findByTestId("transcript-stopped");
   await waitFor(() => expect(typed(live)).toBe("Summarise my inbox"));
 });
+
+/*
+ * FOUND ON A PERSON'S 1.1.2 DESKTOP. The server stopped and started again in the middle of a long
+ * turn of file saves. The run that would have carried the last save's result back was never made,
+ * and its failure was dropped as if the person had pressed Stop: the turn ended with nothing said.
+ */
+test("a turn whose backend stops answering after a browser step says so, and offers to carry on", async () => {
+  plans = [
+    { kind: "calls", tool: STEP },
+    { kind: "unreachable" },
+    { kind: "answers", text: "Picking up where I stopped." },
+  ];
+  const live = open();
+  await send(live, "Write the plan as six files");
+  const shown = await live.findByTestId("transcript-stopped");
+  expect(within(shown).getByRole("alert").textContent).toBe(TURN_CUT_OFF);
+  expect(stepsRun).toBe(1);
+  await waitFor(() =>
+    expect(live.queryByRole("button", { name: "Stop the Bot" })).toBeNull(),
+  );
+  // The message went and the Bot worked on it, so it is not handed back to send again.
+  expect(typed(live)).toBe("");
+  const user = userEvent.setup({ document: live.container.ownerDocument });
+  await user.click(within(shown).getByRole("button", { name: "Continue" }));
+  await live.findByText("Picking up where I stopped.");
+  await waitFor(() =>
+    expect(live.queryByTestId("transcript-stopped")).toBeNull(),
+  );
+});
+
+/*
+ * Found on WebKit with the server killed right after the browser sent the run carrying a save's
+ * result: nothing of that run ever came, the watch was still resting from the run before, and the
+ * server's "no run going" read as the step still being taken. "Thinking" for good, with Stop up.
+ */
+test("a run started after a browser step that never answers ends the turn once the server has no run", async () => {
+  const period = quietRunPeriod.ms;
+  quietRunPeriod.ms = 200;
+  try {
+    plans = [{ kind: "calls", tool: STEP }, { kind: "silent" }];
+    const live = open();
+    await send(live, "Write the plan as six files");
+    const shown = await live.findByTestId(
+      "transcript-stopped",
+      {},
+      // The quiet period, and then the stored thread read back (up to five and a half seconds).
+      { timeout: 15_000 },
+    );
+    expect(within(shown).getByRole("alert").textContent).toBe(
+      RUN_ENDED_UNHEARD,
+    );
+    within(shown).getByRole("button", { name: "Continue" });
+    await waitFor(() =>
+      expect(live.queryByRole("button", { name: "Stop the Bot" })).toBeNull(),
+    );
+  } finally {
+    quietRunPeriod.ms = period;
+  }
+}, 20_000);
+
+/*
+ * FOUND ON OPENBOT CLOUD, in a phone's web view, at the highest reasoning level. A long answer
+ * finished on the server, and its last events never reached the phone, which slept through them.
+ * Awake again, the server said the conversation had no run going, and the turn ended "The Bot
+ * stopped before it finished" with Continue, under the whole answer read back from the thread. The
+ * server keeps how each run ended, and is asked: a run that finished is shown finished.
+ */
+test("a run that finished on the server while this browser heard only its start ends with the whole reply and no notice", async () => {
+  const period = quietRunPeriod.ms;
+  quietRunPeriod.ms = 200;
+  try {
+    const WHOLE =
+      "Here is the plan in full: the market, the three options, and the one I recommend.";
+    plans = [{ kind: "endsUnheard", text: WHOLE, ends: "finished" }];
+    const live = open();
+    await send(live, "Think hard about the launch plan");
+    await live.findByText(WHOLE, {}, { timeout: 15_000 });
+    await waitFor(
+      () =>
+        expect(live.queryByRole("button", { name: "Stop the Bot" })).toBeNull(),
+      { timeout: 15_000 },
+    );
+    expect(live.queryByTestId("transcript-stopped")).toBeNull();
+    expect(live.queryByText(RUN_ENDED_UNHEARD)).toBeNull();
+    expect(live.queryByRole("button", { name: "Continue" })).toBeNull();
+    // The message was answered, so it is not handed back to send again.
+    expect(typed(live)).toBe("");
+  } finally {
+    quietRunPeriod.ms = period;
+  }
+}, 20_000);
+
+/*
+ * FOUND ON OPENBOT CLOUD, in a phone's web view, on a long task at the highest reasoning level. The
+ * Bot said it would finish the report and asked for a command on its computer, and its run finished
+ * on the server, handing this browser the command. The phone was not listening, so the command never
+ * ran, and the turn ended "The Bot stopped before it finished". Continue brought a run that ended on
+ * the next command the same way, three times in one conversation.
+ */
+test("a run that finished on a step this browser never heard carries on, and the step is taken", async () => {
+  const period = quietRunPeriod.ms;
+  quietRunPeriod.ms = 200;
+  try {
+    const SAID =
+      "I'll finish the report and put the derivations and numerical checks in the attached PDF.";
+    const DONE = "The report is finished, with the derivations in the PDF.";
+    plans = [
+      { kind: "endsUnheardOnStep", text: SAID, tool: STEP },
+      { kind: "calls", tool: STEP },
+      { kind: "answers", text: DONE },
+    ];
+    const live = open();
+    await send(live, "Please carry on where you stopped.");
+    await live.findByText(DONE, {}, { timeout: 15_000 });
+    await waitFor(
+      () =>
+        expect(live.queryByRole("button", { name: "Stop the Bot" })).toBeNull(),
+      { timeout: 15_000 },
+    );
+    // The turn went on by itself: no notice, no Continue, and the step was taken here once.
+    expect(live.queryByTestId("transcript-stopped")).toBeNull();
+    expect(live.queryByText(RUN_ENDED_UNHEARD)).toBeNull();
+    expect(live.queryByRole("button", { name: "Continue" })).toBeNull();
+    expect(stepsRun).toBe(1);
+    expect(runInputs).toHaveLength(3);
+    // The Bot was told the step it asked for was never taken, beside the step, and asked again.
+    const first = runInputs[0]?.runId;
+    const toldNotRun = runInputs[1]?.messages.find(
+      (message) =>
+        message.role === "tool" && message.toolCallId === `call-${first}`,
+    );
+    expect(toldNotRun?.content).toContain("no result came back for this call");
+    // And the person's message is not sent twice.
+    expect(
+      runInputs[1]?.messages.filter(
+        (message) =>
+          message.role === "user" &&
+          message.content === "Please carry on where you stopped.",
+      ),
+    ).toHaveLength(1);
+    expect(typed(live)).toBe("");
+  } finally {
+    quietRunPeriod.ms = period;
+  }
+}, 30_000);
+
+test("a second step a turn never heard keeps the notice and its Continue, rather than carrying on again", async () => {
+  const period = quietRunPeriod.ms;
+  quietRunPeriod.ms = 200;
+  try {
+    plans = [
+      { kind: "endsUnheardOnStep", text: "Building the PDF now.", tool: STEP },
+      {
+        kind: "endsUnheardOnStep",
+        text: "Trying the PDF build again.",
+        tool: STEP,
+      },
+    ];
+    const live = open();
+    await send(live, "Build the report");
+    const shown = await live.findByTestId(
+      "transcript-stopped",
+      {},
+      { timeout: 25_000 },
+    );
+    expect(within(shown).getByRole("alert").textContent).toBe(
+      RUN_ENDED_UNHEARD,
+    );
+    within(shown).getByRole("button", { name: "Continue" });
+    expect(runInputs).toHaveLength(2);
+    expect(stepsRun).toBe(0);
+  } finally {
+    quietRunPeriod.ms = period;
+  }
+}, 30_000);
+
+/*
+ * The run failed on the server while this browser heard only its start; the thread kept its RUN_ERROR.
+ * Read back, the turn says why in the run's own words, as it would have had it heard them, not "The
+ * Bot stopped before it finished" (found through a wedged port forward: a reload showed the model
+ * provider's refusal while the live turn said only that the Bot had stopped). And like a failure it
+ * heard, it offers no Continue: that is for a turn cut off part way, not one the Bot said failed.
+ */
+test("a run that failed on the server while this browser heard only its start says why in its own words, as a failure it heard would", async () => {
+  const period = quietRunPeriod.ms;
+  quietRunPeriod.ms = 200;
+  try {
+    plans = [
+      {
+        kind: "endsUnheard",
+        text: "Here is the plan in full: the market, the three options, and the one I recommend.",
+        ends: "fails",
+      },
+    ];
+    const live = open();
+    await send(live, "Think hard about the launch plan");
+    const shown = await live.findByTestId(
+      "transcript-stopped",
+      {},
+      { timeout: 15_000 },
+    );
+    expect(within(shown).getByRole("alert").textContent).toBe(
+      "Model connection dropped.",
+    );
+    expect(
+      within(shown).queryByRole("button", { name: "Continue" }),
+    ).toBeNull();
+    await waitFor(() =>
+      expect(live.queryByRole("button", { name: "Stop the Bot" })).toBeNull(),
+    );
+  } finally {
+    quietRunPeriod.ms = period;
+  }
+}, 20_000);
 
 test("a turn that fails in a run after its browser steps says so, as one that fails at once does", async () => {
   // The Bot works through browser steps, each answered here and sent back in a run of its own, and

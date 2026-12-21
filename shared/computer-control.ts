@@ -10,7 +10,25 @@ export type HandoffSource =
   | "model"
   | "cloudflare"
   | "visible-challenge"
-  | "manual";
+  | "manual"
+  | "passkey";
+/**
+ * The page asked for a passkey while a request was open (`navigator.credentials.get` or `.create` with a public key).
+ * A passkey kept on the person's own device, in their password manager or their phone, can't be used in a Bot's
+ * computer, so they sign in another way on the page.
+ */
+export type PasskeyAsk = {
+  /** The site that asked, such as accounts.google.com. */
+  host: string;
+  askedAt: string;
+};
+/**
+ * Why a request the computer raised for a passkey is open, as the person reads it after "The Bot needs you." and as
+ * the Bot is told it in the challenge. Take control works on that page: the passkey window Chromium would open is held
+ * back, so the page's own "Try another way" takes the click.
+ */
+export const PASSKEY_REASON =
+  "This page is asking for a passkey. A passkey on your own device can't be used in the Bot's computer, so take control and choose Try another way on the page to sign in with a password or a code.";
 export type HandoffRequest = {
   id: string;
   toolCallId?: string;
@@ -32,6 +50,8 @@ export type HandoffRequest = {
    * request may reopen that page. A stop or reset clears it, and so does the help TTL running out.
    */
   keepsPage?: boolean;
+  /** Set when the page asked for a passkey while this request was open. See `PasskeyAsk`. */
+  passkey?: PasskeyAsk;
 };
 export type SecretEnding = {
   id: string;
@@ -83,7 +103,7 @@ export type ControlRequestInput = {
   by?: string;
 };
 export type BrowserChallenge = {
-  kind: "cloudflare" | "visible-challenge";
+  kind: "cloudflare" | "visible-challenge" | "passkey";
   reason: string;
   requestId: string;
 };
@@ -94,10 +114,10 @@ export type BrowserChallenge = {
  *
  * WITHOUT A CLICK. All three used to say to click the field first. A click on a password field is a
  * credential typed on a website to the approval gate (`safetyRequirement` in
- * `server/src/approvals/policy.ts`), which hands that step to the person: a Bot that did as it was told
+ * the server), which hands that step to the person: a Bot that did as it was told
  * handed the whole browser over on the click and never reached the masked box. The box needs no click.
  * The value goes into the field the ref names, which the computer clicks and fills itself when the
- * person sends it (`/human/secret` in `agent-computer/src/index.ts`). The gate is right to hand a
+ * person sends it (`/human/secret` in the computer). The gate is right to hand a
  * Bot's own click there to the person, so the words changed, not the rule.
  */
 export const SECRET_FIELD_BY_REF =

@@ -40,7 +40,6 @@ export type Harness = {
   webSummary: string | null;
   /** The directory a release builds `openbot-<directory>` from, not the id. Null when none. */
   image: string | null;
-  /** False for external-only identities whose local source is retired. */
   localInstall?: boolean;
   port: number | null;
   healthPath: string | null;
@@ -53,9 +52,11 @@ export type Harness = {
    * Whether the web create API can actually make this row work. A row it can't would make a Bot
    * that appears, accepts a grant, and answers nothing, so the dialog leaves it out.
    *
-   * True for every row today. Mastra was the last to arrive: the server reaches it through the
-   * `@ag-ui/mastra` bridge, and a create that names it is now proved against Mastra's own API and
-   * saved as a Mastra Bot. See {@link reachedThroughMastra}.
+   * True for every row but the OpenAI Agents SDK's, which names no image and stays only as a
+   * framework the API accepts for an agent somebody runs themselves. Mastra was the last to
+   * arrive: the server reaches it through the `@ag-ui/mastra` bridge, and a create that names it
+   * is now proved against Mastra's own API and saved as a Mastra Bot. See
+   * {@link reachedThroughMastra}.
    */
   webCreate: boolean;
 };
@@ -208,7 +209,7 @@ export function declaredHarness(id: unknown): Harness | undefined {
 /**
  * The harness an image reference runs, by the directory a release builds it from:
  * `ghcr.io/copilotkit/openbot-agent-langgraph-agui@sha256:…` is LangChain. Undefined for
- * an image the catalogue does not recognize. Retired local images remain recognizable for historical Bot labels.
+ * an image OpenBot does not publish.
  */
 export function harnessForImage(reference: string): Harness | undefined {
   const name = /(?:^|\/)(?:openbot-)?(agent-[a-z0-9-]+)(?::|@|$)/.exec(

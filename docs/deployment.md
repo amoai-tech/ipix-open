@@ -1,7 +1,7 @@
 # Deployment
 
-OpenBot ships as one container. It carries the app, the API that serves it, and the browser the Bots
-drive, and it can carry its own PostgreSQL as well. It does what it does on a laptop.
+OpenBot ships as one container. It carries the app, the API that serves it, the engine new Bots run
+on, and the browser the Bots drive, and it can carry its own PostgreSQL as well. It does what it does on a laptop.
 
 ```sh
 # Every release publishes this image, so a deployment needs no clone and no build.
@@ -35,9 +35,10 @@ signature. The signatures are not recorded in a public transparency log, which i
 
 ## What is in the image, and what is not
 
-**In it:** the built app, the API, and Chromium. One port, 3001. The browser listens on 4100 inside
-the container and is deliberately not published: it holds real logins and its only caller is the
-process beside it.
+**In it:** the built app, the API, the TypeScript LangGraph engine new Bots run on
+(`agent-langgraph-ts`), and Chromium. One port, 3001. The browser listens on 4100 inside the
+container and is deliberately not published: it holds real logins and its only caller is the
+process beside it. The engine listens on 4215 on the container's loopback only, for the same reason.
 
 **PostgreSQL, if you ask for it.** `EMBEDDED_POSTGRES=on` starts one inside the container, creates
 the database and the `vector` extension the first time, and runs the migrations on every start. It
@@ -112,12 +113,14 @@ and the fix would not be available.
 | Variable | |
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL where this role can create the `vector` extension. Not needed with `EMBEDDED_POSTGRES=on` |
-| an identity provider | `GOOGLE_OAUTH_*`, `MICROSOFT_OAUTH_*` or `OKTA_OAUTH_*`, with `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET` and `INITIAL_ADMIN_EMAILS`. See the README |
+| an identity provider | `GOOGLE_OAUTH_*`, `MICROSOFT_OAUTH_*`, `OKTA_OAUTH_*` or `APPLE_OAUTH_*`, with `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET` and `INITIAL_ADMIN_EMAILS`. See the README |
 | `EMBEDDED_POSTGRES` | `on` to run the database inside the container. Off by default |
 | `KEY_ENCRYPTION_KEY` | base64 32 bytes. `openssl rand -base64 32`. The example key is refused in production |
 | `INTELLIGENCE_API_URL`, `INTELLIGENCE_GATEWAY_WS_URL`, `CPK_INTELLIGENCE_API_KEY` | CopilotKit Intelligence. A free plan is available and it can be self-hosted. The older `INTELLIGENCE_API_KEY` is still read |
 | `COPILOTKIT_LICENSE_TOKEN` | optional. Managed Intelligence issues none; set it for a self-hosted Intelligence, which needs the same license on its own deployment too |
 | a model key | `OPENAI_API_KEY`, or the provider you configured |
+| `EMBEDDED_ENGINE` | `off` to run no engine in the container. On by default. See below |
+| `EMBEDDED_COMPUTER` | `off` to run no browser in the container, so the server reaches a computer elsewhere through `AGENT_COMPUTER_URL` or a supervisor. On by default |
 
 **A license, or a key Intelligence accepts, is required.** The server checks before it starts. With
 `COPILOTKIT_LICENSE_TOKEN` set, the license must be valid and current; one that is not refuses to
@@ -136,13 +139,23 @@ against a host that is not there. Set it, with `MANAGED_AGENT_TOKEN`, only when 
 reachable from this container. Unset it if your `.env` still has the laptop default
 `http://127.0.0.1:4201/`.
 
-`LANGGRAPH_TS_AG_UI_URL` is the same for the TypeScript LangGraph engine (`agent-langgraph-ts`),
-which new Bots run on: the image does not carry it either. Set it, with `MANAGED_AGENT_TOKEN`, only
-when that engine is reachable from this container; unset, new Bots run on the built-in engine.
+**The TypeScript LangGraph engine runs inside the container.** New Bots run on
+`agent-langgraph-ts`, and the image runs it beside the server with nothing to set: it generates the
+tokens the two share (`MANAGED_AGENT_TOKEN`, `MODEL_GATEWAY_TOKEN`, `AGENT_TOOL_TOKEN`) when you have
+not set them, tells the server where the engine is, and the engine reaches the model through the
+server's model gateway, so no provider key sits in it. If the engine stops, it is started again, and
+until it answers a person asking a Bot is told the engine isn't answering. A value you set yourself
+is kept, `LANGGRAPH_TS_AG_UI_URL` included.
+
+To run the engine elsewhere instead (its image is `ghcr.io/copilotkit/openbot-agent-langgraph-ts`),
+set `EMBEDDED_ENGINE=off`, `LANGGRAPH_TS_AG_UI_URL` to its address, and `MANAGED_AGENT_TOKEN` and
+`MODEL_GATEWAY_TOKEN` on both. Without an engine the server refuses new Bots, with a sentence telling
+the person to ask an admin, and logs why; it does not run them on its built-in agent instead. To put
+every Bot on the built-in agent, set `OPENBOT_DEFAULT_BOT_ENGINE=built-in`.
 
 **Authentication is required.** With no identity provider configured, the deployment refuses to start,
 because a public URL where every visitor is an administrator fails silently: it looks like it works.
-Configure Google, Microsoft or Okta, or set `OPENBOT_SINGLE_USER=true` to say you meant an open
+Configure Google, Microsoft, Okta or Apple, or set `OPENBOT_SINGLE_USER=true` to say you meant an open
 deployment. `NODE_ENV` does not affect this.
 
 That flag does not cover a public address. `OPENBOT_SINGLE_USER=true` alongside an
@@ -157,6 +170,57 @@ put a sign-in provider in front of it.
 secure context, which removes a set of browser APIs that are present on `http://localhost` and so
 never missing on a laptop. The app does not depend on any of them, but sign-in cookies still want
 `Secure`, and every platform below terminates TLS for you.
+
+## Updating OpenBot
+
+An OpenBot your company runs tells its admins when a newer release is out. Admin's overview and
+Admin → Managed updates name the release it runs and the newest one, link that release's notes and
+these steps, and the Admin tab in Settings carries a small mark. When CopilotKit has said the release
+it runs has a security problem, the notice says so in the warning color. Only admins see it, and only
+on a release build. Where [managed upgrades](managed-upgrades.md) are set up, the notice says the
+release is installed in the maintenance window, and there is nothing to do here.
+`OPENBOT_UPDATE_CHECK=off` turns the check off; [Checking for a newer
+OpenBot](configuration.md#checking-for-a-newer-openbot) says what it reads and sends.
+
+A release upgrades from any release of the last 12 months. The server migrates its own database as
+it starts (below), and the release before keeps working on what the new one leaves, so a rolling
+update needs no downtime. Back the database up first all the same: a migration can't be undone by
+going back to an older image.
+
+**With Helm.** Upgrade the release to the new chart, keeping the values you installed with. For the
+`openbot-bundle` chart:
+
+```sh
+version=1.2.18   # the release the notice names
+helm upgrade openbot "https://github.com/CopilotKit/OpenBot/releases/download/v$version/openbot-bundle-$version.tgz" \
+  --namespace openbot --reuse-values --timeout 15m
+```
+
+For the `openbot` chart, the archive is `openbot-$version.tgz`. Read the chart's guide for the
+release first (`helm show readme` on the new chart), which says what an upgrade from an older chart
+needs. [Kubernetes release promotion](kubernetes-upgrades.md) does the same through
+`bun scripts/update.ts kubernetes`, with the release's digests pinned and a backup step.
+
+**With Docker Compose**, from a checkout of this repository as [the README](../README.md#run-from-source)
+runs it: check out the release, then start again. `scripts/start.sh` pulls the images at the tag the
+release's `backend-images.env` names and recreates what changed. The database, the files and the
+browser profiles are volumes, and stay.
+
+```sh
+git fetch --tags
+git checkout v1.2.18
+scripts/start.sh
+```
+
+**One container**, as at the top of this page: pull the release's image, then start the container
+again with the same `.env` and volume.
+
+```sh
+docker pull ghcr.io/copilotkit/openbot:v1.2.18
+docker rm -f openbot
+docker run -d --name openbot -p 3001:3001 --env-file .env \
+  -e EMBEDDED_POSTGRES=on -v openbot-data:/var/lib/postgresql ghcr.io/copilotkit/openbot:v1.2.18
+```
 
 ## Migrations
 
@@ -216,6 +280,16 @@ the API apart from the browsers. That is the two Helm charts published with each
 OpenBot alone pointed at an Intelligence that already runs. The `openbot` chart's guide
 (`helm show readme`) covers EKS, GKE, AKS and a plain self-hosted cluster from the same templates.
 
+**CopilotKit management, on by default on Kubernetes.** From the release after v1.1.2, both charts
+install a management agent into `openbot-system`, and a team-licensed install asks to connect to
+CopilotKit's management service by itself. On a server that asks for approval, an admin of the
+licence's organization approves it first at CopilotKit's approval page; 1.2.16 and earlier connect
+with the licence alone. It sends a heartbeat every minute (versions, digests,
+the last migration, pod readiness, upgrade state) and upgrades nothing until you set managed
+upgrades up. `management.enabled=false` (`openbot.management.enabled=false` on the bundle) turns it
+off, and so does Disconnect on Admin → Managed updates. A single container run as above has no
+agent and never connects. See [managed-upgrades.md](managed-upgrades.md) for every field it sends.
+
 **Azure Container Apps.** Managed ingress with TLS and custom domains. Note the **240-second request
 timeout**: the live screen holds a long connection, so expect it to reconnect. Concurrent WebSockets
 are capped at 350 per instance on the basic tier.
@@ -231,7 +305,7 @@ Chromium it never starts. The image builds from Ubuntu and installs Playwright's
 without its separate headless shell, so Firefox and WebKit are never in its layers: every launch
 names a Chromium channel, and Playwright runs the full browser for a named channel even when
 headless. The images keep the
-baseline Node command-line tools (`node`, `npm`, and `npx`) from the official Node 24.18.1 image.
+baseline Node command-line tools (`node`, `npm`, and `npx`) from the official Node 24.24.0 image.
 Measured as local zstd OCI layer descriptors against the previous Playwright-base `agent-computer`
 image, the compressed image fell from 884.2 MiB to 535.0 MiB on arm64 and from 894.6 MiB to
 518.1 MiB on amd64.

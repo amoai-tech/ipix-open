@@ -1,4 +1,6 @@
+import { notAvailableText } from "@openbot/shared/feature-gates";
 import type { AppSetup } from "@/lib/api/generated/model";
+import { vendorNameOf } from "@/lib/apps/vendor-name";
 
 /**
  * The words an admin Plugins screen uses for the directory's ACTIVE service, and nothing of the
@@ -101,22 +103,40 @@ export function directoryReadFailure(_provider: PluginsProvider): string {
 /**
  * The directory screen's own two sentences: its description and its search section's.
  *
- * Adding an app there connects nobody, in either edition. In the team edition each person connects
- * their own account afterwards; in the personal one, the one person does, on the app's page.
+ * `reader` is the edition, or, in the team edition opened from Connections, what a press does there:
+ * an admin adds the app for everyone and connects their own account (`connect`), and a member asks an
+ * admin for it (`request`). Opened from Admin (`team`), adding connects nobody: each person connects
+ * their own account afterwards.
  */
-export function directoryDescriptions(edition: Edition = "team"): {
+export function directoryDescriptions(
+  reader: Edition | "connect" | "request" = "team",
+): {
   page: string;
   search: string;
 } {
-  return edition === "personal"
-    ? {
-        page: "Add an app and connect your account so your Bots can use it.",
+  const search = "Search by name. Nobody here has reviewed these apps.";
+  switch (reader) {
+    case "personal":
+      return {
+        page: "Connect an app so your Bots can use it.",
         search: "Search by name. OpenBot hasn't reviewed these apps.",
-      }
-    : {
-        page: "Add an app to make its tools available to Bots. Each person still connects their own account before a Bot reads anything.",
-        search: "Search by name. Nobody here has reviewed these apps.",
       };
+    case "connect":
+      return {
+        page: "Connect an app to use it yourself. Everyone in your organization can then connect their own account.",
+        search,
+      };
+    case "request":
+      return {
+        page: "Find an app and ask an admin for it. Once it's ready, connect your own account.",
+        search,
+      };
+    default:
+      return {
+        page: "Connect an app to make its tools available to Bots. Each person still connects their own account before a Bot reads anything.",
+        search,
+      };
+  }
 }
 
 /**
@@ -148,6 +168,7 @@ export function moreAppsRow(
   provider: PluginsProvider,
   configured: boolean,
   edition: Edition = "team",
+  hosted = false,
 ): MoreAppsRow {
   const { directoryLabel, envVar } = VOCABULARY[provider];
   if (!configured) {
@@ -156,7 +177,10 @@ export function moreAppsRow(
       description:
         edition === "personal"
           ? `Not set up yet. ${PERSONAL_SET_UP}`
-          : `Not set up. Set ${envVar} on this deployment to browse its apps.`,
+          : hosted
+            ? // OpenBot Cloud (`managePaths().hosted`): its admins hold no environment, and nothing they do turns it on.
+              notAvailableText("appDirectory")
+            : `Not set up. Set ${envVar} on this deployment to browse its apps.`,
       linked: false,
     };
   }
@@ -181,7 +205,7 @@ export function brokeredConnectionDescription(
     return "Each person connects their own account through OpenBot.";
   if (personal.kind === "no-auth")
     return `${capitalised(personal.title)} works through OpenBot without an account.`;
-  return `Connect your ${personal.title} account through OpenBot.`;
+  return `Connect your ${vendorNameOf(personal.title)} account through OpenBot.`;
 }
 
 /**
@@ -200,6 +224,7 @@ export function brokeredReach(
   _provider: PluginsProvider,
   personal?: BrokeredApp,
   takesKey = false,
+  hosted = false,
 ): {
   description: string;
   badge: string;
@@ -209,7 +234,7 @@ export function brokeredReach(
     return {
       description: takesKey
         ? "Each person connects their own account with a key from the app, and a Bot sees only what that person can see."
-        : "This deployment holds one key for every app like this. Each person connects their own account, and a Bot sees only what that person can see. There is no token to paste.",
+        : `${hosted ? "OpenBot" : "This deployment"} holds one key for every app like this. Each person connects their own account, and a Bot sees only what that person can see. There is no token to paste.`,
       badge,
     };
   }
@@ -219,7 +244,7 @@ export function brokeredReach(
       kind === "consent"
         ? `You sign in to ${title} in your browser. OpenBot never sees your password.`
         : kind === "fields"
-          ? `You connect with a key from your ${title} account. Your Bots use it as you.`
+          ? `You connect with a key from your ${vendorNameOf(title)} account. Your Bots use it as you.`
           : "There's nothing to sign in to.",
     badge,
   };
@@ -233,22 +258,28 @@ export function brokeredDisconnectNote(_provider: PluginsProvider): string {
 /**
  * What is said where the deployment has no key for the active broker.
  *
- * `reader` is who can act on it, in the team edition. An admin's page names the variable they set; a
- * person's own Connections page names neither the variable nor the vendor in it, and says who to
- * ask, in the server's words for the same state (`BrokerUnconfiguredError`'s person sentence).
+ * `reader` is who can act on it, in the team edition. An admin's page of an OpenBot they run names
+ * the variable they set. Anywhere else it is said by the one rule for a missing feature
+ * (shared/feature-gates.ts), as the server says it (`BrokerUnconfiguredError`'s person sentence):
+ * not available on this OpenBot, and nobody is sent to an admin, who has no switch that turns it on.
+ * On OpenBot Cloud nobody in the organization can set it up at all.
  *
- * The personal edition has no admin to ask and no grants to keep, whichever page it is: the one
- * person sets it up themselves, on Settings' Setup page, whose "More apps" row names what to set.
+ * The personal edition has no grants to keep, whichever page it is: the one person sets it up
+ * themselves, on Settings' Setup page, whose "More apps" row names what to set.
  */
 export function brokeredKeyMissing(
   provider: PluginsProvider,
   edition: Edition = "team",
   reader: "admin" | "person" = "admin",
+  hosted = false,
 ): string {
+  const notHere = notAvailableText("appDirectory");
   if (edition === "personal")
-    return `Connecting apps isn't set up yet, so you can't connect or disconnect this account here. ${PERSONAL_SET_UP}`;
+    return `${notHere} You can't connect or disconnect this account here until it is. ${PERSONAL_SET_UP}`;
   if (reader === "person")
-    return "Connecting apps isn't set up yet, so this account can't be connected or disconnected here. Ask an admin to set it up.";
+    return `${notHere} This account can't be connected or disconnected here.`;
+  if (hosted)
+    return `${notHere} This account can't be connected or disconnected here. The app stays turned on, and its tool grants still stand.`;
   return `Set ${VOCABULARY[provider].envVar} on this deployment. Until then, this account can't be connected or disconnected here. The app stays turned on, and its tool grants still stand.`;
 }
 

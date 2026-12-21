@@ -37,13 +37,17 @@ The access token and the organisation the person picked are added only to reques
 API (`/api/...` and `/.well-known/...`); the app's pages and files, and anything else the same host
 name serves, such as another service's socket, are passed on without them. The relay answers only its own `127.0.0.1:<port>`, only to the
 window (a secret made for each run, carried in a cookie the relay sets), and never follows a
-redirect to another host.
+redirect to another host. It listens at the port it had last time, kept in `relay.json` beside
+`connection.json`, so the window's origin, and the settings the app keeps in the browser's storage
+there, stay the same through a quit and an update; only when another program has that port does it
+take a new one, which it keeps from then on.
 
 What is about OpenBot on this computer is not there while the app is connected:
 
 | On this computer | Connected to an OpenBot |
 |---|---|
-| Start, Stop and Restart, the Status window, and their tray and menu items | Not shown. The tray and menu have Show Window, Open Log Folder, Sign Out and Quit. |
+| Start, Stop and Restart, the Status window, and their tray and menu items | Not shown. The tray and menu have Show Window, Open Log Folder, Get Troubleshooting Logs…, Sign Out and Quit. |
+| Get Troubleshooting Logs…: the engine, the containers and the server's log on this computer | What the app saw of the OpenBot it is connected to: its address, whether it answers, its release and the account and organization ids; the app's own recent problems (requests that failed or got no answer, each with the request id the server's logs file it under, page errors and failed runs); the relay's recent lines and the end of the app's log. Keys, tokens, passwords, cookies and email addresses are taken out. |
 | Installing and updating OpenBot's services (downloads, the engine, the upgrade at Start) | Never run. The app still updates itself. |
 | The local Intelligence, the account sign-in and the 30-day license | Not asked for. The OpenBot it connects to has its own. |
 | Model keys and model sign-ins kept on this computer | Not shown. That OpenBot's admin sets its models. |
@@ -72,7 +76,7 @@ sequenceDiagram
   N->>N: engine, deployment download, image pulls
   W->>N: sign_in_to_copilotkit (Account opens)
   N->>C: login (no engine needed; opens the browser)
-  Note over W,N: macOS only, when Podman needs installing: the window says the password prompt<br/>is coming and why, and it comes up by itself a moment later
+  Note over W,N: macOS only, when Podman needs installing: the window says the password prompt<br/>comes next and why, and it comes up only on Continue
   W->>N: local_eval_terms, once an engine answers
   N->>C: onboard local-terms
   P->>W: Accept the evaluation agreement
@@ -84,6 +88,8 @@ sequenceDiagram
   W->>N: connect_local_eval, run_local_eval
   N->>C: local connect, local start / status
   W->>N: start_stack
+  Note over W: Finishing setup says OpenBot is ready
+  P->>W: Open OpenBot
   W->>N: show_openbot
   Note over W: The window becomes OpenBot
 ```
@@ -103,19 +109,26 @@ sequenceDiagram
    (`desktop/src/SetupProgress.tsx`, `src-tauri/src/pull_metrics.rs`). Intelligence setup starts
    as soon as the engine answers, not after the whole install, because Intelligence runs on the
    same engine.
-4. **AI.** The person chooses a provider and gives a key or signs in with that provider. If Start
-   is later refused because of the model, the person comes back here and changes it.
+4. **AI.** The person chooses a provider and gives a key or signs in with that provider. OpenAI,
+   Anthropic, Google Gemini, Grok, OpenRouter and Any OpenAI-compatible endpoint are listed first;
+   LiteLLM, TrustedRouter, Privatemode AI, Cloudflare and Amazon Bedrock are under **Show more**
+   (`shared/ai-providers.ts`). Amazon Bedrock asks for the AWS Region and a Bedrock API key. If Start is later refused because of the model, the person comes
+   back here and changes it.
 5. **Start.** Continue starts everything in order: connect OpenBot to the local Intelligence, start
-   Intelligence, start OpenBot, then open it. The window becomes OpenBot as soon as the stack
-   answers. There is no question step before the handover.
+   Intelligence, then start OpenBot. This screen, Finishing setup, holds the usage-data choice.
+   Once the stack answers, it says OpenBot is ready and stays until the person selects **Open
+   OpenBot**, so there is time to read the choice and change it. The window then becomes OpenBot.
 
-A return visit with a recorded local stack goes straight to Start. Any other saved state,
+A return visit with a recorded local stack goes straight to Start, and the window becomes OpenBot
+as soon as the stack answers. So does a Start that updates an existing installation. Only a first
+run waits for Open OpenBot. Any other saved state,
 including an installation that an earlier app connected to a hosted Intelligence, starts at the
 first screen and keeps its finished install.
 
 ## Usage data and account attribution
 
-The last setup screen, Finishing setup, ends with a usage-data checkbox, checked by default. It
+The last setup screen, Finishing setup, ends with a usage-data checkbox, checked by default, above
+**Open OpenBot**. Whatever the box says when the person selects Open OpenBot is the setting. It
 says OpenBot shares diagnostics like errors, hangs, updates and available memory, never any
 content, and links [Desktop telemetry](../desktop/TELEMETRY.md). Once the person signs in, the
 data is linked to their OpenBot account (their CopilotKit sign-in), as that document says. The
@@ -140,6 +153,13 @@ including queues written by older desktop versions. The personal-edition runtime
 current UUID through `CPK_TELEMETRY_ID` when it starts. Only the native desktop launch selects the
 separate telemetry Compose override; shared Compose and Enterprise charts are unchanged. The handoff
 adds no readable PII or user content. Opaque account linking is pseudonymous, not anonymous.
+
+A sign-in to OpenBot Cloud, while the person shares usage data, also tells OpenBot Cloud the
+installation id (the UUID above) once: OpenBot Cloud's page sends it after the window's sign-in, and the desktop
+sends it after Move to Cloud's. It joins this installation's events with OpenBot Cloud's pseudonym
+for the person. Only OpenBot Cloud's own address is told, never a company's OpenBot or Cloud's
+staging copy, since sharing usage data is consent to CopilotKit
+([OpenBot Cloud sign-in link](../desktop/TELEMETRY.md#openbot-cloud-sign-in-link)).
 
 Nothing here can keep OpenBot from opening. Sign-in and Start never wait for `telemetry link`: Start
 hands the runtime the identity as it stands and links afterwards, so an account change found then
@@ -185,18 +205,22 @@ fill a gap. Three rules hold that boundary:
 - **Install before sign-in, sign-in before the engine.** Downloading software needs no account, and
   it is the slow part. Starting it on the first click means the person signs in while it runs. The
   sign-in waits for nothing: someone who leaves while Podman installs has still signed in.
-- **No password prompt without an explanation first, and no click before one.** On macOS, Podman's
+- **No password prompt until the person has read why and chosen Continue.** On macOS, Podman's
   package needs an administrator, so macOS asks for the person's password. Install downloads the
-  package, says "Your Mac will ask for your password so OpenBot can install what it needs to run.",
-  leaves it a moment to be read (`install::BEFORE_PROMPT`), and raises the prompt by itself. An
-  install step informs the person and moves forward. The prompt says why in OpenBot's words
-  (`do shell script ... with prompt`). Closing it without a password is said plainly, with Try
-  again, and Install asks again by itself after a short wait (`install::GoAhead`,
-  `ASK_AGAIN_AFTER`). Windows installs Podman for the person's own account with no prompt. When
-  WSL is missing, the Windows blocker says what Windows will ask and starts the change by itself;
-  a declined administrator prompt is asked again the same way. The restart after it is the one
-  step that waits for the person's click: OpenBot never restarts the computer on its own, because
-  the person may have unsaved work open.
+  package while the person signs in, then waits: a card on whichever step the person is on says
+  "Your Mac will ask for your password" and why, with Continue, and the prompt comes up only on
+  Continue (`install::install_with_password`, `install::GoAhead`). The prompt comes from the system
+  and comes up over every window. Raised on a timer after a line on OpenBot's window, it came up over
+  the browser's sign-in page on the 1.2.0 Mac run while that line sat behind the browser. The
+  prompt says why in OpenBot's words (`do shell script ... with prompt`). Closing it without a
+  password is said plainly, with Try again, and Install waits for it: a closed prompt is the
+  person's answer, and nothing raises it again by itself (1.2.7 did every 15 s, forever). Docker
+  Desktop's update does the same, and starts the old Docker Desktop again while it waits, so the
+  person is never left without Docker. Windows installs Podman for the person's own account with no
+  prompt. When WSL is missing, the Windows blocker says what Windows will ask and starts the change
+  by itself; a declined administrator prompt waits for Try again the same way. The restart after
+  it is the one step that waits for the person's click: OpenBot never restarts the computer on its
+  own, because the person may have unsaved work open.
 - **On Windows, the engine's disk follows the install folder.** OpenBot's Podman machine is a WSL
   disk of about 40 GB. By default, Podman puts that disk in the user profile, usually on C:, for
   every install folder.

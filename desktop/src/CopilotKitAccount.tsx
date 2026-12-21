@@ -1,3 +1,4 @@
+import { IconFileText } from "./icons";
 import {
   type ReactNode,
   useCallback,
@@ -17,13 +18,12 @@ import {
 import { engineTooSmallSaid } from "./localReadiness";
 import { PausePodman, PodmanGoAhead } from "./PodmanGoAhead";
 import { InlineFailure, type Problem } from "./Problem";
-import { Sections } from "./Sections";
+import { Sections, SetupRail } from "./Sections";
 import {
-  BehindSlot,
+  type GoAhead,
   type Progress,
   SetupProgress,
   StatusLine,
-  StepFooter,
 } from "./SetupProgress";
 import { Command } from "./WindowsBlocker";
 
@@ -76,12 +76,29 @@ const ENGINE_REFUSED =
 const BLOCKED = "OpenBot can't run on this computer as it's set up.";
 
 /**
- * How long the account check waits for a container engine, and how often it asks again. A new
- * Windows computer installs Podman and its machine while the person signs in, a few minutes at
- * most; an engine that never comes is Install's failure to show, not this step's.
+ * How long the account check waits for a container engine. A new Windows computer installs Podman
+ * and its machine while the person signs in, a few minutes at most; an engine that never comes is
+ * Install's failure to show, not this step's.
  */
-const ENGINE_WAIT_MS = 2000;
 const ENGINE_WAIT_LIMIT_MS = 15 * 60 * 1000;
+/** The first ask again while the engine comes up, and the longest gap the asks grow to. */
+const ENGINE_WAIT_FIRST_MS = 2000;
+const ENGINE_WAIT_MOST_MS = 30_000;
+
+/**
+ * How long the account check waits before it asks again, after `asked` asks found no engine: 2 s,
+ * twice as long each time, at most 30 s. Install settling the engine asks at once instead
+ * (`engineSettled`), so a longer gap never holds up an engine that has come up.
+ *
+ * Every ask once used to start the CLI's `onboard local-terms`, a Docker preflight it records in its
+ * usage data, every 2 seconds for as long as no engine answered, the window hidden or not. The
+ * shell now starts the CLI only once the engine answers, and asks from a hidden window check
+ * nothing; these asks are cheap, and fewer the longer the wait.
+ */
+export function engineWaitMs(asked: number): number {
+  // exact-wait: waits on this computer's own container engine (Podman or Docker) coming up
+  return Math.min(ENGINE_WAIT_FIRST_MS * 2 ** asked, ENGINE_WAIT_MOST_MS);
+}
 
 /**
  * The CopilotKit account step of a local first run: sign in, then read and accept the evaluation
@@ -151,11 +168,11 @@ export function CopilotKitAccount({
    */
   engine?: string | null;
   /**
-   * Install, behind this step, waits for the person's go-ahead before macOS asks for their
-   * password to install Podman: its line, from `goAheadNow`. Once signed in, the step explains and
-   * offers Continue.
+   * Install, behind this step, waits on the person around macOS's password prompt: for Continue
+   * before it comes up, or for Try again after they closed it. From `goAheadNow`, said in its own
+   * card on whatever this step shows.
    */
-  goAhead?: string | null;
+  goAhead?: GoAhead | null;
   /**
    * On a Mac whose own Podman OpenBot can't use, Install behind this step waits for the person's
    * yes before it pauses theirs: its line, from `pauseOfferNow`, said with the button that says yes.
@@ -222,6 +239,23 @@ export function CopilotKitAccount({
   /** When the account check first found no engine answering, while it waits for one. */
   const waitingSince = useRef<number | null>(null);
   const askAgain = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** How many times the check has asked again in this wait (`engineWaitMs`). */
+  const askedAgain = useRef(0);
+  /** The wait's next ask was not set while the page was hidden: asked once it shows again. */
+  const askWhenShown = useRef(false);
+  /** The next ask of a wait for the engine, unless the page is hidden. */
+  const askAgainLater = useCallback(() => {
+    if (document.visibilityState === "hidden") {
+      askWhenShown.current = true;
+      return;
+    }
+    const wait = engineWaitMs(askedAgain.current);
+    askedAgain.current += 1;
+    askAgain.current = setTimeout(() => {
+      askAgain.current = null;
+      checkAgain.current();
+    }, wait);
+  }, []);
   const check = useCallback(() => {
     /*
      * Not asked at all until Install has the engine answering and new enough. The check reaches the
@@ -247,8 +281,8 @@ export function CopilotKitAccount({
           !settled.current &&
           terms.status === "blocked" &&
           terms.reason === "unsupported-engine";
-        // Refused before Install has settled the engine: asked once more when it has, not every two
-        // seconds meanwhile.
+        // Refused before Install has settled the engine: asked once more when it has, not again and
+        // again meanwhile.
         if (refusedBeforeUpdate) {
           checkWhenSettled.current = true;
           setSeen({ at: "waiting-for-engine" });
@@ -264,14 +298,12 @@ export function CopilotKitAccount({
           waitingSince.current = since;
           if (Date.now() - since < ENGINE_WAIT_LIMIT_MS) {
             setSeen({ at: "waiting-for-engine" });
-            askAgain.current = setTimeout(
-              () => checkAgain.current(),
-              ENGINE_WAIT_MS,
-            );
+            askAgainLater();
             return;
           }
         }
         waitingSince.current = null;
+        askedAgain.current = 0;
         if (terms.status === "engine-too-small")
           setSeen({
             at: "failed",
@@ -316,17 +348,53 @@ export function CopilotKitAccount({
         setSeen({ at: "failed", said: COULD_NOT_CHECK, retry: "check" });
       },
     );
-  }, [connectApps]);
+  }, [connectApps, askAgainLater]);
   const checkAgain = useRef(check);
   checkAgain.current = check;
 
-  // Install settled the engine: the check that waited for it is asked now.
+  // Install settled the engine: the check that waited for it is asked now, as is a wait's next ask,
+  // rather than after the wait's longer gaps.
   // biome-ignore lint/correctness/useExhaustiveDependencies: when the engine settles, not each render.
   useEffect(() => {
-    if (!engineSettled || !checkWhenSettled.current) return;
+    if (!engineSettled) return;
+    const waiting = askAgain.current !== null || askWhenShown.current;
+    if (!checkWhenSettled.current && !waiting) return;
     checkWhenSettled.current = false;
+    if (askAgain.current) clearTimeout(askAgain.current);
+    askAgain.current = null;
+    askedAgain.current = 0;
+    if (document.visibilityState === "hidden") {
+      askWhenShown.current = true;
+      return;
+    }
+    askWhenShown.current = false;
     check();
   }, [engineSettled]);
+
+  /*
+   * Hidden, the wait for the engine asks nothing: closing the window only hides it, and it once
+   * asked every 2 seconds until OpenBot quit. Shown again, it asks at once and starts its gaps over.
+   * MDN's Page Visibility API: a page "doesn't want to poll the server for updates when the page
+   * isn't visible". Where the page is not told (Windows), the shell answers a hidden window's ask
+   * without checking anything.
+   */
+  useEffect(() => {
+    const pageSays = () => {
+      if (document.visibilityState === "hidden") {
+        if (askAgain.current === null) return;
+        clearTimeout(askAgain.current);
+        askAgain.current = null;
+        askWhenShown.current = true;
+        return;
+      }
+      if (!askWhenShown.current) return;
+      askWhenShown.current = false;
+      askedAgain.current = 0;
+      checkAgain.current();
+    };
+    document.addEventListener("visibilitychange", pageSays);
+    return () => document.removeEventListener("visibilitychange", pageSays);
+  }, []);
 
   /**
    * The CLI's `login`: done at once when it already has a sign-in, otherwise it opens the browser
@@ -392,8 +460,8 @@ export function CopilotKitAccount({
   const appsFailed = seen.at === "apps-failed";
   const refused = seen.at === "unsupported-engine" ? seen : null;
   const waitingForEngine = seen.at === "waiting-for-engine";
-  // The person closed macOS's password prompt: said in a card of its own, with Try again, on
-  // whatever this step shows. Install asks again by itself meanwhile.
+  // macOS's password prompt: Continue before it comes up, or Try again once the person closed it,
+  // in a card of its own on whatever this step shows.
   const asking = goAhead !== null;
   /*
    * Not known yet whether the person is signed in: the CLI is checking a sign-in it may already
@@ -420,12 +488,8 @@ export function CopilotKitAccount({
             ? "The rest of the install starts after you sign in and accept the license agreement."
             : "The rest of the install starts after you accept the license agreement.",
   );
-  return (
-    <div className="sheet">
-      {/* OpenBot is what is being set up, so its mark heads this step as it heads every other,
-          and here it says "by CopilotKit" beside the name. CopilotKit's logotype here made the step
-          read as signing up for a CopilotKit product. */}
-      <Sections at="Account" byCopilotKit />
+  const header = (
+    <>
       <h1>
         {agreement
           ? "Accept the license agreement"
@@ -443,20 +507,51 @@ export function CopilotKitAccount({
                     ? "Your OpenBot account"
                     : "Get your free license key"}
       </h1>
-      {!checkingAccount && (
+      {!checkingAccount && !agreement && (
         <p className="lede">
-          {agreement
-            ? // The organization and the agreement's version are the log's: on Windows F the
-              // lede ended "for CopilotKit🪁." and the link read "(developer-edition-2026-10-01-web)".
-              "To run OpenBot on this computer, accept the OpenBot by CopilotKit license agreement."
-            : connecting || appsFailed
-              ? "OpenBot uses your account to set up apps like Gmail and Slack."
-              : refused
-                ? refused.said
-                : waitingForEngine
-                  ? SETTING_UP_ENGINE
-                  : LICENSE_KEY}
+          {connecting || appsFailed
+            ? "OpenBot uses your account to set up apps like Gmail and Slack."
+            : refused
+              ? refused.said
+              : waitingForEngine
+                ? SETTING_UP_ENGINE
+                : LICENSE_KEY}
         </p>
+      )}
+    </>
+  );
+  const explanation = (
+    <>
+      {/* Said where signing in is what the step is about, not once it is done. */}
+      {!agreement &&
+        !connecting &&
+        !appsFailed &&
+        !refused &&
+        !waitingForEngine &&
+        !checkingAccount && (
+          // What signing in does. Never "only gets the license key": once signed in, this step
+          // also sets up apps. Nothing broader, such as "no data leaves this computer": setup and
+          // usage telemetry, the AI provider and connected apps all reach the network.
+          <p className="footnote">{WHAT_SIGNING_IN_SENDS}</p>
+        )}
+    </>
+  );
+  const interaction = (
+    <>
+      {agreement && (
+        // The organization and agreement version belong in the log, not the explanation or link.
+        <>
+          <IconFileText
+            className="agreement-icon"
+            size={28}
+            stroke={1.5}
+            aria-hidden="true"
+          />
+          <p className="agreement-explanation">
+            To run OpenBot on this computer, accept the OpenBot by CopilotKit
+            license agreement.
+          </p>
+        </>
       )}
       {refused?.switchEngine && (
         <ol className="blocker-steps">
@@ -475,25 +570,11 @@ export function CopilotKitAccount({
       {refused && !refused.switchEngine && (
         <p className="footnote">Make the change, then choose Try again.</p>
       )}
-      {/* Said where signing in is what the step is about, not once it is done. */}
-      {!agreement &&
-        !connecting &&
-        !appsFailed &&
-        !refused &&
-        !waitingForEngine &&
-        !checkingAccount && (
-          // What signing in does. Never "only gets the license key": once signed in, this step
-          // also sets up apps. Nothing broader, such as "no data leaves this computer": setup and
-          // usage telemetry, the AI provider and connected apps all reach the network.
-          <p className="footnote">{WHAT_SIGNING_IN_SENDS}</p>
-        )}
-
       {/* The agreement waits on the engine. While it does, this says what Install is doing to bring
           it up, as Install's own row says it. While Docker Desktop starts or a password prompt is
-          coming or up, it says what the person may have to do in that window, whatever the step
-          is at. Nobody is asked to click before a prompt: a closed one has its card, with Try
-          again. */}
-      {asking && <PodmanGoAhead asking={goAhead} />}
+          up, it says what the person may have to do in that window, whatever the step is at. The
+          password prompt comes only on Continue in its card, and a closed one has Try again. */}
+      {goAhead && <PodmanGoAhead goAhead={goAhead} />}
       {pauseOffer && <PausePodman key={pauseOffer} offer={pauseOffer} />}
       {/* Not while setup's failure is shown: the install that brings the engine up has stopped,
           and a spinner saying it is coming waited forever under it. Its Try again starts it. */}
@@ -513,6 +594,7 @@ export function CopilotKitAccount({
           attempt={seen.attempt}
           before="Checking your OpenBot account…"
           waiting="Finish signing in to OpenBot in your browser…"
+          waitingStatus="Waiting for you to finish signing in…"
           onPage={() => setSignInPage(true)}
           onCancel={cancelSignIn}
         />
@@ -538,61 +620,89 @@ export function CopilotKitAccount({
         <p className="footnote inline-error">{seen.said}</p>
       )}
       {failure}
-
-      {/* The step's actions and the background install, pinned in view (`StepFooter`). */}
-      <StepFooter>
-        <div className="row">
-          {seen.at === "signed-out" && (
-            <button type="button" onClick={signIn}>
-              Sign in for a free local license key
-            </button>
-          )}
-          {agreement && (
-            <button
-              type="button"
-              onClick={() => connectApps(agreement.version)}
-            >
-              Accept
-            </button>
-          )}
-          {seen.at === "apps-failed" && (
-            <>
-              <button type="button" onClick={() => connectApps(seen.version)}>
-                Connect apps
-              </button>
-              <button
-                type="button"
-                className="quiet"
-                onClick={() => finish(seen.version)}
-              >
-                Continue
-              </button>
-            </>
-          )}
-          {/* One Try again: setup's failure card has its own, which asks this again too. */}
-          {seen.at === "failed" && !failure && (
-            <button
-              type="button"
-              onClick={() => (seen.retry === "sign-in" ? signIn() : check())}
-            >
-              Try again
-            </button>
-          )}
-          {refused && !failure && (
-            <button type="button" onClick={check}>
-              Try again
-            </button>
-          )}
-        </div>
-        {/* Last, under whatever the step asks: OpenBot is still installing meanwhile. */}
-        {behind !== undefined && (
-          <BehindSlot>
-            {behindRow && (
-              <SetupProgress steps={[behindRow]} label="Background install" />
-            )}
-          </BehindSlot>
-        )}
-      </StepFooter>
+    </>
+  );
+  const actions = (seen.at === "signed-out" ||
+    agreement ||
+    appsFailed ||
+    ((seen.at === "failed" || refused) && !failure)) && (
+    <div className="row">
+      {seen.at === "signed-out" && (
+        <button type="button" onClick={signIn}>
+          Sign in for a free local license key
+        </button>
+      )}
+      {agreement && (
+        <button type="button" onClick={() => connectApps(agreement.version)}>
+          Accept
+        </button>
+      )}
+      {seen.at === "apps-failed" && (
+        <>
+          <button type="button" onClick={() => connectApps(seen.version)}>
+            Connect apps
+          </button>
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => finish(seen.version)}
+          >
+            Continue
+          </button>
+        </>
+      )}
+      {/* One Try again: setup's failure card has its own, which asks this again too. */}
+      {seen.at === "failed" && !failure && (
+        <button
+          type="button"
+          onClick={() => (seen.retry === "sign-in" ? signIn() : check())}
+        >
+          Try again
+        </button>
+      )}
+      {refused && !failure && (
+        <button type="button" onClick={check}>
+          Try again
+        </button>
+      )}
     </div>
+  );
+  return (
+    <>
+      {/* OpenBot is what is being set up, so its mark heads the sidebar here as on every step, and
+          here it says "by CopilotKit" beside the name. CopilotKit's logotype here made the step
+          read as signing up for a CopilotKit product. The install behind this step is said at the
+          sidebar's foot, never in the step: beside "Finish signing in" it was a second spinner. */}
+      <SetupRail
+        byCopilotKit
+        foot={
+          behindRow && (
+            <SetupProgress
+              steps={[behindRow]}
+              label="Background install"
+              quiet
+            />
+          )
+        }
+      >
+        <Sections at="Account" />
+      </SetupRail>
+      <div className="sheet setup-layout page-first account-layout">
+        <header className="setup-header-block">{header}</header>
+        <div className="setup-body">
+          <div className="setup-content">
+            {explanation}
+            <div
+              className={
+                agreement ? "setup-panel agreement-panel" : "setup-panel"
+              }
+            >
+              {interaction}
+              {actions}
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }

@@ -1,10 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { failureSaid } from "@/lib/load-failure";
 import {
   type TeamBotConsentDecision,
   teamBotConsentMutationOptions,
 } from "@/lib/team-bots";
+import { queryClient } from "@/query-client";
 
 /**
  * A Team Bot asking to use this person's own account on one server, where its owner has not
@@ -20,7 +22,7 @@ export function TeamBotConsentCard({
   serverId: string;
   message: string;
 }) {
-  const answer = useMutation(teamBotConsentMutationOptions());
+  const answer = useMutation(teamBotConsentMutationOptions(queryClient));
   const [chosen, setChosen] = useState<TeamBotConsentDecision | null>(null);
   const choose = (decision: TeamBotConsentDecision) =>
     answer.mutate(
@@ -40,7 +42,7 @@ export function TeamBotConsentCard({
             : chosen === "allow_once"
               ? "Allowed once. Ask the Bot to try again."
               : chosen === "allow_all_team_bots"
-                ? "Always allowed for every Team Bot. Ask it to try again."
+                ? "Always allowed for every shared Bot. Ask it to try again."
                 : "Always allowed for this Bot. Ask it to try again."}
         </p>
       ) : (
@@ -66,7 +68,7 @@ export function TeamBotConsentCard({
             size="sm"
             variant="outline"
           >
-            Always allow for all Team Bots
+            Always allow for all shared Bots
           </Button>
           <Button
             disabled={answer.isPending}
@@ -80,7 +82,7 @@ export function TeamBotConsentCard({
       )}
       {answer.error ? (
         <p className="text-destructive" role="alert">
-          {answer.error.message}
+          {failureSaid(answer.error)}
         </p>
       ) : null}
     </div>

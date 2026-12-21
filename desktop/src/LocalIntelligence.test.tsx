@@ -124,6 +124,8 @@ function deferred<T>() {
 type Startable = { apiUrl: string; gatewayWsUrl: string; notice?: string };
 
 type Props = {
+  offerStart?: boolean;
+  open?: import("./SetupProgress").Progress[];
   stack?: string | null;
   connected?: boolean;
   /** Gives the go-ahead on arrival. Without it, Start OpenBot does. */
@@ -134,8 +136,11 @@ type Props = {
   status?: boolean;
   onStart?: (startable: Startable) => Promise<StartOutcome>;
   onForgotten?: () => void;
+  installAgain?: () => Promise<boolean>;
   pollDelays?: number[];
   roomEveryMs?: number;
+  /** What Docker Desktop's window wants meanwhile (`handOffNow`), as the window passes it. */
+  handOff?: string | null;
 };
 
 /** The window's part: it holds the sequence, and a screen shows it. */
@@ -146,6 +151,7 @@ function Holder(props: Props) {
     connected: props.connected ?? false,
     onStart: props.onStart ?? (async () => "started"),
     onForgotten: props.onForgotten,
+    installAgain: props.installAgain,
     pollDelays: props.pollDelays ?? [0, 0, 0],
     roomEveryMs: props.roomEveryMs,
   });
@@ -157,7 +163,12 @@ function Holder(props: Props) {
   return (
     <>
       {(props.prepare || props.status) && <LocalStatus sequence={sequence} />}
-      <LocalIntelligence sequence={sequence} offerStart />
+      <LocalIntelligence
+        sequence={sequence}
+        offerStart={props.offerStart ?? true}
+        handOff={props.handOff}
+        open={props.open}
+      />
     </>
   );
 }
@@ -208,6 +219,17 @@ function row(screen: ReturnType<typeof view>, name: string) {
 /** The Start's one journey: what is happening now, how far along, and any download's measure. */
 function journeyOf(screen: ReturnType<typeof view>) {
   return screen.getByRole("region", { name: "How far along" });
+}
+
+/** The journey is the only current operation; completed rows are quiet milestones. */
+function expectJourneyOnly(screen: ReturnType<typeof view>, name: string) {
+  expect(screen.queryByRole("listitem", { name })).toBeNull();
+  expect(journeyOf(screen).querySelector(".step-spinner")).not.toBeNull();
+  const local = screen.getByRole("region", {
+    name: "OpenBot on this computer",
+  });
+  expect(local.querySelectorAll(".step-spinner")).toHaveLength(1);
+  expect(local.querySelectorAll(".step-current")).toHaveLength(0);
 }
 
 const SETUP = "Setting up OpenBot";
@@ -262,6 +284,86 @@ test("the whole sequence runs by itself: set up, connect, wait for ready and val
   expect(screen.queryByRole("button", { name: /Connect/ })).toBeNull();
 });
 
+test("the journey is the sole current operation above completed milestones and Cancel still recovers", async () => {
+  const connecting = deferred<LocalConnection>();
+  invokeHandler = answers({
+    set_up_local_eval: [report()],
+    connect_local_eval: [connecting.promise],
+    local_eval_download: [null],
+    cancel_local_eval: [null],
+  });
+  const screen = view();
+  await waitFor(() =>
+    expect(row(screen, SETUP).textContent).toContain("Complete"),
+  );
+  expectJourneyOnly(screen, CONNECT);
+  const milestones = screen.getByRole("list", { name: "Setup progress" });
+  expect(milestones.classList.contains("setup-milestones")).toBe(true);
+  expect(within(milestones).getAllByRole("listitem")).toEqual([
+    row(screen, SETUP),
+  ]);
+  expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("region", { name: "How far along" })).toBeNull(),
+  );
+  const stopped = row(screen, CONNECT);
+  expect(
+    stopped.parentElement?.classList.contains("setup-progress-focus"),
+  ).toBe(true);
+  expect(stopped.parentElement?.firstElementChild).toBe(stopped);
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() =>
+    expect(
+      commands().filter((command) => command === "connect_local_eval"),
+    ).toHaveLength(2),
+  );
+  expectJourneyOnly(screen, CONNECT);
+});
+
+test("release reassurance stays below completed milestones when the update begins", async () => {
+  invokeHandler = answers({ run_local_eval: [ready] });
+  const opening = deferred<StartOutcome>();
+  const props: Props = {
+    stack: "local-abc123",
+    connected: true,
+    onStart: () => opening.promise,
+  };
+  const screen = view(props);
+  await screen.findByText(
+    "You can't cancel this last step. Stopping it partway could leave OpenBot half started.",
+  );
+  expectJourneyOnly(screen, START);
+  const milestones = row(screen, SETUP).parentElement;
+  const above = milestones?.previousElementSibling;
+  screen.rerender(
+    <Holder
+      {...props}
+      open={[
+        {
+          step: "release",
+          ok: true,
+          running: true,
+          detail: "Updating OpenBot.",
+        },
+      ]}
+    />,
+  );
+  const reassurance = screen.getByText(
+    "Updating OpenBot. Your Bots, sign-ins and data stay as they are.",
+  );
+  expect(row(screen, SETUP).parentElement).toBe(milestones);
+  expect(milestones?.previousElementSibling === above).toBe(true);
+  expect(milestones?.nextElementSibling === reassurance).toBe(true);
+  expectJourneyOnly(screen, START);
+  expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+  expect(
+    screen.getByText(
+      "You can't cancel this last step. Stopping it partway could leave the update half done.",
+    ),
+  ).toBeTruthy();
+});
+
 /**
  * The Windows fresh-install probe: "Setting up OpenBot · In progress" said nothing while ~690 MB of
  * back-end images came down, and the person waited behind the AI screen with nothing either. A
@@ -279,9 +381,8 @@ test("a first setup shows its download on the journey and on the screen in front
     throw new Error(`unexpected ${command}`);
   };
   const screen = view({ prepare: true });
-  await waitFor(() =>
-    expect(row(screen, SETUP).textContent).toContain("Step 1 of 4"),
-  );
+  await waitFor(() => expect(journeyOf(screen)).toBeTruthy());
+  expectJourneyOnly(screen, SETUP);
   arrived = { done: 245_000_000, total: 690_000_000 };
   await waitFor(
     () =>
@@ -290,9 +391,8 @@ test("a first setup shows its download on the journey and on the screen in front
   );
   const journey = within(journeyOf(screen));
   expect(journey.getByText("Downloading the rest of OpenBot")).toBeTruthy();
-  // One bar on Start: the journey's. The row says only which step it is.
-  expect(within(row(screen, SETUP)).queryByRole("progressbar")).toBeNull();
-  expect(row(screen, SETUP).textContent).not.toContain("MB");
+  // One bar on Start; the screen in front keeps its separate download below.
+  expectJourneyOnly(screen, SETUP);
   // The screen in front (Install, or Connect your AI) shows the same download while it runs.
   const behind = within(screen.getByRole("list", { name: "OpenBot download" }));
   expect(
@@ -371,11 +471,7 @@ test("a backend an older app installed is updated to this app's release before O
     },
   });
   // One plain line while it runs, on the back end's own row.
-  await waitFor(() =>
-    expect(row(screen, WAIT).textContent).toContain(
-      "Updating OpenBot. Your Bots and data stay as they are.",
-    ),
-  );
+  await waitFor(() => expect(screen.getByText(UPDATING_SAID)).toBeTruthy());
   expect(started).toEqual([]);
   updating.resolve(onRelease("0.16.0-rc.9", null));
   await waitFor(() => expect(started).toEqual([startableUrls]));
@@ -527,8 +623,8 @@ test("a services update the CLI refuses is a note on their own row while the Sta
   const services = await screen.findByRole("listitem", {
     name: "Updating OpenBot's services",
   });
-  // OpenBot's own start, its update included, is still running.
-  expect(row(screen, START).querySelector(".step-spinner")).not.toBeNull();
+  // OpenBot's own start, its update included, is still running: the journey on its row.
+  expectJourneyOnly(screen, START);
   const said =
     "OpenBot's services couldn't update, so they run the version they had. Your data is kept, and OpenBot tries again the next time it starts.";
   const isNote = () => {
@@ -538,6 +634,8 @@ test("a services update the CLI refuses is a note on their own row while the Sta
     expect(now.querySelector(".detail")?.textContent).toBe(said);
   };
   isNote();
+  expect(services.closest(".setup-milestones")).toBeNull();
+  expect(services.closest(".setup-progress-focus")).not.toBeNull();
   expect(services.textContent).not.toContain("Failed");
   expect(
     screen.queryByRole("listitem", { name: "Updating OpenBot" }),
@@ -720,7 +818,7 @@ test("an update that fails before updating the data still says the services run 
  */
 const UPDATING_SAID = "Updating OpenBot. Your Bots and data stay as they are.";
 
-test("a running update says what it is doing on the journey, and a failed part at once on its row", async () => {
+test("a running update says what it is doing on the journey, and a failed part at once below it", async () => {
   const updating = deferred<LocalReport>();
   invokeHandler = async (command, args) => {
     if (command === "cancel_local_eval") return null;
@@ -734,9 +832,7 @@ test("a running update says what it is doing on the journey, and a failed part a
       : onRelease("0.16.0-rc.9", "0.16.0-rc.10");
   };
   const screen = view({ stack: "local-abc123", connected: true });
-  await waitFor(() =>
-    expect(row(screen, WAIT).textContent).toContain(UPDATING_SAID),
-  );
+  await waitFor(() => expect(screen.getByText(UPDATING_SAID)).toBeTruthy());
   // Waiting on its databases: everything before them finished.
   localSteps = {
     ended: [
@@ -770,8 +866,8 @@ test("a running update says what it is doing on the journey, and a failed part a
     { timeout: 3_000 },
   );
   // Said once: the row does not repeat the step or its time.
-  expect(row(screen, WAIT).textContent).not.toContain("so far");
-  expect(row(screen, WAIT).textContent).not.toContain("where OpenBot keeps");
+  expect(screen.getByText(UPDATING_SAID)).toBeTruthy();
+  expectJourneyOnly(screen, WAIT);
   // In the chart's Jobs: a failed one at once, not ten minutes later. Its name is the log's.
   updateStep = {
     step: "jobs",
@@ -781,12 +877,14 @@ test("a running update says what it is doing on the journey, and a failed part a
   };
   await waitFor(
     () =>
-      expect(row(screen, WAIT).textContent).toContain(
-        `${UPDATING_SAID} Part of the update didn't work, so it will stop. OpenBot waits up to 10 minutes for it first. Your data is kept.`,
-      ),
+      expect(
+        screen.getByText(
+          `${UPDATING_SAID} Part of the update didn't work, so it will stop. OpenBot waits up to 10 minutes for it first. Your data is kept.`,
+        ),
+      ).toBeTruthy(),
     { timeout: 3_000 },
   );
-  expect(row(screen, WAIT).textContent).not.toContain("cpki");
+  expect(screen.container.textContent).not.toContain("cpki");
   // It asked about the update's own call.
   const update = invokeCalls.find(
     (call) => (call.args as { action?: string })?.action === "update",
@@ -1200,11 +1298,7 @@ test("an update says how much of its download has arrived, so a slow line reads 
       return "started";
     },
   });
-  await waitFor(() =>
-    expect(row(screen, WAIT).textContent).toContain(
-      "Updating OpenBot. Your Bots and data stay as they are.",
-    ),
-  );
+  await waitFor(() => expect(screen.getByText(UPDATING_SAID)).toBeTruthy());
   arrived = { done: 48_200_000, total: 147_000_000 };
   await waitFor(
     () =>
@@ -1218,21 +1312,16 @@ test("an update says how much of its download has arrived, so a slow line reads 
   expect(screen.getAllByRole("progressbar")).toEqual([
     journey.getByRole("progressbar", { name: "How far along" }),
   ]);
-  const waiting = within(row(screen, WAIT));
-  expect(row(screen, WAIT).textContent).toContain(
-    "Updating OpenBot. Your Bots and data stay as they are.",
-  );
-  expect(row(screen, WAIT).textContent).not.toContain("MB");
-  // Downloaded: the CLI's update runs, the measure goes, and the row says the same.
+  expectJourneyOnly(screen, WAIT);
+  expect(screen.getByText(UPDATING_SAID)).toBeTruthy();
+  // Downloaded: the measure goes, while the update's data reassurance stays visible.
   arrived = null;
   await waitFor(
     () => expect(journeyOf(screen).textContent).not.toContain("MB"),
     { timeout: 3_000 },
   );
-  expect(row(screen, WAIT).textContent).toContain(
-    "Updating OpenBot. Your Bots and data stay as they are.",
-  );
-  expect(waiting.queryByRole("progressbar")).toBeNull();
+  expect(screen.getByText(UPDATING_SAID)).toBeTruthy();
+  expectJourneyOnly(screen, WAIT);
   updating.resolve(onRelease("0.16.0-rc.9", null));
   await waitFor(() => expect(started).toEqual([startableUrls]));
   const asked = invokeCalls.find(
@@ -1341,6 +1430,57 @@ test("a lost backend offers Start fresh, which sets OpenBot up again and opens i
   await userEvent.click(screen.getByRole("button", { name: "Start fresh" }));
   await waitFor(() => expect(started).toEqual([startableUrls]));
   expect(forgotten).toBe(1);
+  expect(commands()).toEqual([
+    "run_local_eval:status",
+    "set_up_local_eval",
+    "connect_local_eval",
+    "run_local_eval:status",
+  ]);
+});
+
+/**
+ * A Mac on Docker Desktop, Desktop 1.1.2: `docker container prune` removed the backend's stopped
+ * node, every status failed "local-command-failed, no stack", and Retry failed the same way five
+ * times. The native side now says only the backend is gone (`backend-gone`: its cluster is gone,
+ * OpenBot's own database is not). The card says what went and what stays, offers Set up again in
+ * place of Retry, and Set up again sets the backend up, connects it, waits for it and opens OpenBot.
+ */
+test("a backend whose node was removed offers Set up again, which sets it up and opens OpenBot", async () => {
+  const gone = report({
+    outcome: "failed",
+    stack: null,
+    reason: "backend-gone",
+  });
+  invokeHandler = answers({
+    run_local_eval: [gone, ready],
+    set_up_local_eval: [report()],
+    connect_local_eval: [connection()],
+  });
+  const started: Startable[] = [];
+  let installs = 0;
+  const screen = view({
+    stack: "local-044466e209069a0812bc9764",
+    connected: true,
+    onStart: async (startable) => {
+      started.push(startable);
+      return "started";
+    },
+    installAgain: async () => {
+      installs += 1;
+      return true;
+    },
+  });
+  await screen.findByText(
+    "Your conversations and what your Bots remember are gone from this computer. Set up again to carry on. Your Bots, settings, sign-in and AI connection stay.",
+  );
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Start fresh" })).toBeNull();
+
+  await userEvent.click(screen.getByRole("button", { name: "Set up again" }));
+  await waitFor(() => expect(started).toEqual([startableUrls]));
+  // OpenBot's own installation is left as it is: Start, not a first install, moves it forward.
+  // A folder still on 1.0.3 under Desktop 1.1.2 failed that first install every time.
+  expect(installs).toBe(0);
   expect(commands()).toEqual([
     "run_local_eval:status",
     "set_up_local_eval",
@@ -1476,7 +1616,7 @@ test("a setup refused for a full Docker disk says so, with Retry", async () => {
   await screen.findByRole("button", { name: "Retry" });
   const setup = row(screen, SETUP).textContent;
   expect(setup).toContain(
-    "Docker Desktop has 0 GB of free disk space. OpenBot needs 40 GB. Raise the disk limit in Docker Desktop > Settings > Resources, or free space in Docker, then Retry.",
+    "Docker Desktop has 0 GB of free disk space. OpenBot needs 15 GB. Raise the disk limit in Docker Desktop > Settings > Resources, or free space in Docker, then Retry.",
   );
   expect(setup).not.toContain("partway through");
 });
@@ -1709,7 +1849,7 @@ const notStartedOnC = report({
 });
 const shortOnC = notStartedOnC.shortfall;
 const ACCOUNT_STEP_SAYS =
-  "This computer has 13.9 GB of free space on drive C:, and OpenBot needs 40 GB. Free up some space, then Try again.";
+  "This computer has 13.9 GB of free space on drive C:, and OpenBot needs 15 GB. Free up some space, then Try again.";
 
 /**
  * On Windows G that setup was a red "Setup stopped" card with Retry and the troubleshooting logs,
@@ -1740,6 +1880,8 @@ test("a setup paused for room on its drive says so calmly and carries on by itse
   expect(setup.textContent).not.toContain("elapsed");
   expect(setup.querySelector(".step-spinner")).toBeNull();
   expect(within(setup).getByRole("button", { name: "Try again" })).toBeTruthy();
+  expect(setup.closest(".setup-progress-focus")).not.toBeNull();
+  expect(screen.queryByRole("region", { name: "How far along" })).toBeNull();
   // Not an error: no stop, no Retry, no logs.
   expect(screen.queryByText("Setup stopped")).toBeNull();
   expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
@@ -1753,6 +1895,30 @@ test("a setup paused for room on its drive says so calmly and carries on by itse
   expect(
     invokeCalls.filter((call) => call.command === "local_eval_room"),
   ).toHaveLength(2);
+});
+
+/*
+ * One spinner at a time. While the setup is paused for room no journey runs, so the hand-off to
+ * Docker Desktop's window is said in its own line, which spins. The paused row beside it is marked,
+ * not spun: it waits for room, not on work.
+ */
+test("a setup paused for room beside Docker Desktop's hand-off shows one spinner, the hand-off's", async () => {
+  invokeHandler = answers({
+    set_up_local_eval: [notStartedOnC],
+    local_eval_room: [shortOnC],
+    local_eval_download: [null],
+  });
+  // As `docker_desktop::HAND_OFF` says it.
+  const handOff =
+    "Docker Desktop is starting in its own window. If it asks you to accept its terms or sign in, do that there. OpenBot comes back when Docker is ready.";
+  const screen = view({ roomEveryMs: 60_000, handOff });
+  const setup = await screen.findByRole("listitem", { name: SETUP });
+  await waitFor(() =>
+    expect(within(setup).getByText("Step 1 of 4 · Paused")).toBeTruthy(),
+  );
+  const spinners = screen.container.querySelectorAll(".step-spinner");
+  expect(spinners).toHaveLength(1);
+  expect(spinners[0]?.closest(".status-line")?.textContent).toBe(handOff);
 });
 
 /** Try again looks at once, rather than at the next look. */
@@ -1995,8 +2161,8 @@ test("readiness or a licence that is not exactly ready and valid never starts", 
   for (const [answer, said] of [
     [report(), "OpenBot started, and hasn't said yet whether it's ready."],
     [
-      report({ readiness: "ready", licence: "expired" }),
-      "The evaluation licence has expired.",
+      report({ readiness: "ready", licence: "invalid" }),
+      "The evaluation licence is not valid.",
     ],
     [
       report({ readiness: "degraded", licence: "valid" }),
@@ -2030,6 +2196,513 @@ test("readiness or a licence that is not exactly ready and valid never starts", 
   }
 });
 
+/** `local renew`'s calls, with the agreement version each passed. */
+function renewals() {
+  return invokeCalls
+    .filter((call) => call.command === "renew_local_eval")
+    .map(
+      (call) =>
+        (call.args as { acceptedEulaVersion: string | null })
+          .acceptedEulaVersion,
+    );
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A dogfooding Mac, 30 days after setup: the licence ended, the backend stopped, and the window said
+ * "The evaluation licence has expired." with a Retry that read the same licence forever. Renewal
+ * asks for the agreement again, so OpenBot asks the person once and renews; the backend then starts
+ * with the new licence and OpenBot opens.
+ */
+test("an ended licence is renewed with the person's acceptance, then OpenBot starts", async () => {
+  const ended = report({
+    readiness: "stopped",
+    licence: "expired",
+    licenceExpiresAt: "2026-12-09T22:41:39.000Z",
+  });
+  const renewedStopped = report({ readiness: "stopped", licence: "valid" });
+  invokeHandler = answers({
+    run_local_eval: [ended],
+    renew_local_eval: [blockedOnTerms],
+    local_eval_terms: [requiredTerms],
+    cancel_local_eval: [null],
+  });
+  const started: Startable[] = [];
+  const screen = view({
+    stack: "local-abc123",
+    connected: true,
+    onStart: async (startable) => {
+      started.push(startable);
+      return "started";
+    },
+  });
+  // Asked on its own first, with no agreement: refused, so the window asks the person.
+  const accept = await screen.findByRole("button", {
+    name: "Accept and renew",
+  });
+  expect(renewals()).toEqual([null]);
+  expect(started).toEqual([]);
+  expect(
+    screen.getByRole("link", { name: "Read the license agreement" }),
+  ).toBeTruthy();
+  // One way on: a Retry beside it would only ask again without the person.
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+
+  invokeHandler = answers({
+    renew_local_eval: [report({ stack: report().stack })],
+    // Renewed: the stopped backend is started, which applies the new licence, and gets ready.
+    run_local_eval: [
+      ended,
+      renewedStopped,
+      report({ outcome: "completed" }),
+      ready,
+    ],
+    cancel_local_eval: [null],
+  });
+  await userEvent.click(accept);
+  await waitFor(() => expect(started).toEqual([startableUrls]));
+  expect(renewals()).toEqual([null, requiredTerms.version]);
+  // The agreement's own calls (reading it, and letting it go once accepted) aside.
+  expect(
+    commands().filter(
+      (c) => c !== "local_eval_terms" && c !== "cancel_local_eval",
+    ),
+  ).toEqual([
+    "run_local_eval:status",
+    "renew_local_eval",
+    "run_local_eval:status",
+    "renew_local_eval",
+    "run_local_eval:status",
+    "run_local_eval:start",
+    "run_local_eval:status",
+  ]);
+});
+
+/**
+ * The CopilotKit sign-in Desktop makes at setup lasts 30 days, as the licence does, and does not
+ * slide: on the day the licence ends the sign-in has usually ended too. The real CLI then answers
+ * `authentication_required` first (local_eval_ipc_tests.rs), and only once signed in asks for the
+ * agreement. The window takes the person through both, one card at a time, and OpenBot starts.
+ */
+test("an ended licence with an ended sign-in: Sign in, then Accept and renew, then OpenBot starts", async () => {
+  const ended = report({ readiness: "stopped", licence: "expired" });
+  const signedOut = report({
+    outcome: "blocked",
+    stack: null,
+    reason: "authentication-required",
+  });
+  invokeHandler = answers({
+    run_local_eval: [ended],
+    renew_local_eval: [signedOut],
+    sign_in_to_copilotkit: [{ signedIn: true }],
+    local_eval_terms: [requiredTerms],
+    cancel_local_eval: [null],
+  });
+  const started: Startable[] = [];
+  const screen = view({
+    stack: "local-abc123",
+    connected: true,
+    onStart: async (startable) => {
+      started.push(startable);
+      return "started";
+    },
+  });
+  const signIn = await screen.findByRole("button", {
+    name: "Sign in to OpenBot",
+  });
+  expect(renewals()).toEqual([null]);
+  // One way on, with no Retry beside it.
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+
+  // Signed in: renewing again now asks for the agreement.
+  invokeHandler = answers({
+    run_local_eval: [ended],
+    renew_local_eval: [blockedOnTerms],
+    sign_in_to_copilotkit: [{ signedIn: true }],
+    local_eval_terms: [requiredTerms],
+    cancel_local_eval: [null],
+  });
+  await userEvent.click(signIn);
+  const accept = await screen.findByRole("button", {
+    name: "Accept and renew",
+  });
+  expect(renewals()).toEqual([null, null]);
+
+  invokeHandler = answers({
+    run_local_eval: [
+      ended,
+      report({ readiness: "stopped", licence: "valid" }),
+      report({ outcome: "completed" }),
+      ready,
+    ],
+    renew_local_eval: [report({ stack: report().stack })],
+    cancel_local_eval: [null],
+  });
+  await userEvent.click(accept);
+  await waitFor(() => expect(started).toEqual([startableUrls]));
+  expect(renewals()).toEqual([null, null, requiredTerms.version]);
+  expect(commands().filter((c) => c === "sign_in_to_copilotkit")).toHaveLength(
+    1,
+  );
+});
+
+/**
+ * One press: Accept and renew when the CopilotKit sign-in has ended in the meantime. The real CLI
+ * answers `authentication_required` before it reads an acceptance (local_eval_ipc_tests.rs), so the
+ * window signs in straight away, as a signed-in app re-authenticates and carries on, and then
+ * renews with the acceptance already given: no Sign in to press, and no second Accept.
+ */
+test("Accept and renew with the sign-in ended signs in by itself, then renews with that acceptance", async () => {
+  const ended = report({ readiness: "stopped", licence: "expired" });
+  invokeHandler = answers({
+    run_local_eval: [ended],
+    renew_local_eval: [blockedOnTerms],
+    local_eval_terms: [requiredTerms],
+    cancel_local_eval: [null],
+  });
+  const started: Startable[] = [];
+  const screen = view({
+    stack: "local-abc123",
+    connected: true,
+    onStart: async (startable) => {
+      started.push(startable);
+      return "started";
+    },
+  });
+  const accept = await screen.findByRole("button", {
+    name: "Accept and renew",
+  });
+
+  // The acceptance is refused for the sign-in, which then finishes, and the renewal goes through.
+  const signedIn = deferred<{ signedIn: boolean }>();
+  invokeHandler = answers({
+    run_local_eval: [
+      ended,
+      ended,
+      report({ readiness: "stopped", licence: "valid" }),
+      report({ outcome: "completed" }),
+      ready,
+    ],
+    renew_local_eval: [
+      report({
+        outcome: "blocked",
+        stack: null,
+        reason: "authentication-required",
+      }),
+      report({ stack: report().stack }),
+    ],
+    sign_in_to_copilotkit: [signedIn.promise],
+    copilotkit_sign_in_page: [null],
+    cancel_local_eval: [null],
+  });
+  await userEvent.click(accept);
+  // Signing in began with no press of its own.
+  await waitFor(() =>
+    expect(
+      invokeCalls.some((call) => call.command === "sign_in_to_copilotkit"),
+    ).toBe(true),
+  );
+  expect(
+    screen.queryByRole("button", { name: "Sign in to OpenBot" }),
+  ).toBeNull();
+  signedIn.resolve({ signedIn: true });
+  await waitFor(() => expect(started).toEqual([startableUrls]));
+  expect(renewals()).toEqual([
+    null,
+    requiredTerms.version,
+    requiredTerms.version,
+  ]);
+});
+
+/**
+ * Two Macs on 1.2.22, 14 Dec: the licence ended, renewal asked for the agreement, and the card said
+ * "The license agreement could not be shown" with Try again forever. The shell had measured the
+ * Mac's free disk (27 GB, then 40.7 GB once the person cleared space) against first setup's 40 GiB,
+ * though the backend was installed, and the CLI was never asked. `local_eval_terms` answers here as
+ * the shell does (`window_terms`): first setup's room check unless the window asks for a renewal.
+ * A shell still bringing the engine up answers that it is not ready, which the card waits out.
+ */
+test("an ended licence on a Mac short of first setup's room shows the agreement, and renews", async () => {
+  const ended = report({ readiness: "stopped", licence: "expired" });
+  const macShortOfDisk = {
+    status: "engine-too-small",
+    podman: true,
+    cpu: false,
+    memory: false,
+    disk: true,
+    diskGb: "26.4",
+    freeOnDrive: true,
+    mac: true,
+  };
+  let engineAnswers = false;
+  const terms = (args: unknown) => {
+    if (!(args as { renewal?: boolean }).renewal) return macShortOfDisk;
+    if (!engineAnswers) {
+      engineAnswers = true;
+      return { status: "engine-not-ready" };
+    }
+    return requiredTerms;
+  };
+  const queued = answers({
+    run_local_eval: [ended],
+    renew_local_eval: [blockedOnTerms],
+    cancel_local_eval: [null],
+  });
+  invokeHandler = async (command, args) =>
+    command === "local_eval_terms" ? terms(args) : queued(command, args);
+  const started: Startable[] = [];
+  const screen = view({
+    stack: "local-abc123",
+    connected: true,
+    onStart: async (startable) => {
+      started.push(startable);
+      return "started";
+    },
+  });
+  // The engine not answering at first is waited out, never a dead end.
+  const accept = await screen.findByRole(
+    "button",
+    { name: "Accept and renew" },
+    { timeout: 10_000 },
+  );
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(
+    invokeCalls.filter((call) => call.command === "local_eval_terms").length,
+  ).toBe(2);
+
+  const renewed = answers({
+    renew_local_eval: [report({ stack: report().stack })],
+    run_local_eval: [
+      ended,
+      report({ readiness: "stopped", licence: "valid" }),
+      report({ outcome: "completed" }),
+      ready,
+    ],
+    cancel_local_eval: [null],
+  });
+  invokeHandler = async (command, args) =>
+    command === "local_eval_terms" ? terms(args) : renewed(command, args);
+  await userEvent.click(accept);
+  await waitFor(() => expect(started).toEqual([startableUrls]));
+  expect(renewals()).toEqual([null, requiredTerms.version]);
+}, 20_000);
+
+test("an ended licence that could not be renewed says so, and Retry renews again", async () => {
+  invokeHandler = answers({
+    run_local_eval: [report({ readiness: "stopped", licence: "expired" })],
+    renew_local_eval: [new Error("timeout")],
+  });
+  const started: Startable[] = [];
+  const screen = view({
+    stack: "local-abc123",
+    connected: true,
+    onStart: async (startable) => {
+      started.push(startable);
+      return "started";
+    },
+  });
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  expect(renewals()).toEqual([null]);
+  invokeHandler = answers({
+    run_local_eval: [
+      report({ readiness: "stopped", licence: "expired" }),
+      ready,
+    ],
+    renew_local_eval: [report({ stack: report().stack })],
+  });
+  await userEvent.click(retry);
+  await waitFor(() => expect(started).toEqual([startableUrls]));
+  expect(renewals()).toEqual([null, null]);
+});
+
+/**
+ * A Mac on 1.2.23, 16 Dec: the licence ended, and after Accept and renew the licence service refused
+ * it ("The previous local evaluation license could not be verified."). The CopilotKit sign-in had
+ * been moved to another organization in a terminal. The window said "OpenBot couldn't renew it.
+ * Retry." and Retry sent the same licence and the same sign-in, for four days. Now the refusal
+ * names the licence's organization, and signing in to it renews.
+ */
+test("a renewal refused for another organization's sign-in offers the sign-in to the licence's organization, which renews", async () => {
+  const ended = report({ readiness: "stopped", licence: "expired" });
+  invokeHandler = answers({
+    run_local_eval: [ended],
+    renew_local_eval: [blockedOnTerms],
+    local_eval_terms: [requiredTerms],
+    cancel_local_eval: [null],
+  });
+  const started: Startable[] = [];
+  const screen = view({
+    stack: "local-abc123",
+    connected: true,
+    onStart: async (startable) => {
+      started.push(startable);
+      return "started";
+    },
+  });
+  const accept = await screen.findByRole("button", {
+    name: "Accept and renew",
+  });
+  invokeHandler = answers({
+    run_local_eval: [ended],
+    renew_local_eval: [
+      report({
+        outcome: "failed",
+        stack: null,
+        reason: "licence-unverified",
+        licenceOrganization: "Globex",
+        signedInOrganization: "Acme",
+      }),
+    ],
+    cancel_local_eval: [null],
+  });
+  await userEvent.click(accept);
+  const signIn = await screen.findByRole("button", {
+    name: "Sign in to Globex",
+  });
+  // The one way on: no Retry, which would only be refused again.
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(screen.getByText(/signed in to Acme/)).toBeTruthy();
+
+  invokeHandler = answers({
+    sign_in_to_copilotkit: [{ signedIn: true }],
+    run_local_eval: [
+      ended,
+      report({ readiness: "stopped", licence: "valid" }),
+      report({ outcome: "completed" }),
+      ready,
+    ],
+    renew_local_eval: [report({ stack: report().stack })],
+    cancel_local_eval: [null],
+  });
+  await userEvent.click(signIn);
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Sign out and continue" }),
+  );
+  await waitFor(() => expect(started).toEqual([startableUrls]));
+  expect(
+    invokeCalls.find((call) => call.command === "sign_in_to_copilotkit")?.args,
+  ).toMatchObject({ switchAccount: true });
+  // Renewed with the acceptance the person gave, after the sign-in.
+  expect(renewals()).toEqual([
+    null,
+    requiredTerms.version,
+    requiredTerms.version,
+  ]);
+});
+
+/**
+ * The same, found before anything is sent: the shell compares the licence's organization with the
+ * sign-in's and doesn't send a renewal that would be refused (`local_eval::renew_checked`). The
+ * window shows the same one step.
+ */
+test("a licence for another organization than the sign-in is said before renewing, with the sign-in to it", async () => {
+  invokeHandler = answers({
+    run_local_eval: [report({ readiness: "stopped", licence: "expired" })],
+    renew_local_eval: [
+      report({
+        outcome: "blocked",
+        stack: null,
+        reason: "other-organization",
+        licenceOrganization: "Globex",
+        signedInOrganization: "Acme",
+      }),
+    ],
+  });
+  const screen = view({
+    stack: "local-abc123",
+    connected: true,
+    onStart: async () => "started",
+  });
+  expect(
+    await screen.findByRole("button", { name: "Sign in to Globex" }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+});
+
+/**
+ * Refused with the sign-in in the licence's own organization (or one OpenBot couldn't name): no
+ * step in OpenBot can change the answer, so the window says to get help, with the logs, and offers
+ * no Retry that would only be refused again.
+ */
+test("a renewal refused in the licence's own organization says to get help, with no Retry", async () => {
+  for (const names of [
+    { licenceOrganization: "Acme", signedInOrganization: "Acme" },
+    {},
+  ]) {
+    invokeHandler = answers({
+      run_local_eval: [report({ readiness: "stopped", licence: "expired" })],
+      renew_local_eval: [
+        report({
+          outcome: "failed",
+          stack: null,
+          reason: "licence-unverified",
+          ...names,
+        }),
+      ],
+    });
+    const screen = view({
+      stack: "local-abc123",
+      connected: true,
+      onStart: async () => "started",
+    });
+    expect(
+      await screen.findByRole("link", { name: "Get setup help" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy logs" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Sign in/ })).toBeNull();
+    cleanup();
+    invokeCalls = [];
+  }
+});
+
+/**
+ * Renewing before the licence ends, the way a signed-in app refreshes its access before it lapses:
+ * from 14 days out OpenBot asks for a new licence on its own at each start. Where CopilotKit asks
+ * for the agreement first, OpenBot still starts, and its page asks the person (the banner).
+ */
+test("a licence ending within 14 days is renewed on its own, and never holds up the start", async () => {
+  const { setSystemTime } = await import("bun:test");
+  const now = Date.parse("2026-12-01T12:00:00.000Z");
+  setSystemTime(new Date(now));
+  try {
+    for (const [daysLeft, renewal, renewed] of [
+      // Out of the window: nothing is asked.
+      [20, null, false],
+      // In it: renewed with no agreement, where CopilotKit asks for none.
+      [10, report({ stack: report().stack }), true],
+      // In it, and CopilotKit asks for the agreement: OpenBot starts anyway.
+      [3, blockedOnTerms, true],
+    ] as const) {
+      const ending = report({
+        readiness: "ready",
+        licence: "valid",
+        licenceExpiresAt: new Date(now + daysLeft * DAY_MS).toISOString(),
+      });
+      invokeHandler = answers({
+        run_local_eval: [ending],
+        ...(renewal ? { renew_local_eval: [renewal] } : {}),
+      });
+      const started: Startable[] = [];
+      view({
+        stack: "local-abc123",
+        connected: true,
+        onStart: async (startable) => {
+          started.push(startable);
+          return "started";
+        },
+      });
+      await waitFor(() => expect(started).toEqual([startableUrls]));
+      expect(renewals()).toEqual(renewed ? [null] : []);
+      cleanup();
+      invokeCalls = [];
+    }
+  } finally {
+    setSystemTime();
+  }
+});
+
 test("polling is bounded, and says so when Intelligence never became ready", async () => {
   invokeHandler = answers({ run_local_eval: [starting] });
   const screen = view({
@@ -2052,6 +2725,94 @@ test("polling is bounded, and says so when Intelligence never became ready", asy
       args: { why: "OpenBot didn't get ready in time. Retry to check again." },
     },
   ]);
+});
+
+/**
+ * Found in a dogfooding report on a Mac (Desktop 1.1.2): the container engine stalled for a few
+ * minutes, the CLI took 115 seconds to list the backend's services, and the one status call ran out
+ * at its 120-second limit. The window stopped at that first check and said "OpenBot took too long
+ * to set up", the sentence for a setup that ran 30 minutes. Retry, once the engine was back,
+ * answered at once. A status call that runs out of time is asked again on the wait's schedule.
+ */
+test("a status call that runs out of time is asked again, and the backend that answers next starts OpenBot", async () => {
+  const answers = ["timeout", "timeout", ready];
+  invokeHandler = async (command) => {
+    if (command !== "run_local_eval") throw new Error(`unexpected ${command}`);
+    const next = answers.shift() ?? ready;
+    if (next === "timeout") throw "timeout";
+    return next;
+  };
+  const started: Startable[] = [];
+  view({
+    stack: "local-abc123",
+    connected: true,
+    pollDelays: [0, 0, 0],
+    onStart: async (startable) => {
+      started.push(startable);
+      return "started";
+    },
+  });
+  await waitFor(() => expect(started).toEqual([startableUrls]));
+  expect(statusCalls()).toHaveLength(3);
+  expect(document.body.textContent).not.toContain(
+    "OpenBot took too long to set up",
+  );
+});
+
+/**
+ * Found on the Windows pass of the fix above: after the backend's CPU was held back for four and a
+ * half minutes, its first answer once it caught up was degraded, its checks still failing, and the
+ * wait ended at once with "OpenBot is running but not working properly". Coming back from a slow
+ * spell, degraded is waited on like a backend still starting.
+ */
+test("a degraded answer after a status call ran out of time is waited on, and the ready one after it starts OpenBot", async () => {
+  const answers: unknown[] = [
+    "timeout",
+    report({ readiness: "degraded", licence: "valid", checksPassed: false }),
+    ready,
+  ];
+  invokeHandler = async (command) => {
+    if (command !== "run_local_eval") throw new Error(`unexpected ${command}`);
+    const next = answers.shift() ?? ready;
+    if (next === "timeout") throw "timeout";
+    return next;
+  };
+  const started: Startable[] = [];
+  view({
+    stack: "local-abc123",
+    connected: true,
+    pollDelays: [0, 0, 0],
+    onStart: async (startable) => {
+      started.push(startable);
+      return "started";
+    },
+  });
+  await waitFor(() => expect(started).toEqual([startableUrls]));
+  expect(statusCalls()).toHaveLength(3);
+  expect(document.body.textContent).not.toContain(
+    "OpenBot is running but not working properly",
+  );
+});
+
+test("a backend that never answers a status call says so, and Retry checks again", async () => {
+  invokeHandler = async (command) => {
+    if (command === "run_local_eval") throw "timeout";
+    if (command === "back_end_wait_ended") return null;
+    throw new Error(`unexpected ${command}`);
+  };
+  const screen = view({
+    stack: "local-abc123",
+    connected: true,
+    pollDelays: [0, 0],
+  });
+  await screen.findByText(
+    "OpenBot's services didn't answer in time. Retry to check again.",
+  );
+  expect(statusCalls()).toHaveLength(3);
+  expect(document.body.textContent).not.toContain(
+    "OpenBot took too long to set up",
+  );
+  expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
 });
 
 /**
@@ -2309,7 +3070,7 @@ test("a relaunch whose start fails on a nearly full disk names the disk on its r
   await screen.findByRole("button", { name: "Retry" });
   const waiting = row(screen, WAIT).textContent;
   expect(waiting).toContain(
-    "OpenBot is nearly out of disk space. It has 30.5 GB free of 1006.8 GB. It needs 40 GB. Free up space on drive C:, then Retry.",
+    "OpenBot is nearly out of disk space. It has 30.5 GB free of 1006.8 GB. Free up space on drive C:, then Retry.",
   );
   expect(waiting).not.toContain("partway through");
   expect(commands()).toEqual(["run_local_eval:status", "run_local_eval:start"]);
@@ -2477,11 +3238,13 @@ test("the screen in front hears nothing while Intelligence works, and a stop int
     set_up_local_eval: [new Promise(() => {})],
     cancel_local_eval: [null],
   });
-  const working = view({ prepare: true });
+  const working = view({ prepare: true, offerStart: false });
   await waitFor(() =>
     expect(row(working, SETUP).textContent).toContain("Step 1 of 4"),
   );
   expect(working.queryByRole("alert", { name: "Setup" })).toBeNull();
+  expect(row(working, SETUP).parentElement?.className).toBe("steps");
+  expect(working.queryByRole("region", { name: "How far along" })).toBeNull();
   cleanup();
   invokeCalls = [];
 

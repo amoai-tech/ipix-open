@@ -3,12 +3,15 @@ import {
   type CopilotChatAssistantMessageProps,
   useCopilotChatConfiguration,
 } from "@copilotkit/react-core/v2";
-import { type ComponentProps, createContext, useContext } from "react";
+import { type ComponentProps, createContext, useContext, useMemo } from "react";
+import { IconLayoutCollage } from "@/components/icons";
 import {
   type ResultReference,
   recordResultAction,
   useResultVisibility,
 } from "@/lib/product-telemetry";
+import { ChatReportAction } from "./chat-report-action";
+import { WithFallbackNotice } from "./run-status";
 
 const ResultContext = createContext<{
   reference?: ResultReference;
@@ -19,17 +22,22 @@ const ResultContext = createContext<{
 function ResultCopyButton(
   props: ComponentProps<typeof CopilotChatAssistantMessage.CopyButton>,
 ) {
-  const { reference } = useContext(ResultContext);
+  const { reference, settled } = useContext(ResultContext);
   return (
-    <CopilotChatAssistantMessage.CopyButton
-      {...props}
-      onClick={async (event) => {
-        const copied: unknown = await props.onClick?.(event);
-        if (copied === true && reference)
-          void recordResultAction("result_copied", reference);
-        return copied;
-      }}
-    />
+    <>
+      <CopilotChatAssistantMessage.CopyButton
+        {...props}
+        onClick={async (event) => {
+          const copied: unknown = await props.onClick?.(event);
+          if (copied === true && reference)
+            void recordResultAction("result_copied", reference);
+          return copied;
+        }}
+      />
+      {reference && settled && (
+        <ChatReportAction kind="response" {...reference} />
+      )}
+    </>
   );
 }
 
@@ -71,11 +79,14 @@ function ResultAssistantMessage(props: CopilotChatAssistantMessageProps) {
       ));
   return (
     <ResultContext.Provider value={{ reference, settled }}>
-      <CopilotChatAssistantMessage
-        {...props}
-        copyButton={props.copyButton ?? ResultCopyButton}
-        markdownRenderer={props.markdownRenderer ?? ResultMarkdownRenderer}
-      />
+      {/* A move to another model said before this answer, noted above it (`run-status.tsx`). */}
+      <WithFallbackNotice messageId={props.message.id}>
+        <CopilotChatAssistantMessage
+          {...props}
+          copyButton={props.copyButton ?? ResultCopyButton}
+          markdownRenderer={props.markdownRenderer ?? ResultMarkdownRenderer}
+        />
+      </WithFallbackNotice>
     </ResultContext.Provider>
   );
 }
@@ -85,3 +96,79 @@ export const TelemetryAssistantMessage = Object.assign(
   ResultAssistantMessage,
   CopilotChatAssistantMessage,
 );
+
+/**
+ * The toolbar under a finished reply in a conversation, whose transcript draws the reply's words
+ * itself. Built from the SDK's own toolbar and Copy button, laid out as the SDK lays them out under
+ * a reply, so a conversation shows the same buttons, in the same look, as the Bot chat page (a test
+ * holds the two to the same markup): Copy puts `text` on the clipboard and records the copy as
+ * `result_copied` for `messageId`, the row the toolbar sits under.
+ *
+ * NOT THE WHOLE `CopilotChatAssistantMessage` WITH ONLY ITS TOOLBAR KEPT. That wraps what it draws
+ * in an element carrying `data-message-id`, the attribute the transcript reads its rows by, so every
+ * reply would have counted as two rows.
+ */
+export function ReplyToolbar({
+  messageId,
+  text,
+  threadId,
+}: {
+  messageId: string;
+  text: string;
+  threadId?: string;
+}) {
+  // The transcript only draws this once the reply has finished.
+  const result = useMemo(
+    () => ({
+      reference: threadId ? { threadId, messageId } : undefined,
+      settled: true,
+    }),
+    [threadId, messageId],
+  );
+  return (
+    <ResultContext.Provider value={result}>
+      {/* The SDK's styles apply inside `data-copilotkit`, as they do around its own messages. */}
+      <div data-copilotkit="" style={{ display: "contents" }}>
+        <CopilotChatAssistantMessage.Toolbar>
+          <div className="cpk:flex cpk:w-full cpk:items-center cpk:gap-1">
+            <ResultCopyButton onClick={() => copyText(text)} />
+          </div>
+        </CopilotChatAssistantMessage.Toolbar>
+      </div>
+    </ResultContext.Provider>
+  );
+}
+
+/**
+ * The toolbar under an answer a Bot drew: "Make this an artifact", as Claude offers "Save as
+ * artifact" on each of its visuals. The SDK's own toolbar and toolbar button, so it is drawn exactly
+ * as Copy is under a reply: an icon, its name in a tooltip and to a screen reader.
+ */
+export function MakeArtifactToolbar({ onPress }: { onPress: () => void }) {
+  return (
+    <div data-copilotkit="" style={{ display: "contents" }}>
+      <CopilotChatAssistantMessage.Toolbar>
+        <div className="cpk:flex cpk:w-full cpk:items-center cpk:gap-1">
+          <CopilotChatAssistantMessage.ToolbarButton
+            data-testid="make-artifact"
+            onClick={onPress}
+            title="Make this an artifact"
+          >
+            <IconLayoutCollage className="cpk:size-[18px]" />
+          </CopilotChatAssistantMessage.ToolbarButton>
+        </div>
+      </CopilotChatAssistantMessage.Toolbar>
+    </div>
+  );
+}
+
+/** Whether `text` reached the clipboard, as the SDK's own Copy reports it. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (error) {
+    console.error("Failed to copy to clipboard:", error);
+    return false;
+  }
+}

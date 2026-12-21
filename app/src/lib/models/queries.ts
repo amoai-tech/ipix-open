@@ -1,4 +1,17 @@
 import { queryOptions } from "@tanstack/react-query";
+import type {
+  ImageModelOption,
+  ModelCatalogueConnection,
+  ModelChoice,
+  ModelChoiceInput,
+} from "@/lib/api/generated/model";
+
+/**
+ * One AI connection's models, where several are connected: its id (what a pick names), whose it is,
+ * whether it can run now and why not, and its own models and default. Never a key or an address.
+ */
+export type CatalogueConnection = ModelCatalogueConnection;
+
 import {
   getModelCatalogue,
   getModelChoice,
@@ -6,7 +19,7 @@ import {
 import { organizationId } from "@/lib/api/request";
 
 /**
- * The models a person may pick for a built-in Bot's run. See server/src/model-catalogue.ts.
+ * The models a person may pick for a built-in Bot's run. See the server.
  *
  * Read from whatever serves OpenBot's model: the provider, or a gateway or router in front of it.
  * The ids are what a run sends; the labels are what the picker shows. The server has already
@@ -29,7 +42,7 @@ export type ModelOption = {
 
 /**
  * Who actually serves the models: a provider's own API, an OpenAI-compatible endpoint in front of
- * one, or a ChatGPT or Claude plan. What the Providers page names.
+ * one, or a ChatGPT or Claude plan. What the AI providers page names.
  */
 export type ModelSource =
   | "openai"
@@ -42,7 +55,7 @@ export type ModelSource =
 
 /**
  * Who decides which models people may pick. `all`: one person on their own machine, offered every
- * model the credential lists. `allowed`: a team, where an admin allows models in Admin, Providers.
+ * model the credential lists. `allowed`: a team, where an admin allows models in Admin, AI providers.
  */
 export type ModelExposure = "all" | "allowed";
 
@@ -57,6 +70,19 @@ export type ModelCatalogue = {
   models: ModelOption[];
   /** Whether there is anything to pick. False hides the picker. */
   choosable: boolean;
+  /**
+   * Every AI connection the person's runs can use, each with its own models, the default first.
+   * The fields above describe the default one. Absent from an OpenBot older than several
+   * connections.
+   */
+  connections?: CatalogueConnection[];
+  /**
+   * The models Bots can make pictures with now, across the organization's AI connections, newest
+   * first. Empty when none can. Absent from an OpenBot older than pictures, which makes none.
+   */
+  imageModels?: ImageModelOption[];
+  /** The id of the one OpenBot uses when the person names none. Null when there are none. */
+  imageModel?: string | null;
 };
 
 /**
@@ -77,16 +103,9 @@ export type AvailableModels = {
  * One person's pick for one conversation, as the server holds it. A null model is the default
  * model; a null effort is the model's own default, so none is sent.
  */
-export type ConversationModel = {
-  model: string | null;
-  effort: string | null;
-  /**
-   * The model the person chose here, set aside because it hasn't been checked to work with this
-   * Bot's harness (shared/model-lock.ts). Runs use the default until it has been. Only ever on a
-   * read from the server.
-   */
-  unverified?: { model: string; label: string };
-};
+export type ConversationModel = ModelChoice;
+
+export type ConversationModelInput = ModelChoiceInput;
 
 export const modelKeys = {
   all: ["models"] as const,
@@ -96,13 +115,33 @@ export const modelKeys = {
     ["models", "conversation", channelId] as const,
 };
 
-export function modelCatalogueQueryOptions() {
+/**
+ * Whose picker a list is for: a conversation's, or a Bot's chosen before its conversation exists
+ * (home's picker, a new conversation's). Neither: the organization's list, for a screen that isn't a
+ * picker of what one Bot runs on (an admin's lists, usage, a Bot's own settings).
+ */
+export type PickerFor = { conversationId?: string; botId?: string };
+
+/**
+ * The models a picker offers, the one source every picker reads: where Bot Admin is offered and the
+ * picker's Bot allows only some models, the server lists only those, the Bot's default always among
+ * them (getModelCatalogue with `conversation` or `bot`). A conversation decides over a Bot. Under
+ * the catalogue's key, so a change that reads the catalogue again reads every picker's too.
+ */
+export function modelCatalogueQueryOptions(picker: PickerFor = {}) {
+  const scope = picker.conversationId
+    ? ({ conversation: picker.conversationId } as const)
+    : picker.botId
+      ? ({ bot: picker.botId } as const)
+      : undefined;
   return queryOptions({
-    queryKey: modelKeys.catalogue,
+    queryKey: scope
+      ? ([...modelKeys.catalogue, scope] as const)
+      : modelKeys.catalogue,
     queryFn: async ({ signal }): Promise<ModelCatalogue> =>
       getModelCatalogue(
         organizationId(),
-        { view: "offered" },
+        { view: "offered", ...scope },
         { signal, fallback: "Couldn't load models" },
       ),
     // The server keeps the provider's listing for ten minutes; asking more often learns nothing.

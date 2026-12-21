@@ -1,5 +1,7 @@
 import type { Message } from "@ag-ui/core";
 import { GALLERY_COMPONENTS } from "@/lib/copilot/gallery-registry";
+import { parseHTMLDocument } from "@/lib/trusted-types";
+import { isRunGuardNotice } from "./run-guard-notice";
 
 /**
  * What a turn told the person, as one line for the roster: the conversation's last line, and the
@@ -44,9 +46,18 @@ export function runReply(
   before: ReadonlySet<string>,
   authored: ReadonlySet<string> = new Set(),
 ): RunReply | null {
+  /*
+   * NOT OPENBOT'S NOTICE. A run the guard stopped ends with OpenBot's own note to the person, stored
+   * as an assistant message (`isRunGuardNotice`). It is not what the Bot said: read as the newest
+   * words, the conversation's line in the list and the "<Bot> replied" notice said "OpenBot stopped
+   * this run ..." in the Bot's name (found in the run guard's end-to-end run, 2026-12-09). The server
+   * leaves it out of every reply it reads the same way.
+   */
   const fresh = messages.filter(
     (message): message is Extract<Message, { role: "assistant" }> =>
-      message.role === "assistant" && !before.has(message.id),
+      message.role === "assistant" &&
+      !before.has(message.id) &&
+      !isRunGuardNotice(message.id),
   );
   const said = fresh.findLast(
     (message) =>
@@ -192,9 +203,39 @@ function titleOf(args: Record<string, unknown>): string | null {
  */
 function headingOf(html: unknown): string | null {
   if (typeof html !== "string" || html.trim() === "") return null;
-  const page = new DOMParser().parseFromString(html, "text/html");
+  const page = parseHTMLDocument(html);
   return (
     oneLine(page.querySelector("h1, h2, h3")?.textContent) ??
     oneLine(page.querySelector("title")?.textContent)
   );
+}
+
+/**
+ * How long a roster line is when the roster cut it. The roster cuts at 200 characters and adds "…"
+ * (this app can't see the server's own rule, so the length is taken a character short to allow for
+ * the "…" being counted in the 200). A shorter line ending in "…" is a reply that ended that way.
+ */
+const ROSTER_CUT_LENGTH = 199;
+
+/**
+ * Whether the roster's line is this reply. The roster keeps a reply as plain text on one line, with
+ * the Markdown removed, the white space joined and a long text cut with a trailing "…". The two are
+ * compared with the Markdown marks and the white space left out but the punctuation kept, so "Done."
+ * is not "Done!". Only a line as long as the cut counts as cut, and then it matches when the reply
+ * begins with it: a short reply that ends in "…" would otherwise match any older reply that begins
+ * with the same words. When in doubt the answer is no, which costs one extra read.
+ */
+export function rosterLineMatches(reply: string, line: string): boolean {
+  const bare = (text: string) =>
+    text
+      .normalize("NFC")
+      .replace(/^\s*(?:#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "")
+      .replace(/[*_`~]+/g, "")
+      .replace(/\s+/g, "");
+  if (line.endsWith("…") && line.length - 1 >= ROSTER_CUT_LENGTH) {
+    const core = bare(line.slice(0, -1));
+    return core.length > 0 && bare(reply).startsWith(core);
+  }
+  const want = bare(line);
+  return want.length > 0 && bare(reply) === want;
 }

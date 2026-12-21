@@ -1,8 +1,17 @@
-import { afterAll, afterEach, beforeAll, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  expect,
+  jest,
+  mock,
+  test,
+} from "bun:test";
 import { readFileSync } from "node:fs";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { GoAhead } from "./SetupProgress";
 
 type Call = { command: string; args?: Record<string, unknown> };
 
@@ -79,6 +88,21 @@ async function startSigningIn() {
   );
 }
 
+test("checking keeps the heading outside the scrollable account interaction", async () => {
+  invokeHandler = async () => new Promise(() => {});
+  const screen = await startSigningIn();
+  const heading = screen.getByRole("heading", { name: "Your OpenBot account" });
+  const sheet = heading.closest<HTMLElement>(".sheet");
+  expect(sheet?.classList.contains("account-layout")).toBe(true);
+  expect(sheet?.classList.contains("setup-layout")).toBe(true);
+  expect(heading.closest(".setup-header-block")?.parentElement).toBe(sheet);
+  const status = screen.getByText("Checking your OpenBot account…");
+  expect(status.closest(".setup-body")?.parentElement).toBe(sheet);
+  expect(status.closest(".setup-content > .setup-panel")).not.toBeNull();
+  expect(!!sheet?.querySelector(".setup-panel > .row:empty")).toBe(false);
+  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+});
+
 /** OpenBot's own engine check: a Docker short of disk is caught here, before Start fails on it. */
 test("an engine short of disk says how to raise it, and Try again checks again", async () => {
   invokeHandler = alreadySignedIn(async ({ command }) => {
@@ -96,7 +120,7 @@ test("an engine short of disk says how to raise it, and Try again checks again",
     <CopilotKitAccount root="/tmp/account-engine" onDone={() => {}} />,
   );
   await screen.findByText(
-    "Docker Desktop doesn't have enough free disk space. OpenBot needs 40 GB free. Raise the disk limit in Docker Desktop > Settings > Resources, or free space in Docker, then Try again.",
+    "Docker Desktop doesn't have enough free disk space. OpenBot needs 15 GB free. Raise the disk limit in Docker Desktop > Settings > Resources, or free space in Docker, then Try again.",
   );
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() =>
@@ -134,7 +158,7 @@ test("a disk too short for OpenBot says what is free and what it needs", async (
     <CopilotKitAccount root="/tmp/account-windows-f" onDone={() => {}} />,
   );
   await screen.findByText(
-    "This computer has 13.2 GB of free space on drive C:, and OpenBot needs 40 GB. Free up some space, then Try again.",
+    "This computer has 13.2 GB of free space on drive C:, and OpenBot needs 15 GB. Free up some space, then Try again.",
   );
   expect(screen.queryByText(/out of disk space/)).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -294,41 +318,135 @@ test("while Install sets up the engine, the signed-in account step says so, then
 }, 15000);
 
 /**
- * Closing macOS's password prompt without a password is a decision: Install asks again, the step
- * says why, and Continue works again.
+ * Macs ran the CLI's `onboard local-terms` up to 1,800 times an hour: this step asked every 2
+ * seconds for as long as no engine answered, with Install stopped and the window closed (it only
+ * hides) until OpenBot quit. Each ask is now further apart the longer the wait, at most 30 seconds,
+ * none while the page is hidden, one at once when it shows, and one at once when Install has the
+ * engine answering.
  */
-test("a closed password prompt is said with Try again, and no Continue comes before one", async () => {
+test("waiting for an engine that never comes, the step asks less and less often, and never while hidden", async () => {
+  invokeHandler = alreadySignedIn(async ({ command }) => {
+    if (command === "local_eval_terms") return noEngine;
+    throw new Error(`unexpected ${command}`);
+  });
+  const asks = () =>
+    invokeCalls.filter((call) => call.command === "local_eval_terms").length;
+  /** What the step does over `ms` of the fake clock, a second at a time. */
+  const passes = async (ms: number) => {
+    for (let left = ms; left > 0; left -= 1_000)
+      await act(async () => {
+        jest.advanceTimersByTime(Math.min(1_000, left));
+      });
+  };
+  let visibility: DocumentVisibilityState = "visible";
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => visibility,
+  });
+  const turn = async (to: DocumentVisibilityState) => {
+    visibility = to;
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  };
+  const account = (engineSettled: boolean) => (
+    <CopilotKitAccount
+      root="/tmp/account-idle"
+      onDone={() => {}}
+      engineSettled={engineSettled}
+    />
+  );
+  jest.useFakeTimers();
+  try {
+    // Install stopped before the engine answered: nothing settles it, and the step waits.
+    const screen = render(account(false));
+    await passes(1_000);
+    expect(
+      screen.getByRole("heading", { name: "Setting up this computer" }),
+    ).toBeTruthy();
+    expect(asks()).toBe(1);
+
+    // Half an hour on screen: 2, 4, 8 and 16 seconds apart, then every 30. Every 2 seconds was 900.
+    await passes(30 * 60_000);
+    expect(asks()).toBeGreaterThan(50);
+    expect(asks()).toBeLessThanOrEqual(1 + 4 + 60);
+
+    // Closed (hidden) for an hour: nothing at all.
+    await turn("hidden");
+    const hidden = asks();
+    await passes(60 * 60_000);
+    expect(asks()).toBe(hidden);
+
+    // Shown again: one ask at once, then 2 seconds later, the gaps starting over.
+    await turn("visible");
+    await passes(100);
+    expect(asks()).toBe(hidden + 1);
+    await passes(2_000);
+    expect(asks()).toBe(hidden + 2);
+
+    // Install has the engine answering: asked at once, not at the end of the current gap.
+    await passes(3_000);
+    const before = asks();
+    screen.rerender(account(true));
+    await passes(100);
+    expect(asks()).toBe(before + 1);
+  } finally {
+    jest.useRealTimers();
+    visibility = "visible";
+  }
+});
+
+/**
+ * macOS's password prompt comes only on Continue, said in a card on the Account step, and closing
+ * it without a password is a decision: Install asks again, the step says why, and Try again works.
+ */
+test("the password prompt waits for Continue in the step, and a closed one is said with Try again", async () => {
   invokeHandler = alreadySignedIn(async ({ command }) => {
     if (command === "local_eval_terms") return noEngine;
     if (command === "allow_podman_install") return true;
     throw new Error(`unexpected ${command}`);
   });
-  const account = (goAhead: string | null) => (
+  const account = (goAhead: GoAhead | null) => (
     <CopilotKitAccount
       root="/tmp/account-go-ahead"
       onDone={() => {}}
       goAhead={goAhead}
     />
   );
-  // Before any prompt: nothing to click.
+  // Nothing waits on the person: nothing to click.
   const screen = render(account(null));
   await screen.findByRole("heading", { name: "Setting up this computer" });
   expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  const allowed = () =>
+    invokeCalls.filter((call) => call.command === "allow_podman_install");
+
+  // Before the prompt: what comes next and why, and Continue, which lets the prompt come up.
+  const before =
+    "OpenBot needs to install the software it runs on. Choose Continue, then enter your Mac password when your Mac asks for it.";
+  screen.rerender(account({ line: before, beforePrompt: true }));
+  const card = screen.getByRole("region", {
+    name: "Your Mac will ask for your password",
+  });
+  expect(card.textContent).toContain(before);
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(allowed()).toHaveLength(1);
 
   // Closed without a password: what that means, and Try again.
   const declined =
-    "OpenBot needs your password to install what it needs to run. It asks again in a moment, or choose Try again.";
-  screen.rerender(account(declined));
+    "OpenBot needs your password to install what it needs to run. Choose Try again when you're ready.";
+  screen.rerender(account({ line: declined, beforePrompt: false }));
+  expect(
+    screen.getByRole("region", { name: "Your password is needed" }),
+  ).toBeTruthy();
   expect(screen.getByText(declined)).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(
     (screen.getByRole("button", { name: "Try again" }) as HTMLButtonElement)
       .disabled,
   ).toBe(true);
-  expect(
-    invokeCalls.filter((call) => call.command === "allow_podman_install"),
-  ).toHaveLength(1);
+  expect(allowed()).toHaveLength(2);
 });
 
 /** A refusal with no sentence of the CLI's own still says what is wrong, and is not waited out. */
@@ -350,7 +468,16 @@ test("a refused engine with no sentence from the CLI says so in OpenBot's words"
 test("a sign-in waiting on the browser shows its code and a way back to the page", async () => {
   waitingSignIn();
   const screen = await startSigningIn();
-  await screen.findByText("Finish signing in to OpenBot in your browser…");
+  const instruction = await screen.findByRole("heading", {
+    level: 3,
+    name: "Finish signing in to OpenBot in your browser…",
+  });
+  const waiting = screen.getByText("Waiting for you to finish signing in…");
+  expect(waiting.closest(".status-line")).not.toBeNull();
+  expect(instruction.closest(".status-line")).toBeNull();
+  expect(
+    screen.container.querySelectorAll(".sign-in-wait .step-spinner"),
+  ).toHaveLength(1);
   expect((await screen.findByText(PAGE.userCode)).tagName).toBe("STRONG");
   expect(
     screen.getByText(
@@ -373,6 +500,16 @@ test("Cancel stops the CLI's sign-in and goes back to the start of the step", as
   waitingSignIn();
   const screen = await startSigningIn();
   await screen.findByText(PAGE.userCode);
+  const panel = screen.getByText(PAGE.userCode).closest(".setup-panel");
+  expect(panel).not.toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Cancel" }).closest(".setup-panel"),
+  ).toBe(panel);
+  const explanation = screen.getByText(/Signing in gets your free license key/);
+  expect(explanation.nextElementSibling).toBe(panel);
+  expect(explanation.parentElement?.classList.contains("setup-content")).toBe(
+    true,
+  );
   await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
   expect(
@@ -385,6 +522,11 @@ test("Cancel stops the CLI's sign-in and goes back to the start of the step", as
       name: "Sign in for a free local license key",
     }),
   ).toBeTruthy();
+  expect(
+    screen
+      .getByRole("button", { name: "Sign in for a free local license key" })
+      .closest(".setup-panel"),
+  ).not.toBeNull();
   expect(screen.queryByText(PAGE.userCode)).toBeNull();
   // The stopped sign-in is not reported as a failure.
   await new Promise((settle) => setTimeout(settle, 50));
@@ -488,6 +630,59 @@ test("the sign-in leads with OpenBot, while it waits and once stopped", async ()
   expect(screen.queryByRole("img", { name: "CopilotKit" })).toBeNull();
 });
 
+test("the agreement groups its explanation, legal link and explicit Accept in the centered panel", async () => {
+  const terms = {
+    status: "required",
+    accepted: false,
+    version: "developer-edition-2026-10-01-web",
+    url: "https://copilotkit.ai/legal/developer-edition",
+    organizationName: "Acme",
+  };
+  invokeHandler = alreadySignedIn(async ({ command }) => {
+    if (command === "local_eval_terms") return terms;
+    if (command === "plugin:opener|open_url") return null;
+    throw new Error(`unexpected ${command}`);
+  });
+  const screen = await startSigningIn();
+  const accept = await screen.findByRole("button", { name: "Accept" });
+  const heading = screen.getByRole("heading", {
+    name: "Accept the license agreement",
+  });
+  const sheet = heading.closest<HTMLElement>(".sheet");
+  expect(sheet?.classList.contains("setup-layout")).toBe(true);
+  expect(sheet?.classList.contains("account-layout")).toBe(true);
+  expect(heading.closest(".setup-header-block")?.parentElement).toBe(sheet);
+  const panel = accept.closest<HTMLElement>(".setup-panel");
+  expect(panel).not.toBeNull();
+  const documentIcon = panel?.querySelector("svg.agreement-icon");
+  expect(documentIcon).not.toBeNull();
+  expect(documentIcon?.getAttribute("aria-hidden")).toBe("true");
+  expect(documentIcon?.getAttribute("width")).toBe("28");
+  expect(documentIcon?.getAttribute("height")).toBe("28");
+  expect(documentIcon?.getAttribute("stroke-width")).toBe("1.5");
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(panel?.closest(".setup-body")?.parentElement).toBe(sheet);
+  expect(panel?.parentElement?.classList.contains("setup-content")).toBe(true);
+  const explanation = screen.getByText(
+    "To run OpenBot on this computer, accept the OpenBot by CopilotKit license agreement.",
+  );
+  expect(explanation.closest<HTMLElement>(".setup-panel")).toBe(panel);
+  expect(explanation.closest(".setup-header-block")).toBeNull();
+  const link = screen.getByRole("link", { name: "Read the license agreement" });
+  expect(link.closest<HTMLElement>(".setup-panel")).toBe(panel);
+  expect(link.getAttribute("href")).toBe(terms.url);
+  expect(accept.closest(".step-footer")).toBeNull();
+  expect(
+    Array.from(panel?.querySelectorAll("a, button") ?? []).map(
+      (element) => element.textContent,
+    ),
+  ).toEqual(["Read the license agreement", "Accept"]);
+  await userEvent.click(link);
+  expect(
+    invokeCalls.some((call) => call.command === "connect_copilotkit_apps"),
+  ).toBe(false);
+});
+
 test("after Accept, the step says it is setting up your apps, not to sign in", async () => {
   // Seen on Windows: Accept was followed for two seconds by the sign-in heading and its
   // sign-in lede, over "Connecting your apps…", for a person already signed in and agreed.
@@ -528,4 +723,51 @@ test("after Accept, the step says it is setting up your apps, not to sign in", a
   expect(screen.queryByText(/needs a free license key/)).toBeNull();
   connected();
   await waitFor(() => expect(done).toBe("developer-edition-2026-10-01-web"));
+});
+
+/*
+ * The install behind this step is said at the sidebar's foot, never in the step, and it never
+ * spins: beside "Finish signing in to OpenBot in your browser…" it was a second spinner, and as it
+ * came and went it moved the button the person was about to press.
+ */
+test("the install behind the step is at the sidebar's foot, quiet, and never in the page", async () => {
+  waitingSignIn();
+  const asked: string[] = [];
+  const screen = render(
+    <CopilotKitAccount
+      root="/tmp/account-behind"
+      onDone={() => {}}
+      behind={(waitingFor) => {
+        asked.push(waitingFor);
+        return {
+          step: "install",
+          ok: true,
+          running: true,
+          detail: waitingFor,
+          position: { at: 3, of: 4 },
+        };
+      }}
+    />,
+  );
+  await screen.findByText(PAGE.userCode);
+  const list = screen.getByRole("list", { name: "Background install" });
+  expect(list.closest("aside.rail > .rail-foot")).not.toBeNull();
+  expect(list.closest(".sheet")).toBeNull();
+  // The step's own wait is the one spinner on the screen; the row behind it is marked, not spun.
+  expect(list.querySelector(".step-spinner")).toBeNull();
+  expect(list.querySelector(".step-current")).not.toBeNull();
+  const page = screen
+    .getByRole("heading", { name: "Get your free license key" })
+    .closest(".sheet") as HTMLElement;
+  expect(page.previousElementSibling).toBe(list.closest("aside.rail"));
+  expect(
+    page.querySelector('[aria-label="Background install"], .rail-foot'),
+  ).toBeNull();
+  expect(list.textContent).toContain(asked.at(-1) ?? "");
+  // The sections head the sidebar, with Account the step it is on.
+  const sections = screen.getByRole("list", { name: "Setup" });
+  expect(sections.closest("aside.rail")).toBe(list.closest("aside.rail"));
+  expect(sections.querySelector('[aria-current="step"]')?.textContent).toBe(
+    "Account",
+  );
 });

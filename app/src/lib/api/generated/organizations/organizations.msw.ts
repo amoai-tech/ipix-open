@@ -17,7 +17,10 @@ import type {
   OrganizationInvitationResponse,
   OrganizationMemberPage,
   OrganizationMemberResponse,
+  OrganizationMembers,
+  OrganizationMembersRequest,
   OrganizationPage,
+  OrganizationPlan,
   OrganizationResponse,
   UpdateOrganizationMemberRequest,
   UpdateOrganizationRequest,
@@ -28,7 +31,7 @@ export const getListOrganizationsResponseMock = (): OrganizationPage => ({
     {
       id: "Wm4pZ7tKc1Xb9RnQ2sYd6hLe",
       slug: "dana",
-      name: "Dana's organization",
+      name: "Dana’s organization",
       role: "owner",
       active: true,
       personal: true,
@@ -95,6 +98,22 @@ export const getUpdateOrganizationResponseMock = (): OrganizationResponse => ({
   },
 });
 
+export const getReadOrganizationMembersResponseMock =
+  (): OrganizationMembers => ({
+    members: [
+      {
+        id: "usr_01HZX5Q8",
+        email: "ada@example.com",
+        name: "Ada Lovelace",
+        image: null,
+        role: "admin",
+        joinedAt: "2026-11-02T09:14:00.000Z",
+        removable: true,
+        assignableRoles: [],
+      },
+    ],
+  });
+
 export const getUpdateOrganizationMemberResponseMock =
   (): OrganizationMemberResponse => ({
     member: {
@@ -147,6 +166,17 @@ export const getCreateOrganizationInvitationResponseMock =
     },
     delivery: "link",
   });
+
+export const getGetOrganizationPlanResponseMock = (): OrganizationPlan => ({
+  required: true,
+  status: "free",
+  freeRunsUsedPercent: 42,
+  freeRunsUsed: 212,
+  freeRunsLimit: 500,
+  trialEndsAt: null,
+  renewsAt: null,
+  addCardUrl: null,
+});
 
 export const getListInvitationsResponseMock = (): InvitationPage => ({
   invitations: [
@@ -303,6 +333,65 @@ export const getUpdateOrganizationMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getUpdateOrganizationResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeleteOrganizationMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<HttpResponseResolver<{ organizationId: string }>>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete<{ organizationId: string }>(
+    "*/api/v2/organizations/:organizationId/profile",
+    async (
+      info: Parameters<HttpResponseResolver<{ organizationId: string }>>[0],
+    ) => {
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getReadOrganizationMembersMockHandler = (
+  overrideResponse?:
+    | OrganizationMembers
+    | ((
+        info: Parameters<
+          HttpResponseResolver<
+            { organizationId: string },
+            OrganizationMembersRequest
+          >
+        >[0],
+      ) => Promise<OrganizationMembers> | OrganizationMembers),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ organizationId: string }, OrganizationMembersRequest>(
+    "*/api/v2/organizations/:organizationId/members/read",
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { organizationId: string },
+          OrganizationMembersRequest
+        >
+      >[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReadOrganizationMembersResponseMock(),
         { status: 200 },
       );
     },
@@ -470,6 +559,32 @@ export const getCancelOrganizationInvitationMockHandler = (
   );
 };
 
+export const getGetOrganizationPlanMockHandler = (
+  overrideResponse?:
+    | OrganizationPlan
+    | ((
+        info: Parameters<HttpResponseResolver<{ organizationId: string }>>[0],
+      ) => Promise<OrganizationPlan> | OrganizationPlan),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ organizationId: string }>(
+    "*/api/v2/organizations/:organizationId/plan",
+    async (
+      info: Parameters<HttpResponseResolver<{ organizationId: string }>>[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetOrganizationPlanResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListInvitationsMockHandler = (
   overrideResponse?:
     | InvitationPage
@@ -573,11 +688,14 @@ export const getOrganizationsMock = () => [
   getCreateOrganizationMockHandler(),
   getListOrganizationMembersMockHandler(),
   getUpdateOrganizationMockHandler(),
+  getDeleteOrganizationMockHandler(),
+  getReadOrganizationMembersMockHandler(),
   getUpdateOrganizationMemberMockHandler(),
   getRemoveOrganizationMemberMockHandler(),
   getListOrganizationInvitationsMockHandler(),
   getCreateOrganizationInvitationMockHandler(),
   getCancelOrganizationInvitationMockHandler(),
+  getGetOrganizationPlanMockHandler(),
   getListInvitationsMockHandler(),
   getGetInvitationMockHandler(),
   getAcceptInvitationMockHandler(),

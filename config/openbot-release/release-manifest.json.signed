@@ -1,0 +1,190 @@
+{
+  "schemaVersion": 1,
+  "distribution": {
+    "id": "CopilotKit/OpenBot",
+    "repository": "CopilotKit/OpenBot",
+    "channel": "stable"
+  },
+  "version": "v1.3.1",
+  "source": {
+    "commit": "78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5",
+    "upstreamRepository": "CopilotKit/openbot",
+    "upstreamCommit": "78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5",
+    "modified": false
+  },
+  "artifacts": {
+    "source": {
+      "url": "https://github.com/CopilotKit/OpenBot/releases/download/v1.3.1/openbot-source.tar.gz",
+      "sha256": "eca1b61c88b85ad5a51a1f2f478894c027f14a9554d462dbd654cd48d0a6d723"
+    },
+    "images": {
+      "agent-adk": {
+        "reference": "ghcr.io/copilotkit/openbot-agent-adk@sha256:19c5abd8d731d769f4895b49937b47b7264d6175fd1df96b19370ba5a38d2c94"
+      },
+      "agent-ag2": {
+        "reference": "ghcr.io/copilotkit/openbot-agent-ag2@sha256:25d5c2002fd99824165ff67364d4bf3c5379c5d75875ed8e926866670f557cdc"
+      },
+      "agent-agno": {
+        "reference": "ghcr.io/copilotkit/openbot-agent-agno@sha256:c99d868b05601274be28609b3281bfd8460c36592954ece4310f3e4296e34282"
+      },
+      "agent-antigravity": {
+        "reference": "ghcr.io/copilotkit/openbot-agent-antigravity@sha256:42481f260527607f6796534c56dd7ec0a3f07af48e36e8ee76e41290769939d6"
+      },
+      "agent-claude-sdk": {
+        "reference": "ghcr.io/copilotkit/openbot-agent-claude-sdk@sha256:3301dbe84103a8a2411867dfce59e16eafd742f328c55f4504e8e9f4fbd99ca7"
+      },
+      "agent-crewai": {
+        "reference": "ghcr.io/copilotkit/openbot-agent-crewai@sha256:f9b6df5a6c74a9e07d9108b0cbd062e4ba0215f13fc4612a24f0b6ab0ca4ca75"
+      },
+      "agent-langgraph-agui": {
+        "reference": "ghcr.io/copilotkit/openbot-agent-langgraph-agui@sha256:0d8bd6f8f51f25d2073c4d58be449fbd8de0275537ca5cb19eeec54d3512de19"
+      },
+      "agent-langgraph-ts": {
+        "reference": "ghcr.io/copilotkit/openbot-agent-langgraph-ts@sha256:ea8365649cf818388af442920f55245f5eb88c883e9ff987d45d8c47224521b4"
+      },
+      "agent-langroid": {
+        "reference": "ghcr.io/copilotkit/openbot-agent-langroid@sha256:e6ac5f43e8009c678bd1f7efd28fb0a522f2df3db502192e60945580981c858f"
+      },
+      "agent-llamaindex": {
+        "reference": "ghcr.io/copilotkit/openbot-agent-llamaindex@sha256:686486c48f8dc14a91d06dea7d740182264f0c661ff603e64a5facc25f49bbe2"
+      },
+      "agent-mastra": {
+        "reference": "ghcr.io/copilotkit/openbot-agent-mastra@sha256:95d4d03c9df2f4334ca72c7cf17bb48ee3b29562e94a76d0577e8464f9369ddc"
+      },
+      "agent-microsoft": {
+        "reference": "ghcr.io/copilotkit/openbot-agent-microsoft@sha256:1ecee39762ece1e6519b1295c270f93fda25ab88cf60dd3c26f9fc30241da87c"
+      },
+      "agent-pydantic-ai": {
+        "reference": "ghcr.io/copilotkit/openbot-agent-pydantic-ai@sha256:5b0e784f58161e3468e7c165175c5f80e40a2185a7ce9fc93c16ee96df8740a0"
+      },
+      "agent-strands-harness": {
+        "reference": "ghcr.io/copilotkit/openbot-agent-strands-harness@sha256:f76e94bc11c37899bbffaadeb2fa97635889a78c587cac870eea1ab8107038e6"
+      },
+      "agent-strands": {
+        "reference": "ghcr.io/copilotkit/openbot-agent-strands@sha256:0ce57ffeafd1a8625a821e3b4ee9d0202af554f70a5d5dddacb0d773544974ac"
+      },
+      "openbot": {
+        "reference": "ghcr.io/copilotkit/openbot@sha256:1088ebf58c59970090e85037b39b23f0832da89ae5154b3f1b0d2751840d7878"
+      },
+      "supervisor": {
+        "reference": "ghcr.io/copilotkit/openbot-supervisor@sha256:bfb8e34d10a0e2395ade9a4c0ae4c758825d291dd53efb1b76c448e2dc075226"
+      },
+      "server": {
+        "reference": "ghcr.io/copilotkit/openbot@sha256:1088ebf58c59970090e85037b39b23f0832da89ae5154b3f1b0d2751840d7878"
+      },
+      "agent-computer": {
+        "reference": "ghcr.io/copilotkit/openbot@sha256:1088ebf58c59970090e85037b39b23f0832da89ae5154b3f1b0d2751840d7878"
+      },
+      "agent-bot": {
+        "reference": "ghcr.io/copilotkit/openbot@sha256:1088ebf58c59970090e85037b39b23f0832da89ae5154b3f1b0d2751840d7878"
+      },
+      "agent-langgraph": {
+        "reference": "ghcr.io/copilotkit/openbot@sha256:1088ebf58c59970090e85037b39b23f0832da89ae5154b3f1b0d2751840d7878"
+      }
+    },
+    "chart": {
+      "version": "1.3.1",
+      "url": "https://github.com/CopilotKit/OpenBot/releases/download/v1.3.1/openbot-1.3.1.tgz",
+      "sha256": "65edc26bff1fbf3e045bcd73160cde853ddad322e6e2217307db7c3fdea6a7da"
+    }
+  },
+  "compatibility": {
+    "launcherApi": 1,
+    "configSchema": 1,
+    "extensionApi": 1,
+    "database": {
+      "from": [
+        "0322_item_work_conversation_index",
+        "0319_support_access_goes_with_organization",
+        "0290_shared_conversations",
+        "0289_artifacts_source_conversation_index",
+        "0285_brokered_connect_starts",
+        "0277_shared_tool_catalog",
+        "0275_work_items_announce_pending",
+        "0263_proactive_item_news",
+        "0262_chief_of_staff_why",
+        "0241_bot_browser_sign_ins_backfill",
+        "0233_users_signup_reported",
+        "0226_close_moved_on_approvals",
+        "0219_action_policy_rules",
+        "0218_ai_connections_cloudflare",
+        "0215_windows_computer_machines",
+        "0211_schedule_runs_schedule_created_index",
+        "0206_artifacts_collab",
+        "0203_work_items_announce_due",
+        "0197_windows_computers",
+        "0193_ai_connections_privatemode",
+        "0188_audit_events_redacted_index",
+        "0182_withdraw_default_source_imports",
+        "0181_organization_ai_sign_in_credentials",
+        "0164_schedules_held_by_move",
+        "0162_computer_restores",
+        "0161_ai_connection_shared_sign_in",
+        "0151_sign_up_switch",
+        "0137_ai_connections",
+        "0132_bot_task_runs",
+        "0088_approval_reviewer_guidance",
+        "0085_approval_rule_account",
+        "0083_learning_skill_approvals",
+        "0082_routine_goal",
+        "0077_channel_opening"
+      ],
+      "to": "0323_approval_requests_owner_created_index",
+      "rollbackCompatible": false
+    },
+    "intelligenceCapabilities": []
+  },
+  "upgrade": {
+    "fromVersions": [
+      "v1.3.0",
+      "v1.2.25",
+      "v1.2.24",
+      "v1.2.23",
+      "v1.2.22",
+      "v1.2.21",
+      "v1.2.20",
+      "v1.2.19",
+      "v1.2.18",
+      "v1.2.17",
+      "v1.2.16",
+      "v1.2.15",
+      "v1.2.14",
+      "v1.2.13",
+      "v1.2.12",
+      "v1.2.11",
+      "v1.2.10",
+      "v1.2.9",
+      "v1.2.8",
+      "v1.2.7",
+      "v1.2.6",
+      "v1.2.5",
+      "v1.2.4",
+      "v1.2.3",
+      "v1.2.2",
+      "v1.2.1",
+      "v1.2.0",
+      "v1.2.0-rc.7",
+      "v1.2.0-rc.6",
+      "v1.2.0-rc.5",
+      "v1.2.0-rc.4",
+      "v1.2.0-rc.3",
+      "v1.2.0-rc.2",
+      "v1.2.0-rc.1",
+      "v1.1.3",
+      "v1.1.2",
+      "v1.1.1",
+      "v1.1.0",
+      "v1.0.3",
+      "v1.0.2",
+      "v1.0.1",
+      "v1.0.0",
+      "v0.3.4",
+      "v0.3.3",
+      "v0.3.2",
+      "v0.3.1",
+      "v0.3.0"
+    ],
+    "requiresDowntime": false,
+    "recovery": "restore-backup"
+  }
+}

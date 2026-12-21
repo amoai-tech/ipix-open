@@ -17,7 +17,9 @@ const ORGANIZATION_PREFIX = "/api/v2/organizations/{organizationId}/";
  * The addresses outside an organization. The organizations the caller is a member of, and
  * creating one: a person has to be able to ask which organizations they are in before they can
  * name one. And the invitations sent to the caller: they answer one before they are a member of
- * the organization it is for, so neither can sit under an organization's address.
+ * the organization it is for, so neither can sit under an organization's address. And deleting
+ * the caller's account: an account is the person's, not any organization's, and it ends every
+ * membership they have.
  */
 const OUTSIDE_AN_ORGANIZATION = [
   "/api/v2/people/me/organizations",
@@ -25,6 +27,21 @@ const OUTSIDE_AN_ORGANIZATION = [
   "/api/v2/people/me/invitations/{invitationId}",
   "/api/v2/people/me/invitations/{invitationId}/accept",
   "/api/v2/people/me/invitations/{invitationId}/decline",
+  "/api/v2/people/me/account-deletion",
+  "/api/v2/people/me/account-deletion/cancel",
+  // What deleting an account did, read after the account (and its organizations) are gone: no
+  // organization to name, and nobody signed in.
+  "/api/v2/account-deletion-receipts/{receiptId}",
+  // An outside person opening an artifact with an invitation's code: they belong to no organization.
+  "/api/v2/artifact-invites/redeem",
+  // An error the app hit before anyone is signed in to an organization (signing in): there is none to name.
+  "/api/v2/app-errors",
+  // The OpenBot Desktop installation the caller signed in from: it is the person's, not an
+  // organization's, and the page that sends it has just signed in and names none.
+  "/api/v2/people/me/desktop-installations",
+  // The caller opened the signed-in app: the person's, not an organization's, sent before the app
+  // knows which organization it will work in.
+  "/api/v2/people/me/app-opens",
 ];
 const WRITE_METHODS = ["post", "put", "patch", "delete"];
 const METHODS = ["get", "head", "options", "trace", ...WRITE_METHODS];

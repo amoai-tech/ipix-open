@@ -1,5 +1,6 @@
-import type { IdentityProviders, LinkedAccount } from "@/lib/identity/queries";
 import { directorySlug } from "@/lib/apps/queries";
+import { vendorNameOf } from "@/lib/apps/vendor-name";
+import type { IdentityProviders, LinkedAccount } from "@/lib/identity/queries";
 import { appNeedsKey } from "@/lib/plugins/enablement-notes";
 import type { CatalogueItem, PluginServer } from "@/lib/plugins/queries";
 
@@ -34,14 +35,35 @@ export type ConnectionRow = {
    * no account, and `setup` opens the app's page because something has to be typed there first.
    * Absent everywhere else: the tile opens its page.
    */
-  action?: "connect" | "add" | "setup";
+  action?: "connect" | "add" | "setup" | "request";
   /** An app with no account behind it, which reads "On" rather than "Connected" once added. */
   noAccount?: boolean;
+  /** A member asked an admin to add this app and the request is still waiting. */
+  requested?: boolean;
+  /** The directory entry a tile from the directory stands for: its press adds or asks for it. */
+  directoryEntryId?: string;
   /**
    * Added, and the person's own account isn't connected yet. The tile says "Not connected" beside
    * Connect, so an app that is on never reads as ready before anybody has signed in to it.
    */
   notConnected?: boolean;
+  /**
+   * Somebody added this app here (an admin, or anybody while apps are open), so it is listed under
+   * Your apps whatever state it is in, never only under Browse apps: from the catalogue, from the
+   * directory, or by its address. Browse apps keeps the apps nobody has added.
+   *
+   * FOUND IN DOGFOODING (Deerfield, 1.2.9): an app an admin turned on for everybody was on a member's
+   * own list only once they connected it, and until then it sat among the apps nobody had added, so
+   * nobody knew it was there for them. Claude's Team plan lists a connector the owner added in every
+   * member's Connectors, with Connect; ChatGPT Business lists the apps an admin enabled, and the
+   * member connects one there.
+   */
+  added?: true;
+  /**
+   * A server with no account behind it that couldn't be reached the last time its tools were asked
+   * for. It reads Needs attention, and its press is Try again: there is no account to reconnect.
+   */
+  failing?: true;
   /** What draws the row's mark: a catalogue icon, an app's logo, or an identity provider's icon. */
   mark:
     | { kind: "catalogue"; key: string }
@@ -88,9 +110,12 @@ export function connectionRows(input: {
   byUrl?: PluginServer[];
   /** Server ids the person holds a connection for. */
   connected: ReadonlySet<string>;
+  /** Of those, the ones that need reconnecting (`needsReconnecting`). Absent reads as none. */
+  reconnect?: ReadonlySet<string>;
   links: LinkedAccount[];
   providers: IdentityProviders | undefined;
 }): ConnectionRow[] {
+  const state = connectionState(input);
   const identity = (["github", "slack"] as const).flatMap(
     (provider): ConnectionRow[] => {
       const link = input.links.find((entry) => entry.provider === provider);
@@ -137,8 +162,9 @@ export function connectionRows(input: {
         key: entry.key,
         title: entry.title,
         summary: entry.summary,
-        state: input.connected.has(entry.key) ? "connected" : "available",
+        state: state(entry.key),
         notConnected: !input.connected.has(entry.key),
+        added: true,
         mark: { kind: "catalogue", key: entry.key },
       }),
     ),
@@ -153,10 +179,11 @@ export function connectionRows(input: {
           // expected a sign-in is surprised when the page asks for one.
           summary:
             !input.connected.has(server.id) && appNeedsKey(server)
-              ? `Needs a key from ${server.title}`
+              ? `Needs a key from ${vendorNameOf(server.title)}`
               : server.summary,
-          state: input.connected.has(server.id) ? "connected" : "available",
+          state: state(server.id),
           notConnected: !input.connected.has(server.id),
+          added: true,
           mark: { kind: "logo", logo: server.logo },
         }),
       ),
@@ -169,20 +196,58 @@ export function connectionRows(input: {
         mark: { kind: "logo", logo: server.logo },
       }),
     ),
-    ...(input.byUrl ?? []).map((server) => byUrlRow(server, input.connected)),
+    ...(input.byUrl ?? []).map((server) => byUrlRow(server, state)),
     ...identity,
   ];
   /*
    * What is already in use first, so the list opens on what a person has rather than on everything
    * they could add. Stable within each half: the order above, which keeps apps before accounts.
    */
-  const inUse = (row: ConnectionRow) => row.state !== "available";
-  return [...rows.filter(inUse), ...rows.filter((row) => !inUse(row))];
+  return [...rows.filter(isYours), ...rows.filter((row) => !isYours(row))];
+}
+
+/**
+ * Whether a row belongs under Your apps rather than Browse apps: one in use (connected, to
+ * reconnect, or the organization's), and every app somebody added here, in whatever state it is in.
+ * An added app that still needs your sign-in is listed with Not connected and Connect, as Claude's
+ * connectors are, rather than left among the apps nobody has added.
+ */
+export function isYours(row: ConnectionRow): boolean {
+  return row.state !== "available" || row.added === true;
+}
+
+/**
+ * Whether one of the person's own connections needs reconnecting: a sign-in whose grant the vendor
+ * withdrew (`revoked`), or a key the app didn't take (a check that ran and came back with a failure).
+ * The tile says Reconnect for it, as a Bot's Apps row does, and never Connected.
+ */
+export function needsReconnecting(connection: {
+  revoked?: boolean;
+  verified?: boolean;
+  probe?: string | null;
+}): boolean {
+  return (
+    connection.revoked === true ||
+    (Boolean(connection.probe) && connection.verified === false)
+  );
+}
+
+/** Where one of the person's apps stands: connected, to reconnect, or not connected yet. */
+function connectionState(input: {
+  connected: ReadonlySet<string>;
+  reconnect?: ReadonlySet<string>;
+}): (id: string) => ConnectionState {
+  return (id) =>
+    !input.connected.has(id)
+      ? "available"
+      : input.reconnect?.has(id)
+        ? "needs_reconnect"
+        : "connected";
 }
 
 /**
  * The app every edition turns on for every Bot at startup and never turns off. The server
- * names the same one in `server/src/plugins/personal-defaults.ts`.
+ * names the same one in the server.
  */
 export const ALWAYS_ON_APP = "routines";
 
@@ -204,6 +269,7 @@ export function personalConnectionRows(input: {
   brokered: PluginServer[];
   byUrl?: PluginServer[];
   connected: ReadonlySet<string>;
+  reconnect?: ReadonlySet<string>;
   links: LinkedAccount[];
   providers: IdentityProviders | undefined;
 }): ConnectionRow[] {
@@ -216,17 +282,44 @@ export function personalConnectionRows(input: {
     shared: [],
     byUrl: input.byUrl,
     connected: input.connected,
+    reconnect: input.reconnect,
     links: input.links,
     providers: input.providers,
   }).filter((row) => row.key !== "slack");
   const rows = [...apps, ...rest];
-  const inUse = (row: ConnectionRow) => row.state !== "available";
-  return [...rows.filter(inUse), ...rows.filter((row) => !inUse(row))];
+  return [...rows.filter(isYours), ...rows.filter((row) => !isYours(row))];
+}
+
+/**
+ * The team edition's catalogue tiles for apps nobody here has added yet, where apps are open and so
+ * anybody adds one: only the ones that connect in one press (`oneStep`), because one that needs a
+ * host, a client or a key typed first is set up by an admin before anybody can add it. Each press
+ * adds the app and connects the person's own account, as the personal edition's tiles do.
+ */
+export function catalogueToAddRows(input: {
+  catalogue: CatalogueItem[];
+  added: ReadonlySet<string>;
+  connected: ReadonlySet<string>;
+}): ConnectionRow[] {
+  return input.catalogue
+    .filter(
+      (entry) =>
+        entry.key !== ALWAYS_ON_APP &&
+        !input.added.has(entry.key) &&
+        entry.oneStep &&
+        !entry.perInstance &&
+        (entry.auth === "user-oauth" || entry.auth === "none"),
+    )
+    .map((entry) => personalAppRow(entry, input));
 }
 
 function personalAppRow(
   entry: CatalogueItem,
-  input: { added: ReadonlySet<string>; connected: ReadonlySet<string> },
+  input: {
+    added: ReadonlySet<string>;
+    connected: ReadonlySet<string>;
+    reconnect?: ReadonlySet<string>;
+  },
 ): ConnectionRow {
   const base = {
     key: entry.key,
@@ -237,10 +330,12 @@ function personalAppRow(
   if (entry.auth === "user-oauth")
     return {
       ...base,
-      state: input.connected.has(entry.key) ? "connected" : "available",
+      state: connectionState(input)(entry.key),
       action: "connect",
       notConnected:
         input.added.has(entry.key) && !input.connected.has(entry.key),
+      // Added and not connected yet: under Your apps, as every app added here is (`added`).
+      ...(input.added.has(entry.key) ? { added: true as const } : {}),
     };
   return {
     ...base,
@@ -251,35 +346,114 @@ function personalAppRow(
 }
 
 /**
+ * Apps from the directory that nobody here has added, as tiles under Add an app, for a search on
+ * Connections that reaches past the apps already here.
+ *
+ * Only ones not added: an added app is already one of the person's own rows. Only ones whose name
+ * isn't already a row, so an app added from the catalogue never shows twice. The press is the
+ * person's: `connect` adds the app and connects their account in one go (anybody who may add apps),
+ * `add` turns on an app with no account, and `request` asks an admin to add it (a member).
+ */
+export function directoryRows(input: {
+  entries: readonly {
+    id: string;
+    title: string;
+    summary: string;
+    logo: string | null;
+    appId: string | null;
+    connectsWith: string;
+  }[];
+  /** Whether this person adds apps themselves, or asks an admin to. */
+  mayAdd: boolean;
+  /** The titles already on the page, lower case. */
+  listed: ReadonlySet<string>;
+  /** Slugs this person has asked an admin for, still waiting. */
+  requested: ReadonlySet<string>;
+}): ConnectionRow[] {
+  return input.entries
+    .filter(
+      (entry) =>
+        entry.appId === null &&
+        !input.listed.has(entry.title.toLocaleLowerCase()),
+    )
+    .map((entry): ConnectionRow => {
+      const slug = directorySlug(entry.id) ?? entry.id;
+      return {
+        key: slug,
+        directoryEntryId: entry.id,
+        title: entry.title,
+        summary:
+          entry.connectsWith === "key"
+            ? `Needs a key from ${entry.title}`
+            : entry.summary,
+        state: "available",
+        action: !input.mayAdd
+          ? "request"
+          : entry.connectsWith === "nothing"
+            ? "add"
+            : "connect",
+        requested: !input.mayAdd && input.requested.has(slug),
+        mark: { kind: "logo", logo: entry.logo },
+      };
+    });
+}
+
+/**
  * A server somebody added by its address. Its line is where it lives, which is how a person tells two
  * servers apart when nobody gave them a logo. One that signs each person in reads like any app you
  * connect: Connect until you have, then Connected. One that needs no account is On.
+ *
+ * EVERY ONE IS UNDER YOUR APPS (`added`), connected or not. One still waiting for your sign-in used
+ * to read as not in use and went to Browse apps, which is the directory wherever there is one, and
+ * the directory never lists a server added by its address: the server somebody had just added was
+ * on neither tab. Claude lists a custom connector in your own list with Connect until you sign in,
+ * and so does this.
  */
 function byUrlRow(
   server: PluginServer,
-  connected: ReadonlySet<string>,
+  state: (id: string) => ConnectionState,
 ): ConnectionRow {
   const host = hostOf(server.address ?? "");
   const base = {
     key: server.id,
     title: server.title,
+    added: true as const,
     mark: { kind: "logo", logo: server.logo } as const,
   };
   if (server.signIn) {
-    const yours = connected.has(server.id);
+    const yours = state(server.id) !== "available";
     return {
       ...base,
       summary: host,
-      state: yours ? "connected" : "available",
+      state: state(server.id),
       /*
-       * No press-to-connect here, unlike a catalogue app: the tile opens the server's own page,
-       * which offers Connect beside the switch that takes the server away again. A server added by
-       * its address has no other way back to that switch.
+       * The press opens the server's own page with its sign-in started (`useOpenAppPage`), as
+       * Reconnect's does: one press, and the page it lands on keeps the switch that takes the
+       * server away again, which a server added by its address has no other way back to.
        */
       notConnected: !yours,
     };
   }
+  /*
+   * One that needs no account and couldn't be reached when its tools were last asked for (an address
+   * that wasn't answering yet, say a tunnel still starting) is kept, and says so: Needs attention,
+   * and Try again, never On over a server no Bot can use. Claude Code lists such a server as
+   * "Failed to connect" rather than dropping it.
+   */
+  if (failing(server))
+    return {
+      ...base,
+      summary: host,
+      state: "needs_reconnect",
+      noAccount: true,
+      failing: true,
+    };
   return { ...base, summary: host, state: "connected", noAccount: true };
+}
+
+/** A server whose tools couldn't be read the last time they were asked for: none, and an error. */
+export function failing(server: Pick<PluginServer, "lastError" | "tools">) {
+  return Boolean(server.lastError) && server.tools.length === 0;
 }
 
 function hostOf(url: string): string {

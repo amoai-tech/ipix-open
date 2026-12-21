@@ -336,3 +336,64 @@ test("each frame is confirmed on arrival, but only once the computer asks", asyn
   });
   expect(socket.sent).toEqual([{ type: "frame-received" }]);
 });
+
+test("the screen's size goes only to a computer that says it takes one, and while only watching too", async () => {
+  // bot-screen-sharp.test.tsx is the real thing, in a browser; this pins the rule, without one.
+  const { container } = render(
+    <LiveScreen computerId="size-test" driving={false} />,
+  );
+  await waitFor(() => expect(SocketDouble.latest).toBeDefined());
+  const socket = SocketDouble.latest as SocketDouble;
+  const canvas = container.querySelector("canvas") as HTMLCanvasElement;
+  canvas.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, width: FRAME.width, height: FRAME.height }) as DOMRect;
+
+  socket.onmessage?.({ data: JSON.stringify({ type: "hello" }) });
+  expect(socket.sent).toEqual([]);
+
+  socket.onmessage?.({
+    data: JSON.stringify({ type: "hello", viewSize: true }),
+  });
+  // Until a frame says otherwise, the page is 1280x800.
+  const width = FRAME.width * window.devicePixelRatio;
+  expect(socket.sent).toEqual([
+    { type: "view-size", width, height: Math.round((width * 800) / 1280) },
+  ]);
+});
+
+test("the pointer takes the shape the Bot's page gives it, and only a shape", async () => {
+  // The canvas showed the default arrow over everything, so a link said nothing until a frame came back with its
+  // hover on it. The computer says the shape under the mouse as it changes.
+  const { canvas, socket } = await liveCanvas();
+
+  act(() =>
+    socket.onmessage?.({ data: '{"type":"cursor","cursor":"pointer"}' }),
+  );
+  expect(canvas.style.cursor).toBe("pointer");
+
+  act(() => socket.onmessage?.({ data: '{"type":"cursor","cursor":"text"}' }));
+  expect(canvas.style.cursor).toBe("text");
+
+  // Nothing that is not a shape: never a picture to load, never a pointer hidden.
+  act(() =>
+    socket.onmessage?.({
+      data: '{"type":"cursor","cursor":"url(https://example.com/x.png), auto"}',
+    }),
+  );
+  expect(canvas.style.cursor).toBe("");
+  act(() => socket.onmessage?.({ data: '{"type":"cursor","cursor":"none"}' }));
+  expect(canvas.style.cursor).toBe("");
+});
+
+test("the page's pointer shape is shown only while driving", async () => {
+  const { container } = render(
+    <LiveScreen computerId="mouse-test" driving={false} />,
+  );
+  await waitFor(() => expect(SocketDouble.latest).toBeDefined());
+  const socket = SocketDouble.latest as SocketDouble;
+  act(() =>
+    socket.onmessage?.({ data: '{"type":"cursor","cursor":"pointer"}' }),
+  );
+  const canvas = container.querySelector("canvas") as HTMLCanvasElement;
+  expect(canvas.style.cursor).toBe("");
+});

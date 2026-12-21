@@ -1,41 +1,42 @@
+import { notAvailableText } from "@openbot/shared/feature-gates";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import * as React from "react";
 import {
-  IconApps,
+  AppsNavigation,
+  AppsToolbar,
+  browseAppsLink,
+} from "@/components/connections/apps-toolbar";
+import { ConnectRefusedNotice } from "@/components/connections/connect-refused-notice";
+import {
   IconBrandGoogleDrive,
   IconBrandNotion,
   IconCheck,
   IconChevronRight,
   IconLock,
   IconPlug,
-  IconPlus,
   IconSearch,
-} from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
-import {
-  createFileRoute,
-  Link,
-  type LinkOptions,
-} from "@tanstack/react-router";
-import * as React from "react";
+} from "@/components/icons";
 import {
   PageEmpty,
-  PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { RowMark } from "@/components/layout/row-mark";
-import { AppInitial, PluginLogo } from "@/components/plugins/plugin-logo";
+import { MovedAppsNotice } from "@/components/moves/moved-apps-notice";
+import {
+  AppInitial,
+  appVendorLogo,
+  identityVendorLogo,
+  PluginLogo,
+} from "@/components/plugins/plugin-logo";
+import { RefusalSaid } from "@/components/plugins/refusal-said";
 import { providerIcon } from "@/components/settings/linked-accounts";
 import {
   linkedNotice,
   visibleLinkedNotice,
 } from "@/components/settings/linked-notice";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/components/ui/input-group";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Card } from "@/components/ui/card";
 import {
   Item,
   ItemActions,
@@ -44,38 +45,49 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   appSetupQueryOptions,
   appsQueryOptions,
   catalogueQueryOptions,
 } from "@/lib/apps/queries";
+import { currentUserQueryOptions } from "@/lib/auth/queries";
+import { mayAddApps } from "@/lib/auth/roles";
 import { useConnectApp } from "@/lib/connections/connect-app";
+import { connectFailureNotice } from "@/lib/connections/connect-failure";
+import { useOpenAppPage } from "@/lib/connections/open-app-page";
 import {
   type ConnectionRow,
+  catalogueToAddRows,
   connectionRows,
+  isYours,
+  needsReconnecting,
   personalConnectionRows,
 } from "@/lib/connections/rows";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
+import { useAppsOpen } from "@/lib/enterprise/apps-open";
+import { appsSettingQueryOptions } from "@/lib/enterprise/queries";
 import {
   identityProvidersQueryOptions,
   linkedAccountsQueryOptions,
 } from "@/lib/identity/queries";
+import { isHeld, loadFailure } from "@/lib/load-failure";
 import { keyedLookup } from "@/lib/lookup";
 import { useManagePaths } from "@/lib/manage-paths";
+import { appNameFromKey } from "@/lib/plugins/consent-handoff";
+import { useReturnToReconnectList } from "@/lib/moves/use-moved-apps";
 import {
   addedByUrlListedOn,
   brokeredAccountsListedOn,
   serversListedFor,
   sharedAccountsListedOn,
 } from "@/lib/plugins/listed";
-import {
-  directoryProvider,
-  moreAppsRow,
-} from "@/lib/plugins/provider-vocabulary";
+import { directoryProvider } from "@/lib/plugins/provider-vocabulary";
 import {
   connectionsQueryOptions,
   personalConnections,
 } from "@/lib/plugins/queries";
+import { loadFirstScreen } from "@/lib/route-data";
 import { searchTextEntry } from "@/lib/search-text";
 
 /**
@@ -87,6 +99,32 @@ import { searchTextEntry } from "@/lib/search-text";
  * these runs on your own grant, so it sees exactly what you can see and nothing else.
  */
 export const Route = createFileRoute("/_authed/_app/connections/")({
+  loader: async ({ context }) => {
+    // A router built without the app's context, as some tests build, has nothing to warm.
+    if (!context.queryClient) return;
+    /*
+     * Whether apps are open is read only in the team edition (`useAppsOpen`), and `ensureQueryData`
+     * ignores the `enabled` it sets, so the edition is read first. A capabilities read that failed
+     * counts as the team edition, as the hook reads it.
+     */
+    const capabilities = await context.queryClient
+      .ensureQueryData(deploymentCapabilitiesQueryOptions())
+      .catch(() => undefined);
+    await loadFirstScreen(context.queryClient, [
+      appsQueryOptions(),
+      catalogueQueryOptions(),
+      appSetupQueryOptions(),
+      connectionsQueryOptions(),
+      deploymentCapabilitiesQueryOptions(),
+      // The list stays a skeleton until both answer, so the click must not be the first to ask.
+      linkedAccountsQueryOptions(),
+      identityProvidersQueryOptions(),
+      // Without it the team edition draws the locked-down page first and then opens it up.
+      ...(capabilities?.edition !== "personal"
+        ? [appsSettingQueryOptions()]
+        : []),
+    ]);
+  },
   component: RouteComponent,
   /*
    * `?connected=` is how the OAuth callback reports back, carrying a server key on success and
@@ -105,8 +143,27 @@ export const Route = createFileRoute("/_authed/_app/connections/")({
    */
   validateSearch: (
     search: Record<string, unknown>,
-  ): { connected?: string; authorized?: string; linked?: string } => ({
+  ): {
+    connected?: string;
+    reason?: string;
+    code?: string;
+    app?: string;
+    ref?: string;
+    authorized?: string;
+    linked?: string;
+    view?: "catalogue";
+  } => ({
+    ...(search.view === "catalogue" ? { view: "catalogue" as const } : {}),
     ...searchTextEntry("connected", search.connected),
+    /*
+     * BESIDE `?connected=failed`: which step of the sign-in failed, the app's own standard code, the
+     * app and the reference of the server's log line (lib/connections/connect-failure.ts). Codes
+     * only; the words are this build's.
+     */
+    ...searchTextEntry("reason", search.reason),
+    ...searchTextEntry("code", search.code),
+    ...searchTextEntry("app", search.app),
+    ...searchTextEntry("ref", search.ref),
     /*
      * A CHANNEL OF ITS OWN, BESIDE `?connected=` AND NEVER FOLDED INTO IT. That one is the Composio
      * OAuth callback's and carries a server key or `failed`; this one is the brokered per-action
@@ -145,7 +202,8 @@ export const Route = createFileRoute("/_authed/_app/connections/")({
 export const AUTHORIZATION_NOTICES: ReadonlyMap<string, string> = new Map([
   [
     "no-broker",
-    "Connecting apps isn't set up yet, so nothing was recorded. Ask an admin to set it up.",
+    // Not set up where OpenBot runs: said by the one rule (shared/feature-gates.ts), sending nobody to an admin.
+    `${notAvailableText("appDirectory")} Nothing was recorded.`,
   ],
   [
     "not-supported",
@@ -210,7 +268,7 @@ export const PERSONAL_AUTHORIZATION_NOTICES: ReadonlyMap<string, string> =
   new Map([
     [
       "no-broker",
-      "Connecting apps isn't set up yet, so nothing was recorded. Set it up in Settings under Setup.",
+      `${notAvailableText("appDirectory")} Nothing was recorded. Set it up in Settings under Setup.`,
     ],
     [
       "not-permitted",
@@ -250,7 +308,16 @@ const MARKS: ReadonlyMap<
 const markFor = (key: string) => keyedLookup(MARKS, key);
 
 function RouteComponent() {
-  const { connected: outcome, authorized, linked } = Route.useSearch();
+  const {
+    connected: outcome,
+    reason,
+    code,
+    app: failedApp,
+    ref,
+    authorized,
+    linked,
+    view,
+  } = Route.useSearch();
   /*
    * ALL THREE READ ONCE HERE, AND ALL THREE DROPPED FROM THE URL BELOW — not just `?linked=`.
    *
@@ -274,6 +341,7 @@ function RouteComponent() {
    */
   const [arrival] = React.useState(() => ({
     outcome,
+    failure: { reason, code, ref, app: failedApp },
     authorized,
     linked: linkedNotice(linked),
   }));
@@ -290,16 +358,36 @@ function RouteComponent() {
   React.useEffect(() => {
     if (
       outcome === undefined &&
+      failedApp === undefined &&
+      reason === undefined &&
+      code === undefined &&
+      ref === undefined &&
       authorized === undefined &&
       linked === undefined
     ) {
       return;
     }
     navigate({
-      search: ({ connected: _c, authorized: _a, linked: _l, ...rest }) => rest,
+      search: ({
+        connected: _c,
+        reason: _r,
+        code: _code,
+        app: _app,
+        ref: _ref,
+        authorized: _a,
+        linked: _l,
+        ...rest
+      }) => rest,
       replace: true,
     });
-  }, [outcome, authorized, linked, navigate]);
+  }, [outcome, failedApp, reason, code, ref, authorized, linked, navigate]);
+  /*
+   * A browser's sign-in can come back here (`?connected=<key>`): an app opened from the reconnect
+   * list goes back to the list once it is connected. `?connected=failed` connects nothing, so the
+   * person stays here with the failure said, and the notice below is the way back to the list.
+   */
+  useReturnToReconnectList();
+  const browsing = view === "catalogue";
   const [search, setSearch] = React.useState("");
   const apps = useQuery(appsQueryOptions());
   const catalogue = useQuery(catalogueQueryOptions());
@@ -318,6 +406,12 @@ function RouteComponent() {
     personalConnections(connections.data?.connections ?? []).map(
       (row) => row.serverId,
     ),
+  );
+  /* Of those, the ones to reconnect: their tiles say Reconnect, and pressing one starts it. */
+  const reconnect = new Set(
+    personalConnections(connections.data?.connections ?? [])
+      .filter(needsReconnecting)
+      .map((row) => row.serverId),
   );
   const added = new Set((apps.data ?? []).map((s) => s.id));
 
@@ -369,20 +463,65 @@ function RouteComponent() {
   /** Undefined until it answers, and on a failed read: neither edition's guidance is assumed. */
   const edition = capabilities.data?.edition;
   const personal = edition === "personal";
+  /*
+   * A server added by its address is added for everyone in the organization, so only an admin adds
+   * one (the personal edition's one person is its admin). Nobody else is offered a button the server
+   * would refuse.
+   */
+  const role = useQuery(currentUserQueryOptions()).data?.role;
+  /*
+   * WHO ADDS AN APP, decided by the one rule the app has for it (`mayAddApps`: an owner or
+   * an admin of the organization being worked in), which is the server's `admin` too. On OpenBot
+   * Cloud that is usually the one person who made their own organization, and they add and connect
+   * an app here in one press, never by way of Admin. With apps open (the organization's switch) a
+   * member adds and connects in the same press; locked down, a member asks an admin for it.
+   */
+  const open = useAppsOpen();
+  const openTeam = edition === "team" && open === true;
+  const mayAdd = mayAddApps(personal, role) || openTeam;
+
   const connectApp = useConnectApp();
   const paths = useManagePaths();
-  // The broker's directory of more apps, as one more tile, where a broker is set up.
+  // Only installations with a directory get the Browse apps tab.
   const provider = directoryProvider(setup.data);
-  const moreApps = moreAppsRow(
-    provider,
-    setup.data?.directoryAvailable ?? false,
-    paths.edition,
-  );
-  const browse = personal && moreApps.linked ? moreApps : null;
+  const directoryAvailable = setup.data?.directoryAvailable ?? false;
   const authorizationNotice = authorizationNoticeFor(
     arrival.authorized,
     paths.edition,
   );
+  /*
+   * WHAT FAILED, WHEN THE SIGN-IN CAME BACK WITHOUT A CONNECTION. The app is named the way this
+   * person's own list names it; an id their list doesn't hold is never drawn, so the address can't
+   * put a name of its choosing into the sentence.
+   */
+  const connectFailure =
+    arrival.outcome === "failed"
+      ? connectFailureNotice(
+          arrival.failure,
+          arrival.failure.app
+            ? (apps.data?.find((server) => server.id === arrival.failure.app)
+                ?.title ??
+                catalogue.data?.find(
+                  (entry) => entry.key === arrival.failure.app,
+                )?.title ??
+                appNameFromKey(arrival.failure.app))
+            : null,
+          paths.edition,
+        )
+      : null;
+  /*
+   * WHERE CONNECTING AGAIN CAN HELP, ONE PRESS STARTS IT FROM HERE, rather than leaving the person
+   * to find the app and start over. Only for an app this person's list holds (a key off the address
+   * that names nothing here offers nothing to press), and only while it still isn't connected.
+   */
+  const retryApp =
+    connectFailure?.retry &&
+    arrival.failure.app &&
+    apps.data?.some((server) => server.id === arrival.failure.app)
+      ? arrival.failure.app
+      : null;
+  const failureResolved =
+    arrival.failure.app !== undefined && connected.has(arrival.failure.app);
   const query = search.trim().toLocaleLowerCase();
   const rows = personal
     ? personalConnectionRows({
@@ -391,6 +530,7 @@ function RouteComponent() {
         brokered: brokeredAccountsListedOn(listed),
         byUrl: addedByUrlListedOn(listed),
         connected,
+        reconnect,
         links: links.data ?? [],
         providers: providers.data,
       })
@@ -400,19 +540,37 @@ function RouteComponent() {
         shared: sharedAccountsListedOn(listed),
         byUrl: addedByUrlListedOn(listed),
         connected,
+        reconnect,
         links: links.data ?? [],
         providers: providers.data,
       });
-  const matching = rows.filter((row) =>
-    `${row.title} ${row.summary}`.toLocaleLowerCase().includes(query),
+  // Only apps nobody has added: an added one is under Your apps whatever its state (`isYours`).
+  const available = rows.filter((row) => !isYours(row));
+  if (openTeam)
+    available.push(
+      ...catalogueToAddRows({
+        catalogue: catalogue.data ?? [],
+        added,
+        connected,
+      }),
+    );
+  const connectionsInUse = rows.filter(
+    (row) =>
+      isYours(row) ||
+      (row.mark.kind === "provider" &&
+        links.data?.some((link) => link.provider === row.key)),
   );
-  /*
-   * The personal edition answers two questions, one section each: what your Bots use, and what you
-   * can add. Every app you could add is in the second, the ones that need a key included, and the
-   * broker's directory is its last tile.
-   */
-  const yourApps = matching.filter((row) => row.state !== "available");
-  const toAdd = matching.filter((row) => row.state === "available");
+  const matching = (browsing ? available : connectionsInUse)
+    .filter((row) =>
+      `${row.title} ${row.summary}`.toLocaleLowerCase().includes(query),
+    )
+    .sort(
+      (a, b) =>
+        Number(b.state === "needs_reconnect") -
+          Number(a.state === "needs_reconnect") ||
+        a.title.localeCompare(b.title),
+    );
+  const canBrowse = directoryAvailable || available.length > 0 || browsing;
   /*
    * The apps decide whether there is a list at all, and the account links only add to it: a failed
    * links read costs the GitHub and Slack rows and says so, not the whole page.
@@ -423,51 +581,58 @@ function RouteComponent() {
     links.isPending ||
     providers.isPending ||
     // Which rows there are depends on the edition, so the team list never flashes before the personal one.
-    capabilities.isPending;
-  /*
-   * Whether the apps are on screen at all: loaded, read without error, and something matches the
-   * search. A search that matches nothing says so once, with no section or directory tile under it.
-   */
-  const showingApps =
-    !loading &&
-    !appsError &&
-    !connections.error &&
-    rows.length > 0 &&
-    matching.length > 0;
-
+    capabilities.isPending ||
+    // And on whether apps are open, so a slow read never draws the locked-down page and then opens it.
+    open === undefined;
   return (
     <PageShell
-      /*
-       * The page's one verb: an MCP server OpenBot doesn't list, added by its address. Its own screen,
-       * because it takes a name, an address and sometimes a key (the layout skill's Procedure 5).
-       */
-      action={
-        <Button
-          render={(props) => <Link {...props} to="/connections/new" />}
-          size="sm"
-          variant="outline"
-        >
-          <IconPlus />
-          Add server
-        </Button>
-      }
       className="@container"
       description={
-        personal
-          ? "Add apps and connect your accounts so your Bots can use them."
-          : "Connect your accounts so Bots can use apps on your behalf."
+        browsing
+          ? "Connect an app available on this OpenBot."
+          : "Manage the accounts your Bots can use."
       }
-      title="Connections"
+      title={browsing ? "Browse apps" : "Apps"}
     >
+      {canBrowse && (
+        <AppsNavigation
+          provider={directoryAvailable ? provider : null}
+          browsing={browsing}
+          mayAdd={mayAdd}
+        />
+      )}
+      <AppsToolbar
+        search={search}
+        onSearch={setSearch}
+        count={
+          !loading && !appsError && !connections.error
+            ? `${matching.length} ${matching.length === 1 ? "app" : "apps"}`
+            : undefined
+        }
+        // On the tabs' row when there are tabs; here when there are none.
+        mayAdd={mayAdd && !canBrowse}
+        placeholder={
+          browsing ? "Search available apps" : "Search your connections"
+        }
+      />
       {/*
        * For `?connected=` only the failure is worth saying. A success needs no sentence: the row it
        * came back to now reads "Connected", which is the same news told by the thing it is news
        * about. `?linked=` is different and says both outcomes, through `linkedNotice` below.
        */}
-      {arrival.outcome === "failed" ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't connect that account. Nothing was saved. Try again.
-        </p>
+      {connectFailure && !failureResolved ? (
+        <ConnectRefusedNotice
+          appKey={arrival.failure.app}
+          className="mt-4"
+          onConnect={
+            retryApp
+              ? () => void connectApp.run(retryApp, "connect")
+              : undefined
+          }
+          pending={retryApp !== null && connectApp.pending === retryApp}
+          reference={connectFailure.reference}
+          text={connectFailure.text}
+        />
       ) : null}
       {notice ? (
         notice.tone === "error" ? (
@@ -492,16 +657,12 @@ function RouteComponent() {
       ) : null}
       {connectApp.error ? (
         <p className="mt-4 text-destructive text-sm" role="alert">
-          {connectApp.error}
+          <RefusalSaid error={connectApp.error} />
         </p>
       ) : null}
-      {/*
-       * The first section has no heading of its own: in the team edition it is the page's one list,
-       * and "Your connections" under "Connections" said the same thing twice. It holds the search,
-       * which filters every section under it. In the personal edition Your apps and Add an app
-       * follow as sections of their own.
-       */}
-      <PageSection>
+      {/* What a move to OpenBot Cloud left to connect again, and the way to the list of it. */}
+      <MovedAppsNotice />
+      <PageSection className="mt-4">
         {/*
          * BOTH APP READS DECIDE THIS. Apps that loaded (listApps, the catalogue, getAppSetup) beside a
          * listConnections that failed would leave the `connected` set empty and every row
@@ -517,11 +678,14 @@ function RouteComponent() {
            */
           <div className="mt-4 flex flex-col items-start gap-3" role="alert">
             <p className="text-destructive text-sm">
-              {edition === "team"
-                ? "Couldn't load your connections. Try again, or ask an admin if it keeps happening."
-                : edition === "personal"
-                  ? "Couldn't load your connections. Try again, or check Setup if it keeps happening."
-                  : "Couldn't load your connections. Try again."}
+              {loadFailure(
+                [...appReads.map((read) => read.error), connections.error],
+                edition === "team"
+                  ? "Couldn't load your apps. Try again, or ask an admin if it keeps happening."
+                  : edition === "personal"
+                    ? "Couldn't load your apps. Try again, or check Setup if it keeps happening."
+                    : "Couldn't load your apps. Try again.",
+              )}
             </p>
             <div className="flex gap-2">
               <Button
@@ -547,83 +711,80 @@ function RouteComponent() {
               ) : null}
             </div>
           </div>
-        ) : rows.length === 0 ? (
+        ) : matching.length > 0 ? (
+          <ConnectionGrid rows={matching} connectApp={connectApp} />
+        ) : query ? (
+          <PageEmpty icon={IconSearch} title="No matches">
+            Nothing matches “{search.trim()}”. Clear the search to see them all.
+          </PageEmpty>
+        ) : (
           <PageEmpty
+            icon={IconPlug}
+            title={browsing ? "No available apps" : "No connections yet"}
             action={
-              edition === "personal" ? (
+              !browsing && canBrowse ? (
+                <Button
+                  render={
+                    <Link
+                      {...browseAppsLink(directoryAvailable ? provider : null)}
+                    />
+                  }
+                  variant="outline"
+                >
+                  Browse apps
+                </Button>
+              ) : !canBrowse && personal ? (
                 <Button
                   render={<Link to="/settings/setup" />}
-                  size="sm"
                   variant="outline"
                 >
                   Open Setup
                 </Button>
               ) : undefined
             }
-            icon={IconPlug}
-            title="No apps yet"
           >
-            {edition === "team"
-              ? "Apps show up here once an admin turns them on."
-              : edition === "personal"
-                ? "Apps show up here once OpenBot is set up to reach them."
-                : "Apps show up here once they're turned on."}
+            {browsing
+              ? "Apps you can connect will appear here."
+              : canBrowse
+                ? "Browse apps to connect your first account."
+                : personal
+                  ? "Open Setup to configure apps for this OpenBot."
+                  : "Apps show up here once an admin turns them on."}
           </PageEmpty>
-        ) : (
-          <>
-            <InputGroup className="h-9 border-transparent bg-muted/60 shadow-none dark:bg-muted/60">
-              <InputGroupAddon>
-                <IconSearch aria-hidden="true" className="size-4" />
-              </InputGroupAddon>
-              <InputGroupInput
-                aria-label="Search connections"
-                placeholder="Search connections"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </InputGroup>
-            {matching.length === 0 ? (
-              <PageEmpty icon={IconSearch} title="No matches">
-                Nothing matches “{search.trim()}”.
-              </PageEmpty>
-            ) : personal ? null : (
-              <ConnectionGrid connectApp={connectApp} rows={matching} />
-            )}
-          </>
         )}
-        {links.error || providers.error ? (
+        {/*
+         * OpenBot holding off (a move, a brief outage) is said once: when the list above already
+         * says it, the same sentence is not said again for GitHub and Slack.
+         */}
+        {(links.error || providers.error) &&
+        !(
+          !loading &&
+          (appsError || connections.error) &&
+          isHeld([...appReads.map((read) => read.error), connections.error]) &&
+          isHeld([links.error, providers.error])
+        ) ? (
           <p className="mt-4 text-destructive text-sm" role="alert">
-            Couldn't load GitHub and Slack, so they aren't listed. Try again in
-            a moment.
+            {loadFailure(
+              [links.error, providers.error],
+              "Couldn't load GitHub and Slack, so they aren't listed. Try again in a moment.",
+            )}
           </p>
         ) : null}
       </PageSection>
-      {showingApps && personal && yourApps.length > 0 ? (
-        <PageSection title="Your apps">
-          <ConnectionGrid connectApp={connectApp} rows={yourApps} />
-        </PageSection>
-      ) : null}
-      {showingApps && personal && (toAdd.length > 0 || browse) ? (
-        <PageSection title="Add an app">
-          <ConnectionGrid connectApp={connectApp} rows={toAdd}>
-            {browse ? (
-              <BrowseTile
-                browse={browse}
-                link={paths.brokerDirectory(provider)}
-              />
-            ) : null}
-          </ConnectionGrid>
-        </PageSection>
-      ) : null}
       {/*
        * The rest of what a Bot signs in with. Saved logins and keys live in the Vault, under
        * Settings; this row is a way in from beside the apps that use them.
        */}
-      <PageSection>
-        <PageRows>
-          <Item render={<Link to="/settings/vault" />} size="sm">
+      {!browsing && (
+        <PageSection>
+          <Item
+            className="flex-nowrap bg-card"
+            variant="outline"
+            render={<Link to="/settings/vault" />}
+            size="sm"
+          >
             <ItemMedia variant="icon">
-              <IconLock />
+              <IconLock aria-hidden="true" />
             </ItemMedia>
             <ItemContent>
               <ItemTitle>Vault</ItemTitle>
@@ -637,8 +798,8 @@ function RouteComponent() {
               <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </ItemActions>
           </Item>
-        </PageRows>
-      </PageSection>
+        </PageSection>
+      )}
     </PageShell>
   );
 }
@@ -647,90 +808,78 @@ function RouteComponent() {
  * Tiles two across, where every other list is one `PageRows` card of divided rows. The accepted
  * exception: connections are apps you pick out by their mark, so they are laid out as tiles rather
  * than read down as a list. In the personal edition, pressing a tile that is not in use connects or
- * adds it. `children` go after the tiles.
+ * adds it.
  */
 function ConnectionGrid({
   rows,
   connectApp,
-  children,
 }: {
   rows: ConnectionRow[];
   connectApp: ReturnType<typeof useConnectApp>;
-  children?: React.ReactNode;
 }) {
+  /*
+   * RECONNECT IS ONE PRESS: the app's page opens with its connect started (the sign-in, or the key
+   * form over a key the app didn't take), and the tile stays here saying Connecting… until that page
+   * can draw. It used to open the page as it was, where a second press began it.
+   */
+  const appPage = useOpenAppPage();
   return (
-    <div className="mt-4 grid grid-cols-1 gap-3 @min-[36rem]:grid-cols-2">
-      {rows.map((row) => (
-        <ConnectionItem
-          key={row.key}
-          onPress={
-            row.state === "available" &&
-            (row.action === "connect" || row.action === "add")
-              ? () =>
-                  void connectApp.run(row.key, row.action as "connect" | "add")
-              : undefined
-          }
-          pending={connectApp.pending === row.key}
-          row={row}
-        />
-      ))}
-      {children}
+    <div className="grid grid-cols-1 gap-3 @min-[36rem]:grid-cols-2">
+      {rows.map((row) => {
+        // An app of the person's own to reconnect; a linked account (GitHub, Slack) opens its page.
+        // An app added here that you haven't connected yet, of any kind, is the same one press:
+        // its page opens with the sign-in started (or the key form, for an app that takes a key).
+        // A personal tile names its own press (`action`), which connects in place.
+        const reconnects =
+          (row.state === "needs_reconnect" && row.mark.kind !== "provider") ||
+          (row.added === true &&
+            row.notConnected === true &&
+            row.action === undefined);
+        return (
+          <ConnectionItem
+            key={row.key}
+            onPress={
+              reconnects
+                ? () => void appPage.open(row.key, true)
+                : row.state === "available" &&
+                    (row.action === "connect" || row.action === "add")
+                  ? () =>
+                      void connectApp.run(
+                        row.key,
+                        row.action as "connect" | "add",
+                      )
+                  : undefined
+            }
+            pending={
+              connectApp.pending === row.key || appPage.opening === row.key
+            }
+            row={row}
+          />
+        );
+      })}
     </div>
   );
 }
 
 /**
- * The page's shape before the apps and your accounts have both answered: the search box and a grid
+ * The page's shape before the apps and your accounts have both answered: a grid
  * of tiles as tall as real ones. No tile says Connect or Connected until both reads are in, so an
  * account you have is never shown as one you don't.
  */
 function ConnectionsLoading() {
   return (
-    <div aria-label="Loading your connections" role="status">
+    <div aria-label="Loading your apps" role="status">
       <div aria-hidden="true">
-        <Skeleton className="h-9 w-full rounded-md bg-muted/60 motion-reduce:animate-none" />
-        <div className="mt-4 grid grid-cols-1 gap-3 @min-[36rem]:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 @min-[36rem]:grid-cols-2">
           {["a", "b", "c", "d"].map((key) => (
-            <div
-              className="flex min-h-14 items-center gap-3 rounded-lg border border-border bg-card px-3"
-              key={key}
-            >
+            <Card className="flex min-h-14 items-center gap-3 px-3" key={key}>
               <Skeleton className="size-8 rounded-md motion-reduce:animate-none" />
               <Skeleton className="h-3.5 w-28 motion-reduce:animate-none" />
-            </div>
+            </Card>
           ))}
         </div>
       </div>
     </div>
-  );
-}
-
-/** The broker's directory of more apps, as the last tile of Add an app. */
-function BrowseTile({
-  browse,
-  link,
-}: {
-  browse: { title: string; description: string };
-  link: LinkOptions;
-}) {
-  return (
-    <Item
-      className="min-h-14 min-w-0 flex-nowrap gap-3 bg-card px-3 py-1.5"
-      data-testid="account-browse"
-      render={<Link {...link} />}
-      size="sm"
-      variant="outline"
-    >
-      <RowMark className="size-9">
-        <IconApps className="size-4" />
-      </RowMark>
-      <ItemContent className="min-w-0 gap-0.5">
-        <ItemTitle className="block w-auto truncate">{browse.title}</ItemTitle>
-        <ItemDescription className="line-clamp-1 text-xs">
-          {browse.description}
-        </ItemDescription>
-      </ItemContent>
-    </Item>
   );
 }
 
@@ -749,34 +898,46 @@ function ConnectionItem({
 }) {
   return (
     <Item
-      className="min-h-14 min-w-0 flex-nowrap gap-3 bg-card px-3 py-1.5 text-left"
-      data-testid={`account-${row.key}`}
+      className="grid min-w-0 grid-cols-[auto_1fr] gap-x-3 gap-y-3 bg-card p-4 text-left"
+      data-testid={
+        row.directoryEntryId ? `directory-${row.key}` : `account-${row.key}`
+      }
+      /*
+       * A tile asked for and waiting draws as a plain tile, like Shared account: nothing to press,
+       * and never a disabled button, which faded the whole tile and its mark.
+       */
       render={
         onPress ? (
           <button disabled={pending} onClick={onPress} type="button" />
-        ) : (
+        ) : row.requested ? undefined : (
           <Link params={{ key: row.key }} to="/connections/$key" />
         )
       }
       size="sm"
       variant="outline"
     >
-      <RowMark className="size-9">
+      <span
+        aria-hidden="true"
+        className="flex size-9 items-center justify-center rounded-md bg-muted/40 [&>img]:size-8 [&>svg]:size-7"
+      >
         <ConnectionMark mark={row.mark} name={row.title} />
-      </RowMark>
+      </span>
       <ItemContent className="min-w-0 gap-0.5">
         <ItemTitle className="block w-auto truncate">{row.title}</ItemTitle>
         {row.summary ? (
-          <ItemDescription
-            className="line-clamp-1 break-all text-xs"
-            title={row.summary}
-          >
+          <ItemDescription className="truncate text-sm" title={row.summary}>
             {row.summary}
           </ItemDescription>
         ) : null}
       </ItemContent>
-      <ItemActions className="shrink-0">
+      <ItemActions className="col-span-2 justify-between border-t pt-2">
+        {row.state === "needs_reconnect" && (
+          <span className="text-xs text-warning">Needs attention</span>
+        )}
         <ConnectionStateLabel pending={pending} row={row} />
+        {!onPress && !row.requested && row.state !== "needs_reconnect" && (
+          <IconChevronRight className="size-4 text-muted-foreground" />
+        )}
       </ItemActions>
     </Item>
   );
@@ -790,14 +951,41 @@ function ConnectionMark({
   name: string;
 }) {
   if (mark.kind === "logo") return <PluginLogo logo={mark.logo} name={name} />;
+  // GitHub in its own bundled mark; Slack, with none bundled, keeps its icon.
+  if (mark.kind === "provider" && identityVendorLogo(mark.provider)) {
+    const Icon = providerIcon(mark.provider);
+    return (
+      <PluginLogo
+        fallback={<Icon className="size-4" />}
+        logo={identityVendorLogo(mark.provider)}
+        name={name}
+      />
+    );
+  }
+  if (mark.kind === "catalogue" && appVendorLogo(mark.key))
+    return <PluginLogo logo={appVendorLogo(mark.key)} name={name} />;
   const Mark =
     mark.kind === "provider" ? providerIcon(mark.provider) : markFor(mark.key);
   if (!Mark) return <AppInitial name={name} />;
   return <Mark className="size-4" />;
 }
 
-/** Where a tile stands, or the word for what pressing it does. */
-const ACTION_LABEL = { connect: "Connect", add: "Add", setup: "Set up" };
+/**
+ * Where a tile stands, or the word for what pressing it does. An app that needs no account says
+ * Connect too: the press is for using the app, and adding it is never a step of its own.
+ */
+const ACTION_LABEL = {
+  connect: "Connect",
+  add: "Connect",
+  setup: "Set up",
+  request: "Request",
+};
+const PENDING_LABEL = {
+  connect: "Connecting…",
+  add: "Connecting…",
+  setup: "Connecting…",
+  request: "Requesting…",
+};
 
 function ConnectionStateLabel({
   row,
@@ -810,10 +998,7 @@ function ConnectionStateLabel({
   if (state === "connected") {
     return (
       <span className="flex items-center gap-1 text-xs text-muted-foreground">
-        <IconCheck
-          aria-hidden="true"
-          className="size-3.5 text-emerald-600 dark:text-emerald-400"
-        />
+        <IconCheck aria-hidden="true" className="size-3.5 text-success" />
         {row.noAccount ? "On" : "Connected"}
       </span>
     );
@@ -823,14 +1008,18 @@ function ConnectionStateLabel({
       <span className="text-xs text-muted-foreground">Shared account</span>
     );
   }
+  // Asked for, and waiting on an admin: said in words, as Shared account is, with nothing to press.
+  if (row.requested) {
+    return <span className="text-xs text-muted-foreground">Requested</span>;
+  }
   const pill = (
     <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">
       {pending
-        ? row.action === "add"
-          ? "Adding…"
-          : "Connecting…"
+        ? PENDING_LABEL[row.action ?? "connect"]
         : state === "needs_reconnect"
-          ? "Reconnect"
+          ? row.failing
+            ? "Try again"
+            : "Reconnect"
           : ACTION_LABEL[row.action ?? "connect"]}
     </span>
   );

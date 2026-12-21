@@ -1,7 +1,10 @@
 /**
- * The current answer each "Settings for this Bot" row states, computed from its query on every
+ * The current answer each row on a Bot's Settings tab states, computed from its query on every
  * render so it updates itself when the page behind it changes something.
  */
+
+import { type PublicAudience, publicSharingSummary } from "./public-words";
+import { botSharing } from "./sharing";
 
 export function countLabel(
   count: number,
@@ -15,24 +18,28 @@ export function countLabel(
 
 /**
  * Who else can use it. Publishing and visibility are separate records: a public Bot nobody published
- * is still open to everyone in the deployment.
+ * is still open to everyone in the organization, which is only the person where they are its one
+ * member.
  */
 export function sharingSummary(
   published: { audience: "team" | "people" } | undefined,
   visibility: "public" | "private",
+  audience: PublicAudience = {},
 ): string {
-  if (!published) {
-    return visibility === "public" ? "Everyone (public)" : "Not shared";
-  }
-  return published.audience === "team"
+  const sharing = botSharing(visibility, published);
+  if (sharing === "private") return "Not shared";
+  if (sharing === "people") return "Specific people and teams";
+  // Public and not published: who that reaches, which is only them where they are its one member.
+  return published
     ? "Everyone in the organization"
-    : "Specific people and teams";
+    : publicSharingSummary(audience);
 }
 
 /**
- * Where it runs. The personal edition names what runs it when OpenBot knows: its one person
- * picked that harness at setup, and the address is the container OpenBot started for it, which
- * means nothing to them. A team deployment shows the address, which an admin or owner gave it.
+ * Where a Bot connected at an address runs. Nothing for a Bot that runs inside OpenBot: what runs it
+ * is not the person's concern. The personal edition names what runs it when OpenBot knows: its one
+ * person picked that harness at setup, and the address is the container OpenBot started for it,
+ * which means nothing to them. A team deployment shows the address, which an admin or owner gave it.
  */
 export function setupSummary(
   agent: {
@@ -42,7 +49,7 @@ export function setupSummary(
   },
   edition: "team" | "personal" = "team",
 ): string {
-  if (agent.builtIn || !agent.endpoint) return "Built in";
+  if (agent.builtIn || !agent.endpoint) return "";
   if (edition === "personal" && agent.framework)
     return `Runs on ${agent.framework}`;
   try {

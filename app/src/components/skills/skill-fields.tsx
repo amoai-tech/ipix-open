@@ -13,6 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { type SkillFormValues, skillFormSchema } from "@/lib/skills/form";
 import { cn } from "@/lib/utils";
+import { submitForm } from "@/lib/form-submit";
+import { failureSaid } from "@/lib/load-failure";
 
 const TOOLS_HINT =
   "Using this skill loads these tools for that reply. It doesn't give access. A Bot only uses tools it already has.";
@@ -225,7 +227,7 @@ export function SkillFields({
 
   const failure = error ? (
     <p className="mt-4 text-sm text-destructive" role="alert">
-      {error.message}
+      {failureSaid(error)}
     </p>
   ) : null;
 
@@ -234,7 +236,7 @@ export function SkillFields({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        form.handleSubmit();
+        void submitForm(form);
       }}
     >
       {sections ? (

@@ -1,8 +1,8 @@
 import { whatIfExplainable } from "@openbot/shared/what-if";
-import { IconHelpCircle } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { AuditEvent } from "@/components/audit/audit-cells";
+import { IconHelpCircle } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,8 +13,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { explainAuditEvent, type WhatIfExplained } from "@/lib/what-if/check";
+import { type Failure, failureOf, failureSaid } from "@/lib/load-failure";
 import { cn } from "@/lib/utils";
+import { explainAuditEvent, type WhatIfExplained } from "@/lib/what-if/check";
+import { handOver } from "@/lib/what-if/handover";
 import { OUTCOMES, WhatIfResultView } from "./what-if-result";
 
 /** Whether "Why did this happen?" can answer for a row: one OpenBot's controls decided. */
@@ -38,18 +40,31 @@ const RECORDED_WORDS = {
 export function WhyButton({ event }: { event: AuditEvent }) {
   const [open, setOpen] = useState(false);
   const [answer, setAnswer] = useState<WhatIfExplained | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(false);
+  const [tryChange, setTryChange] = useState<ReturnType<
+    typeof handOver
+  > | null>(null);
 
   const show = async () => {
     setOpen(true);
-    if (answer || loading) return;
+    if (answer) {
+      // Handed over again as it opens: its link then names an action the tab has, however many
+      // other rows' Why? were opened since.
+      setTryChange(handOver(answer.action, answer.labels));
+      return;
+    }
+    if (loading) return;
     setProblem(null);
     setLoading(true);
     try {
-      setAnswer(await explainAuditEvent(event.id));
+      const explained = await explainAuditEvent(event.id);
+      setAnswer(explained);
+      // Kept for "Try a change" now, so the link carries a handle rather than the action itself.
+      // With the names it gave the Bot and the person, which the page can't look up in a list of all.
+      setTryChange(handOver(explained.action, explained.labels));
     } catch (thrown) {
-      setProblem((thrown as Error).message);
+      setProblem(failureOf(thrown, String(thrown)));
     } finally {
       setLoading(false);
     }
@@ -86,7 +101,7 @@ export function WhyButton({ event }: { event: AuditEvent }) {
           <DialogBody className="mt-4 overflow-y-auto">
             {loading ? null : problem ? (
               <p className="text-destructive text-sm" role="alert">
-                {problem}
+                {failureSaid(problem)}
               </p>
             ) : answer ? (
               <div className="flex flex-col gap-4">
@@ -112,7 +127,7 @@ export function WhyButton({ event }: { event: AuditEvent }) {
                   </span>
                 </div>
                 {differs ? (
-                  <p className="text-amber-700 text-sm dark:text-amber-500">
+                  <p className="text-warning text-sm">
                     Today's settings decide this differently. Something has
                     changed since it happened.
                   </p>
@@ -122,14 +137,10 @@ export function WhyButton({ event }: { event: AuditEvent }) {
             ) : null}
           </DialogBody>
           <DialogFooter className="mt-4">
-            {answer ? (
+            {answer && tryChange ? (
               <Button
                 render={(props) => (
-                  <Link
-                    {...props}
-                    search={{ action: JSON.stringify(answer.action) }}
-                    to="/admin/what-if"
-                  />
+                  <Link {...props} search={tryChange} to="/admin/what-if" />
                 )}
                 size="sm"
                 variant="outline"

@@ -28,11 +28,14 @@ function wrapper(skills: Record<string, (typeof standup)[]>) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
-  for (const [agentId, list] of Object.entries(skills))
-    client.setQueryData(pluginKeys.forAgent(agentId), {
-      tools: [],
-      skills: list,
-    });
+  // Every Bot's skills, as the one read of them all answers (`botsSkillsQueryOptions`).
+  client.setQueryData(
+    pluginKeys.skillsForAgents(Object.keys(skills).sort()),
+    skills,
+  );
+  // iPix: and each Bot's own, as a coworker's composer reads them (`agentSkillsQueryOptions`).
+  for (const [agentId, own] of Object.entries(skills))
+    client.setQueryData(pluginKeys.skillsForAgent(agentId), own);
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );

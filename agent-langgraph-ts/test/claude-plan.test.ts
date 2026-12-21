@@ -3,13 +3,13 @@
  *
  * The plan token never leaves the Claude Agent SDK engine (agent-claude-sdk): this engine runs the
  * graph and every model call is an AG-UI run at that engine's `/model`, as the server's built-in
- * Bots on a Claude plan make it (`PlanModel` in server/src/agents/plan-model.ts). There the SDK
+ * Bots on a Claude plan make it (`PlanModel` in the server). There the SDK
  * query is kept between a step's tool call and its result, so the thread id is stable per
  * (Bot, thread), and a stopped run cancels the query at `/model/cancel`.
  *
  * The fake engine answers with streams recorded from the real agent-claude-sdk image, built from
- * this repository, at its `/model` (test/fixtures/claude-model/). With `OPENBOT_LIVE_CLAUDE_URL`
- * and `OPENBOT_LIVE_CLAUDE_TOKEN` the last test runs against a real one.
+ * this repository, at its `/model` (test/fixtures/claude-model/). No test here reaches a real
+ * Claude engine or a Claude plan: those recordings are the real engine's answers.
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -24,7 +24,6 @@ import { test } from "node:test";
 import { inspect } from "node:util";
 import {
   conversation,
-  events,
   run,
   TOKEN,
   WEATHER_TOOL,
@@ -188,52 +187,72 @@ test("The claude-plan route asks the Claude engine's /model, with the deployment
   }
 });
 
+/** The call in the recorded `tool` fixture, as the run that streamed it hands it back. */
+function handedBack(list: { type: string; [key: string]: unknown }[]) {
+  const start = list.find((event) => event.type === "TOOL_CALL_START")!;
+  const args = list
+    .filter(
+      (event) =>
+        event.type === "TOOL_CALL_ARGS" &&
+        event.toolCallId === start.toolCallId,
+    )
+    .map((event) => String(event.delta))
+    .join("");
+  return {
+    id: String(start.toolCallId),
+    name: String(start.toolCallName),
+    args,
+  };
+}
+
 test("A step's tool call and the next step stay on one Claude query: the same thread, per Bot and thread", async () => {
   const claude = await claudeEngine((index) =>
     index === 0 ? fixture("tool") : fixture("text"),
   );
-  const callback = createServer((request, response) => {
-    request.resume();
-    request.on("end", () => {
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ text: "Sunny, 21 degrees." }));
-    });
-  });
-  await new Promise<void>((resolve) =>
-    callback.listen(0, "127.0.0.1", resolve),
-  );
-  const tools = `http://127.0.0.1:${(callback.address() as AddressInfo).port}/api/agent-tools/call`;
   try {
-    const result = await withEngine(
-      {
-        env: env(claude.url, {
-          AGENT_TOOL_TOKEN: "tool-token",
-          OPENBOT_TOOL_URL: tools,
+    const result = await withEngine({ env: env(claude.url) }, async (base) => {
+      const input = conversation({
+        tools: [WEATHER_TOOL],
+        forwardedProps: { openbotModelRoute: claudeRoute },
+      });
+      const first = await run(base, input);
+      // OpenBot answers the call it was handed and carries the turn on in the next run.
+      const call = handedBack(first.events);
+      const second = await run(base, {
+        ...input,
+        runId: "run-2",
+        messages: [
+          ...(input.messages as unknown[]),
+          {
+            id: "a-call",
+            role: "assistant",
+            content: "",
+            toolCalls: [
+              {
+                id: call.id,
+                type: "function",
+                function: { name: call.name, arguments: call.args },
+              },
+            ],
+          },
+          {
+            id: "t-call",
+            role: "tool",
+            toolCallId: call.id,
+            content: "Sunny, 21 degrees.",
+          },
+        ],
+      });
+      // Another conversation of the same Bot is another Claude query.
+      await run(
+        base,
+        conversation({
+          threadId: "thread-2",
+          forwardedProps: { openbotModelRoute: claudeRoute },
         }),
-      },
-      async (base) => {
-        const first = await run(
-          base,
-          conversation({
-            tools: [WEATHER_TOOL],
-            forwardedProps: {
-              openbotDeploymentTools: ["get_weather"],
-              openbotRun: "signed-run-statement",
-              openbotModelRoute: claudeRoute,
-            },
-          }),
-        );
-        // Another conversation of the same Bot is another Claude query.
-        await run(
-          base,
-          conversation({
-            threadId: "thread-2",
-            forwardedProps: { openbotModelRoute: claudeRoute },
-          }),
-        );
-        return first;
-      },
-    );
+      );
+      return second;
+    });
     assert.equal(
       result.events.at(-1)?.type,
       "RUN_FINISHED",
@@ -262,8 +281,54 @@ test("A step's tool call and the next step stay on one Claude query: the same th
     );
   } finally {
     await claude.close();
-    callback.closeAllConnections();
-    await new Promise<void>((resolve) => callback.close(() => resolve()));
+  }
+});
+
+/*
+ * One Claude engine serves every organization. The same thread id from two organizations, for a
+ * Bot of the same id, has to be two Claude queries: one query is one transcript and one set of
+ * turns, and one organization would answer inside the other's. A run with no organization keeps
+ * the name it always had, so a thread that already has a query keeps it.
+ */
+test("The same thread in two organizations is two Claude queries; with no organization the name is unchanged", async () => {
+  const claude = await claudeEngine(() => fixture("text"));
+  const inOrganization = (organization?: string) =>
+    conversation({
+      forwardedProps: {
+        openbotModelRoute: claudeRoute,
+        ...(organization ? { openbotOrganization: organization } : {}),
+      },
+    });
+  try {
+    await withEngine({ env: env(claude.url) }, async (base) => {
+      await run(base, inOrganization("org-a"));
+      await run(base, inOrganization("org-b"));
+      await run(base, inOrganization());
+    });
+    const [a, b, none] = claude.requests.map(
+      (request) => request.body.threadId,
+    );
+    assert.equal(claude.requests.length, 3);
+    assert.notEqual(a, b);
+    assert.notEqual(a, none);
+    assert.notEqual(b, none);
+    assert.equal(
+      a,
+      createHash("sha256")
+        .update(JSON.stringify(["test-bot", "thread-1", "org-a"]))
+        .digest("hex"),
+    );
+    // The name a thread's query had before organizations joined it.
+    assert.equal(none, threadOf("test-bot", "thread-1"));
+    for (const request of claude.requests)
+      assert.equal(
+        (request.body.forwardedProps as Record<string, unknown>)
+          .openbotOrganization,
+        undefined,
+        "the organization is not sent on to the Claude engine",
+      );
+  } finally {
+    await claude.close();
   }
 });
 
@@ -292,7 +357,20 @@ test("A run that hands a call back to the surface keeps its Claude query for the
   }
 });
 
-test("Stopping a run cancels its Claude query at /model/cancel", async () => {
+// node:test has no timeout of its own, so this one is set: a model call that never comes, or a
+// cancel that is never sent, meets it. The waits below end on the test's own signal when it does,
+// so the engine is closed and the run does not hang after the failure.
+test("Stopping a run cancels its Claude query at /model/cancel", {
+  timeout: 30_000,
+}, async (t) => {
+  const timedOut = new Promise<never>((_resolve, reject) =>
+    t.signal.addEventListener(
+      "abort",
+      () => reject(new Error("the test's timeout ended the wait")),
+      { once: true },
+    ),
+  );
+  timedOut.catch(() => {});
   const claude = await claudeEngine(() => "hang");
   try {
     await withEngine({ env: env(claude.url) }, async (base) => {
@@ -311,22 +389,16 @@ test("Stopping a run cancels its Claude query at /model/cancel", async () => {
       });
       assert.equal(response.status, 200);
       // Wait until the model call is under way, then Stop.
-      const until = Date.now() + 5000;
-      while (
-        !claude.requests.some((request) => request.path === "/model") &&
-        Date.now() < until
-      )
+      while (!claude.requests.some((request) => request.path === "/model")) {
+        assert.ok(
+          !t.signal.aborted,
+          "the model call reached the Claude engine",
+        );
         await new Promise((resolve) => setTimeout(resolve, 10));
-      assert.ok(
-        claude.requests.some((request) => request.path === "/model"),
-        "the model call reached the Claude engine",
-      );
+      }
       stop.abort();
-      const cancel = await Promise.race([
-        claude.cancelled,
-        new Promise<undefined>((resolve) => setTimeout(resolve, 5000)),
-      ]);
-      assert.ok(cancel, "the Claude engine was told to cancel");
+      // Settles when the Claude engine is told to cancel, and on nothing else but the test's end.
+      const cancel = await Promise.race([claude.cancelled, timedOut]);
       assert.equal(cancel.headers["x-openbot-agent-token"], TOKEN);
       assert.deepEqual(cancel.body, {
         threadId: threadOf("test-bot", "thread-1"),
@@ -385,86 +457,4 @@ test("A plan route with no address for that plan's engine says so in words", asy
   const error = result.events.at(-1)!;
   assert.equal(error.type, "RUN_ERROR");
   assert.match(String(error.message), /Claude/);
-});
-
-const LIVE_URL = process.env.OPENBOT_LIVE_CLAUDE_URL?.trim();
-const LIVE_TOKEN = process.env.OPENBOT_LIVE_CLAUDE_TOKEN?.trim();
-
-test("Live: a real Claude engine answers the claude-plan route through /model, a server tool between two steps", {
-  skip:
-    !LIVE_URL || !LIVE_TOKEN ? "set OPENBOT_LIVE_CLAUDE_URL and _TOKEN" : false,
-}, async () => {
-  let called = 0;
-  const callback = createServer((request, response) => {
-    called += 1;
-    request.resume();
-    request.on("end", () => {
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(
-        JSON.stringify({ text: "Paris: sunny, 21 degrees Celsius." }),
-      );
-    });
-  });
-  await new Promise<void>((resolve) =>
-    callback.listen(0, "127.0.0.1", resolve),
-  );
-  const tools = `http://127.0.0.1:${(callback.address() as AddressInfo).port}/api/agent-tools/call`;
-  try {
-    const result = await withEngine(
-      {
-        env: {
-          ...env(LIVE_URL!, {
-            AGENT_TOOL_TOKEN: "tool-token",
-            OPENBOT_TOOL_URL: tools,
-          }),
-          MANAGED_AGENT_TOKEN: LIVE_TOKEN!,
-        },
-      },
-      async (base) => {
-        const response = await fetch(`${base}/`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            accept: "text/event-stream",
-            "x-openbot-agent-token": LIVE_TOKEN!,
-          },
-          body: JSON.stringify(
-            conversation({
-              threadId: `live-${Date.now()}`,
-              messages: [
-                {
-                  id: "standing-role:live-bot",
-                  role: "system",
-                  content:
-                    "You are a terse test Bot. Use get_weather for weather questions.",
-                },
-                {
-                  id: "u1",
-                  role: "user",
-                  content: "What's the weather in Paris? Use the tool.",
-                },
-              ],
-              tools: [WEATHER_TOOL],
-              forwardedProps: {
-                openbotDeploymentTools: ["get_weather"],
-                openbotRun: "signed-run-statement",
-                openbotModelRoute: claudeRoute,
-              },
-            }),
-          ),
-        });
-        return events(await response.text());
-      },
-    );
-    assert.equal(result.at(-1)?.type, "RUN_FINISHED", inspect(result.at(-1)));
-    assert.equal(
-      called,
-      1,
-      "the server tool ran once, between the two Claude steps",
-    );
-    assert.match(words(result), /21/);
-  } finally {
-    callback.closeAllConnections();
-    await new Promise<void>((resolve) => callback.close(() => resolve()));
-  }
 });

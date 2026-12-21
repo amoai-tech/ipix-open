@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import { joinWithin } from "../src/lib/copilot/join-thread";
 
 /** Joining must be FINISHED when it resolves, not merely given up on. */
@@ -138,26 +138,37 @@ describe("joinWithin", () => {
  */
 describe("a detached connect that never finishes", () => {
   test("does not hold the turn forever", async () => {
-    let ended = false;
-    const never = new Promise<void>(() => {});
+    // The grace is the behaviour under test, so the test owns the clock it runs on.
+    jest.useFakeTimers();
+    try {
+      let ended = false;
+      const never = new Promise<void>(() => {});
 
-    const settled = joinWithin({
-      connect: never,
-      deadline: Promise.resolve(),
-      detach: async () => {
-        // Asked, and ignored, which is the case this exists for.
-      },
-    }).then(() => {
-      ended = true;
-    });
+      void joinWithin({
+        connect: never,
+        deadline: Promise.resolve(),
+        detach: async () => {
+          // Asked, and ignored, which is the case this exists for.
+        },
+      }).then(() => {
+        ended = true;
+      });
 
-    await Promise.race([
-      settled,
-      new Promise((resolve) => setTimeout(resolve, 4_000)),
-    ]);
-
-    expect(ended).toBe(true);
-  }, 10_000);
+      // Every promise job run out, so the grace's timer is set and anything it settles has settled.
+      // (setImmediate is not on the fake clock.)
+      const drained = () => new Promise((resolve) => setImmediate(resolve));
+      await drained();
+      // Still waiting on the connect just short of the two seconds' grace, and over once it passes.
+      jest.advanceTimersByTime(1_999);
+      await drained();
+      expect(ended).toBe(false);
+      jest.advanceTimersByTime(1);
+      await drained();
+      expect(ended).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 
   test("still waits for a detached connect that does finish", async () => {
     // The behaviour the grace must not throw away: a connect that ends is waited for, so nothing is
@@ -179,6 +190,62 @@ describe("a detached connect that never finishes", () => {
 
     await settled;
     expect(finished).toBe(true);
+  });
+});
+
+/*
+ * FOUND ON A PERSON'S 1.1.2 DESKTOP. The server stopped in the middle of a long turn and Docker
+ * started it again. Opened afterwards, the conversation's last run had never ended, so its join was
+ * kept for that turn, and nothing ever came: "Thinking" for good, the next message queued behind it.
+ */
+describe("a join kept for a turn that is over without a word", () => {
+  test("is ended once the turn is found to be over", async () => {
+    const connect = deferred();
+    const deadline = deferred();
+    const over = deferred();
+    let detached = 0;
+
+    const joined = joinWithin({
+      connect: connect.promise,
+      deadline: deadline.promise,
+      detach: async () => {
+        detached += 1;
+        connect.resolve();
+      },
+      answering: () => true,
+      reachable: async () => true,
+      keptUntil: () => over.promise,
+    });
+
+    deadline.resolve();
+    await settleMicrotasks();
+    expect(detached).toBe(0);
+    over.resolve();
+    expect(await joined).toBe("gave up");
+    expect(detached).toBe(1);
+  });
+
+  test("ends on its own when the turn does", async () => {
+    const connect = deferred();
+    const deadline = deferred();
+    let detached = 0;
+
+    const joined = joinWithin({
+      connect: connect.promise,
+      deadline: deadline.promise,
+      detach: async () => {
+        detached += 1;
+      },
+      answering: () => true,
+      reachable: async () => true,
+      keptUntil: () => new Promise(() => {}),
+    });
+
+    deadline.resolve();
+    await settleMicrotasks();
+    connect.resolve();
+    expect(await joined).toBe("connected");
+    expect(detached).toBe(0);
   });
 });
 

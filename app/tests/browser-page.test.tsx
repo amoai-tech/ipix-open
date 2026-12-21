@@ -34,6 +34,7 @@ import {
   OPEN_AND_RECORD,
 } from "@/components/browser/teach-steps";
 import { Toaster, toast } from "@/components/ui/toast";
+import type { Problem } from "@/lib/api/generated/model";
 import type { Recognition } from "@/lib/browser/narration";
 import { browserKeys } from "@/lib/browser/queries";
 import type {
@@ -50,17 +51,17 @@ import {
 } from "./accounts-api";
 import { installChrome } from "./browser-narration.fixture";
 import {
+  type DesktopShellOptions,
+  installDesktopShell,
+  removeDesktopShell,
+} from "./desktop-shell.fixture";
+import {
   learningContract,
   personLearning,
   runBody,
   served,
   testId,
 } from "./learning-api";
-import {
-  type DesktopShellOptions,
-  installDesktopShell,
-  removeDesktopShell,
-} from "./desktop-shell.fixture";
 import {
   everyLanguage,
   type OnDeviceModel,
@@ -93,6 +94,10 @@ let stateFails = false;
 let stateHeld: Promise<void> | null = null;
 /** Requests the server refuses, by path, with the sentence it answers: as it passes on the Recorder's own (409). */
 let refusals: Partial<Record<string, string>> = {};
+/** What opening the browser is answered with instead, when it is refused some other way than `refusals` says. */
+let openRefusal: (() => Response) | null = null;
+/** The signed-in person's role. */
+let meRole: "user" | "admin" = "user";
 /** The person's actions the Recorder counts by the read after Record. */
 let actionsAfterStart = 7;
 /** Phrases the Recorder heard the person say itself (a native window's own narration) in the recording now running. */
@@ -283,7 +288,7 @@ async function server(path: string, init?: RequestInit): Promise<Response> {
       user: {
         id: "ada",
         email: "ada@example.com",
-        role: "user",
+        role: meRole,
         onboarding: null,
       },
     });
@@ -337,6 +342,7 @@ async function server(path: string, init?: RequestInit): Promise<Response> {
   }
   if (path === browserApiPaths.open && method === "POST") {
     if (body !== undefined) return refuse();
+    if (openRefusal) return openRefusal();
     await opening;
     state = { ...state, open: true };
     return Response.json(openAnswer);
@@ -507,6 +513,8 @@ beforeEach(() => {
   stateFails = false;
   stateHeld = null;
   refusals = {};
+  openRefusal = null;
+  meRole = "user";
   actionsAfterStart = 7;
   phrasesHeard = 0;
   phrasesPassed = 0;
@@ -725,6 +733,61 @@ test("Teach a Bot says what it is above the browser, and leads from the recordin
   });
   expect(learned.getAttribute("href")).toBe("/skills");
   expect(view.queryByRole("switch", { name: /automatically/i })).toBeNull();
+});
+
+/*
+ * FOUND ON A DOGFOOD: Teach a Bot is opened from Skills and had no way back but the left rail. Its Back is the one every
+ * sub-screen draws (`PageBackLink`), on every shape of the page: a browser in the page, a window on the desktop, and no
+ * browser at all.
+ */
+test("Teach a Bot has a Back link that returns to Skills, on every shape of the page", async () => {
+  const user = userEvent.setup({ document });
+  const shapes: [
+    string,
+    () => void,
+    (view: ReturnType<typeof draw>) => Promise<unknown>,
+  ][] = [
+    [
+      "a browser in the page",
+      () => {
+        state = screenState();
+        openAnswer = answerFor("screen");
+      },
+      (view) => view.findByLabelText(SCREEN),
+    ],
+    [
+      "a window on the desktop",
+      () => {
+        state = { ...nativeState(), open: false, recorder: undefined };
+        delete state.browser;
+      },
+      (view) => view.findByRole("textbox", { name: "Task name" }),
+    ],
+    [
+      "no browser",
+      () => {
+        state = {
+          available: false,
+          note: "No browser here.",
+        } as BrowserApiState;
+      },
+      (view) => view.findByText("No browser here."),
+    ],
+  ];
+  for (const [shape, arrange, drawn] of shapes) {
+    cleanup();
+    queryClient.clear();
+    arrange();
+    const view = draw(<BrowserPage />, "/browser");
+    await drawn(view);
+    // The Back every sub-screen draws: a button-styled link (`PageBackLink`), named for where it goes.
+    const back = view.getByRole("button", { name: "Skills" });
+    expect(back.getAttribute("href"), shape).toBe("/skills");
+    await user.click(back);
+    await waitFor(() =>
+      expect(drawnRouter?.state.location.pathname, shape).toBe("/skills"),
+    );
+  }
 });
 
 test("under a browser shown in the page, no empty strip draws while the list loads", async () => {
@@ -1246,8 +1309,8 @@ test("Stop on a recording that held no actions says nothing was recorded and why
     await recordAndStop(view, "Look up Ada Lovelace");
     expect(await stopSays(view)).toBe(
       shape === "native"
-        ? "Look up Ada LovelaceNothing was recorded. The Recorder records the pages you open on websites and what you do there, with what each step saves, AI assistant conversations and your narration, in every tab you use while it records, except sites you leave out."
-        : "Nothing was recorded in “Look up Ada Lovelace”. The Recorder records the pages you open on websites and what you do there, with what each step saves, AI assistant conversations and your narration, in every tab you use while it records, except sites you leave out.",
+        ? "Look up Ada LovelaceNothing was recorded. The Recorder records the pages you open and what you do on them, with what each step saves. It also records AI assistant conversations and your narration. It works in every tab you use while it records, except sites you leave out."
+        : "Nothing was recorded in “Look up Ada Lovelace”. The Recorder records the pages you open and what you do on them, with what each step saves. It also records AI assistant conversations and your narration. It works in every tab you use while it records, except sites you leave out.",
     );
     expect(view.queryByText(/Saved/)).toBeNull();
   }
@@ -1283,8 +1346,8 @@ test("after a reload the page says what the last recording held as the Recorder 
       [
         { actions: 0, phrases: 0 },
         shape === "native"
-          ? "Look up Ada LovelaceNothing was recorded. The Recorder records the pages you open on websites and what you do there, with what each step saves, AI assistant conversations and your narration, in every tab you use while it records, except sites you leave out."
-          : "Nothing was recorded in “Look up Ada Lovelace”. The Recorder records the pages you open on websites and what you do there, with what each step saves, AI assistant conversations and your narration, in every tab you use while it records, except sites you leave out.",
+          ? "Look up Ada LovelaceNothing was recorded. The Recorder records the pages you open and what you do on them, with what each step saves. It also records AI assistant conversations and your narration. It works in every tab you use while it records, except sites you leave out."
+          : "Nothing was recorded in “Look up Ada Lovelace”. The Recorder records the pages you open and what you do on them, with what each step saves. It also records AI assistant conversations and your narration. It works in every tab you use while it records, except sites you leave out.",
       ],
       [
         { actions: 1, phrases: 2 },
@@ -1589,6 +1652,9 @@ test("on hosted OpenBot the page narrates a recording, and Stop sends the phrase
   const view = draw(<BrowserPage />);
   const user = userEvent.setup({ document });
   await user.type(await taskField(view, user), "Submit an expense report");
+  // Read before anything is narrated, and again once the recording has stopped: each stamp lies
+  // between them on the clock that made it, however slow the machine (tests/real-clock-bounds.test.ts).
+  const beforeNarrating = Date.now();
   await pressRecord(view, user);
   // Listening starts with the recording, in the language the recording was started in.
   await waitFor(() => expect(recognitions.at(-1)?.heard).toBe(true));
@@ -1608,6 +1674,7 @@ test("on hosted OpenBot the page narrates a recording, and Stop sends the phrase
       body: { action: "stop" },
     }),
   );
+  const afterStopped = Date.now();
   const narration = writes.filter(
     (write) => write.path === browserApiPaths.narration,
   );
@@ -1637,7 +1704,8 @@ test("on hosted OpenBot the page narrates a recording, and Stop sends the phrase
   expect(phrase?.startedAt ?? 0).toBeLessThanOrEqual(phrase?.endedAt ?? 0);
   for (const write of narration) {
     const sentAt = (write.body as { sentAt: number }).sentAt;
-    expect(Math.abs(Date.now() - sentAt)).toBeLessThan(10_000);
+    expect(sentAt).toBeGreaterThanOrEqual(beforeNarrating);
+    expect(sentAt).toBeLessThanOrEqual(afterStopped);
   }
   expect(began?.sentAt ?? 0).toBeLessThanOrEqual(phrase?.sentAt ?? 0);
   // Everything reached the server before the recording was stopped.
@@ -2563,6 +2631,93 @@ test("arriving while the browser is not answering, the page says so rather than 
   expect(view.getByRole("button", { name: "Try again" })).toBeTruthy();
 });
 
+/** The organization's computer limit, as the server says it: a refusal asking again can't change. */
+const AT_LIMIT =
+  "This organization already has 1 computer, the most OpenBot allows it. Ask an admin to make room.";
+const refused = (
+  status: number,
+  code: string,
+  detail: string,
+  retryable: boolean,
+) => {
+  const body: Problem = {
+    type: "https://open.bot/errors/test",
+    title: detail,
+    status,
+    detail,
+    code,
+    category: retryable ? "dependency" : "rate_limit",
+    retryable,
+    requestId: "req_test",
+    traceId: "trace_test",
+  };
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/problem+json" },
+  });
+};
+
+test("at the organization's computer limit, the browser that can't open says so calmly, with no Try again", async () => {
+  // The end-to-end run: the limit's sentence in red over a Try again that could only be refused again.
+  state = { ...screenState(), open: false, tabs: [] };
+  openRefusal = () => refused(429, "COMPUTER_LIMIT_REACHED", AT_LIMIT, false);
+  const view = draw(<BrowserPage />);
+  const blocked = await view.findByText(AT_LIMIT);
+  const box = blocked.closest("[data-slot=computer-blocked]") as HTMLElement;
+  expect(box).toBeTruthy();
+  expect(within(box).getByText("Can't open your browser")).toBeTruthy();
+  // Not an error: no alert, nothing red, nothing to press that would be refused again.
+  expect(view.queryByRole("alert")).toBeNull();
+  expect(view.queryByRole("button", { name: "Try again" })).toBeNull();
+  // A person who isn't an admin is told to ask one, in the server's sentence, and offered no way into Admin.
+  expect(view.queryByRole("link", { name: "Open Computers" })).toBeNull();
+  await settleReactWork();
+  expect(opens()).toBe(1);
+});
+
+test("at the organization's computer limit, an admin gets the way to Computers, where stopping one makes room", async () => {
+  meRole = "admin";
+  state = { ...screenState(), open: false, tabs: [] };
+  openRefusal = () => refused(429, "COMPUTER_LIMIT_REACHED", AT_LIMIT, false);
+  const view = draw(<BrowserPage />);
+  const link = await view.findByRole("link", { name: "Open Computers" });
+  expect(link.getAttribute("href")).toBe("/admin/computers");
+  expect(view.queryByRole("button", { name: "Try again" })).toBeNull();
+});
+
+test("a browser that couldn't open for now still offers Try again, which asks again", async () => {
+  state = { ...screenState(), open: false, tabs: [] };
+  const busy = "Couldn't start your browser. Try again in a moment.";
+  openRefusal = () => refused(503, "SERVICE_UNAVAILABLE", busy, true);
+  const view = draw(<BrowserPage />);
+  expect((await view.findByRole("alert")).textContent).toBe(busy);
+  openRefusal = null;
+  openAnswer = answerFor("screen");
+  await userEvent.click(view.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(opens()).toBe(2));
+});
+
+test("on OpenBot Desktop, Open browser and record refused at the computer limit says so calmly in place of the error", async () => {
+  state = { ...nativeState(), open: false };
+  openRefusal = () => refused(429, "COMPUTER_LIMIT_REACHED", AT_LIMIT, false);
+  const view = draw(<BrowserPage />);
+  const user = userEvent.setup({ document });
+  await user.type(
+    await view.findByRole("textbox", { name: "Task name" }),
+    "Submit an expense report",
+  );
+  await pressRecord(view, user);
+  const blocked = await view.findByText(AT_LIMIT);
+  expect(
+    within(
+      blocked.closest("[data-slot=computer-blocked]") as HTMLElement,
+    ).getByText("Can't open your browser"),
+  ).toBeTruthy();
+  expect(view.queryByRole("alert")).toBeNull();
+  // Nothing was recorded: the browser never opened.
+  expect(writes.map((write) => write.path)).toEqual([browserApiPaths.open]);
+});
+
 test("on OpenBot Desktop a window that is not answering says so", async () => {
   state = { ...nativeState(), problem: NOT_ANSWERING };
   const view = draw(<BrowserPage />);
@@ -2618,7 +2773,7 @@ test("where OpenBot cannot run a browser for the person, the page says so and op
   const view = draw(<BrowserPage />);
   expect(
     await view.findByText(
-      "OpenBot isn't set up to run a browser for you. Ask an admin.",
+      "A browser for you isn't available on this OpenBot yet.",
     ),
   ).toBeTruthy();
   expect(opens()).toBe(0);
@@ -2684,7 +2839,7 @@ test("on hosted OpenBot narration the person turned off stays off after a reload
 
 test("where the server says why there is no browser of the person's own, the page says that instead", async () => {
   // Every Bot shares one computer here, which is no place for a person's browser: a Bot's shell there could read the
-  // cookies in its profile (server/src/browser/host.ts).
+  // cookies in its profile (the server).
   const why =
     "This OpenBot can't open a browser of your own, because its Bots share one computer.";
   state = { ...screenState(), available: false, open: false, note: why };

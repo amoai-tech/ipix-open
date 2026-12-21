@@ -55,71 +55,24 @@ pub enum Credential {
     TheirEndpoint,
 }
 
-/// One row.
-/**
-Which Bot can use a signed-in subscription, by vendor.
-
-THE CONSTRAINT IS ON THE LOGIN, NOT THE FRAMEWORK, and this is where that bites. Every harness on
-the list takes any model through an API key, so the Bot step and the model step are independent
-there. A subscription is different: it only ever buys that vendor's own models, and only through a
-path that speaks that vendor's subscription auth. Anthropic's is the Claude Agent SDK, which reads
-`CLAUDE_CODE_OAUTH_TOKEN`; OpenAI's is the Codex model, which the LangGraph AG-UI image selects from
-the token store.
-
-A ChatGPT plan runs on the TypeScript LangGraph Bot, like every other sign-in but the Claude plan,
-and that Bot sends its model calls to the Python LangGraph image, which holds the Codex transport.
-So a ChatGPT-plan installation keeps the Python image running beside its Bot: see
-`crate::plan::CHATGPT_PLAN_SERVICE`.
-
-MEASURED, on the screen built to catch it: signing in to a Claude plan and keeping the default Bot
-produced a stack that came up clean and a Bot whose own log said "Missing credentials. Please pass
-an `api_key`". The last screen showed the failure, which is what it is for, but the person had done
-nothing wrong and had no way to know which of two correct-looking answers to change.
-
-Nobody is asked to know this. The plan picks the Bot that can use it.
-*/
-pub fn speaking_for(provider: &str) -> Option<&'static str> {
-    match provider {
-        "anthropic" => Some("claude-agent-sdk"),
-        "openai" => Some(DEFAULT_HARNESS),
-        _ => None,
-    }
-}
-
-/**
-The Bot a start runs, from the Bot the window asked for and the credential the model screen chose.
-
-A plan chooses its own Bot, because only one Bot can spend it (see `speaking_for`). Anything else
-is a key or a provider sign-in, where the Bot and the model are independent and the window's choice
-stands.
-*/
-pub fn for_credential(
-    credential: &crate::env::ModelCredential,
-    chosen: Option<HarnessChoice>,
-) -> Option<HarnessChoice> {
-    let plan = match credential {
-        crate::env::ModelCredential::ClaudePlan { .. } => speaking_for("anthropic"),
-        crate::env::ModelCredential::ChatGptPlan { .. } => speaking_for("openai"),
-        _ => return chosen,
-    };
-    plan.map(|id| HarnessChoice {
-        id: id.into(),
-        agent_url: None,
-    })
-}
-
 /**
 The id an installation's saved choice means in this release.
 
 `langgraph` was the default Bot until the TypeScript LangGraph Bot replaced it. The setup window
-has no picker: it installs the default, and a plan re-points it. So an installation that saved
-`langgraph` either took the default or was on a ChatGPT plan, and both now run on the default.
+has no picker: it installs the default. So an installation that saved `langgraph` took the default,
+and now runs on the default.
+
+`openai-agents-sdk` was a ChatGPT plan's own engine, which no release runs now: a plan is a way to
+reach a model, and every Bot runs on the engine the person picked, OpenBot's own unless they chose
+otherwise. No supported release saved it (each saves the window's ask, never the plan's engine),
+and an installation that somehow did runs the default, rather than a Bot whose image is gone.
+
 Moved here, where the image is resolved, so Install pulls the image Start then runs, and the
 installation's Bot (`picked-harness` in the package) keeps its id and its threads.
 */
 fn current_id(id: &str) -> &str {
     match id {
-        "langgraph" => DEFAULT_HARNESS,
+        "langgraph" | "openai-agents-sdk" => DEFAULT_HARNESS,
         other => other,
     }
 }
@@ -194,7 +147,7 @@ pub const DEFAULT_HARNESS: &str = "langgraph-ts";
 /// Mastra is here on different terms from the rest, and the difference is in the server rather than
 /// in this list. Every other row is an image serving an AG-UI route; Mastra's image is a plain
 /// Mastra server, and OpenBot dials it through `getRemoteAgents` from `@ag-ui/mastra`, the bridge
-/// Mastra and AG-UI maintain between them. See `remoteTransport` in server/src/copilot.ts.
+/// Mastra and AG-UI maintain between them. See `remoteTransport` in the server.
 ///
 /// It reads as a harness like any other because the difference ends at the transport: a Mastra Bot
 /// arrives as the same `AbstractAgent` and is governed by the same wrapper as an AG-UI one. What
@@ -279,12 +232,48 @@ at a container nobody started — which looks like a broken Bot rather than a ba
 */
 pub fn picked(
     choice: Option<&HarnessChoice>,
+    root: &std::path::Path,
+) -> Result<Option<crate::env::PickedHarness>, String> {
+    pick(choice, root).map_err(String::from)
+}
+
+/// Why [`pick`] refused: the pick itself, or an image list it could not read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PickError {
+    /// The release's image list is missing or unreadable. Not about the pick: the installation is
+    /// damaged, and Install puts the list back (`deployment::ReferenceError::Unreadable`).
+    ImageList(String),
+    /// The pick itself: a Bot this build does not have, one this release does not publish, or an
+    /// address that is not one.
+    Refused(String),
+}
+
+impl From<PickError> for String {
+    fn from(error: PickError) -> Self {
+        match error {
+            PickError::ImageList(detail) | PickError::Refused(detail) => detail,
+        }
+    }
+}
+
+impl From<crate::deployment::ReferenceError> for PickError {
+    fn from(error: crate::deployment::ReferenceError) -> Self {
+        match error {
+            crate::deployment::ReferenceError::Unreadable(detail) => Self::ImageList(detail),
+            crate::deployment::ReferenceError::NotIncluded(detail) => Self::Refused(detail),
+        }
+    }
+}
+
+/// [`picked`], saying whether the refusal is about the pick or about an unreadable image list.
+pub fn pick(
+    choice: Option<&HarnessChoice>,
     // Where the deployment is, because the image reference is read from the manifest laid down
     // beside it. A name built from a version was what this took before, and an unqualified name
     // sends every engine to Docker Hub: the pull was refused there and the person was shown a
     // registry permissions error for a repository that had never been pushed.
     root: &std::path::Path,
-) -> Result<Option<crate::env::PickedHarness>, String> {
+) -> Result<Option<crate::env::PickedHarness>, PickError> {
     let Some(choice) = choice else {
         return Ok(None);
     };
@@ -296,11 +285,11 @@ pub fn picked(
         .into_iter()
         .find(|row| row.id == id)
         .ok_or_else(|| {
-            if catalogue_rows(true).iter().any(|row| row.id == id) {
+            PickError::Refused(if catalogue_rows(true).iter().any(|row| row.id == id) {
                 format!("The local Bot {id} was retired in iPix. Choose LangGraph, Mastra, or connect an existing AG-UI endpoint.")
             } else {
                 format!("There is no Bot called \"{id}\" to install.")
-            }
+            })
         })?;
     if row.id == "byo-url" {
         let url = choice
@@ -309,7 +298,8 @@ pub fn picked(
             .ok_or_else(|| {
                 "Enter a valid http:// or https:// address for the agent endpoint.".to_string()
             })
-            .and_then(byo_remote_ag_ui_url)?;
+            .and_then(byo_remote_ag_ui_url)
+            .map_err(PickError::Refused)?;
         return Ok(Some(crate::env::PickedHarness::RemoteAgUi {
             url,
             name: row.name,
@@ -317,11 +307,13 @@ pub fn picked(
         }));
     }
     let (Some(image), Some(port)) = (row.image, row.port) else {
-        return Err(format!("\"{id}\" is not a Bot this can install."));
+        return Err(PickError::Refused(format!(
+            "\"{id}\" is not a Bot this can install."
+        )));
     };
     let mastra = row.id == "mastra";
     Ok(Some(crate::env::PickedHarness::Installed {
-        image: crate::deployment::reference(root, &image)?,
+        image: crate::deployment::image_reference(root, &image)?,
         port,
         name: row.name,
         mastra,
@@ -334,6 +326,58 @@ pub fn picked(
             String::new()
         },
     }))
+}
+
+/**
+The Bot an install of `root` puts in: `asked`, when the release laid out in `root` includes it.
+
+A Mac on Docker Desktop, after Desktop was updated from 1.0.3 to 1.1.2: the folder was still laid out
+at 1.0.3, since Start moves it to the app's release, and the first screen's install asked for the
+new default Bot, which 1.0.3 does not have. Install failed with "OpenBot v1.0.3 does not include
+agent-langgraph-ts", and Retry the same way, every time. Install puts in what the folder's own
+release runs, so a release that lacks the Bot asked for keeps the one the folder already has
+(`kept`), and without one takes the first Bot the release does include, in the catalogue's order.
+The Bot asked for comes with the release that has it, when Start moves the folder to it. A Bot the
+person typed an address for, or any other refusal, is left to `picked` to say.
+*/
+pub fn the_release_includes(
+    asked: Option<HarnessChoice>,
+    kept: Option<HarnessChoice>,
+    root: &std::path::Path,
+) -> Option<HarnessChoice> {
+    let lacks = |choice: &HarnessChoice| {
+        catalogue()
+            .into_iter()
+            .find(|row| row.id == current_id(choice.id.trim()))
+            .and_then(|row| row.image)
+            .is_some_and(|image| crate::deployment::reference(root, &image).is_err())
+    };
+    let Some(choice) = asked.as_ref().filter(|choice| lacks(choice)) else {
+        return asked;
+    };
+    // The folder's own Bot is what its release was installed with, so it is never second-guessed
+    // here: its finished install is kept as it is (`preparation::require`).
+    let instead = kept.or_else(|| {
+        catalogue()
+            .into_iter()
+            .filter(|row| row.image.is_some())
+            .map(|row| HarnessChoice {
+                id: row.id,
+                agent_url: None,
+            })
+            .find(|row| picked(Some(row), root).is_ok())
+    });
+    match instead {
+        Some(instead) => {
+            log::warn!(
+                "[install] the release laid out here does not include {}; installing {} until Start moves it to the release that does",
+                choice.id,
+                instead.id
+            );
+            Some(instead)
+        }
+        None => asked,
+    }
 }
 
 #[derive(Debug)]
@@ -415,56 +459,24 @@ mod tests {
         }
     }
 
-    /**
-    Which image each sign-in runs its Bot on.
-
-    A Claude plan can only be spent through the Claude Agent SDK. Every other sign-in runs the
-    TypeScript LangGraph Bot: an API key and a Gemini sign-in reach their provider directly, and a
-    ChatGPT plan's Bot sends its model calls on to the Python image, which keeps running for it
-    (`crate::env` writes the address, `crate::stack::selected_services` starts it).
-    */
+    /// An installation that saved the OpenAI Agents SDK, a ChatGPT plan's engine that no release
+    /// runs now, moves to the default Bot on its next Install and Start: its image is gone.
     #[test]
-    fn each_sign_in_runs_the_bot_its_routing_names() {
-        use crate::env::ModelCredential;
-        let root = deployment_naming_everything("sign-ins");
-        let default = Some(choice(DEFAULT_HARNESS));
+    fn a_saved_openai_agents_sdk_moves_to_the_default_bot() {
+        let root = deployment_naming_everything("saved-openai-agents");
         let ts = "ghcr.io/copilotkit/openbot-agent-langgraph-ts@sha256:abc";
-        for (credential, image) in [
-            (
-                ModelCredential::OpenAi {
-                    api_key: "sk-test".into(),
-                },
-                ts,
-            ),
-            (
-                ModelCredential::Anthropic {
-                    api_key: "sk-ant-test".into(),
-                },
-                ts,
-            ),
-            (
-                ModelCredential::ProviderOAuth {
-                    provider: "google".into(),
-                    path: "/openbot/model-oauth.json".into(),
-                    proxy_token: "proxy".into(),
-                    model: "gemini-3-pro".into(),
-                },
-                ts,
-            ),
-            (ModelCredential::ChatGptPlan { store: "{}".into() }, ts),
-            (
-                ModelCredential::ClaudePlan {
-                    token: "plan".into(),
-                },
-                "ghcr.io/copilotkit/openbot-agent-claude-sdk@sha256:abc",
-            ),
-        ] {
-            assert_eq!(
-                installed_image(&root, for_credential(&credential, default.clone())),
-                image,
-                "{credential:?}"
-            );
-        }
+        assert_eq!(
+            installed_image(&root, Some(choice("openai-agents-sdk"))),
+            ts
+        );
+        // The row stays, as a framework the API accepts for an agent somebody runs themselves,
+        // and installs nothing.
+        let row = catalogue()
+            .into_iter()
+            .find(|row| row.id == "openai-agents-sdk")
+            .expect("the API still names it");
+        assert_eq!(row.image, None);
+        assert_eq!(row.credential, Credential::TheirEndpoint);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -472,39 +484,10 @@ mod tests {
     /// It moves to the TypeScript image on its next Install and Start, whatever it signs in with.
     #[test]
     fn an_installation_that_saved_the_python_default_moves_to_the_typescript_one() {
-        use crate::env::ModelCredential;
         let root = deployment_naming_everything("saved-python");
-        let saved = Some(choice("langgraph"));
         let ts = "ghcr.io/copilotkit/openbot-agent-langgraph-ts@sha256:abc";
-        // Install, which has no credential and pulls what the saved choice resolves to.
-        assert_eq!(installed_image(&root, saved.clone()), ts);
-        for credential in [
-            ModelCredential::OpenAi {
-                api_key: "sk-test".into(),
-            },
-            ModelCredential::ChatGptPlan { store: "{}".into() },
-        ] {
-            assert_eq!(
-                installed_image(&root, for_credential(&credential, saved.clone())),
-                ts,
-                "{credential:?}"
-            );
-        }
+        assert_eq!(installed_image(&root, Some(choice("langgraph"))), ts);
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// Both plans name a Bot that exists and can actually use them.
-    #[test]
-    fn each_plan_names_a_bot_that_exists() {
-        for provider in ["anthropic", "openai"] {
-            let id = super::speaking_for(provider).expect("a plan with no Bot to run it");
-            assert!(
-                super::catalogue().iter().any(|row| row.id == id),
-                "{provider} points at {id}, which is not in the catalogue"
-            );
-        }
-        // Anything else is a key path, where the Bot and the model are genuinely independent.
-        assert_eq!(super::speaking_for("openai-compatible"), None);
     }
 
     use super::*;
@@ -552,12 +535,12 @@ mod tests {
         }
     }
 
-    /// Anything the AG-UI table marks In Progress stays off. These three were In Progress when the
-    /// list was read, and offering one would mean a row that cannot answer.
+    /// Anything the AG-UI table marks In Progress stays off. These were In Progress when the list
+    /// was read, and offering one would mean a row that cannot answer.
     #[test]
     fn nothing_still_in_progress_upstream_is_offered() {
         let ids: Vec<String> = catalogue().into_iter().map(|h| h.id).collect();
-        for absent in ["openai-agents-sdk", "bedrock-agents", "cloudflare-agents"] {
+        for absent in ["bedrock-agents", "cloudflare-agents"] {
             assert!(
                 !ids.contains(&absent.to_string()),
                 "{absent} is In Progress upstream"
@@ -880,7 +863,7 @@ mod tests {
     }
 
     /// Health checks stay on their readiness path, but the Bot is registered at the harness's real
-    /// run route. The retained local harnesses use an empty run path, not /health.
+    /// run route. Agno and LlamaIndex do not serve AG-UI runs from the server root.
     #[test]
     fn picked_harnesses_keep_run_routes_separate_from_health_routes() {
         let root = deployment_naming_everything("routes");
@@ -909,6 +892,55 @@ mod tests {
             assert_eq!(picked_run_path, run_path);
         }
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A Mac updated from 1.0.3 to 1.1.2, its folder still laid out at 1.0.3: the first screen's
+    /// install asked for the new default Bot, and failed every time with "OpenBot v1.0.3 does not
+    /// include agent-langgraph-ts". Install now keeps the Bot the folder has, and without one takes
+    /// one its release includes. A release that includes the Bot asked for installs it.
+    #[test]
+    fn install_never_asks_for_a_bot_the_folders_release_does_not_include() {
+        let root = scratch("old-release");
+        // 1.0.3 had Mastra, but no TypeScript LangGraph Bot. The saved
+        // legacy langgraph id now resolves to the default, so use Mastra.
+        std::fs::write(
+            crate::deployment::images_path(&root),
+            "{ \"version\": \"v1.0.3\", \"images\": { \
+             \"agent-mastra\": { \
+             \"reference\": \"ghcr.io/copilotkit/openbot-agent-mastra@sha256:abc\" } } }",
+        )
+        .expect("old release manifest is written");
+        let asked = Some(choice(DEFAULT_HARNESS));
+        assert!(picked(asked.as_ref(), &root)
+            .expect_err("1.0.3 has no such Bot")
+            .contains("does not include agent-langgraph-ts"));
+
+        // The folder's own Bot is kept: its finished install is what Start moves forward.
+        let kept = Some(choice("mastra"));
+        assert_eq!(
+            the_release_includes(asked.clone(), kept.clone(), &root),
+            kept
+        );
+        // Without one, a Bot the release has, which installs.
+        let instead = the_release_includes(asked.clone(), None, &root);
+        assert_eq!(instead, Some(choice("mastra")));
+        assert!(picked(instead.as_ref(), &root).is_ok());
+
+        // Once the folder is on a release with it, the Bot asked for is what installs.
+        let current = deployment_naming_everything("new-release");
+        assert_eq!(
+            the_release_includes(asked.clone(), kept.clone(), &current),
+            asked
+        );
+        // An address the person typed, or no Bot at all, is never swapped.
+        let byo = Some(HarnessChoice {
+            id: "byo-url".into(),
+            agent_url: Some("https://agent.example".into()),
+        });
+        assert_eq!(the_release_includes(byo.clone(), None, &root), byo);
+        assert_eq!(the_release_includes(None, kept, &root), None);
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&current);
     }
 
     /// An image this release does not publish is named as that, rather than left to the engine.
@@ -1034,15 +1066,22 @@ mod tests {
     #[test]
     fn retired_local_harnesses_are_not_installable_but_have_an_actionable_error() {
         let ids: Vec<String> = catalogue().into_iter().map(|row| row.id).collect();
+        assert_eq!(ids.len(), 6);
         assert_eq!(
-            ids,
+            ids.iter()
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>(),
             [
                 "langgraph",
                 "langgraph-ts",
                 "claude-agent-sdk",
+                "openai-agents-sdk",
                 "mastra",
                 "byo-url"
             ]
+            .into_iter()
+            .map(String::from)
+            .collect::<std::collections::BTreeSet<_>>()
         );
         for id in ["crewai", "google-adk", "agno", "pydantic-ai"] {
             let message = picked(Some(&choice(id)), &std::env::temp_dir())
@@ -1066,7 +1105,8 @@ mod tests {
         assert_eq!(anthropic, vec!["claude-agent-sdk".to_string()]);
     }
 
-    /// Retained LangChain leads; the paste-a-URL row stays last because it installs nothing.
+    /// Ranked, and the order is load-bearing: it is what somebody reads top-down. CrewAI leads on
+    /// stars and the paste-a-URL row is last because it is the one that installs nothing.
     #[test]
     fn the_list_is_ranked_and_ends_with_the_address_row() {
         let ids: Vec<String> = catalogue().into_iter().map(|h| h.id).collect();

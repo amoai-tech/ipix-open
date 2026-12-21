@@ -18,6 +18,10 @@ else.
 
 ## API First
 
+**Before you change `api/` or a request an app makes, read
+[docs/api-and-migrations.md](../../../docs/api-and-migrations.md). Not optional.** Anything a
+released app uses keeps working for 12 months: add beside the old, deprecate, never change in place.
+
 OpenBot's API is described in `api/openapi.yaml` (OpenAPI 3.1), and that file is the single source of
 truth: the browser's client, its types, the server's types, the docs and the contract tests all come
 from it. It is a bundle of one source file per area under `api/openapi/`; edit those, never the
@@ -238,15 +242,26 @@ factories already hold.
 5. Give `mutationFn` exactly one parameter. For a single value that is the value
    (`agentId: string`); for more than one it is a named `variables` object
    (`{ agentId: string; input: AgentInput }`).
-6. Invalidate on success — never patch the cache by hand:
+6. Put the server's answer in the cache, then invalidate without waiting:
 
    ```ts
-   onSuccess: () => queryClient.invalidateQueries({ queryKey: agentKeys.all })
+   onSuccess: (bot) => {
+     putBot(queryClient, bot); // setQueryData with what the server answered
+     inBackground(queryClient.invalidateQueries({ queryKey: agentKeys.all }));
+   },
    ```
 
-   With several writes in one file, wrap that in a private `invalidate<Entity>(queryClient)` helper.
-   Server-derived fields are the reason: a hand-patched cache entry is a guess at what the server
-   decided, and it is wrong the first time the server adds a rule.
+   TanStack Query waits for a promise a mutation callback returns, so `onSuccess: () =>
+   invalidateQueries(...)` holds the press until every list under the key has been read again: a
+   second round trip before a sheet closes or a page opens. Write only what the server's answer
+   says (the entity it returned, the row it deleted, the `enabled` it reports), never a guess at
+   what it derived; the refetch `inBackground` starts corrects the rest. With several writes in one
+   file, wrap the invalidation in a private `invalidate<Entity>(queryClient)` helper.
+
+   A write whose answer says nothing a screen can draw, edited in place where the screen shows the
+   pressed value from the mutation's `variables` while it is pending, keeps returning its
+   invalidation: that is what keeps the pressed value on screen until the read that carries it
+   lands (TanStack's "via the UI" optimistic update).
 7. `queryClient.removeQueries` instead of `invalidateQueries` when the data should stop existing
    rather than be refetched. Sign-out is the only current case
    (`lib/auth/mutations.ts`).
@@ -369,7 +384,8 @@ factories already hold.
 | `const queryClient = useQueryClient()` | A hook call and a local binding for an object that is one import away, and unavailable outside a component | `import { queryClient } from "@/query-client"` |
 | `new QueryClient()` anywhere outside `app/src/query-client.ts` | A second cache; queries written by one client are invisible to the other | Import the singleton. A test needing isolation constructs its own and passes it explicitly |
 | `useQuery({ queryKey: ["agents"], ... })` at a call site | An inline key drifts from the factory and silently stops matching invalidations | Call the factory: `useQuery(agentListQueryOptions())` |
-| `queryClient.setQueryData(...)` after a mutation | Guesses at server-derived fields; wrong the moment the server adds a rule | `invalidateQueries({ queryKey: <entity>Keys.all })` |
+| `queryClient.setQueryData(...)` after a mutation with something the server did not answer | Guesses at server-derived fields; wrong the moment the server adds a rule | Write only the server's own answer, then `inBackground(invalidateQueries(...))` |
+| `onSuccess: () => queryClient.invalidateQueries(...)` on a write a person moves on from | The press waits a second round trip for every list to be read again | The answer into the cache, the invalidation `inBackground` (Procedure 2, step 6) |
 | A component computing `user.role === "admin" && thing.ownerId === user.id` | Duplicates an authorization rule that the server already decided | Render the server's flag (`canManage`, `mine`) |
 | A read type carrying a token, key, or `plaintext` | Secrets are write-only in OpenBot | Expose `hasAuth: boolean` or a `revokedAt` timestamp |
 | A hand-written `body.error` extraction | `client` already does it, and did it more consistently than the four copies did | Pass `fallback` and let it raise |
@@ -384,6 +400,17 @@ factories already hold.
   being signed in is an answer there rather than a failure.
 - **The server returns no `error` field**: `client` falls back to the `fallback` option. Name the
   entity in it ("Learning settings could not be loaded."). Do not print a status code to a person.
+- **A screen's own load-failure sentence**: pass it through `loadFailure(query.error, "Couldn't load
+  your …")` (`lib/load-failure.ts`). A 503 that carries the server's sentence and a `Retry-After`
+  ("OpenBot is moving this organization. Try again in a moment.") is shown in its words, drawn as
+  muted text and never in the destructive red (a move isn't a failure), and the query client asks the
+  read again once by itself after that long. A place that wraps the sentence in a red box or border
+  draws that calm too when `unavailableSaid(error)` says so. Any other failure, a 503 without
+  `Retry-After` included, keeps the screen's sentence.
+- **A refusal that may mean the person left the organization** (404 `ORGANIZATION_NOT_FOUND`, or a 403
+  with no code): handled once for the whole app. The query client reads their organizations again, and
+  when the one they work in is gone the app moves them to another with a notice
+  (`lib/organizations/left.ts`). A screen adds nothing for it.
 - **A refusal arrives as a thrown `Error` instead of a value**: the call site used `client` where it
   needed `tryClient`. The gateway declining is the product working, not a fault.
 - **The server rejects a body it should accept, or reads it as a string**: something stringified
@@ -394,7 +421,8 @@ factories already hold.
 - **Two filters of the same list overwrite each other's cache**: the parameter is missing from the
   list key. Add it to the trailing object (`list: (hidden = false) => [..., { hidden }]`).
 - **A mutation succeeds but the screen shows stale server-derived fields**: something patched the
-  cache instead of invalidating it. Remove the patch.
+  cache with more than the server answered, or patched it without also invalidating. Write only the
+  answer, and invalidate `inBackground`.
 - **TypeScript cannot infer the `queryFn` return**: the explicit `Promise<T>` annotation is missing
   from the `queryFn` signature. Add it rather than casting at the call site.
 - **"No X are configured." flashes before the list appears**: the pending branch is missing, or it

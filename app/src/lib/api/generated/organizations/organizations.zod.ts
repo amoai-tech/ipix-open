@@ -4,12 +4,14 @@
 import * as zod from "zod";
 
 /**
- * Return one page of the organizations the caller is a member of, the one they joined first at the top, each with the caller's role in it. active marks the one the caller's session is working in, which is where every address outside /api/v2 reads and writes. A request signed in with an API key has no session, so none is active. An app's token has no session either: for it, active marks the organization its OpenBot-Organization header names, or the caller's own when it sends none. The header is checked against the caller's membership, as on every address that names no organization, so one they are not in answers not found. A session and an API key ignore it. To work in another one, set it as the session's active organization (POST /api/auth/organization/set-active). Made with an app's token, that call checks that the caller is a member, stores nothing and answers the organization. A missing cursor starts at the first page and nextCursor null ends the list.
+ * Return one page of the organizations the caller is a member of, the one they joined first at the top, each with the caller's role in it. active marks the one the caller's session is working in, which is where every address outside /api/v2 reads and writes. A request signed in with an API key has no session, so none is active. An app's token has no session either: for it, active marks the organization its OpenBot-Organization header names; when it sends none, the one the token was signed in to, while the caller is a member of it, else the caller's own. The header is checked against the caller's membership, as on every address that names no organization, so one they are not in answers not found. A session and an API key ignore it. To work in another one, set it as the session's active organization (POST /api/auth/organization/set-active). Made with an app's token, that call checks that the caller is a member, stores nothing and answers the organization. A missing cursor starts at the first page and nextCursor null ends the list.
  * @summary List the caller's organizations
  */
 export const listOrganizationsQueryLimitDefault = 50;
+export const listOrganizationsQueryLimitMin = 1;
 export const listOrganizationsQueryLimitMax = 100;
 
+export const listOrganizationsQueryCursorMin = 1;
 export const listOrganizationsQueryCursorMax = 4096;
 
 export const listOrganizationsQueryCursorRegExp = new RegExp(
@@ -19,13 +21,13 @@ export const listOrganizationsQueryCursorRegExp = new RegExp(
 export const ListOrganizationsQueryParams = zod.object({
   limit: zod
     .int()
-    .min(1)
+    .min(listOrganizationsQueryLimitMin)
     .max(listOrganizationsQueryLimitMax)
     .default(listOrganizationsQueryLimitDefault)
     .describe("Most items in one page."),
   cursor: zod
     .string()
-    .min(1)
+    .min(listOrganizationsQueryCursorMin)
     .max(listOrganizationsQueryCursorMax)
     .regex(listOrganizationsQueryCursorRegExp)
     .optional()
@@ -34,12 +36,13 @@ export const ListOrganizationsQueryParams = zod.object({
     ),
 });
 
+export const listOrganizationsHeaderOpenBotOrganizationMin = 1;
 export const listOrganizationsHeaderOpenBotOrganizationMax = 200;
 
 export const ListOrganizationsHeader = zod.object({
   "OpenBot-Organization": zod
     .string()
-    .min(1)
+    .min(listOrganizationsHeaderOpenBotOrganizationMin)
     .max(listOrganizationsHeaderOpenBotOrganizationMax)
     .optional()
     .describe(
@@ -76,7 +79,13 @@ export const ListOrganizationsResponse = zod.object({
           active: zod
             .boolean()
             .describe(
-              "Whether the caller is working in this one: the organization their session works in, or for an app's token the one its OpenBot-Organization header names, else the caller's own. Always false for a request made with an API key.",
+              "Whether the caller is working in this one: the organization their session works in, or for an app's token the one its OpenBot-Organization header names, else the one the token was signed in to while the caller is a member of it, else the caller's own. Always false for a request made with an API key.",
+            ),
+          canMoveIn: zod
+            .boolean()
+            .optional()
+            .describe(
+              "Whether the caller may move their Bots into this organization (createImport): true where the organization lets them use Bots. The server's verdict, by the organization's own rules. Present only where OpenBot takes moves (OpenBot Cloud).",
             ),
         })
         .describe(
@@ -100,21 +109,23 @@ export const ListOrganizationsResponse = zod.object({
 });
 
 /**
- * Create an organization with the caller as its owner. It starts with what a fresh install starts with, its starter Bots included, and no conversations. Everybody already has an organization of their own, made when they first signed in; this is for making another, which anybody signed in may do where OpenBot keeps more than one. Without a slug, one is made from the name. The caller's session keeps working where it was. A repeated request with the same Idempotency-Key and body returns the first result.
+ * Create an organization with the caller as its owner. It starts with what a fresh install starts with, its starter Bots included, and no conversations. Anybody signed in may make one where OpenBot keeps more than one organization. Where OpenBot gives everybody an organization of their own when they first sign in, as OpenBot Cloud does, this makes another; on a self-hosted install everybody already shares `default`, and this makes a further one beside it. An OpenBot may limit how many organizations one person owns, any of their own included: at the limit the request is refused with 403 and a detail saying so, and nothing is made. Deleting one they created makes room. While another of the caller's requests is creating one, the request is refused with 409; send it again once that one has answered. Without a slug, one is made from the name. The caller's session keeps working where it was. A repeated request with the same Idempotency-Key and body returns the first result.
  * @summary Create an organization
  */
+export const createOrganizationHeaderIdempotencyKeyMin = 1;
 export const createOrganizationHeaderIdempotencyKeyMax = 128;
 
 export const CreateOrganizationHeader = zod.object({
   "Idempotency-Key": zod
     .string()
-    .min(1)
+    .min(createOrganizationHeaderIdempotencyKeyMin)
     .max(createOrganizationHeaderIdempotencyKeyMax)
     .describe(
       "Generated by the caller for each write it means to make once. Reuse the same key and the same request for 24 hours after an uncertain response; the same key with a different request is a conflict.",
     ),
 });
 
+export const createOrganizationBodyNameMin = 1;
 export const createOrganizationBodyNameMax = 100;
 
 export const createOrganizationBodyNameRegExp = new RegExp(
@@ -130,7 +141,7 @@ export const createOrganizationBodySlugRegExp = new RegExp(
 export const CreateOrganizationBody = zod.object({
   name: zod
     .string()
-    .min(1)
+    .min(createOrganizationBodyNameMin)
     .max(createOrganizationBodyNameMax)
     .regex(createOrganizationBodyNameRegExp)
     .describe("What people call it."),
@@ -164,7 +175,13 @@ export const CreateOrganizationResponse = zod.object({
       active: zod
         .boolean()
         .describe(
-          "Whether the caller is working in this one: the organization their session works in, or for an app's token the one its OpenBot-Organization header names, else the caller's own. Always false for a request made with an API key.",
+          "Whether the caller is working in this one: the organization their session works in, or for an app's token the one its OpenBot-Organization header names, else the one the token was signed in to while the caller is a member of it, else the caller's own. Always false for a request made with an API key.",
+        ),
+      canMoveIn: zod
+        .boolean()
+        .optional()
+        .describe(
+          "Whether the caller may move their Bots into this organization (createImport): true where the organization lets them use Bots. The server's verdict, by the organization's own rules. Present only where OpenBot takes moves (OpenBot Cloud).",
         ),
     })
     .describe(
@@ -173,22 +190,33 @@ export const CreateOrganizationResponse = zod.object({
 });
 
 /**
- * Return one page of the organization's members, in the order they joined. Any member can read it. A missing cursor starts at the first page and nextCursor null ends the list.
+ * Return one page of the organization's members, in the order they joined. Any member can read it. search narrows the list to the members whose name or address matches it, ignoring case, best matches first: those whose name, a word of their name (a first or a last name) or their address starts with it, then those whose name or address holds it, each group in alphabetical order of name, then address. A search finds only this organization's current members: never somebody it removed, somebody turned away from this OpenBot, or a member of another organization only. role narrows the list, or the search, to the members with any of the roles named, such as owner,admin for who to ask when only an admin can take a step, so nobody reads the whole organization to find them. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search and the roles that made it, so changing either starts again without one.
  * @summary List an organization's members
  */
+export const listOrganizationMembersPathOrganizationIdMin = 1;
 
 export const ListOrganizationMembersParams = zod.object({
   organizationId: zod
     .string()
-    .min(1)
+    .min(listOrganizationMembersPathOrganizationIdMin)
     .describe(
       "The organization, by its id or its slug. One the caller is not a member of answers as one that does not exist, `default` included.",
     ),
 });
 
+export const listOrganizationMembersQuerySearchMax = 200;
+
+export const listOrganizationMembersQuerySearchRegExp = new RegExp(
+  "^[^\\x00]*$",
+);
+export const listOrganizationMembersQueryRoleMin = 1;
+export const listOrganizationMembersQueryRoleMax = 3;
+
 export const listOrganizationMembersQueryLimitDefault = 50;
+export const listOrganizationMembersQueryLimitMin = 1;
 export const listOrganizationMembersQueryLimitMax = 100;
 
+export const listOrganizationMembersQueryCursorMin = 1;
 export const listOrganizationMembersQueryCursorMax = 4096;
 
 export const listOrganizationMembersQueryCursorRegExp = new RegExp(
@@ -196,15 +224,37 @@ export const listOrganizationMembersQueryCursorRegExp = new RegExp(
 );
 
 export const ListOrganizationMembersQueryParams = zod.object({
+  search: zod
+    .string()
+    .max(listOrganizationMembersQuerySearchMax)
+    .regex(listOrganizationMembersQuerySearchRegExp)
+    .optional()
+    .describe(
+      "The start of a name, a first or last name, or an address, or a part of one, matched without regard to case. Leading and trailing spaces are ignored; empty lists everybody.",
+    ),
+  role: zod
+    .array(
+      zod
+        .enum(["owner", "admin", "member"])
+        .describe(
+          "The person's role as a member of the organization. An owner or an admin governs it: its people, its sign-in and its policy. A member uses it. The owner is whoever created the organization; `default` has admins and no owner.",
+        ),
+    )
+    .min(listOrganizationMembersQueryRoleMin)
+    .max(listOrganizationMembersQueryRoleMax)
+    .optional()
+    .describe(
+      "Only the members with any of these roles, separated by commas, such as owner,admin. Leaving it out lists every member, as before.",
+    ),
   limit: zod
     .int()
-    .min(1)
+    .min(listOrganizationMembersQueryLimitMin)
     .max(listOrganizationMembersQueryLimitMax)
     .default(listOrganizationMembersQueryLimitDefault)
     .describe("Most items in one page."),
   cursor: zod
     .string()
-    .min(1)
+    .min(listOrganizationMembersQueryCursorMin)
     .max(listOrganizationMembersQueryCursorMax)
     .regex(listOrganizationMembersQueryCursorRegExp)
     .optional()
@@ -258,6 +308,18 @@ export const ListOrganizationMembersResponse = zod.object({
           joinedAt: zod.iso
             .datetime({ offset: true })
             .describe("When they became a member."),
+          notOpenedYet: zod
+            .boolean()
+            .optional()
+            .describe(
+              "True for somebody who is a member of the organization where it is kept, at OpenBot by CopilotKit on a hosted OpenBot, and hasn't opened OpenBot yet. Until they do, they have no OpenBot account: id is their id there, and email is empty when none is known. An owner or an admin removes them by that id, as any member (removable says whether they can be). They can't be given another role here until they open OpenBot (assignableRoles is empty). Absent for everybody else.",
+            ),
+          deactivated: zod
+            .boolean()
+            .optional()
+            .describe(
+              "True while a deletion of this person's account (requestAccountDeletion) stopped partway and is still finishing: they can't use OpenBot, nothing runs for them, and the membership ends when the deletion finishes. The server's verdict. False or absent for everybody else.",
+            ),
         })
         .describe("One member of an organization."),
     )
@@ -276,28 +338,31 @@ export const ListOrganizationMembersResponse = zod.object({
  * Give the organization a new name. Its id and its slug stay as they are, so every address that names it keeps working. An organization OpenBot named after its person stops following what that person is called once it has been renamed. Only an owner or an admin of this organization can. A repeated request with the same Idempotency-Key and body returns the first result.
  * @summary Rename an organization
  */
+export const updateOrganizationPathOrganizationIdMin = 1;
 
 export const UpdateOrganizationParams = zod.object({
   organizationId: zod
     .string()
-    .min(1)
+    .min(updateOrganizationPathOrganizationIdMin)
     .describe(
       "The organization, by its id or its slug. One the caller is not a member of answers as one that does not exist, `default` included.",
     ),
 });
 
+export const updateOrganizationHeaderIdempotencyKeyMin = 1;
 export const updateOrganizationHeaderIdempotencyKeyMax = 128;
 
 export const UpdateOrganizationHeader = zod.object({
   "Idempotency-Key": zod
     .string()
-    .min(1)
+    .min(updateOrganizationHeaderIdempotencyKeyMin)
     .max(updateOrganizationHeaderIdempotencyKeyMax)
     .describe(
       "Generated by the caller for each write it means to make once. Reuse the same key and the same request for 24 hours after an uncertain response; the same key with a different request is a conflict.",
     ),
 });
 
+export const updateOrganizationBodyNameMin = 1;
 export const updateOrganizationBodyNameMax = 100;
 
 export const updateOrganizationBodyNameRegExp = new RegExp(
@@ -307,7 +372,7 @@ export const updateOrganizationBodyNameRegExp = new RegExp(
 export const UpdateOrganizationBody = zod.object({
   name: zod
     .string()
-    .min(1)
+    .min(updateOrganizationBodyNameMin)
     .max(updateOrganizationBodyNameMax)
     .regex(updateOrganizationBodyNameRegExp)
     .describe("What people call it."),
@@ -332,7 +397,13 @@ export const UpdateOrganizationResponse = zod.object({
       active: zod
         .boolean()
         .describe(
-          "Whether the caller is working in this one: the organization their session works in, or for an app's token the one its OpenBot-Organization header names, else the caller's own. Always false for a request made with an API key.",
+          "Whether the caller is working in this one: the organization their session works in, or for an app's token the one its OpenBot-Organization header names, else the one the token was signed in to while the caller is a member of it, else the caller's own. Always false for a request made with an API key.",
+        ),
+      canMoveIn: zod
+        .boolean()
+        .optional()
+        .describe(
+          "Whether the caller may move their Bots into this organization (createImport): true where the organization lets them use Bots. The server's verdict, by the organization's own rules. Present only where OpenBot takes moves (OpenBot Cloud).",
         ),
     })
     .describe(
@@ -341,10 +412,150 @@ export const UpdateOrganizationResponse = zod.object({
 });
 
 /**
+ * Delete the organization and what is in it. Nobody can work in it again: its Bots stop, its computers are removed, the API keys made in it stop working, and it leaves every member's list of organizations. Its members keep their accounts and their other organizations. Only an owner of this organization can. A person's own organization and `default` stay, and are refused. So is one where OpenBot has made a Windows computer for somebody, with 409, until an admin removes or forgets it: OpenBot would otherwise lose track of a VM that goes on running. A repeated request with the same Idempotency-Key returns the first result.
+ * @summary Delete an organization
+ */
+export const deleteOrganizationPathOrganizationIdMin = 1;
+
+export const DeleteOrganizationParams = zod.object({
+  organizationId: zod
+    .string()
+    .min(deleteOrganizationPathOrganizationIdMin)
+    .describe(
+      "The organization, by its id or its slug. One the caller is not a member of answers as one that does not exist, `default` included.",
+    ),
+});
+
+export const deleteOrganizationHeaderIdempotencyKeyMin = 1;
+export const deleteOrganizationHeaderIdempotencyKeyMax = 128;
+
+export const DeleteOrganizationHeader = zod.object({
+  "Idempotency-Key": zod
+    .string()
+    .min(deleteOrganizationHeaderIdempotencyKeyMin)
+    .max(deleteOrganizationHeaderIdempotencyKeyMax)
+    .describe(
+      "Generated by the caller for each write it means to make once. Reuse the same key and the same request for 24 hours after an uncertain response; the same key with a different request is a conflict.",
+    ),
+});
+
+export const DeleteOrganizationResponse = zod.void();
+
+/**
+ * Return the members of the organization among the people named, by their ids, in the order they joined: what a screen needs to put a name to the people on the rows it shows, such as an audit trail's, without reading the whole organization. Somebody named who isn't a member now is left out. The ids travel in the body, never the address. Any member can read it, as they can the list. It writes nothing and keeps no answer: sending it again with the same Idempotency-Key reads the members again.
+ * @summary Read the members named, by their ids
+ */
+export const readOrganizationMembersPathOrganizationIdMin = 1;
+
+export const ReadOrganizationMembersParams = zod.object({
+  organizationId: zod
+    .string()
+    .min(readOrganizationMembersPathOrganizationIdMin)
+    .describe(
+      "The organization, by its id or its slug. One the caller is not a member of answers as one that does not exist, `default` included.",
+    ),
+});
+
+export const readOrganizationMembersHeaderIdempotencyKeyMin = 1;
+export const readOrganizationMembersHeaderIdempotencyKeyMax = 128;
+
+export const ReadOrganizationMembersHeader = zod.object({
+  "Idempotency-Key": zod
+    .string()
+    .min(readOrganizationMembersHeaderIdempotencyKeyMin)
+    .max(readOrganizationMembersHeaderIdempotencyKeyMax)
+    .describe(
+      "Generated by the caller for each write it means to make once. Reuse the same key and the same request for 24 hours after an uncertain response; the same key with a different request is a conflict.",
+    ),
+});
+
+export const readOrganizationMembersBodyIdsItemMin = 1;
+export const readOrganizationMembersBodyIdsItemMax = 200;
+
+export const readOrganizationMembersBodyIdsItemRegExp = new RegExp("\\S");
+export const readOrganizationMembersBodyIdsMin = 1;
+export const readOrganizationMembersBodyIdsMax = 100;
+
+export const ReadOrganizationMembersBody = zod.object({
+  ids: zod
+    .array(
+      zod
+        .string()
+        .min(readOrganizationMembersBodyIdsItemMin)
+        .max(readOrganizationMembersBodyIdsItemMax)
+        .regex(readOrganizationMembersBodyIdsItemRegExp),
+    )
+    .min(readOrganizationMembersBodyIdsMin)
+    .max(readOrganizationMembersBodyIdsMax)
+    .describe("The people, by their ids, at most 100."),
+});
+
+export const ReadOrganizationMembersResponse = zod.object({
+  members: zod
+    .array(
+      zod
+        .object({
+          removable: zod
+            .boolean()
+            .describe(
+              "Whether this membership can end: an admin can remove them and they can leave. The server's verdict. False for the organization's last owner, who stays in it, for the owner of their own organization, and for somebody this OpenBot's settings keep as an admin of the organization.",
+            ),
+          assignableRoles: zod
+            .array(
+              zod
+                .string()
+                .describe(
+                  "The person's role as a member of the organization, as the server answers it. An owner or an admin governs it: its people, its sign-in and its policy. A member uses it. The list can grow: a client reads a role it doesn't know as a member.",
+                ),
+            )
+            .describe(
+              "The roles the caller may give this member, their current one left out. The server's verdict. Empty when the caller may not change this member's role.",
+            ),
+          id: zod.string().describe("The person's id."),
+          email: zod.string().describe("Their address."),
+          name: zod
+            .string()
+            .nullable()
+            .describe("What OpenBot calls them. Null until they choose."),
+          image: zod
+            .string()
+            .nullable()
+            .describe("Their picture's address, when they have one."),
+          role: zod
+            .string()
+            .describe(
+              "The person's role as a member of the organization, as the server answers it. An owner or an admin governs it: its people, its sign-in and its policy. A member uses it. The list can grow: a client reads a role it doesn't know as a member.",
+            ),
+          joinedAt: zod.iso
+            .datetime({ offset: true })
+            .describe("When they became a member."),
+          notOpenedYet: zod
+            .boolean()
+            .optional()
+            .describe(
+              "True for somebody who is a member of the organization where it is kept, at OpenBot by CopilotKit on a hosted OpenBot, and hasn't opened OpenBot yet. Until they do, they have no OpenBot account: id is their id there, and email is empty when none is known. An owner or an admin removes them by that id, as any member (removable says whether they can be). They can't be given another role here until they open OpenBot (assignableRoles is empty). Absent for everybody else.",
+            ),
+          deactivated: zod
+            .boolean()
+            .optional()
+            .describe(
+              "True while a deletion of this person's account (requestAccountDeletion) stopped partway and is still finishing: they can't use OpenBot, nothing runs for them, and the membership ends when the deletion finishes. The server's verdict. False or absent for everybody else.",
+            ),
+        })
+        .describe("One member of an organization."),
+    )
+    .describe(
+      "The members among those named, in the order they joined. Somebody named who isn't a member now is left out.",
+    ),
+});
+
+/**
  * Give a member of the organization another role. An owner or an admin changes anybody between admin and member. Only an owner makes somebody an owner, or changes an owner's role, their own included, and the organization always keeps an owner: the last one cannot step down. A person's own organization keeps exactly its one owner. The members list says which roles the caller may give each member, as assignableRoles. A repeated request with the same Idempotency-Key and body returns the first result.
  * @summary Change a member's role
  */
+export const updateOrganizationMemberPathOrganizationIdMin = 1;
 
+export const updateOrganizationMemberPathPersonIdMin = 1;
 export const updateOrganizationMemberPathPersonIdMax = 200;
 
 export const updateOrganizationMemberPathPersonIdRegExp = new RegExp("\\S");
@@ -352,13 +563,13 @@ export const updateOrganizationMemberPathPersonIdRegExp = new RegExp("\\S");
 export const UpdateOrganizationMemberParams = zod.object({
   organizationId: zod
     .string()
-    .min(1)
+    .min(updateOrganizationMemberPathOrganizationIdMin)
     .describe(
       "The organization, by its id or its slug. One the caller is not a member of answers as one that does not exist, `default` included.",
     ),
   personId: zod
     .string()
-    .min(1)
+    .min(updateOrganizationMemberPathPersonIdMin)
     .max(updateOrganizationMemberPathPersonIdMax)
     .regex(updateOrganizationMemberPathPersonIdRegExp)
     .describe(
@@ -366,12 +577,13 @@ export const UpdateOrganizationMemberParams = zod.object({
     ),
 });
 
+export const updateOrganizationMemberHeaderIdempotencyKeyMin = 1;
 export const updateOrganizationMemberHeaderIdempotencyKeyMax = 128;
 
 export const UpdateOrganizationMemberHeader = zod.object({
   "Idempotency-Key": zod
     .string()
-    .min(1)
+    .min(updateOrganizationMemberHeaderIdempotencyKeyMin)
     .max(updateOrganizationMemberHeaderIdempotencyKeyMax)
     .describe(
       "Generated by the caller for each write it means to make once. Reuse the same key and the same request for 24 hours after an uncertain response; the same key with a different request is a conflict.",
@@ -423,15 +635,29 @@ export const UpdateOrganizationMemberResponse = zod.object({
       joinedAt: zod.iso
         .datetime({ offset: true })
         .describe("When they became a member."),
+      notOpenedYet: zod
+        .boolean()
+        .optional()
+        .describe(
+          "True for somebody who is a member of the organization where it is kept, at OpenBot by CopilotKit on a hosted OpenBot, and hasn't opened OpenBot yet. Until they do, they have no OpenBot account: id is their id there, and email is empty when none is known. An owner or an admin removes them by that id, as any member (removable says whether they can be). They can't be given another role here until they open OpenBot (assignableRoles is empty). Absent for everybody else.",
+        ),
+      deactivated: zod
+        .boolean()
+        .optional()
+        .describe(
+          "True while a deletion of this person's account (requestAccountDeletion) stopped partway and is still finishing: they can't use OpenBot, nothing runs for them, and the membership ends when the deletion finishes. The server's verdict. False or absent for everybody else.",
+        ),
     })
     .describe("One member of an organization."),
 });
 
 /**
- * End somebody's membership of the organization. An owner or an admin of it can remove anybody whose membership can end, and any such member can leave by naming themselves or `me`. The owner stays, so nobody leaves their own organization, and so does somebody this OpenBot's settings keep as an admin of it. The person keeps their account and their other organizations, and what they made here stays here. Removing somebody who is not a member answers the same as removing one.
+ * End somebody's membership of the organization. An owner or an admin of it can remove anybody whose membership can end, and any such member can leave by naming themselves or `me`. The owner stays, so nobody leaves their own organization, and so does somebody this OpenBot's settings keep as an admin of it. While OpenBot has made a Windows computer for the person in the organization, ending their membership, or leaving, is refused with 409 and the code WINDOWS_COMPUTER_STILL_THERE: an admin removes or forgets the computer first. The person keeps their account and their other organizations, and what they made here stays here. Removing somebody who is not a member answers the same as removing one.
  * @summary Remove a member, or leave an organization
  */
+export const removeOrganizationMemberPathOrganizationIdMin = 1;
 
+export const removeOrganizationMemberPathPersonIdMin = 1;
 export const removeOrganizationMemberPathPersonIdMax = 200;
 
 export const removeOrganizationMemberPathPersonIdRegExp = new RegExp("\\S");
@@ -439,13 +665,13 @@ export const removeOrganizationMemberPathPersonIdRegExp = new RegExp("\\S");
 export const RemoveOrganizationMemberParams = zod.object({
   organizationId: zod
     .string()
-    .min(1)
+    .min(removeOrganizationMemberPathOrganizationIdMin)
     .describe(
       "The organization, by its id or its slug. One the caller is not a member of answers as one that does not exist, `default` included.",
     ),
   personId: zod
     .string()
-    .min(1)
+    .min(removeOrganizationMemberPathPersonIdMin)
     .max(removeOrganizationMemberPathPersonIdMax)
     .regex(removeOrganizationMemberPathPersonIdRegExp)
     .describe(
@@ -453,12 +679,13 @@ export const RemoveOrganizationMemberParams = zod.object({
     ),
 });
 
+export const removeOrganizationMemberHeaderIdempotencyKeyMin = 1;
 export const removeOrganizationMemberHeaderIdempotencyKeyMax = 128;
 
 export const RemoveOrganizationMemberHeader = zod.object({
   "Idempotency-Key": zod
     .string()
-    .min(1)
+    .min(removeOrganizationMemberHeaderIdempotencyKeyMin)
     .max(removeOrganizationMemberHeaderIdempotencyKeyMax)
     .describe(
       "Generated by the caller for each write it means to make once. Reuse the same key and the same request for 24 hours after an uncertain response; the same key with a different request is a conflict.",
@@ -468,22 +695,30 @@ export const RemoveOrganizationMemberHeader = zod.object({
 export const RemoveOrganizationMemberResponse = zod.void();
 
 /**
- * Return one page of the organization's invitations that have not been accepted or canceled, the newest first: the ones still waiting, the ones that expired and the ones that were declined. Only an owner or an admin of this organization can read it. A missing cursor starts at the first page and nextCursor null ends the list.
+ * Return one page of the organization's invitations that have not been accepted or canceled, the newest first: the ones still waiting, the ones that expired and the ones that were declined. Only an owner or an admin of this organization can read it. search narrows the list to the invitations whose address holds it, ignoring case; it finds only this organization's invitations. A missing cursor starts at the first page and nextCursor null ends the list. A cursor belongs to the search that made it, so changing the search starts again without one.
  * @summary List the invitations an organization has sent
  */
+export const listOrganizationInvitationsPathOrganizationIdMin = 1;
 
 export const ListOrganizationInvitationsParams = zod.object({
   organizationId: zod
     .string()
-    .min(1)
+    .min(listOrganizationInvitationsPathOrganizationIdMin)
     .describe(
       "The organization, by its id or its slug. One the caller is not a member of answers as one that does not exist, `default` included.",
     ),
 });
 
+export const listOrganizationInvitationsQuerySearchMax = 200;
+
+export const listOrganizationInvitationsQuerySearchRegExp = new RegExp(
+  "^[^\\x00]*$",
+);
 export const listOrganizationInvitationsQueryLimitDefault = 50;
+export const listOrganizationInvitationsQueryLimitMin = 1;
 export const listOrganizationInvitationsQueryLimitMax = 100;
 
+export const listOrganizationInvitationsQueryCursorMin = 1;
 export const listOrganizationInvitationsQueryCursorMax = 4096;
 
 export const listOrganizationInvitationsQueryCursorRegExp = new RegExp(
@@ -491,15 +726,23 @@ export const listOrganizationInvitationsQueryCursorRegExp = new RegExp(
 );
 
 export const ListOrganizationInvitationsQueryParams = zod.object({
+  search: zod
+    .string()
+    .max(listOrganizationInvitationsQuerySearchMax)
+    .regex(listOrganizationInvitationsQuerySearchRegExp)
+    .optional()
+    .describe(
+      "Part of an address, matched without regard to case. Leading and trailing spaces are ignored; empty lists every invitation.",
+    ),
   limit: zod
     .int()
-    .min(1)
+    .min(listOrganizationInvitationsQueryLimitMin)
     .max(listOrganizationInvitationsQueryLimitMax)
     .default(listOrganizationInvitationsQueryLimitDefault)
     .describe("Most items in one page."),
   cursor: zod
     .string()
-    .min(1)
+    .min(listOrganizationInvitationsQueryCursorMin)
     .max(listOrganizationInvitationsQueryCursorMax)
     .regex(listOrganizationInvitationsQueryCursorRegExp)
     .optional()
@@ -561,25 +804,27 @@ export const ListOrganizationInvitationsResponse = zod.object({
 });
 
 /**
- * Invite the person with this email address to join the organization with a role. They need no account yet: the invitation waits for whoever signs in with that address, and they see it in OpenBot then. Where OpenBot can send email, it also emails them; delivery says which happened, so the inviter knows whether to pass the link on themselves. The invitation lasts seven days. Inviting an address again after its invitation expired or was declined starts a new one. Only an owner or an admin of this organization can. A repeated request with the same Idempotency-Key and body returns the first result.
+ * Invite the person with this email address to join the organization with a role. They need no account yet: the invitation waits for whoever signs in with that address, and they see it in OpenBot then. Where OpenBot can send email, it also emails them; delivery says which happened, so the inviter knows whether to pass the link on themselves. The invitation lasts seven days. Inviting an address again after its invitation expired or was declined starts a new one. Only an owner or an admin of this organization can. An organization that pays for each member needs a free seat for the person: with none, the invitation is refused with SEAT_REQUIRED and addSeatUrl, and nothing is invited. A repeated request with the same Idempotency-Key and body returns the first result.
  * @summary Invite somebody to an organization
  */
+export const createOrganizationInvitationPathOrganizationIdMin = 1;
 
 export const CreateOrganizationInvitationParams = zod.object({
   organizationId: zod
     .string()
-    .min(1)
+    .min(createOrganizationInvitationPathOrganizationIdMin)
     .describe(
       "The organization, by its id or its slug. One the caller is not a member of answers as one that does not exist, `default` included.",
     ),
 });
 
+export const createOrganizationInvitationHeaderIdempotencyKeyMin = 1;
 export const createOrganizationInvitationHeaderIdempotencyKeyMax = 128;
 
 export const CreateOrganizationInvitationHeader = zod.object({
   "Idempotency-Key": zod
     .string()
-    .min(1)
+    .min(createOrganizationInvitationHeaderIdempotencyKeyMin)
     .max(createOrganizationInvitationHeaderIdempotencyKeyMax)
     .describe(
       "Generated by the caller for each write it means to make once. Reuse the same key and the same request for 24 hours after an uncertain response; the same key with a different request is a conflict.",
@@ -648,7 +893,9 @@ export const CreateOrganizationInvitationResponse = zod.object({
  * Take back an invitation the organization sent, whatever state it is in. It leaves the organization's list and the invited person's. Only an owner or an admin of this organization can.
  * @summary Cancel an invitation
  */
+export const cancelOrganizationInvitationPathOrganizationIdMin = 1;
 
+export const cancelOrganizationInvitationPathInvitationIdMin = 1;
 export const cancelOrganizationInvitationPathInvitationIdMax = 128;
 
 export const cancelOrganizationInvitationPathInvitationIdRegExp = new RegExp(
@@ -658,24 +905,25 @@ export const cancelOrganizationInvitationPathInvitationIdRegExp = new RegExp(
 export const CancelOrganizationInvitationParams = zod.object({
   organizationId: zod
     .string()
-    .min(1)
+    .min(cancelOrganizationInvitationPathOrganizationIdMin)
     .describe(
       "The organization, by its id or its slug. One the caller is not a member of answers as one that does not exist, `default` included.",
     ),
   invitationId: zod
     .string()
-    .min(1)
+    .min(cancelOrganizationInvitationPathInvitationIdMin)
     .max(cancelOrganizationInvitationPathInvitationIdMax)
     .regex(cancelOrganizationInvitationPathInvitationIdRegExp)
     .describe("The invitation's id. Opaque."),
 });
 
+export const cancelOrganizationInvitationHeaderIdempotencyKeyMin = 1;
 export const cancelOrganizationInvitationHeaderIdempotencyKeyMax = 128;
 
 export const CancelOrganizationInvitationHeader = zod.object({
   "Idempotency-Key": zod
     .string()
-    .min(1)
+    .min(cancelOrganizationInvitationHeaderIdempotencyKeyMin)
     .max(cancelOrganizationInvitationHeaderIdempotencyKeyMax)
     .describe(
       "Generated by the caller for each write it means to make once. Reuse the same key and the same request for 24 hours after an uncertain response; the same key with a different request is a conflict.",
@@ -685,12 +933,111 @@ export const CancelOrganizationInvitationHeader = zod.object({
 export const CancelOrganizationInvitationResponse = zod.void();
 
 /**
+ * Say whether this OpenBot needs an organization to be on a plan before its Bots run, and where this organization stands for the caller: on the free allowance with runs left, on the plan, behind on a payment, or needing a card. The free allowance is a number of runs each person gets, across every organization they are in, so freeRunsUsedPercent and freeRunsUsed are the caller's own. An OpenBot that needs no plan (every self-hosted install and OpenBot Desktop) answers not_required. Any member can read it. addCardUrl is where an owner or an admin goes, in the browser, to add a card and start or keep the plan; it is null for everyone else.
+ * @summary Read an organization's plan
+ */
+export const getOrganizationPlanPathOrganizationIdMin = 1;
+
+export const GetOrganizationPlanParams = zod.object({
+  organizationId: zod
+    .string()
+    .min(getOrganizationPlanPathOrganizationIdMin)
+    .describe(
+      "The organization, by its id or its slug. One the caller is not a member of answers as one that does not exist, `default` included.",
+    ),
+});
+
+export const getOrganizationPlanResponseFreeRunsUsedPercentMin = 0;
+export const getOrganizationPlanResponseFreeRunsUsedPercentMax = 100;
+
+export const getOrganizationPlanResponseFreeRunsUsedMin = 0;
+
+export const getOrganizationPlanResponseFreeRunsLimitMin = 1;
+
+export const getOrganizationPlanResponseFreeRunsAllowanceMin = 1;
+
+export const getOrganizationPlanResponseAddCardUrlMax = 2048;
+
+export const GetOrganizationPlanResponse = zod
+  .object({
+    required: zod
+      .boolean()
+      .describe(
+        "True when this OpenBot runs an organization's Bots only while it is on a plan, or while the person the run counts against has free runs left.",
+      ),
+    status: zod
+      .string()
+      .describe(
+        "not_required when this OpenBot needs no plan. free when the organization isn't on the plan and the person reading has free runs left, or works for the company that makes OpenBot (copilotKitEmployee) and would otherwise read none. active on the plan. past_due when a payment failed and the card needs updating. none when a card is needed: the person's free runs are used up, or there are none, or the plan ended. trialing during a free trial that ends on a date (trialEndsAt); OpenBot Cloud's free allowance is counted in runs and doesn't use it. unknown when the plan couldn't be read just now; Bots keep running meanwhile.",
+      ),
+    freeRunsUsedPercent: zod
+      .int()
+      .min(getOrganizationPlanResponseFreeRunsUsedPercentMin)
+      .max(getOrganizationPlanResponseFreeRunsUsedPercentMax)
+      .optional()
+      .describe(
+        "How much of the reading person's free allowance is used, from 0 to 100. The allowance is the person's own, across every organization they are in. Rounded down, so it reads 100 only once every free run is used. Present only while required is true and status is neither active nor trialing; absent otherwise. The count itself is freeRunsUsed, out of freeRunsLimit.",
+      ),
+    freeRunsUsed: zod
+      .int()
+      .min(getOrganizationPlanResponseFreeRunsUsedMin)
+      .optional()
+      .describe(
+        "How many of the reading person's free runs are used: the same count that decides when their runs need the plan, across every organization they are in. Never more than freeRunsLimit. Present exactly when freeRunsUsedPercent is; absent otherwise, and absent from a server that predates it.",
+      ),
+    freeRunsLimit: zod
+      .int()
+      .min(getOrganizationPlanResponseFreeRunsLimitMin)
+      .optional()
+      .describe(
+        "How many free runs each person gets, the number freeRunsUsed counts up to. Once freeRunsUsed reaches it, the person's runs need the organization to be on the plan. Present exactly when freeRunsUsed is, while runs are left too; absent otherwise. freeRunsAllowance keeps its own narrower rule.",
+      ),
+    freeRunsAllowance: zod
+      .int()
+      .min(getOrganizationPlanResponseFreeRunsAllowanceMin)
+      .optional()
+      .describe(
+        "How many free runs each person gets. Present only once the reading person has used them all (freeRunsUsedPercent is 100, and status is none, or free for copilotKitEmployee), so the number is never shown while runs are left; absent otherwise.",
+      ),
+    copilotKitEmployee: zod
+      .boolean()
+      .optional()
+      .describe(
+        "True when the reading person works for the company that makes OpenBot: their verified email address is on the copilotkit.ai domain exactly. An employee's own runs are never refused for want of a plan, in any organization, whatever status says. status is still the organization's own (active, past_due and the rest), with one exception: where it would be none, an employee reads free, so once their free allowance is used they get freeRunsUsedPercent 100 and freeRunsAllowance. Their addCardUrl is null, unless they are an owner or an admin and the organization needs a card for members who aren't employees: then it is set, so they can pay for the others. past_due keeps its addCardUrl for an owner or an admin, since the organization's payment still needs updating for everyone else in it. Present only while required is true and the reader is an employee; absent otherwise. It is about the reader alone: other members of the same organization are unaffected, and the organization's plan is unchanged.",
+      ),
+    trialEndsAt: zod.iso
+      .datetime({ offset: true })
+      .nullable()
+      .describe(
+        "When a free trial that ends on a date ends, while status is trialing. Null otherwise. OpenBot Cloud's free allowance is counted in runs and doesn't use it.",
+      ),
+    renewsAt: zod.iso
+      .datetime({ offset: true })
+      .nullable()
+      .describe(
+        "When the plan's current month ends, while status is active. Null otherwise.",
+      ),
+    addCardUrl: zod
+      .string()
+      .max(getOrganizationPlanResponseAddCardUrlMax)
+      .nullable()
+      .describe(
+        "Where an owner or an admin goes in the browser to add a card, or to update it after a failed payment. A page to open, not an API call. Null for a member, and when the organization needs no card.",
+      ),
+  })
+  .describe(
+    "Whether this OpenBot needs the organization to be on a plan, and where the organization stands for the person reading it. When required is true, a run starts only while status is free, trialing or active.",
+  );
+
+/**
  * Return one page of the invitations sent to the caller's email address that they have not answered, the newest first, each with the organization and who invited them. One that ran out of time is listed as expired until it is canceled or replaced. A missing cursor starts at the first page and nextCursor null ends the list.
  * @summary List the caller's invitations
  */
 export const listInvitationsQueryLimitDefault = 50;
+export const listInvitationsQueryLimitMin = 1;
 export const listInvitationsQueryLimitMax = 100;
 
+export const listInvitationsQueryCursorMin = 1;
 export const listInvitationsQueryCursorMax = 4096;
 
 export const listInvitationsQueryCursorRegExp = new RegExp("^[A-Za-z0-9_-]+$");
@@ -698,13 +1045,13 @@ export const listInvitationsQueryCursorRegExp = new RegExp("^[A-Za-z0-9_-]+$");
 export const ListInvitationsQueryParams = zod.object({
   limit: zod
     .int()
-    .min(1)
+    .min(listInvitationsQueryLimitMin)
     .max(listInvitationsQueryLimitMax)
     .default(listInvitationsQueryLimitDefault)
     .describe("Most items in one page."),
   cursor: zod
     .string()
-    .min(1)
+    .min(listInvitationsQueryCursorMin)
     .max(listInvitationsQueryCursorMax)
     .regex(listInvitationsQueryCursorRegExp)
     .optional()
@@ -775,6 +1122,7 @@ export const ListInvitationsResponse = zod.object({
  * Return an invitation sent to the caller's email address, in whatever state it is in, so the page a link opens can say what happened to it. An invitation sent to another address answers as one that does not exist.
  * @summary Read one of the caller's invitations
  */
+export const getInvitationPathInvitationIdMin = 1;
 export const getInvitationPathInvitationIdMax = 128;
 
 export const getInvitationPathInvitationIdRegExp = new RegExp(
@@ -784,7 +1132,7 @@ export const getInvitationPathInvitationIdRegExp = new RegExp(
 export const GetInvitationParams = zod.object({
   invitationId: zod
     .string()
-    .min(1)
+    .min(getInvitationPathInvitationIdMin)
     .max(getInvitationPathInvitationIdMax)
     .regex(getInvitationPathInvitationIdRegExp)
     .describe("The invitation's id. Opaque."),
@@ -834,6 +1182,7 @@ export const GetInvitationResponse = zod.object({
  * Join the organization the invitation is for, with the role it offers. The caller's session keeps working where it was; switch to the new organization to work in it. An invitation that expired, was canceled or was already answered is refused in words. A repeated request with the same Idempotency-Key returns the first result.
  * @summary Accept an invitation
  */
+export const acceptInvitationPathInvitationIdMin = 1;
 export const acceptInvitationPathInvitationIdMax = 128;
 
 export const acceptInvitationPathInvitationIdRegExp = new RegExp(
@@ -843,18 +1192,19 @@ export const acceptInvitationPathInvitationIdRegExp = new RegExp(
 export const AcceptInvitationParams = zod.object({
   invitationId: zod
     .string()
-    .min(1)
+    .min(acceptInvitationPathInvitationIdMin)
     .max(acceptInvitationPathInvitationIdMax)
     .regex(acceptInvitationPathInvitationIdRegExp)
     .describe("The invitation's id. Opaque."),
 });
 
+export const acceptInvitationHeaderIdempotencyKeyMin = 1;
 export const acceptInvitationHeaderIdempotencyKeyMax = 128;
 
 export const AcceptInvitationHeader = zod.object({
   "Idempotency-Key": zod
     .string()
-    .min(1)
+    .min(acceptInvitationHeaderIdempotencyKeyMin)
     .max(acceptInvitationHeaderIdempotencyKeyMax)
     .describe(
       "Generated by the caller for each write it means to make once. Reuse the same key and the same request for 24 hours after an uncertain response; the same key with a different request is a conflict.",
@@ -880,7 +1230,13 @@ export const AcceptInvitationResponse = zod.object({
       active: zod
         .boolean()
         .describe(
-          "Whether the caller is working in this one: the organization their session works in, or for an app's token the one its OpenBot-Organization header names, else the caller's own. Always false for a request made with an API key.",
+          "Whether the caller is working in this one: the organization their session works in, or for an app's token the one its OpenBot-Organization header names, else the one the token was signed in to while the caller is a member of it, else the caller's own. Always false for a request made with an API key.",
+        ),
+      canMoveIn: zod
+        .boolean()
+        .optional()
+        .describe(
+          "Whether the caller may move their Bots into this organization (createImport): true where the organization lets them use Bots. The server's verdict, by the organization's own rules. Present only where OpenBot takes moves (OpenBot Cloud).",
         ),
     })
     .describe(
@@ -892,6 +1248,7 @@ export const AcceptInvitationResponse = zod.object({
  * Turn the invitation down. It leaves the caller's list, and the organization sees that it was declined. A repeated request with the same Idempotency-Key returns the first result.
  * @summary Decline an invitation
  */
+export const declineInvitationPathInvitationIdMin = 1;
 export const declineInvitationPathInvitationIdMax = 128;
 
 export const declineInvitationPathInvitationIdRegExp = new RegExp(
@@ -901,18 +1258,19 @@ export const declineInvitationPathInvitationIdRegExp = new RegExp(
 export const DeclineInvitationParams = zod.object({
   invitationId: zod
     .string()
-    .min(1)
+    .min(declineInvitationPathInvitationIdMin)
     .max(declineInvitationPathInvitationIdMax)
     .regex(declineInvitationPathInvitationIdRegExp)
     .describe("The invitation's id. Opaque."),
 });
 
+export const declineInvitationHeaderIdempotencyKeyMin = 1;
 export const declineInvitationHeaderIdempotencyKeyMax = 128;
 
 export const DeclineInvitationHeader = zod.object({
   "Idempotency-Key": zod
     .string()
-    .min(1)
+    .min(declineInvitationHeaderIdempotencyKeyMin)
     .max(declineInvitationHeaderIdempotencyKeyMax)
     .describe(
       "Generated by the caller for each write it means to make once. Reuse the same key and the same request for 24 hours after an uncertain response; the same key with a different request is a conflict.",

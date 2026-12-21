@@ -45,8 +45,9 @@ use serde::{Deserialize, Serialize};
 /// OpenBot's. The setup window then says the line on whichever screen the person is on, and OpenBot
 /// comes back to the front once that window is done with.
 ///
-/// `asks` when the step waits for the person's go-ahead in OpenBot's own window before it raises
-/// such a prompt (`install::GoAhead`). The window explains what comes next, with one button.
+/// `asks` when the step waits for the person's go-ahead in OpenBot's own window (`install::GoAhead`):
+/// before it raises such a prompt (`before_prompt`, with Continue), or after the person closed one
+/// (with Try again). The window explains what comes next, with one button.
 ///
 /// `said` is what the person reads, in plain words: what OpenBot is doing for them. `detail` is the
 /// same moment in the log's words, with the names a person never needs on screen (Podman, the
@@ -60,6 +61,10 @@ pub struct StepLine {
     /// The engine itself is being updated (`engine_versions`): the window asks nothing of it until
     /// the update is done. An engine being updated refuses what is asked of it.
     pub updating: bool,
+    /// With `asks`: the go-ahead is for the system's password prompt, which comes up only once the
+    /// person chooses Continue (`install::install_with_password`). Without it, an `asks` line is a
+    /// wait after a prompt the person closed, with Try again.
+    pub before_prompt: bool,
     pub detail: Option<String>,
 }
 
@@ -71,6 +76,7 @@ impl StepLine {
             elsewhere: false,
             asks: false,
             updating: false,
+            before_prompt: false,
             detail: None,
         }
     }
@@ -82,6 +88,7 @@ impl StepLine {
             elsewhere: true,
             asks: false,
             updating: false,
+            before_prompt: false,
             detail: None,
         }
     }
@@ -93,7 +100,17 @@ impl StepLine {
             elsewhere: false,
             asks: true,
             updating: false,
+            before_prompt: false,
             detail: None,
+        }
+    }
+
+    /// A line about a step that waits for the person's Continue in OpenBot's window before the
+    /// system's password prompt comes up: see `before_prompt`.
+    pub fn before_prompt(said: impl Into<String>) -> Self {
+        Self {
+            before_prompt: true,
+            ..Self::asks(said)
         }
     }
 
@@ -430,11 +447,24 @@ fn running_machine(preferred: &str) -> Option<String> {
     if !output.status.success() {
         return None;
     }
-    let machines: Vec<MachineListing> = serde_json::from_slice(&output.stdout).ok()?;
+    running_machine_in(&output.stdout, preferred, &crate::acquire::podman)
+}
+
+/// `running_machine`, from what `podman machine list --format json` said, with every other podman
+/// command run by `run`.
+fn running_machine_in(
+    listing: &[u8],
+    preferred: &str,
+    run: &dyn Fn(&[&str]) -> Result<String, String>,
+) -> Option<String> {
+    let machines: Vec<MachineListing> = serde_json::from_slice(listing).ok()?;
     usable_running_machine(&machines, preferred, |name| {
-        passed_over(name, std::env::consts::OS, crate::acquire::machine_behind).is_some()
+        passed_over(name, std::env::consts::OS, |connection| {
+            crate::acquire::machine_behind_with(connection, run)
+        })
+        .is_some()
     })
-    .map(|name| crate::acquire::connection_of_machine(&name))
+    .map(|name| crate::acquire::connection_of_machine_with(&name, run))
 }
 
 /// The running machine to use, by name: `preferred` when it runs, else the first running one that
@@ -490,6 +520,46 @@ pub fn passed_over_machine(address: &Address) -> Option<String> {
         std::env::consts::OS,
         crate::acquire::machine_behind,
     )
+}
+
+/// `passed_over_machine`, with every podman command run by `run`, the default connection
+/// included: `pin` asks for it with no time limit.
+fn passed_over_machine_with(
+    address: &Address,
+    run: &dyn Fn(&[&str]) -> Result<String, String>,
+) -> Option<String> {
+    if address.engine != Engine::Podman || !matches!(std::env::consts::OS, "macos" | "windows") {
+        return None;
+    }
+    let env = |name| std::env::var(name).ok().filter(|value| !value.is_empty());
+    let connection = match (&address.connection, env("CONTAINER_CONNECTION")) {
+        (Some(connection), _) => connection.clone(),
+        (None, Some(connection)) => connection,
+        // A URL, as `pin` keeps it: not a machine's connection.
+        (None, None) if env("CONTAINER_HOST").is_some() => return None,
+        (None, None) => {
+            let listed = run(&[
+                "system",
+                "connection",
+                "list",
+                "--format",
+                "{{if .Default}}{{.Name}}{{end}}",
+            ])
+            .ok()?;
+            let names: Vec<&str> = listed
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .collect();
+            match names.as_slice() {
+                [name] => (*name).to_owned(),
+                _ => return None,
+            }
+        }
+    };
+    passed_over(&connection, std::env::consts::OS, |connection| {
+        crate::acquire::machine_behind_with(connection, run)
+    })
 }
 
 /// `passed_over_machine` for the connection `connection` on `os`, with the machine behind it read
@@ -593,6 +663,30 @@ fn data_home_env(os: &str, args: &[&str], home: Option<&Path>) -> Option<(&'stat
     home.map(|home| ("XDG_DATA_HOME", home.to_path_buf()))
 }
 
+/**
+The machine provider every `podman` command OpenBot runs on Windows is given: WSL, by
+`CONTAINERS_MACHINE_PROVIDER`.
+
+Podman's Windows installer asks whether to use WSL or Hyper-V and writes the answer to
+`%APPDATA%\containers\containers.conf.d\99-podman-machine-provider.conf`, and `podman machine init`
+follows it when it is told nothing. With Hyper-V written there, init goes through Podman's Hyper-V
+backend: on Windows 11 Home, which has no Hyper-V, it stops with the raw WMI words `could not find
+virtual machine: failure advancing enumeration` (issue #1860), and on an edition with Hyper-V it
+makes a machine the rest of OpenBot's setup cannot use, because user-mode networking and the disk
+placement (`data_home_env`) are the WSL provider's.
+
+The variable, not `machine init --provider`: the flag is new in Podman 6.0, and a person's own older
+Podman refuses it, while the variable has been read since 4.6 (`provider.Get` in
+`pkg/machine/provider/platform_windows.go`). Every command and not init alone, as Podman Desktop
+gives it to every `podman` it runs (`extensions/podman/.../utils/util.ts`, read 2026-12-15): a
+later `machine` command then never reads another provider from the person's configuration. Podman
+6 finds a machine by name across both providers (`shim.VMExists`), so the person's own Hyper-V
+machines are still found by name. Only Podman reads it.
+*/
+fn machine_provider_env(os: &str, engine: Engine) -> Option<(&'static str, &'static str)> {
+    (os == "windows" && engine == Engine::Podman).then_some(("CONTAINERS_MACHINE_PROVIDER", "wsl"))
+}
+
 /// `podman` with `args`, wherever Podman is. `podman machine init` on Windows also puts the new
 /// machine's disk in the machine home (`data_home_env`).
 pub fn podman_command(args: &[&str]) -> Command {
@@ -654,6 +748,9 @@ fn command_configured(engine: Engine, binary: &Path, docker_config: Option<&Path
     }
     if let Some(path) = path {
         built.env("PATH", path);
+    }
+    if let Some((name, value)) = machine_provider_env(std::env::consts::OS, engine) {
+        built.env(name, value);
     }
     // A pull through the person's own configuration runs Docker Desktop's credential helper,
     // which macOS stops to ask about when OpenBot runs it. See `docker_config`.
@@ -856,6 +953,66 @@ pub fn own_machine_only(os: &str) -> bool {
 /// What is here, before anything is installed.
 pub fn detect() -> EngineStatus {
     detect_among(&[Engine::Docker, Engine::Podman])
+}
+
+/**
+`detect`, with every engine command it runs stopped at `deadline` and none started after it:
+nothing when one was still running then, since an engine that hangs is neither answering nor
+absent. For troubleshooting logs, which must not wait on a stalled engine.
+*/
+pub fn detect_by(deadline: std::time::Instant) -> Option<EngineStatus> {
+    let left = || deadline.saturating_duration_since(std::time::Instant::now());
+    let timed_out = std::cell::Cell::new(false);
+    // Past the deadline nothing more is started: it would only be stopped at once.
+    let out_of_time = || {
+        let out = left().is_zero();
+        if out {
+            timed_out.set(true);
+        }
+        out
+    };
+    // Every podman command the detection runs: `machine list`, `machine inspect`, the default
+    // connection and the `volume ls` that finds where OpenBot's database is.
+    let podman = |args: &[&str]| -> Result<String, String> {
+        if out_of_time() {
+            return Err("no time left".to_owned());
+        }
+        match crate::quiet::output_within(&mut podman_command(args), left()) {
+            Ok(out) if out.status.success() => {
+                Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+            }
+            Ok(out) => Err(crate::quiet::said(&out.stderr)),
+            Err(error) => {
+                if error.kind() == std::io::ErrorKind::TimedOut {
+                    timed_out.set(true);
+                }
+                Err(error.to_string())
+            }
+        }
+    };
+    let status = detect_among_with(
+        &[Engine::Docker, Engine::Podman],
+        own_machine_only(std::env::consts::OS),
+        |address| {
+            if out_of_time() {
+                return false;
+            }
+            match address.responds_within(left()) {
+                Some(answered) => answered,
+                None => {
+                    timed_out.set(true);
+                    false
+                }
+            }
+        },
+        |address| passed_over_machine_with(address, &podman),
+        || {
+            let listing = podman(&["machine", "list", "--format", "json"]).ok()?;
+            running_machine_in(listing.as_bytes(), crate::acquire::MACHINE, &podman)
+        },
+        |engine| program(engine).is_some(),
+    );
+    (!timed_out.get()).then_some(status)
 }
 
 /// What is here of the engine an installation was set up on, or of either when it saved none.
@@ -1129,6 +1286,46 @@ fn main() {
                 "{args:?}"
             );
         }
+    }
+
+    /// Issue #1860: with Hyper-V written in Podman's own configuration, OpenBot's machine was made
+    /// by the Hyper-V backend, which Windows 11 Home does not have. Every `podman` OpenBot runs on
+    /// Windows names WSL, as Podman Desktop does, and nothing else is told a provider.
+    #[test]
+    fn every_podman_on_windows_is_told_the_wsl_provider_and_nothing_else_is() {
+        assert_eq!(
+            machine_provider_env("windows", Engine::Podman),
+            Some(("CONTAINERS_MACHINE_PROVIDER", "wsl"))
+        );
+        assert_eq!(machine_provider_env("macos", Engine::Podman), None);
+        assert_eq!(machine_provider_env("linux", Engine::Podman), None);
+        assert_eq!(machine_provider_env("windows", Engine::Docker), None);
+    }
+
+    /// The commands OpenBot really builds on Windows carry it: the machine's own and the engine's.
+    #[cfg(windows)]
+    #[test]
+    fn the_podman_commands_built_on_windows_name_the_wsl_provider() {
+        let provider = |command: &Command| {
+            command
+                .get_envs()
+                .find(|(name, _)| *name == "CONTAINERS_MACHINE_PROVIDER")
+                .and_then(|(_, value)| value)
+                .map(|value| value.to_owned())
+        };
+        let wsl = Some(std::ffi::OsString::from("wsl"));
+        assert_eq!(
+            provider(&podman_command(&["machine", "init", "openbot"])),
+            wsl
+        );
+        assert_eq!(
+            provider(&podman_command(&["machine", "start", "openbot"])),
+            wsl
+        );
+        assert_eq!(
+            provider(&Address::new(Engine::Podman, Some("openbot-root".into())).command()),
+            wsl
+        );
     }
 
     #[test]
@@ -1951,6 +2148,7 @@ pub mod local_api {
                             }
                             break;
                         }
+                        // exact-wait: polls its own Podman API child exiting.
                         std::thread::sleep(Duration::from_millis(20));
                     }
                 }

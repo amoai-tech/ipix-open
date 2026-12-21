@@ -16,6 +16,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { dateTimeFormat } from "@openbot/shared/time-text";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { ApiKeysPage } from "@/components/settings/api-keys";
@@ -27,8 +28,18 @@ import {
   getListApiKeysMockHandler,
   getListApiKeysResponseMock,
 } from "@/lib/api/generated/api-keys/api-keys.msw";
+import {
+  CreateApiKeyBody,
+  ListApiKeysResponse,
+} from "@/lib/api/generated/api-keys/api-keys.zod";
 import type { ApiKey } from "@/lib/api/generated/model";
+import {
+  getGetDeploymentMockHandler,
+  getGetDeploymentResponseMock,
+} from "@/lib/api/generated/organization-settings/organization-settings.msw";
+import { getListOrganizationsMockHandler } from "@/lib/api/generated/organizations/organizations.msw";
 import { queryClient as appQueryClient } from "@/query-client";
+import { BROWSER_TEARDOWN_MS } from "./browser-teardown";
 import { settleReactWork } from "./settle-react-work";
 
 /**
@@ -67,7 +78,7 @@ afterAll(async () => {
   server.close();
   await settleReactWork();
   GlobalRegistrator.unregister();
-});
+}, BROWSER_TEARDOWN_MS);
 
 function draw() {
   const rootRoute = createRootRoute();
@@ -107,7 +118,22 @@ function problem(status: number, code: string, detail: string) {
 }
 
 test("lists the person's keys with when each was made, last used and expires", async () => {
-  const [example] = getListApiKeysResponseMock().apiKeys;
+  // Its end a month from whenever the test runs, not the spec example's fixed date, which a later
+  // day would read as already past (the nightly Date bomb runs this months ahead).
+  const ends = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  const example = {
+    ...getListApiKeysResponseMock().apiKeys[0],
+    expiresAt: ends.toISOString(),
+  } as ApiKey;
+  const ended: ApiKey = {
+    id: "0a1b2c3d4e5f6789",
+    name: "Old export",
+    start: "obk_Zz",
+    createdAt: "2026-10-01T10:00:00.000Z",
+    expiresAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+    lastUsedAt: null,
+  };
+  const day = dateTimeFormat({ dateStyle: "medium" });
   const never: ApiKey = {
     id: "9f8e7d6c5b4a3210",
     name: "Laptop script",
@@ -117,7 +143,10 @@ test("lists the person's keys with when each was made, last used and expires", a
     lastUsedAt: null,
   };
   server.use(
-    getListApiKeysMockHandler({ apiKeys: [example, never], nextCursor: null }),
+    getListApiKeysMockHandler({
+      apiKeys: [example, ended, never],
+      nextCursor: null,
+    }),
   );
   const view = draw();
 
@@ -125,9 +154,12 @@ test("lists the person's keys with when each was made, last used and expires", a
     '[data-slot="item"]',
   );
   expect(used?.textContent).toContain("obk_Xy");
-  expect(used?.textContent).toContain("Created Nov 14, 2026");
+  expect(used?.textContent).toContain("Created Nov\u00A014,\u00A02026");
   expect(used?.textContent).toMatch(/Last used .+ ago|Last used/);
-  expect(used?.textContent).toContain("Expires Feb 12, 2027");
+  expect(used?.textContent).toContain(`Expires ${day.format(ends)}`);
+
+  const past = view.getByText("Old export").closest('[data-slot="item"]');
+  expect(past?.textContent).toContain("Expired");
 
   const unused = view.getByText("Laptop script").closest('[data-slot="item"]');
   expect(unused?.textContent).toContain("Never used");
@@ -406,4 +438,95 @@ test("refused in OpenBot Desktop, a link opens this page at the OpenBot it is co
     "https://openbot.northwind.example/settings/api-keys",
   );
   expect(link.getAttribute("target")).toBe("_blank");
+});
+
+/**
+ * A person in several organizations: a key acts only in the organization it was made in (`ApiKey.organizationId`),
+ * so each row names it, and a key made before keys were bound to one (null) acts in `default` and is shown as that
+ * one. Creating a key says where it will work, and sends only its name: the address names the organization.
+ */
+function inSeveralOrganizations() {
+  server.use(
+    getGetDeploymentMockHandler({
+      ...getGetDeploymentResponseMock(),
+      edition: "team",
+    }),
+    getListOrganizationsMockHandler({
+      organizations: [
+        {
+          id: "default",
+          slug: "acme",
+          name: "Acme",
+          role: "owner",
+          active: true,
+          personal: false,
+        },
+        {
+          id: "org_research",
+          slug: "acme-research",
+          name: "Acme Research",
+          role: "member",
+          active: false,
+          personal: false,
+        },
+      ],
+      canCreate: true,
+      nextCursor: null,
+    }),
+  );
+}
+
+test("in several organizations each key's row names the organization it acts in, a key from before binding as default's", async () => {
+  inSeveralOrganizations();
+  const [example] = getListApiKeysResponseMock().apiKeys;
+  const keys: ApiKey[] = [
+    {
+      ...example,
+      id: "k1",
+      name: "Research export",
+      organizationId: "org_research",
+    },
+    { ...example, id: "k2", name: "Old script", organizationId: null },
+    { ...example, id: "k3", name: "Acme sync", organizationId: "default" },
+  ];
+  // The fake answers as the spec says it may: checked against the generated schema.
+  const page = ListApiKeysResponse.parse({ apiKeys: keys, nextCursor: null });
+  server.use(getListApiKeysMockHandler(page));
+  const view = draw();
+
+  // The organization reads beside the key's name, in its title.
+  const title = (name: string) =>
+    view.getByText(name).closest('[data-slot="item-title"]')?.textContent ?? "";
+  await view.findByText("Research export");
+  await waitFor(() =>
+    expect(title("Research export")).toBe("Research exportAcme Research"),
+  );
+  expect(title("Old script")).toBe("Old scriptAcme");
+  expect(title("Acme sync")).toBe("Acme syncAcme");
+});
+
+test("creating a key in one of several organizations says it works there only, and sends only its name", async () => {
+  inSeveralOrganizations();
+  const bodies: unknown[] = [];
+  server.use(
+    getCreateApiKeyMockHandler(async ({ request }) => {
+      bodies.push(await request.json());
+      return getCreateApiKeyResponseMock();
+    }),
+  );
+  const view = draw();
+  await view.findByText("Nightly report");
+
+  fireEvent.click(view.getByRole("button", { name: "Create key" }));
+  const dialog = await view.findByRole("dialog");
+  await waitFor(() =>
+    expect(dialog.textContent).toContain("It works in Acme only."),
+  );
+  const name = await view.findByLabelText("Name");
+  await userEvent.type(name, "Deploy script");
+  fireEvent.submit(name.closest("form") as HTMLFormElement);
+  await view.findByText(getCreateApiKeyResponseMock().key);
+  expect(bodies).toEqual([{ name: "Deploy script" }]);
+  expect(CreateApiKeyBody.parse(bodies[0])).toEqual({ name: "Deploy script" });
+  expect(requests).toContain(`POST ${KEYS}`);
 });

@@ -1,10 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { ConfirmDialog } from "@/components/layout/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   issueCallbackTokenMutationOptions,
   revokeCallbackTokenMutationOptions,
 } from "@/lib/agents/mutations";
+import { failureSaid } from "@/lib/load-failure";
 
 /**
  * The credential this coworker presents when it calls a tool back.
@@ -16,8 +18,12 @@ import {
  * token again: an operator who loses it rotates, and rotating retires the old one, which is also how a
  * leak is handled.
  *
- * A coworker with no token can still hold a conversation. What it cannot do is reach anything outside
- * one, which is the right default for a URL somebody pasted.
+ * A KEY IS NOT WHAT GIVES A CONNECTED BOT TOOLS. OpenBot offers its tools to every Bot in the run's
+ * AG-UI `tools`, and a Bot at an address hands each call back for OpenBot to run, through the same
+ * grants, approvals and audit trail. That needs no key. The key is for the other door: an agent that
+ * runs its own tool loop and calls OpenBot's tools itself (`AGENT_TOOL_TOKEN` in
+ * docs/configuration.md is the same door for the Bots OpenBot starts). The panel used to tell a stock AG-UI Bot with no key that it
+ * "can't use tools" right after it had used four of them.
  *
  * A Bot OpenBot runs itself, the harness picked in setup, is handed OpenBot's key on every run and
  * uses its tools with none of its own. The panel says so and offers nothing to generate: it used to
@@ -25,6 +31,12 @@ import {
  */
 export const KEY_FROM_OPENBOT =
   "OpenBot runs this Bot, so it can use its tools without a key.";
+
+const NO_KEY_NEEDED =
+  "This Bot can use OpenBot's tools in its conversations without a key. Generate a key only if your agent calls OpenBot's tools itself.";
+
+const KEY_HELD =
+  "This Bot has a key, so your agent can call OpenBot's tools itself. If you make a new key, the old one stops working right away.";
 
 export function CallbackTokenPanel({
   agentId,
@@ -41,6 +53,7 @@ export function CallbackTokenPanel({
 
   /** Held in state, not in a query cache: it must not survive a refetch or a navigation. */
   const [token, setToken] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const error = issue.error ?? revoke.error;
 
   const heading = (
@@ -63,9 +76,7 @@ export function CallbackTokenPanel({
       {heading}
 
       <p className="text-muted-foreground text-sm">
-        {hasToken
-          ? "This Bot has a key, so it can use its tools. If you make a new key, the old one stops working right away."
-          : "This Bot has no key yet. It can talk but can't use tools. Generate a key and add it to your agent's configuration."}
+        {hasToken ? KEY_HELD : NO_KEY_NEEDED}
       </p>
 
       {token ? (
@@ -91,7 +102,8 @@ export function CallbackTokenPanel({
         <div className="flex flex-wrap gap-2">
           <Button
             disabled={issue.isPending}
-            onClick={async () => setToken(await issue.mutateAsync(agentId))}
+            // A refusal is said below, from the write's own error, so nothing is left unhandled.
+            onClick={() => issue.mutate(agentId, { onSuccess: setToken })}
             size="sm"
             variant="outline"
           >
@@ -104,7 +116,10 @@ export function CallbackTokenPanel({
           {hasToken ? (
             <Button
               disabled={revoke.isPending}
-              onClick={() => revoke.mutate(agentId)}
+              onClick={() => {
+                revoke.reset();
+                setAsking(true);
+              }}
               size="sm"
               variant="outline"
             >
@@ -114,9 +129,28 @@ export function CallbackTokenPanel({
         </div>
       )}
 
-      {error ? (
+      <ConfirmDialog
+        action="Revoke key"
+        error={revoke.error}
+        onConfirm={() =>
+          revoke.mutate(agentId, { onSuccess: () => setAsking(false) })
+        }
+        onOpenChange={setAsking}
+        open={asking}
+        pending={revoke.isPending}
+        pendingAction="Revoking…"
+        title="Revoke this Bot's key?"
+      >
+        <p>
+          Your agent can't call OpenBot's tools with this key anymore. The Bot
+          still answers in its conversations. You can't undo this, but you can
+          make a new key.
+        </p>
+      </ConfirmDialog>
+
+      {!asking && error ? (
         <p className="text-destructive text-sm" role="alert">
-          {error.message}
+          {failureSaid(error)}
         </p>
       ) : null}
     </section>

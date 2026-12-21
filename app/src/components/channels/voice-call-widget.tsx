@@ -5,7 +5,7 @@ import {
   IconMicrophoneOff,
   IconSettings,
   IconX,
-} from "@tabler/icons-react";
+} from "@/components/icons";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
@@ -20,7 +20,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { LiveWaveform } from "@/components/ui/live-waveform";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
+import { failureSaid } from "@/lib/load-failure";
 import { EASE_OUT, ENTRANCE_SECONDS } from "@/lib/motion";
+import { stopIfNeedsCard } from "@/lib/plan/queries";
 import { cn } from "@/lib/utils";
 import type { useVoiceCall } from "@/lib/voice/use-voice-call";
 import { queryClient } from "@/query-client";
@@ -82,7 +84,7 @@ export function VoiceCallWidget({
       initial={{ opacity: reduceMotion ? 1 : 0, y: reduceMotion ? 0 : -8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={transition}
-      className="absolute top-4 right-4 z-20 w-[min(22.95rem,calc(100%-2rem))] rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-lg dark:border-transparent"
+      className="absolute top-4 right-4 z-20 w-[min(22.95rem,calc(100%-2rem))] rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-lg"
     >
       <div className="mb-3 flex items-center justify-between gap-3 px-1 text-[0.65rem] text-muted-foreground">
         <span className="truncate" role="status" title={status}>
@@ -205,8 +207,8 @@ export function VoiceCallWidget({
               </DropdownMenuContent>
             </DropdownMenu>
             <Button
-              aria-label="Return to chat"
-              title="Return to chat · keep call open"
+              aria-label="Return to conversation"
+              title="Return to conversation · keep call open"
               variant="secondary"
               size="icon"
               className="size-12 rounded-full"
@@ -243,7 +245,7 @@ export function VoiceCallWidget({
               ref={hangup}
               variant="destructive"
               size="icon"
-              className="size-12 rounded-full bg-rose-500 text-white hover:bg-rose-600 dark:bg-rose-500 dark:hover:bg-rose-600"
+              className="size-12 rounded-full bg-destructive text-background hover:bg-destructive/80"
               onClick={session.end}
               aria-label="End voice call"
               title="End call"
@@ -272,13 +274,17 @@ export function VoiceCallWidget({
           {failed && (
             <div className="mt-3 text-xs">
               <p className="text-destructive" role="alert">
-                {state.error}
+                {failureSaid(state.error)}
               </p>
               <Button
                 variant="ghost"
                 size="sm"
                 className="mt-2"
-                onClick={() => void session.start()}
+                onClick={() => {
+                  // Bots can't run until a card is added: the dialog says why, in place of a call.
+                  if (stopIfNeedsCard()) return;
+                  void session.start();
+                }}
               >
                 Try again
               </Button>

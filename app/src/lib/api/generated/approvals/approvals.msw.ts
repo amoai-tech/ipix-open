@@ -20,6 +20,9 @@ import type {
   QuestionAnswer,
   QuestionPage,
   RespondToQuestionRequest,
+  SetToolPermissionRequest,
+  ToolPermission,
+  ToolPermissionPage,
   UpdateApprovalPreferencesRequest,
 } from "../model";
 
@@ -117,6 +120,8 @@ export const getGetApprovalPreferencesResponseMock =
     autoReview: false,
     hostCommands: "allow",
     effectiveHostCommands: "ask",
+    mode: null,
+    effectiveMode: "manual",
   });
 
 export const getUpdateApprovalPreferencesResponseMock =
@@ -125,6 +130,8 @@ export const getUpdateApprovalPreferencesResponseMock =
     autoReview: false,
     hostCommands: "allow",
     effectiveHostCommands: "ask",
+    mode: null,
+    effectiveMode: "manual",
   });
 
 export const getListPersonApprovalRulesResponseMock =
@@ -189,6 +196,27 @@ export const getListConversationGrantsResponseMock =
     nextCursor: null,
   });
 
+export const getListToolPermissionsResponseMock = (): ToolPermissionPage => ({
+  toolPermissions: [
+    {
+      toolRef: "gmail/GMAIL_SEND_EMAIL",
+      appId: "gmail",
+      toolName: "GMAIL_SEND_EMAIL",
+      level: "always_ask",
+      updatedAt: "2026-12-14T09:30:00Z",
+    },
+  ],
+  nextCursor: null,
+});
+
+export const getSetToolPermissionResponseMock = (): ToolPermission => ({
+  toolRef: "gmail/GMAIL_SEND_EMAIL",
+  appId: "gmail",
+  toolName: "GMAIL_SEND_EMAIL",
+  level: "always_ask",
+  updatedAt: "2026-12-14T09:30:00Z",
+});
+
 export const getGetApprovalModeResponseMock = (): ApprovalMode => ({
   asksEveryStep: false,
 });
@@ -196,6 +224,38 @@ export const getGetApprovalModeResponseMock = (): ApprovalMode => ({
 export const getRunComputerStepResponseMock = (): ComputerStepOutcome => ({
   outcome: "done",
   result: { ok: true },
+});
+
+export const getListConversationApprovalsResponseMock = (): ApprovalPage => ({
+  approvals: [
+    {
+      id: "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b",
+      status: "completed",
+      decision: "allow_once",
+      result: null,
+      createdAt: "2026-08-03T09:12:44.501Z",
+      decidedAt: "2026-08-03T09:13:02.118Z",
+      consumedAt: "2026-08-03T09:13:02.640Z",
+      completedAt: "2026-08-03T09:13:09.902Z",
+      action: {
+        botId: "research-assistant",
+        toolRef: "mcp/gmail/send_email",
+        effect: "write",
+        scope: "gmail",
+        threadId: "5f0d6c0e-2f1a-4a53-9d51-6f3d6b1f6f10",
+        toolCallId: "call_8c1f",
+        args: { to: "sam.okafor@acme.com", subject: "Q4 numbers" },
+        target: { app: "gmail" },
+        policy: {
+          behaviour: "ask",
+          source: "safety",
+          reason: "Sending a message asks first.",
+          kind: "sending",
+        },
+      },
+    },
+  ],
+  nextCursor: null,
 });
 
 export const getListApprovalsMockHandler = (
@@ -664,6 +724,90 @@ export const getDeleteConversationGrantMockHandler = (
   );
 };
 
+export const getListToolPermissionsMockHandler = (
+  overrideResponse?:
+    | ToolPermissionPage
+    | ((
+        info: Parameters<
+          HttpResponseResolver<{ organizationId: string; personId: string }>
+        >[0],
+      ) => Promise<ToolPermissionPage> | ToolPermissionPage),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ organizationId: string; personId: string }>(
+    "*/api/v2/organizations/:organizationId/people/:personId/tool-permissions",
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ organizationId: string; personId: string }>
+      >[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListToolPermissionsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getSetToolPermissionMockHandler = (
+  overrideResponse?:
+    | ToolPermission
+    | ((
+        info: Parameters<
+          HttpResponseResolver<
+            {
+              organizationId: string;
+              personId: string;
+              appId: string;
+              toolName: string;
+            },
+            SetToolPermissionRequest
+          >
+        >[0],
+      ) => Promise<ToolPermission> | ToolPermission),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put<
+    {
+      organizationId: string;
+      personId: string;
+      appId: string;
+      toolName: string;
+    },
+    SetToolPermissionRequest
+  >(
+    "*/api/v2/organizations/:organizationId/people/:personId/tool-permissions/:appId/:toolName",
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          {
+            organizationId: string;
+            personId: string;
+            appId: string;
+            toolName: string;
+          },
+          SetToolPermissionRequest
+        >
+      >[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getSetToolPermissionResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetApprovalModeMockHandler = (
   overrideResponse?:
     | ApprovalMode
@@ -744,6 +888,48 @@ export const getRunComputerStepMockHandler = (
     options,
   );
 };
+
+export const getListConversationApprovalsMockHandler = (
+  overrideResponse?:
+    | ApprovalPage
+    | ((
+        info: Parameters<
+          HttpResponseResolver<{
+            organizationId: string;
+            personId: string;
+            conversationId: string;
+          }>
+        >[0],
+      ) => Promise<ApprovalPage> | ApprovalPage),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{
+    organizationId: string;
+    personId: string;
+    conversationId: string;
+  }>(
+    "*/api/v2/organizations/:organizationId/people/:personId/conversations/:conversationId/approvals",
+    async (
+      info: Parameters<
+        HttpResponseResolver<{
+          organizationId: string;
+          personId: string;
+          conversationId: string;
+        }>
+      >[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListConversationApprovalsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
 export const getApprovalsMock = () => [
   getListApprovalsMockHandler(),
   getDecideApprovalMockHandler(),
@@ -758,6 +944,9 @@ export const getApprovalsMock = () => [
   getDeletePersonApprovalRuleMockHandler(),
   getListConversationGrantsMockHandler(),
   getDeleteConversationGrantMockHandler(),
+  getListToolPermissionsMockHandler(),
+  getSetToolPermissionMockHandler(),
   getGetApprovalModeMockHandler(),
   getRunComputerStepMockHandler(),
+  getListConversationApprovalsMockHandler(),
 ];

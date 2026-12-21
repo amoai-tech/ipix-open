@@ -4,11 +4,12 @@ import {
   IconMicrophone,
   IconPlayerStopFilled,
   IconX,
-} from "@tabler/icons-react";
+} from "@/components/icons";
 import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { LiveWaveform } from "@/components/ui/live-waveform";
+import { failureSaid } from "@/lib/load-failure";
 import { EASE_OUT, ENTRANCE_SECONDS } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { useDictation } from "./use-dictation";
@@ -18,10 +19,13 @@ type Dictation = ReturnType<typeof useDictation>;
 export function DictationButton({
   dictation,
   disabled,
+  onPress,
   onStarted,
 }: {
   dictation: Dictation;
   disabled: boolean;
+  /** The microphone was pressed, before dictation starts: the words go where the caret was. */
+  onPress?: () => void;
   /** Live dictation began: the caret goes to the box, so Enter stops it there. */
   onStarted?: () => void;
 }) {
@@ -31,6 +35,7 @@ export function DictationButton({
       <LiveDictationButton
         dictation={dictation}
         disabled={disabled}
+        onPress={onPress}
         onStarted={onStarted}
       />
     );
@@ -45,7 +50,10 @@ export function DictationButton({
       }
       className="size-8 shrink-0 self-end rounded-full"
       disabled={disabled || !dictation.supported || dictation.busy}
-      onClick={() => void dictation.session.start()}
+      onClick={() => {
+        onPress?.();
+        void dictation.session.start();
+      }}
       size="icon"
       type="button"
       variant="ghost"
@@ -58,15 +66,18 @@ export function DictationButton({
 /**
  * LIVE DICTATION'S ONE BUTTON. The microphone starts it, and while it listens the same button is Stop,
  * in the same place and size, so the way out is where the way in was. Stopping keeps every word in
- * the box and sends nothing; Enter in the box does the same.
+ * the box and sends nothing; Enter in the box does the same. Send stops it too, waits for the last
+ * words, and sends them, in one press.
  */
 function LiveDictationButton({
   dictation,
   disabled,
+  onPress,
   onStarted,
 }: {
   dictation: Dictation;
   disabled: boolean;
+  onPress?: () => void;
   onStarted?: () => void;
 }) {
   const { session, state, active } = dictation.live;
@@ -79,6 +90,7 @@ function LiveDictationButton({
         className="size-8 shrink-0 self-end rounded-full"
         disabled={disabled}
         onClick={() => {
+          onPress?.();
           void session.start();
           onStarted?.();
         }}
@@ -98,7 +110,7 @@ function LiveDictationButton({
       title="Stop dictation"
       className="relative size-8 shrink-0 self-end rounded-full bg-muted text-foreground hover:bg-muted"
       disabled={stopping}
-      onClick={session.stop}
+      onClick={() => void session.stop()}
       size="icon"
       type="button"
       variant="ghost"
@@ -264,7 +276,7 @@ function RecordingControls({
       >
         {state.phase === "error" ? (
           <p className="text-sm text-destructive" role="alert">
-            {state.error}
+            {failureSaid(state.error)}
           </p>
         ) : state.phase === "requesting" ? (
           <p className="text-sm text-muted-foreground" role="status">

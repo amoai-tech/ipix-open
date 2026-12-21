@@ -138,6 +138,8 @@ export type ChromeFake = {
   alarms: {
     created: Map<string, chrome.alarms.AlarmCreateInfo>;
     fire(name: string): void;
+    /** Wait for the listeners' own promises, as fireInstalled does; Chrome itself does not wait. */
+    fireAndWait(name: string): Promise<void>;
   };
   tabs: Map<number, chrome.tabs.Tab>;
   /**
@@ -512,6 +514,11 @@ export function installChromeFake(
       fire(name) {
         alarmEvents.onAlarm.dispatch({ name, scheduledTime: Date.now() });
       },
+      async fireAndWait(name) {
+        await Promise.all(
+          alarmEvents.onAlarm.dispatch({ name, scheduledTime: Date.now() }),
+        );
+      },
     },
     tabs: new Map(),
     person: {
@@ -572,7 +579,9 @@ export function installChromeFake(
     onRemoved: event("tabs.onRemoved"),
     onCreated: event("tabs.onCreated"),
     onActivated: event("tabs.onActivated"),
+    onUpdated: event("tabs.onUpdated"),
   };
+  const permissionEvents = { onAdded: event("permissions.onAdded") };
   const windowEvents = { onFocusChanged: event("windows.onFocusChanged") };
   /** As Chrome makes a tab active: the one active before it in its window no longer is, and onActivated says so. */
   const activate = (tab: chrome.tabs.Tab) => {
@@ -797,8 +806,11 @@ export function installChromeFake(
           for (const origin of permissions.origins ?? [])
             fake.permissions.granted.add(origin);
         }
+        if (fake.permissions.answer)
+          permissionEvents.onAdded.dispatch(permissions);
         return fake.permissions.answer;
       },
+      ...permissionEvents,
       async contains(permissions: chrome.permissions.Permissions) {
         calls.push("permissions.contains");
         return (

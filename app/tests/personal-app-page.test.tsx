@@ -17,13 +17,17 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type * as React from "react";
+import {
+  ASK_BEFORE_LABELS,
+  ASK_BEFORE_TITLE,
+} from "@/components/approvals/ask-first-copy";
 import { PluginBotPage } from "@/components/manage/plugin-bot-page";
 import { PluginPage } from "@/components/manage/plugin-page";
 import { PluginToolPage } from "@/components/manage/plugin-tool-page";
-import { agentKeys } from "@/lib/agents/queries";
+import type { Bot } from "@/lib/api/generated/model";
 import { deploymentKeys } from "@/lib/deployment/queries";
 import { pluginKeys } from "@/lib/plugins/queries";
 import {
@@ -36,7 +40,7 @@ import {
   type TodayCatalogueItem,
   type TodayServer,
 } from "./apps-api";
-import { settleReactWork } from "./settle-react-work";
+import { answerBotsPage, listedBot } from "./bots-list-server";
 import {
   connectionPage,
   disconnectionResponse,
@@ -45,6 +49,7 @@ import {
   startResponse,
   type TodayConnection,
 } from "./connections-api";
+import { settleReactWork } from "./settle-react-work";
 
 beforeAll(() => GlobalRegistrator.register());
 afterEach(cleanup);
@@ -118,6 +123,8 @@ const exaServer: TodayServer = {
  */
 const writes: string[] = [];
 let servers: TodayServer[] = [];
+/** The Bots listBots answers with, a page at a time. */
+let bots: Bot[] = [];
 /** Your accounts, as listConnections answers them. A disconnect empties it. */
 let connections: TodayConnection[] = [];
 const originalFetch = global.fetch;
@@ -127,6 +134,9 @@ beforeEach(() => {
   global.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       const path = String(input).split("?")[0];
+      // listBots and readBots (a POST that writes nothing) are reads.
+      const listed = answerBotsPage(input, init, bots);
+      if (listed) return listed;
       if (init?.method && init.method !== "GET") {
         writes.push(`${init.method} ${path}`);
         if (init.method === "POST" && path === APPS_PATH) {
@@ -162,9 +172,10 @@ function draw(
   drawn: TodayServer[],
   pluginKey = "notion",
   page: () => React.ReactNode = () => <PluginPage pluginKey={pluginKey} />,
-  bots: unknown[] = [],
+  listed: Bot[] = [],
 ) {
   servers = drawn;
+  bots = listed;
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -176,8 +187,6 @@ function draw(
   });
   seedAppReads(client, pageWith(drawn));
   client.setQueryData(pluginKeys.connections(), { connections: [] });
-  client.setQueryData(agentKeys.list(false), bots);
-  client.setQueryData(agentKeys.list(true), bots);
   const router = createRouter({
     history: createMemoryHistory({ initialEntries: ["/"] }),
     routeTree: createRootRoute({
@@ -237,9 +246,10 @@ describe("an app's page in the personal edition", () => {
     } as TodayServer;
     const view = draw("personal", [withTools]);
     expect(await view.findByText("Search")).toBeTruthy();
-    // The setting by its name in Settings > Approvals; it was once "Ask before acting", named nowhere.
+    // The setting by its name in Settings > Approvals; it was once "Ask before acting", named nowhere,
+    // then "Extra vigilant", the onboarding switch's old name.
     expect(view.getByText(/Every Bot can use these/).textContent).toContain(
-      "While Extra vigilant is on,",
+      `While ${ASK_BEFORE_TITLE} is set to ${ASK_BEFORE_LABELS.every},`,
     );
     expect(view.container.textContent).not.toContain("Ask before acting");
     expect(view.queryByRole("button", { name: "Grant tools…" })).toBeNull();
@@ -249,7 +259,7 @@ describe("an app's page in the personal edition", () => {
 
   test("goes back to Connections", async () => {
     const view = draw("personal", [notionServer]);
-    const back = await view.findByRole("button", { name: /Connections/ });
+    const back = await view.findByRole("button", { name: /Apps/ });
     expect(back.getAttribute("href")).toBe("/connections");
   });
 });
@@ -352,9 +362,11 @@ describe("Gmail's page in the personal edition", () => {
     expect(text).not.toContain("Composio");
   });
 
-  test("team Admin keeps the stored names, and names Gmail's account", async () => {
+  test("team Admin names the tools in words too, and names Gmail's account", async () => {
     const view = draw("team", [gmailServer], "composio-gmail");
-    expect(await view.findByText("GMAIL_ADD_LABEL_TO_EMAIL")).toBeTruthy();
+    // Every list of tools reads in words (dogfooding, 9 Dec 2026); the stored name is on the tool's page.
+    expect(await view.findByText("Add label to email")).toBeTruthy();
+    expect(view.queryByText("GMAIL_ADD_LABEL_TO_EMAIL")).toBeNull();
     expect(
       view.getByText(
         /Setup is complete without it, and it reaches only your own Gmail account\./,
@@ -434,13 +446,18 @@ test("Gmail's page says what each tool does as a person would, not as its descri
   expect(view.getAllByText("changes things")).toHaveLength(6);
 });
 
-test("team Admin keeps the descriptions as the app wrote them", async () => {
+test("team Admin says what each tool does in the same plain sentence, not the text written for a model", async () => {
   const view = draw("team", [gmailToolsForModels], "composio-gmail");
-  expect(
-    await view.findByText(
-      /^Tool to permanently delete a Gmail filter by its ID\./,
-    ),
-  ).toBeTruthy();
+  const said = (name: string) =>
+    (view.getByText(name).closest("[data-slot=item]") as HTMLElement)
+      .textContent;
+  await view.findByText("Delete filter");
+  expect(said("Delete filter")).toContain(
+    "Permanently deletes a Gmail filter.",
+  );
+  expect(view.container.textContent ?? "").not.toMatch(
+    /Tool to|DELETES|by (its )?ID/,
+  );
 });
 
 /**
@@ -460,8 +477,7 @@ function drawAtConnections(drawn: TodayServer[], pluginKey: string) {
   });
   seedAppReads(client, pageWith(drawn));
   client.setQueryData(pluginKeys.connections(), { connections });
-  client.setQueryData(agentKeys.list(false), []);
-  client.setQueryData(agentKeys.list(true), []);
+  bots = [];
   const root = createRootRoute({ component: Outlet });
   const list = createRoute({
     getParentRoute: () => root,
@@ -497,7 +513,14 @@ describe("turning an app off from its own page", () => {
     const { view, router } = drawAtConnections([exaServer], "composio-exa");
     const user = userEvent.setup({ document });
     await user.click(
-      await view.findByRole("switch", { name: "Turn Exa on or off" }),
+      await view.findByRole("switch", { name: "Exa on for your Bots" }),
+    );
+    // Off asks first, and nothing is removed until it's confirmed.
+    expect(writes.filter((write) => write.startsWith("DELETE"))).toEqual([]);
+    await user.click(
+      within(await view.findByRole("dialog")).getByRole("button", {
+        name: "Turn it off",
+      }),
     );
     expect(await view.findByText("The Connections list")).toBeTruthy();
     expect(router.state.location.pathname).toBe("/connections");
@@ -511,7 +534,12 @@ describe("turning an app off from its own page", () => {
     const { view, router } = drawAtConnections([notionServer], "notion");
     const user = userEvent.setup({ document });
     await user.click(
-      await view.findByRole("switch", { name: "Turn Notion on or off" }),
+      await view.findByRole("switch", { name: "Notion on for your Bots" }),
+    );
+    await user.click(
+      within(await view.findByRole("dialog")).getByRole("button", {
+        name: "Turn it off",
+      }),
     );
     expect(
       await view.findByRole("button", { name: "Connect Notion" }),
@@ -532,6 +560,10 @@ describe("turning an app off from its own page", () => {
     const { view, router } = drawAtConnections([exaServer], "composio-exa");
     const user = userEvent.setup({ document });
     await user.click(await view.findByRole("button", { name: "Disconnect" }));
+    // Disconnect asks first, and nothing is sent until it's confirmed.
+    const asked = await view.findByRole("dialog");
+    expect(writes.filter((write) => write.endsWith("/disconnect"))).toEqual([]);
+    await user.click(within(asked).getByRole("button", { name: "Disconnect" }));
     await waitFor(() =>
       expect(writes.filter((write) => write.endsWith("/disconnect"))).toEqual([
         `POST ${myConnectionPath("composio-exa", "disconnect")}`,
@@ -539,15 +571,15 @@ describe("turning an app off from its own page", () => {
     );
     expect(await view.findByRole("button", { name: "Connect" })).toBeTruthy();
     expect(
-      view.getByRole("switch", { name: "Turn Exa on or off" }),
+      view.getByRole("switch", { name: "Exa on for your Bots" }),
     ).toBeTruthy();
     expect(router.state.location.pathname).toBe("/connections/composio-exa");
   });
 });
 
-test("the team edition's page is unchanged", async () => {
+test("the team edition's page keeps its off switch for everyone", async () => {
   const view = draw("team", [notionServer]);
-  expect(await view.findByText("Enable for this organization")).toBeTruthy();
+  expect(await view.findByText("On for everyone")).toBeTruthy();
   expect(view.getByText("Bot owners can give it to their Bots")).toBeTruthy();
 });
 
@@ -571,12 +603,14 @@ test("Routines' tool and per-Bot pages say always on, rather than offer a switch
       },
     ],
   } as TodayServer;
-  const bots = [{ id: "bot-1", name: "Expenses", hidden: false }];
+  const expenses = [
+    listedBot("bot-1", { name: "Expenses", mine: true, withheld: false }),
+  ];
   for (const page of [
     () => <PluginToolPage pluginKey="routines" toolName="schedule" />,
     () => <PluginBotPage agentId="bot-1" pluginKey="routines" />,
   ]) {
-    const view = draw("team", [routines], "routines", page, bots);
+    const view = draw("team", [routines], "routines", page, expenses);
     expect(await view.findByText("Always on")).toBeTruthy();
     expect(view.queryByRole("switch")).toBeNull();
     cleanup();
@@ -593,7 +627,7 @@ test("Routines is always on in the team edition too, with no switch to turn it o
   } as TodayServer;
   const view = draw("team", [routines], "routines");
   expect(await view.findByText("Always on")).toBeTruthy();
-  expect(view.queryByText("Enable for this organization")).toBeNull();
+  expect(view.queryByText("On for everyone")).toBeNull();
   expect(view.queryByRole("switch", { name: /Routines/ })).toBeNull();
 });
 

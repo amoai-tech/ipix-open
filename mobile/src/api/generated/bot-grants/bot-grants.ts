@@ -6,6 +6,8 @@ import type {
   AppTeamGrants,
   AppTeamGrantsInput,
   BotApp,
+  BotAppActionsInput,
+  BotAppActionsRead,
   BotAppGiven,
   BotAppPage,
   BotAppTakenBack,
@@ -18,13 +20,65 @@ import type {
   BotGrantPage,
   BotGrantReplay,
   BotGrantTranslation,
+  BotGrantsRead,
+  BotGrantsReadResult,
+  GetBotAppParams,
   GiveableAppPage,
   ListBotAppsParams,
   ListBotGrantsParams,
   ListGiveableAppsParams,
+  TeamGrantsChange,
 } from "../model";
 
 import { apiRequest } from "../../request";
+
+const getHeaders = (
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<
+        string,
+        string | number | boolean | bigint | readonly string[] | undefined
+      >
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<
+              string | number | boolean | bigint | readonly string[] | undefined
+            >(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === "object" ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit["headers"],
+    Record<string, unknown>
+  >;
+};
+
+const jsonRequestOptions = <Method extends string>(
+  method: Method,
+  body: unknown,
+  headers: globalThis.Parameters<typeof getHeaders>[number],
+) => ({
+  method,
+  headers: getHeaders({ "Content-Type": "application/json" }, headers),
+  body: JSON.stringify(body),
+});
 
 export const getListBotGrantsUrl = (
   organizationId: string,
@@ -65,6 +119,25 @@ export const listBotGrants = async (
   );
 };
 
+export const getReadBotGrantsUrl = (organizationId: string) => {
+  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/bot-grants/read`;
+};
+
+/**
+ * Return the first page of what each Bot named in the body was given, in one request, for a screen that shows many Bots at once: each Bot's page is the one listBotGrants answers with no cursor, with the same kind and limit. A Bot whose list goes on past it carries a nextCursor that listBotGrants takes for that Bot. Unlike listBotGrants it gives a Bot nothing: it reads what each holds now. A Bot the caller can't use, or that doesn't exist, is left out rather than refused, and the Bots are in no particular order. The ids ride in the body because a hundred of them would make an address longer than proxies carry. It writes nothing and keeps no answer: sending it again with the same Idempotency-Key reads the grants again.
+ * @summary Read what several Bots may use
+ */
+export const readBotGrants = async (
+  organizationId: string,
+  botGrantsRead: BotGrantsRead,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<BotGrantsReadResult> => {
+  return apiRequest<BotGrantsReadResult>(getReadBotGrantsUrl(organizationId), {
+    ...options,
+    ...jsonRequestOptions("POST", botGrantsRead, options?.headers),
+  });
+};
+
 export const getBatchUpdateBotGrantsUrl = (
   organizationId: string,
   botId: string,
@@ -82,37 +155,11 @@ export const batchUpdateBotGrants = async (
   botGrantChanges: BotGrantChanges,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<BotGrantChangesSaved> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<BotGrantChangesSaved>(
     getBatchUpdateBotGrantsUrl(organizationId, botId),
     {
       ...options,
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...getHeaders(options?.headers),
-      },
-      body: JSON.stringify(botGrantChanges),
+      ...jsonRequestOptions("POST", botGrantChanges, options?.headers),
     },
   );
 };
@@ -134,37 +181,11 @@ export const translateBotGrants = async (
   botGrantDescription: BotGrantDescription,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<BotGrantTranslation> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<BotGrantTranslation>(
     getTranslateBotGrantsUrl(organizationId, botId),
     {
       ...options,
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...getHeaders(options?.headers),
-      },
-      body: JSON.stringify(botGrantDescription),
+      ...jsonRequestOptions("POST", botGrantDescription, options?.headers),
     },
   );
 };
@@ -186,37 +207,11 @@ export const replayBotGrants = async (
   botGrantCandidate: BotGrantCandidate,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<BotGrantReplay> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<BotGrantReplay>(
     getReplayBotGrantsUrl(organizationId, botId),
     {
       ...options,
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...getHeaders(options?.headers),
-      },
-      body: JSON.stringify(botGrantCandidate),
+      ...jsonRequestOptions("POST", botGrantCandidate, options?.headers),
     },
   );
 };
@@ -240,37 +235,11 @@ export const replaceBotGrant = async (
   botGrantInput?: BotGrantInput,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<BotGrant> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<BotGrant>(
     getReplaceBotGrantUrl(organizationId, botId, grantId),
     {
       ...options,
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        ...getHeaders(options?.headers),
-      },
-      body: JSON.stringify(botGrantInput),
+      ...jsonRequestOptions("PUT", botGrantInput, options?.headers),
     },
   );
 };
@@ -345,23 +314,65 @@ export const getGetBotAppUrl = (
   organizationId: string,
   botId: string,
   appId: string,
+  params?: GetBotAppParams,
 ) => {
-  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/bots/${encodeURIComponent(String(botId))}/apps/${encodeURIComponent(String(appId))}`;
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/bots/${encodeURIComponent(String(botId))}/apps/${encodeURIComponent(String(appId))}?${stringifiedParams}`
+    : `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/bots/${encodeURIComponent(String(botId))}/apps/${encodeURIComponent(String(appId))}`;
 };
 
 /**
- * Return one app as it stands for the person asking on this Bot, whether or not the Bot was given it, so a client can say it is turned off or not given and offer the step that fixes it. The app's name is read too, as well as its id. Anybody who can use the Bot may read it.
+ * Return one app as it stands for the person asking on this Bot, whether or not the Bot was given it, so a client can say it is turned off or not given and offer the step that fixes it. The app's name is read too, as well as its id. With actions, the app is read for those actions: a Bot that was given the app but not every one of them reads as not_granted, or owner_grantable where the person asking may give them, and requestKind is grant. Anybody who can use the Bot may read it.
  * @summary Read one app as a Bot has it
  */
 export const getBotApp = async (
   organizationId: string,
   botId: string,
   appId: string,
+  params?: GetBotAppParams,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<BotApp> => {
-  return apiRequest<BotApp>(getGetBotAppUrl(organizationId, botId, appId), {
+  return apiRequest<BotApp>(
+    getGetBotAppUrl(organizationId, botId, appId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getReadBotAppUrl = (
+  organizationId: string,
+  botId: string,
+  appId: string,
+) => {
+  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/bots/${encodeURIComponent(String(botId))}/apps/${encodeURIComponent(String(appId))}/read`;
+};
+
+/**
+ * Return one app as it stands for the person asking on this Bot, read for the actions named, as getBotApp does with its actions, but with the actions in the body rather than the address: a Bot that was given the app but not every one of them reads as not_granted, or owner_grantable where the person asking may give them, and requestKind is grant. The app's name is read too, as well as its id. It writes nothing and keeps no answer: sending it again with the same Idempotency-Key reads the app again. Anybody who can use the Bot may read it.
+ * @summary Read one app as a Bot has it, for the actions named in the body
+ */
+export const readBotApp = async (
+  organizationId: string,
+  botId: string,
+  appId: string,
+  botAppActionsRead: BotAppActionsRead,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<BotApp> => {
+  return apiRequest<BotApp>(getReadBotAppUrl(organizationId, botId, appId), {
     ...options,
-    method: "GET",
+    ...jsonRequestOptions("POST", botAppActionsRead, options?.headers),
   });
 };
 
@@ -374,20 +385,21 @@ export const getGiveBotAppUrl = (
 };
 
 /**
- * Give a Bot you own one of your apps: the actions that only read, or every action of Routines. They run on the account of whoever asks the Bot. The app must be turned on and open to owners, and an administrator must not have turned this off for you. A Bot that already has the app gets nothing more, and given is empty. Recorded on the audit trail.
+ * Give a Bot you own one of your apps: every action it has, or where the organization's apps are locked down (getAppsSetting), the actions that only read, or every action of Routines. Actions that change something still ask first wherever the approval rules say so. They run on the account of whoever asks the Bot. The app must be turned on and open to owners, which it is unless an administrator closed it, and an administrator must not have turned this off for you. A Bot that already has the app gets nothing more, and given is empty. With actions, the Bot is given those actions of the app instead, and only the ones it doesn't have yet are listed in given. Recorded on the audit trail.
  * @summary Give your own app to a Bot you own
  */
 export const giveBotApp = async (
   organizationId: string,
   botId: string,
   appId: string,
+  botAppActionsInput?: BotAppActionsInput,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<BotAppGiven> => {
   return apiRequest<BotAppGiven>(
     getGiveBotAppUrl(organizationId, botId, appId),
     {
       ...options,
-      method: "POST",
+      ...jsonRequestOptions("POST", botAppActionsInput, options?.headers),
     },
   );
 };
@@ -428,20 +440,21 @@ export const getApproveBotAppUrl = (
 };
 
 /**
- * Do in one step what approving a request for this app on this Bot would do: turn the app on if it is off, give the Bot the actions that only read, or confirm the app's shared account is connected. The audit trail reads as a request filed and approved by the same administrator. When it can't be done here, nothing is left waiting and the answer says what is missing. Only an administrator may do it.
+ * Do in one step what approving a request for this app on this Bot would do: turn the app on if it is off, give the Bot every action of it (the actions that only read where the organization's apps are locked down), or confirm the app's shared account is connected. With actions, the Bot is given those actions of the app instead, including to a Bot that already has some of the app. The audit trail reads as a request filed and approved by the same person. When it can't be done here, nothing is left waiting and the answer says what is missing. An administrator may do it for any Bot. While the organization's apps are open (getAppsSetting), so may anybody who may give that Bot its apps, as with giveBotApp; connecting a shared account stays an administrator's.
  * @summary Turn an app on and give it to a Bot
  */
 export const approveBotApp = async (
   organizationId: string,
   botId: string,
   appId: string,
+  botAppActionsInput?: BotAppActionsInput,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<AppAccessApproval> => {
   return apiRequest<AppAccessApproval>(
     getApproveBotAppUrl(organizationId, botId, appId),
     {
       ...options,
-      method: "POST",
+      ...jsonRequestOptions("POST", botAppActionsInput, options?.headers),
     },
   );
 };
@@ -488,37 +501,37 @@ export const replaceAppTeamGrants = async (
   appTeamGrantsInput: AppTeamGrantsInput,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<AppTeamGrants> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<AppTeamGrants>(
     getReplaceAppTeamGrantsUrl(organizationId, appId),
     {
       ...options,
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        ...getHeaders(options?.headers),
-      },
-      body: JSON.stringify(appTeamGrantsInput),
+      ...jsonRequestOptions("PUT", appTeamGrantsInput, options?.headers),
+    },
+  );
+};
+
+export const getUpdateAppTeamGrantsUrl = (
+  organizationId: string,
+  appId: string,
+) => {
+  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/apps/${encodeURIComponent(String(appId))}/team-grants`;
+};
+
+/**
+ * Grant the app to the teams named in addTeams and take it from the ones named in removeTeams, and leave every other team as it is, so a team another admin granted or took it from since the caller read the list stays as they left it. A team already granted it, or one taken from that wasn't, changes nothing. A team added that is not one of this organization is not found. Only an admin of the organization may do this. Recorded on the audit trail. getDeployment says listEntryChanges where this is served.
+ * @summary Grant an app to some teams, or take it from some
+ */
+export const updateAppTeamGrants = async (
+  organizationId: string,
+  appId: string,
+  teamGrantsChange: TeamGrantsChange,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<AppTeamGrants> => {
+  return apiRequest<AppTeamGrants>(
+    getUpdateAppTeamGrantsUrl(organizationId, appId),
+    {
+      ...options,
+      ...jsonRequestOptions("PATCH", teamGrantsChange, options?.headers),
     },
   );
 };

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect } from "bun:test";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Browser, BrowserType, Page } from "playwright-core";
@@ -12,8 +12,16 @@ import type {
 } from "@/lib/api/generated/model";
 import { personBody } from "./accounts-api";
 import { teamBotOf } from "./bots-api";
+import { BROWSER_TEARDOWN_MS } from "./browser-teardown";
 import { personLearningBody, reviewBody } from "./learning-api";
+import { marksPlugin } from "./marks-plugin";
+import { still } from "./page-still";
+import { test } from "./renderer-crash";
 import { SKILLS_PATH, skillBody } from "./skills-api";
+import { addStyle } from "./page-style";
+import { endWaitsAfterAll } from "../../tests/support/wait-until";
+import { expectSettled } from "../../tests/support/settled-read";
+import { browserBuild } from "./browser-bundle";
 
 /**
  * The team screens hold their layout at every width, in light and dark.
@@ -60,9 +68,9 @@ type Window = { width: number; height: number };
 
 /**
  * Who is looking: an admin of the organization, a maintainer of Sales who is not an admin, one of
- * its members who is neither, or an admin with no teams yet.
+ * its members who is neither, an admin with no teams yet, or the one person of a personal OpenBot.
  */
-type Persona = "admin" | "maintainer" | "member" | "no-teams";
+type Persona = "admin" | "maintainer" | "member" | "no-teams" | "personal";
 
 const person = (id: string, name: string, email: string) => ({
   id,
@@ -106,7 +114,7 @@ const signedIn = (persona: Persona) =>
 
 /** The organization's teams, each with the server's verdicts on what this person may do to it. */
 function teamsFor(persona: Persona): Team[] {
-  if (persona === "no-teams") return [];
+  if (persona === "no-teams" || persona === "personal") return [];
   const admin = persona === "admin";
   // An admin manages, moves and deletes every team; anybody else only manages one they maintain.
   const verdicts = { canManage: admin, canMove: admin, canDelete: admin };
@@ -186,7 +194,11 @@ const PUBLISHED: TeamBot = teamBotOf("expenses", "Expenses", {
 });
 
 /** What the API answers for one read, or undefined for an address these screens never ask. */
-function answer(path: string, persona: Persona): unknown {
+function answer(
+  path: string,
+  persona: Persona,
+  query = new URLSearchParams(),
+): unknown {
   const me = signedIn(persona);
   const admin = me === DANA;
   const teams = teamsFor(persona);
@@ -195,7 +207,7 @@ function answer(path: string, persona: Persona): unknown {
       generativeUi: true,
       selfHostBanner: false,
       localEvaluation: false,
-      edition: "team",
+      edition: persona === "personal" ? "personal" : "team",
       authProviders: [],
       ssoConfigured: false,
       ssoRequired: false,
@@ -212,9 +224,28 @@ function answer(path: string, persona: Persona): unknown {
       ),
       nextCursor: null,
     };
-  if (path === `${ORGANIZATION}/members`)
+  if (path === `${ORGANIZATION}/members`) {
+    // The server's search: a name, a word of it or an address starting with it first, then any
+    // that hold it, ignoring case.
+    const typed = query.get("search")?.trim().toLowerCase() ?? "";
+    const rank = (one: (typeof PEOPLE)[number]) => {
+      const name = one.name.toLowerCase();
+      const email = one.email.toLowerCase();
+      if (
+        name.startsWith(typed) ||
+        name.includes(` ${typed}`) ||
+        email.startsWith(typed)
+      )
+        return 0;
+      return name.includes(typed) || email.includes(typed) ? 1 : 2;
+    };
+    const found = typed
+      ? PEOPLE.filter((one) => rank(one) < 2).sort(
+          (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name),
+        )
+      : PEOPLE;
     return {
-      members: PEOPLE.map(
+      members: found.map(
         (one): OrganizationMember => ({
           id: one.id,
           email: one.email,
@@ -228,8 +259,12 @@ function answer(path: string, persona: Persona): unknown {
       ),
       nextCursor: null,
     };
+  }
   if (path === `${ORGANIZATION}/teams`)
     return { teams, canCreate: admin, nextCursor: null };
+  // No team here limits its models (team-models-screens-layout.test.tsx draws those that do).
+  if (/\/teams\/[^/]+\/models$/.test(path))
+    return { models: null, updatedBy: null, updatedAt: null };
   const one = /\/teams\/([^/]+)(\/members)?$/.exec(path);
   if (one) {
     const found = teams.find((candidate) => candidate.id === one[1]);
@@ -270,10 +305,12 @@ function answer(path: string, persona: Persona): unknown {
 }
 
 async function bundle(): Promise<string> {
-  const built = await Bun.build({
+  const built = await browserBuild({
     entrypoints: [join(import.meta.dir, "teams-screens.fixture.tsx")],
     target: "browser",
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    // A team's Models dialog draws each model's maker.
+    plugins: [marksPlugin],
   });
   if (!built.success) throw new AggregateError(built.logs, "bundle failed");
   const script = built.outputs.find((output) => output.kind === "entry-point");
@@ -344,7 +381,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   for (const browser of browsers.values()) await browser.close();
-});
+}, BROWSER_TEARDOWN_MS);
 
 /** One screen: where it is, who looks at it, and what makes it ready to be looked at. */
 type Screen = {
@@ -368,19 +405,19 @@ type Screen = {
 const SCREENS: Screen[] = [
   {
     name: "teams-list",
-    path: "/teams",
+    path: "/settings/teams",
     everywhere: true,
     ready: (page) => page.getByRole("link", { name: /^Sales EMEA/ }).waitFor(),
   },
   {
     name: "team-page",
-    path: "/teams/team_sales",
+    path: "/settings/teams/team_sales",
     everywhere: true,
     ready: (page) => page.getByText("Sam Ortiz").waitFor(),
   },
   {
     name: "new-team",
-    path: "/teams/new",
+    path: "/settings/teams/new",
     everywhere: true,
     ready: (page) => page.getByLabel("Parent team").waitFor(),
   },
@@ -398,66 +435,38 @@ const SCREENS: Screen[] = [
   },
   {
     name: "teams-list-empty",
-    path: "/teams",
+    path: "/settings/teams",
     persona: "no-teams",
     ready: (page) => page.getByText("No teams yet").waitFor(),
   },
   // The same two screens as the people who are not admins see them.
   {
     name: "teams-list-member",
-    path: "/teams",
+    path: "/settings/teams",
     persona: "member",
     everywhere: true,
     ready: (page) => page.getByRole("link", { name: /^Sales EMEA/ }).waitFor(),
   },
   {
     name: "teams-list-maintainer",
-    path: "/teams",
+    path: "/settings/teams",
     persona: "maintainer",
     everywhere: true,
     ready: (page) => page.getByRole("link", { name: /^Sales EMEA/ }).waitFor(),
   },
   {
     name: "team-page-member",
-    path: "/teams/team_sales",
+    path: "/settings/teams/team_sales",
     persona: "member",
     everywhere: true,
     ready: (page) => page.getByRole("button", { name: "Leave team" }).waitFor(),
   },
   {
     name: "team-page-maintainer",
-    path: "/teams/team_sales",
+    path: "/settings/teams/team_sales",
     persona: "maintainer",
     everywhere: true,
     ready: (page) => page.getByRole("button", { name: "Leave team" }).waitFor(),
-  },
-  // Where Teams is reached: the menu under the person's name, open. In a narrow window the
-  // sidebar is a sheet, opened first.
-  {
-    name: "teams-menu-member",
-    path: "/teams",
-    persona: "member",
-    everywhere: true,
-    ready: (page) => page.getByRole("link", { name: /^Sales EMEA/ }).waitFor(),
-    press: async (page) => {
-      const account = page.getByRole("button", { name: /Sam Ortiz/ });
-      if ((await account.count()) === 0) {
-        await page.getByRole("button", { name: "Show sidebar" }).click();
-        // Styled as a sheet before anything in it is pressed.
-        await account.waitFor();
-        const classes = await page.evaluate(() =>
-          [...document.querySelectorAll("[class]")].flatMap((element) => [
-            ...element.classList,
-          ]),
-        );
-        await page.addStyleTag({
-          content: await stylesheet([...new Set(classes)]),
-        });
-        await page.waitForTimeout(400);
-      }
-      await account.click();
-      await page.getByRole("menuitem", { name: "Teams" }).waitFor();
-    },
   },
   // A page of the app's frame that was there before, to look at beside the new ones. It is
   // another area's page, so it is drawn when screenshots are asked for and held to nothing here.
@@ -471,15 +480,110 @@ const SCREENS: Screen[] = [
   },
   {
     name: "team-page-directory",
-    path: "/teams/team_finance",
+    path: "/settings/teams/team_finance",
     ready: (page) => page.getByText("Tom Becker").waitFor(),
   },
+  // Adding people: the box as it opens, what typing finds (with the long name, and people in the
+  // team already), the best match completed in the box, nobody found, and somebody just added.
   {
     name: "add-person-dialog",
-    path: "/teams/team_sales",
+    path: "/settings/teams/team_sales",
     ready: async (page) => {
       await page.getByRole("button", { name: "Add person" }).click();
-      await page.getByRole("button", { name: "Add Tom Becker" }).waitFor();
+      await page.getByRole("combobox", { name: "Name or email" }).waitFor();
+    },
+  },
+  {
+    name: "add-person-dialog-results",
+    path: "/settings/teams/team_sales",
+    ready: async (page) => {
+      await page.getByRole("button", { name: "Add person" }).click();
+      await page.getByRole("combobox", { name: "Name or email" }).fill("a");
+      await page.getByRole("option", { name: /Tom Becker/ }).waitFor();
+    },
+  },
+  {
+    name: "add-person-dialog-completion",
+    path: "/settings/teams/team_sales",
+    ready: async (page) => {
+      await page.getByRole("button", { name: "Add person" }).click();
+      await page
+        .getByRole("combobox", { name: "Name or email" })
+        .pressSequentially("to");
+      await page.getByRole("option", { name: /Tom Becker/ }).waitFor();
+      await page
+        .getByRole("combobox", { name: "Name or email" })
+        .and(page.locator("[value='Tom Becker']"))
+        .waitFor();
+    },
+  },
+  // Tab takes the completion in the browser's own key handling: the caret goes to the end, and a
+  // letter typed then is added after the name, not put in place of what was completed.
+  {
+    name: "add-person-dialog-tab-taken",
+    path: "/settings/teams/team_sales",
+    ready: async (page) => {
+      await page.getByRole("button", { name: "Add person" }).click();
+      const box = page.getByRole("combobox", { name: "Name or email" });
+      await box.pressSequentially("to");
+      await box.and(page.locator("[value='Tom Becker']")).waitFor();
+      await box.press("Tab");
+      // By its label: the team page behind the dialog has role menus that are comboboxes too.
+      await page.waitForFunction(() => {
+        const input = document.querySelector<HTMLInputElement>(
+          "input[aria-label='Name or email']",
+        );
+        return (
+          input?.value === "Tom Becker" &&
+          input.selectionStart === 10 &&
+          input.selectionEnd === 10 &&
+          document.activeElement === input
+        );
+      });
+      await box.press("x");
+      await page.waitForFunction(
+        () =>
+          document.querySelector<HTMLInputElement>(
+            "input[aria-label='Name or email']",
+          )?.value === "Tom Beckerx",
+      );
+    },
+  },
+  {
+    name: "add-person-dialog-no-match",
+    path: "/settings/teams/team_sales",
+    ready: async (page) => {
+      await page.getByRole("button", { name: "Add person" }).click();
+      await page.getByRole("combobox", { name: "Name or email" }).fill("zzz");
+      await page.getByText(/^Nobody in this organization matches/).waitFor();
+    },
+  },
+  // Escape closes the list and leaves the dialog open, in a real browser's own key handling.
+  {
+    name: "add-person-dialog-escape",
+    path: "/settings/teams/team_sales",
+    ready: async (page) => {
+      await page.getByRole("button", { name: "Add person" }).click();
+      const box = page.getByRole("combobox", { name: "Name or email" });
+      await box.pressSequentially("to");
+      await page.getByRole("option", { name: /Tom Becker/ }).waitFor();
+      await box.press("Escape");
+      await page
+        .locator("[role=combobox][aria-expanded=false][value=to]")
+        .waitFor();
+      await page.getByRole("dialog", { name: "Add people to Sales" }).waitFor();
+    },
+  },
+  {
+    name: "add-person-dialog-added",
+    path: "/settings/teams/team_sales",
+    ready: async (page) => {
+      await page.getByRole("button", { name: "Add person" }).click();
+      const box = page.getByRole("combobox", { name: "Name or email" });
+      await box.pressSequentially("to");
+      await page.getByRole("option", { name: /Tom Becker/ }).waitFor();
+      await box.press("Enter");
+      await page.getByRole("region", { name: "Added to Sales" }).waitFor();
     },
   },
   {
@@ -495,8 +599,35 @@ const SCREENS: Screen[] = [
       await page
         .getByRole("button", { name: /Assign to a team or everyone/ })
         .click();
-      await page.getByRole("combobox", { name: "Assign to" }).waitFor();
+      // Assigned to everyone already, so a team is all that is left to choose, found by searching.
+      await page.getByRole("combobox", { name: "Team" }).waitFor();
     },
+  },
+  // The same team screens as Admin draws them, in its frame, for an admin who opened them there.
+  {
+    name: "admin-teams-list",
+    path: "/admin/teams",
+    everywhere: true,
+    ready: (page) => page.getByRole("link", { name: /^Sales EMEA/ }).waitFor(),
+  },
+  {
+    name: "admin-team-page",
+    path: "/admin/teams/team_sales",
+    everywhere: true,
+    ready: (page) => page.getByText("Sam Ortiz").waitFor(),
+  },
+  {
+    name: "admin-new-team",
+    path: "/admin/teams/new",
+    everywhere: true,
+    ready: (page) => page.getByLabel("Parent team").waitFor(),
+  },
+  // The personal edition keeps Teams in Admin's sidebar, saying it is for a team, as People does.
+  {
+    name: "admin-teams-personal",
+    path: "/admin/teams",
+    persona: "personal",
+    ready: (page) => page.getByText("For a team", { exact: true }).waitFor(),
   },
   // Two Admin pages that were there before, to look at beside the new ones.
   {
@@ -558,7 +689,29 @@ async function open(
     if (path.startsWith("/files/") && existsSync(font))
       return route.fulfill({ path: font });
     if (path.startsWith("/api/")) {
-      const body = answer(path, persona);
+      // Adding somebody to a team: the person, in the team as a member.
+      const added = /\/teams\/[^/]+\/members\/([^/]+)$/.exec(path);
+      if (route.request().method() === "PUT" && added) {
+        const who = PEOPLE.find((one) => one.id === added[1]);
+        return who
+          ? route.fulfill({
+              json: {
+                member: {
+                  ...who,
+                  image: null,
+                  role: "member",
+                  isCaller: false,
+                  joinedAt: "2026-11-19T09:00:00.000Z",
+                },
+              },
+            })
+          : route.fulfill({ status: 404, json: { detail: "Not found." } });
+      }
+      const body = answer(
+        path,
+        persona,
+        new URL(route.request().url()).searchParams,
+      );
       return body === undefined
         ? route.fulfill({ status: 404, json: { detail: "Not found." } })
         : route.fulfill({ json: body });
@@ -584,7 +737,7 @@ async function open(
       sheet = await stylesheet([...new Set(classes)]);
       css.set(key, sheet);
     }
-    await page.addStyleTag({ content: sheet });
+    await addStyle(page, sheet);
   };
   await style(`${screen.name}-${window.width}`);
   await page.evaluate(() => document.fonts.ready);
@@ -595,7 +748,7 @@ async function open(
   }
   await screen.lookAt?.(page);
   // Rows ease in and a dialog scales up: looked at once they are still.
-  await page.waitForTimeout(400);
+  await still(page);
   return page;
 }
 
@@ -707,7 +860,8 @@ async function backdrop(page: Page) {
  * paragraph comes out sharp. So a WebKit screenshot of a dialog shows the page behind it dimmed and
  * unblurred, whatever this primitive does.
  */
-describe.skipIf(!asked)("a dialog's backdrop", () => {
+describe.concurrent.skipIf(!asked)("a dialog's backdrop", () => {
+  endWaitsAfterAll();
   const publish = SCREENS.find((screen) => screen.name === "publish-dialog");
   if (!publish) throw new Error("no publish dialog");
   for (const engine of engines)
@@ -738,7 +892,8 @@ describe.skipIf(!asked)("a dialog's backdrop", () => {
         }, 60_000);
 });
 
-describe.skipIf(!asked)("the team screens", () => {
+describe.concurrent.skipIf(!asked)("the team screens", () => {
+  endWaitsAfterAll();
   for (const screen of SCREENS) {
     if (screen.lookOnly && !shots) continue;
     for (const { engine, theme, window } of combinations(screen)) {
@@ -768,4 +923,130 @@ describe.skipIf(!asked)("the team screens", () => {
       }, 60_000);
     }
   }
+});
+
+/** Styles what the page draws now: a click drew a page the first stylesheet was not built for. */
+async function restyle(page: Page) {
+  const classes = await page.evaluate(() =>
+    [...document.querySelectorAll("[class]")].flatMap((element) => [
+      ...element.classList,
+    ]),
+  );
+  await addStyle(page, await stylesheet([...new Set(classes)]));
+  await still(page);
+}
+
+/** Saves what the page shows now, when screenshots are asked for. */
+async function shoot(page: Page, name: string) {
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  await page.screenshot({ path: join(shots, `${name}.png`) });
+}
+
+/** Admin's frame is drawn: its way back to the app is there. */
+const backTo = (page: Page) =>
+  page.getByRole("link", { name: "Back to app" }).waitFor();
+
+/** Admin's sidebar entry for Teams: the link inside the sidebar, not a back button on the page. */
+const sidebarTeams = (page: Page) =>
+  page.locator('[data-slot="sidebar"]').getByRole("link", { name: "Teams" });
+
+/*
+ * Teams opened from Admin stays in Admin: from People, the sidebar's Teams opens the list in
+ * Admin's frame with Teams the current entry, a team opens under it, and its back button returns
+ * there. The app's own Teams, from the menu under the person's name, is still the app's page. In
+ * a wide window, where the sidebar is beside the page rather than a sheet over it.
+ */
+describe.concurrent.skipIf(!asked)("Teams opened from Admin", () => {
+  endWaitsAfterAll();
+  const people = SCREENS.find((screen) => screen.name === "admin-people");
+  const skills = SCREENS.find((screen) => screen.name === "skills-page-member");
+  if (!people || !skills) throw new Error("no People or Skills screen");
+  for (const engine of engines)
+    for (const theme of THEMES) {
+      test(`stays in Admin, and Settings' Teams stays in Settings, in ${engine}, ${theme}`, async () => {
+        const page = await open(people, engine, theme, WIDE);
+        const tag = `${engine}-${theme}`;
+        const backToApp = page.getByRole("link", { name: "Back to app" });
+        const inAdmin = async (path: string) => {
+          expect(new URL(page.url()).pathname).toBe(path);
+          await expectSettled(() => backToApp.isVisible()).toBe(true);
+          await expectSettled(() =>
+            sidebarTeams(page).getAttribute("data-status"),
+          ).toBe("active");
+        };
+        try {
+          await sidebarTeams(page).click();
+          await page.getByRole("link", { name: /^Sales EMEA/ }).waitFor();
+          await restyle(page);
+          await inAdmin("/admin/teams");
+          await shoot(page, `flow-admin-teams-${tag}`);
+
+          await page.getByRole("link", { name: /^Sales\b(?! EMEA)/ }).click();
+          await page.getByText("Sam Ortiz").waitFor();
+          await restyle(page);
+          await inAdmin("/admin/teams/team_sales");
+          await shoot(page, `flow-admin-team-${tag}`);
+
+          await page.getByRole("button", { name: "Teams" }).click();
+          await page.getByRole("button", { name: "New team" }).first().click();
+          await page.getByLabel("Parent team").waitFor();
+          await restyle(page);
+          await inAdmin("/admin/teams/new");
+          await shoot(page, `flow-admin-new-team-${tag}`);
+        } finally {
+          await page.close();
+        }
+
+        // Settings' Teams, at its own address: its links stay there, not in Admin.
+        const app = await open(
+          {
+            ...skills,
+            persona: "admin",
+            path: "/settings/teams",
+            ready: (one) =>
+              one.getByRole("link", { name: /^Sales EMEA/ }).waitFor(),
+          },
+          engine,
+          theme,
+          WIDE,
+        );
+        try {
+          await restyle(app);
+          expect(new URL(app.url()).pathname).toBe("/settings/teams");
+          await expectSettled(() =>
+            app
+              .getByRole("link", { name: /^Sales\b(?! EMEA)/ })
+              .getAttribute("href"),
+          ).toBe("/settings/teams/team_sales");
+          await shoot(app, `flow-app-teams-${tag}`);
+        } finally {
+          await app.close();
+        }
+      }, 60_000);
+
+      test(`in the personal edition, says it is for a team, inside Admin, in ${engine}, ${theme}`, async () => {
+        const page = await open(
+          { ...people, persona: "personal", ready: (one) => backTo(one) },
+          engine,
+          theme,
+          WIDE,
+        );
+        try {
+          await sidebarTeams(page).click();
+          await page.getByText("For a team", { exact: true }).waitFor();
+          await restyle(page);
+          expect(new URL(page.url()).pathname).toBe("/admin/teams");
+          await expectSettled(() =>
+            page.getByRole("link", { name: "Back to app" }).isVisible(),
+          ).toBe(true);
+          await expectSettled(() =>
+            sidebarTeams(page).getAttribute("data-status"),
+          ).toBe("active");
+          await shoot(page, `flow-admin-teams-personal-${engine}-${theme}`);
+        } finally {
+          await page.close();
+        }
+      }, 60_000);
+    }
 });

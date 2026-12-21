@@ -20,20 +20,43 @@ mod credential_lock;
 pub const FILE: &str = ".openbot/model-oauth.json";
 const XAI_CLIENT: &str = "b1a00492-073a-47ea-816f-4c329264a828";
 const XAI_SCOPE: &str = "openid profile email offline_access grok-cli:access api:access";
-const GOOGLE_SCOPE: &str = "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/generative-language.retriever";
 /*
- * Unbiased AI's partner sign-in: an RFC 8628 device authorization against its platform, which mints an
- * API key for its OpenAI-compatible gateway exactly once and keeps no copy (Unbiased AI's partner
- * integration guide). The client id is public by design, like xAI's: it carries no secret and only
- * names this build on the approval page, where the person sees the code and has to click Approve.
+ * Gemini takes an API key only. Its sign-in ran every person's calls on one shared Google Cloud
+ * project's quota, which refused most of them, and Google's own SDK takes no sign-in on the Gemini
+ * API. What a Google sign-in left on this computer is refused, in these words, wherever it is used.
  */
-const UNBIASED_CLIENT: &str = "zywRFag72307dYfU4H_EcQ";
-const UNBIASED_PLATFORM: &str = "https://platform.unbiased.ai";
-const UNBIASED_DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
-const UNBIASED_EXPIRED: &str =
-    "The Unbiased AI sign-in code expired before it was approved. Sign in again.";
-const UNBIASED_UNREGISTERED: &str =
-    "This build of OpenBot is not registered for Unbiased AI sign-in. Update OpenBot, or use an API key from the Unbiased AI dashboard.";
+pub const GOOGLE_SIGN_IN_ENDED: &str =
+    "Google sign-in for Gemini has ended. Add a Gemini API key to keep your Bots running on Gemini.";
+/*
+ * Cloudflare's sign-in for AI Gateway: an authorization code with PKCE against the dashboard, the
+ * only flow Cloudflare gives a third-party client. `aig.run` lets the session send model calls
+ * through the account's AI Gateway, which bills them to the account's own credits (Unified
+ * Billing); `account-settings.read` is what lists the account the person chose on the consent page;
+ * `offline_access` is what makes Cloudflare issue a refresh token at all.
+ */
+const CLOUDFLARE_SCOPE: &str = "offline_access aig.run account-settings.read";
+const CLOUDFLARE_DASHBOARD: &str = "https://dash.cloudflare.com";
+const CLOUDFLARE_API: &str = "https://api.cloudflare.com/client/v4";
+/*
+ * Cloudflare matches a redirect address exactly, port and all, so the listener cannot take whatever
+ * port is free. These are the addresses the registered client lists; the first one
+ * free is used, so another program holding one does not stop the sign-in.
+ */
+const CLOUDFLARE_PORTS: [u16; 3] = [47823, 47824, 47825];
+/*
+ * OpenBot's own Cloudflare OAuth client. The ID is public: the flow is PKCE with no secret, and the
+ * ID travels in the address bar of every sign-in. `OPENBOT_CLOUDFLARE_MODEL_OAUTH_CLIENT_ID` puts
+ * another client in its place, at build or at run time.
+ */
+const CLOUDFLARE_CLIENT_ID: &str = "3c01c6ce4175c6d14165de77a18fc1d0";
+const CLOUDFLARE_UNREGISTERED: &str =
+    "Cloudflare sign-in isn't set up in this version of OpenBot. Choose another provider.";
+/// A provider that stops a sign-in on its own side: said in OpenBot's words, with the one press that
+/// carries on from where the person is (the sign-in button, which starts a new one). Never the
+/// provider's own text or a status number. The server says the same for its own sign-ins.
+const GROK_REFUSED_AT_START: &str = "Grok didn't start a sign-in. Try again in a moment.";
+const GROK_STOPPED: &str = "Grok stopped this sign-in. Sign in again here to get a new code.";
+const CLOUDFLARE_STOPPED: &str = "Cloudflare stopped this sign-in. Sign in again here.";
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,14 +65,13 @@ pub struct Credentials {
     pub session_id: String,
     pub provider: String,
     pub client_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub client_secret: Option<String>,
     pub access_token: String,
     pub refresh_token: String,
     pub expires_at: u64,
     pub scope: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub quota_project: Option<String>,
+    /// The Cloudflare account whose AI Gateway serves, and is billed for, the model calls.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
     pub proxy_token: String,
 }
 
@@ -68,27 +90,20 @@ struct Flow {
     pending: Mutex<Option<Pending>>,
 }
 enum Pending {
-    Google {
-        listener: TcpListener,
-        verifier: String,
-        state: String,
-        redirect: String,
-        client_id: String,
-        client_secret: Option<String>,
-        project: String,
-    },
     Xai {
         client_id: String,
         device_code: String,
         interval: u64,
         expires: Instant,
     },
-    Unbiased {
-        platform: String,
+    Cloudflare {
+        listener: TcpListener,
+        verifier: String,
+        state: String,
+        redirect: String,
         client_id: String,
-        device_code: String,
-        interval: u64,
-        expires: Instant,
+        dashboard: String,
+        api: String,
     },
 }
 static ACTIVE: OnceLock<Mutex<Option<Arc<Flow>>>> = OnceLock::new();
@@ -107,17 +122,10 @@ pub(crate) fn pkce_challenge(verifier: &str) -> String {
 }
 fn configured(name: &str) -> Option<String> {
     let embedded = match name {
-        "OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_ID" => {
-            option_env!("OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_ID")
-        }
-        "OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET" => {
-            option_env!("OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET")
-        }
-        "OPENBOT_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT" => {
-            option_env!("OPENBOT_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT")
-        }
         "OPENBOT_XAI_MODEL_OAUTH_CLIENT_ID" => option_env!("OPENBOT_XAI_MODEL_OAUTH_CLIENT_ID"),
-        "OPENBOT_UNBIASED_OAUTH_CLIENT_ID" => option_env!("OPENBOT_UNBIASED_OAUTH_CLIENT_ID"),
+        "OPENBOT_CLOUDFLARE_MODEL_OAUTH_CLIENT_ID" => {
+            option_env!("OPENBOT_CLOUDFLARE_MODEL_OAUTH_CLIENT_ID")
+        }
         _ => None,
     };
     std::env::var(name)
@@ -139,16 +147,9 @@ fn response_json(response: reqwest::blocking::Response) -> Result<serde_json::Va
     let value: serde_json::Value = response
         .json()
         .map_err(|_| "The provider returned an unreadable sign-in response.".to_string())?;
+    // Said in OpenBot's words, as the server says it: never the provider's own text or a status.
     if !status.is_success() {
-        return Err(format!(
-            "Provider sign-in failed ({}): {}",
-            status.as_u16(),
-            value
-                .get("error_description")
-                .or_else(|| value.get("error"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("request refused")
-        ));
+        return Err(GROK_REFUSED_AT_START.into());
     }
     Ok(value)
 }
@@ -173,51 +174,13 @@ fn reserve(root: &Path) -> Arc<Flow> {
     flow
 }
 pub fn begin(root: &Path, provider: &str) -> Result<Authorization, String> {
+    // Said before reserving, so asking for it never cancels a sign-in already waiting.
+    if provider == "google" {
+        return Err(GOOGLE_SIGN_IN_ENDED.into());
+    }
     // Reserve before blocking network work so a late response cannot replace a newer sign-in.
     let flow = reserve(root);
     let (pending, url, user_code) = match provider {
-        "google" => {
-            let client_id = configured("OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_ID").ok_or("Google sign-in needs this OpenBot build's registered desktop OAuth client. Use an API key until it is configured.")?;
-            let project = configured("OPENBOT_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT").ok_or(
-                "Google sign-in needs a Google Cloud quota project with the Gemini API enabled.",
-            )?;
-            let client_secret = configured("OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET");
-            let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
-            listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-            let redirect = format!(
-                "http://127.0.0.1:{}/oauth/callback",
-                listener.local_addr().map_err(|e| e.to_string())?.port()
-            );
-            let verifier = random();
-            let state = random();
-            let challenge = pkce_challenge(&verifier);
-            let mut url =
-                reqwest::Url::parse("https://accounts.google.com/o/oauth2/v2/auth").unwrap();
-            url.query_pairs_mut().extend_pairs([
-                ("client_id", client_id.as_str()),
-                ("redirect_uri", redirect.as_str()),
-                ("response_type", "code"),
-                ("scope", GOOGLE_SCOPE),
-                ("access_type", "offline"),
-                ("prompt", "consent"),
-                ("state", state.as_str()),
-                ("code_challenge", challenge.as_str()),
-                ("code_challenge_method", "S256"),
-            ]);
-            (
-                Pending::Google {
-                    listener,
-                    verifier,
-                    state,
-                    redirect,
-                    client_id,
-                    client_secret,
-                    project,
-                },
-                url.to_string(),
-                None,
-            )
-        }
         "xai" => {
             let client_id = configured("OPENBOT_XAI_MODEL_OAUTH_CLIENT_ID")
                 .unwrap_or_else(|| XAI_CLIENT.into());
@@ -258,11 +221,16 @@ pub fn begin(root: &Path, provider: &str) -> Result<Authorization, String> {
                 Some(user_code),
             )
         }
-        "unbiased" => {
-            let client_id = configured("OPENBOT_UNBIASED_OAUTH_CLIENT_ID")
-                .unwrap_or_else(|| UNBIASED_CLIENT.into());
-            let (pending, url, user_code) = begin_unbiased(&unbiased_platform(), &client_id)?;
-            (pending, url, Some(user_code))
+        "cloudflare" => {
+            let client_id = configured("OPENBOT_CLOUDFLARE_MODEL_OAUTH_CLIENT_ID")
+                .unwrap_or_else(|| CLOUDFLARE_CLIENT_ID.to_owned());
+            let (pending, url) = begin_cloudflare(
+                &cloudflare_address("OPENBOT_CLOUDFLARE_DASHBOARD_URL", CLOUDFLARE_DASHBOARD),
+                &cloudflare_address("OPENBOT_CLOUDFLARE_API_URL", CLOUDFLARE_API),
+                &client_id,
+                &CLOUDFLARE_PORTS,
+            )?;
+            (pending, url, None)
         }
         _ => return Err("That provider does not support this sign-in flow.".into()),
     };
@@ -294,6 +262,7 @@ fn wait(flow: &Flow, duration: Duration) -> Result<(), String> {
     let end = Instant::now() + duration;
     while Instant::now() < end {
         check(flow)?;
+        // jittered: slices the caller's wait; finish_flow's device poll draws it at random.
         std::thread::sleep(
             Duration::from_millis(100).min(end.saturating_duration_since(Instant::now())),
         );
@@ -308,7 +277,7 @@ fn xai_verification_url(body: &serde_json::Value) -> Result<String, String> {
         .map(str::to_owned)
         .map(Ok)
         .unwrap_or_else(|| required(body, "verification_uri"))?;
-    let invalid = "xAI returned an unsupported sign-in URL.";
+    let invalid = "Grok returned an unsupported sign-in URL.";
     let parsed = reqwest::Url::parse(&value).map_err(|_| invalid)?;
     // The provider's device verification page is https://accounts.x.ai/oauth2/device.
     if parsed.scheme() != "https"
@@ -322,180 +291,188 @@ fn xai_verification_url(body: &serde_json::Value) -> Result<String, String> {
     Ok(parsed.into())
 }
 
-/// Where the Unbiased AI flow starts: the platform, or an override for driving this client against a
-/// mock of it (Unbiased AI ships a conformance kit that works that way).
-fn unbiased_platform() -> String {
-    configured("OPENBOT_UNBIASED_PLATFORM_URL")
-        .map(|url| url.trim_end_matches('/').to_owned())
-        .unwrap_or_else(|| UNBIASED_PLATFORM.into())
+/// Cloudflare's dashboard or API. A debug build takes another address from the environment, for
+/// driving this client against a mock; a released build never does, because whatever stands at that
+/// address is handed the authorization code, its PKCE verifier and then the session.
+fn cloudflare_address(name: &str, official: &str) -> String {
+    if cfg!(debug_assertions) {
+        if let Some(url) = configured(name) {
+            return url.trim_end_matches('/').to_owned();
+        }
+    }
+    official.into()
 }
 
-/// The platform's reason for a refusal, as RFC 6749 §5.2 has it say it.
-fn unbiased_reason(body: &serde_json::Value) -> &str {
-    body.get("error_description")
-        .or_else(|| body.get("error"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("request refused")
+/// Step one of the Cloudflare flow: hold one of the registered callback ports and build the address
+/// of the consent page, where the person chooses the account and approves the scopes.
+fn begin_cloudflare(
+    dashboard: &str,
+    api: &str,
+    client_id: &str,
+    ports: &[u16],
+) -> Result<(Pending, String), String> {
+    let listener = ports
+        .iter()
+        .find_map(|port| TcpListener::bind(("127.0.0.1", *port)).ok())
+        .ok_or(
+            "Cloudflare sign-in could not start because another program is using its sign-in ports. Close it and try again.",
+        )?;
+    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let redirect = format!(
+        "http://127.0.0.1:{}/oauth/callback",
+        listener.local_addr().map_err(|e| e.to_string())?.port()
+    );
+    let verifier = random();
+    let state = random();
+    let challenge = pkce_challenge(&verifier);
+    let mut url = reqwest::Url::parse(&format!("{dashboard}/oauth2/auth"))
+        .map_err(|_| "The Cloudflare sign-in address is not valid.")?;
+    url.query_pairs_mut().extend_pairs([
+        ("client_id", client_id),
+        ("redirect_uri", redirect.as_str()),
+        ("response_type", "code"),
+        ("scope", CLOUDFLARE_SCOPE),
+        ("state", state.as_str()),
+        ("code_challenge", challenge.as_str()),
+        ("code_challenge_method", "S256"),
+    ]);
+    Ok((
+        Pending::Cloudflare {
+            listener,
+            verifier,
+            state,
+            redirect,
+            client_id: client_id.into(),
+            dashboard: dashboard.into(),
+            api: api.into(),
+        },
+        url.to_string(),
+    ))
 }
 
-/// Step one of the Unbiased AI flow: ask the platform for a code. `device_name` is display only on
-/// the platform side: the approval page shows it after the product's name, and the platform puts
-/// the partner's registered name in front of it to suggest the name of a new workload, so it is
-/// the one word that reads well behind either.
-fn begin_unbiased(platform: &str, client_id: &str) -> Result<(Pending, String, String), String> {
+/// Step three of the Cloudflare flow: exchange the code for the session. A public client proves
+/// itself with the PKCE verifier and carries no secret.
+fn cloudflare_tokens(
+    dashboard: &str,
+    client_id: &str,
+    code: &str,
+    verifier: &str,
+    redirect: &str,
+) -> Result<serde_json::Value, String> {
     let response = http()?
-        .post(format!("{platform}/api/oauth/device_authorization"))
-        .form(&[("client_id", client_id), ("device_name", "Desktop")])
+        .post(format!("{dashboard}/oauth2/token"))
+        .form(&[
+            ("grant_type", "authorization_code"),
+            ("client_id", client_id),
+            ("code", code),
+            ("code_verifier", verifier),
+            ("redirect_uri", redirect),
+        ])
         .send()
         .map_err(|_| {
-            "Could not reach Unbiased AI to start sign-in. Check your connection and try again."
+            "Could not reach Cloudflare to finish sign-in. Check your connection and sign in again."
         })?;
     let status = response.status();
     let body: serde_json::Value = response
         .json()
-        .map_err(|_| "Unbiased AI returned an unreadable sign-in response.")?;
+        .map_err(|_| "Cloudflare returned an unreadable sign-in response. Sign in again.")?;
     if !status.is_success() {
         return Err(match body.get("error").and_then(|v| v.as_str()) {
-            Some("invalid_client") => UNBIASED_UNREGISTERED.into(),
-            Some("temporarily_unavailable") if status.as_u16() == 429 => {
-                "Too many Unbiased AI sign-in attempts from this network. Wait a minute and try again."
-                    .into()
-            }
-            Some("temporarily_unavailable") => {
-                "Unbiased AI sign-in is temporarily unavailable. Try again shortly.".into()
-            }
-            _ => format!(
-                "Unbiased AI sign-in failed ({}): {}",
-                status.as_u16(),
-                unbiased_reason(&body)
-            ),
+            Some("invalid_client") => CLOUDFLARE_UNREGISTERED.into(),
+            _ => CLOUDFLARE_STOPPED.into(),
         });
     }
-    let url = unbiased_verification_url(&body, platform)?;
-    let user_code = required(&body, "user_code")?;
-    let device_code = required(&body, "device_code")?;
-    let interval = body
-        .get("interval")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(5)
-        .max(1);
-    let expires = Instant::now()
-        + Duration::from_secs(
-            body.get("expires_in")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(900)
-                .min(1800),
-        );
-    Ok((
-        Pending::Unbiased {
-            platform: platform.into(),
-            client_id: client_id.into(),
-            device_code,
-            interval,
-            expires,
-        },
-        url,
-        user_code,
-    ))
-}
-
-/// The approval page, which has to belong to the platform just spoken to: the URL is handed to the
-/// browser, so one pointing anywhere else is refused before it is opened.
-fn unbiased_verification_url(body: &serde_json::Value, platform: &str) -> Result<String, String> {
-    let value = body
-        .get("verification_uri_complete")
+    // Without a refresh token the session would end with its first access token, about an hour in.
+    if body
+        .get("refresh_token")
         .and_then(|v| v.as_str())
-        .map(str::to_owned)
-        .map(Ok)
-        .unwrap_or_else(|| required(body, "verification_uri"))?;
-    let invalid = "Unbiased AI returned an unsupported sign-in URL.";
-    let expected = reqwest::Url::parse(platform).map_err(|_| invalid)?;
-    let parsed = reqwest::Url::parse(&value).map_err(|_| invalid)?;
-    if parsed.scheme() != expected.scheme()
-        || parsed.host_str() != expected.host_str()
-        || parsed.port_or_known_default() != expected.port_or_known_default()
-        || !parsed.username().is_empty()
-        || parsed.password().is_some()
+        .is_none_or(str::is_empty)
     {
-        return Err(invalid.into());
+        // The build's OAuth client lacks the Refresh Token grant (desktop/PROVIDER_OAUTH.md).
+        return Err(
+            "Cloudflare sign-in isn't set up correctly in this version of OpenBot. Choose another provider."
+                .into(),
+        );
     }
-    Ok(parsed.into())
+    Ok(body)
 }
 
-/// Step three of the Unbiased AI flow: poll until the person approves, declines or the code dies, and
-/// return the API key the platform minted.
-fn finish_unbiased(
-    flow: &Flow,
-    platform: &str,
-    client_id: &str,
-    device_code: &str,
-    mut interval: u64,
-    expires: Instant,
-) -> Result<String, String> {
-    loop {
-        if Instant::now() >= expires {
-            return Err(UNBIASED_EXPIRED.into());
-        }
-        // Sleeps FIRST. Polling on arrival is the RFC's textbook slow_down.
-        wait(flow, Duration::from_secs(interval))?;
-        /*
-         * EXACTLY ONCE. The platform mints the key the moment it answers 200 and keeps no copy, so
-         * it cannot tell a lost response from a replay: any further poll of a redeemed code revokes
-         * the key it just issued. So a transport failure ends the sign-in rather than being retried
-         * (starting again costs the person ten seconds; a retry could revoke a key nobody saw, or
-         * leave one live that nobody holds), and nothing at all is sent after the 200.
-         */
-        let response = http()?
-            .post(format!("{platform}/api/oauth/token"))
-            .form(&[
-                ("grant_type", UNBIASED_DEVICE_GRANT),
-                ("device_code", device_code),
-                ("client_id", client_id),
-            ])
-            .send()
-            .map_err(|_| {
-                "Lost the connection to Unbiased AI while waiting for approval. Sign in again."
-            })?;
-        let status = response.status();
-        let body: serde_json::Value = response
-            .json()
-            .map_err(|_| "Unbiased AI returned an unreadable sign-in response. Sign in again.")?;
-        if status.is_success() {
-            return required(&body, "access_token").map_err(|_| {
-                "Unbiased AI returned an incomplete sign-in response. Sign in again.".to_string()
-            });
-        }
-        match body.get("error").and_then(|v| v.as_str()) {
-            Some("authorization_pending") => continue,
-            // RFC 8628 §3.5: five seconds more between polls, for the rest of the flow.
-            Some("slow_down") => interval = interval.saturating_add(5),
-            // A platform hiccup that never reached the grant; the code is still pending.
-            Some("temporarily_unavailable") => continue,
-            // Terminal, with the platform's reason: Deny on the approval page, an organization
-            // whose access lapsed, or a workload not ready yet, each saying what to do next.
-            Some("access_denied") => {
-                return Err(format!(
-                    "Unbiased AI sign-in was not approved: {}.",
-                    unbiased_reason(&body)
-                ))
-            }
-            Some("expired_token") => return Err(UNBIASED_EXPIRED.into()),
-            Some("invalid_client") => return Err(UNBIASED_UNREGISTERED.into()),
-            _ => {
-                return Err(format!(
-                    "Unbiased AI sign-in failed ({}): {}. Sign in again.",
-                    status.as_u16(),
-                    unbiased_reason(&body)
-                ))
-            }
-        }
+/// A Cloudflare account id as the API gives it: 32 hexadecimal characters. It goes into the address
+/// model calls are sent to, so anything else is refused here.
+fn is_cloudflare_account_id(id: &str) -> bool {
+    id.len() == 32
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// Step four of the Cloudflare flow: the one account the person let OpenBot use. The consent page
+/// asks which accounts the grant covers, and the listing answers exactly those; AI Gateway bills
+/// one account, so a grant covering several is refused with what to do rather than guessed at.
+fn cloudflare_account(api: &str, access_token: &str) -> Result<String, String> {
+    let response = http()?
+        .get(format!("{api}/accounts?per_page=50"))
+        .bearer_auth(access_token)
+        .send()
+        .map_err(|_| {
+            "Could not reach Cloudflare to read your account. Check your connection and sign in again."
+        })?;
+    let status = response.status();
+    let body: serde_json::Value = response
+        .json()
+        .map_err(|_| "Cloudflare returned an unreadable account list. Sign in again.")?;
+    if !status.is_success() {
+        return Err(format!(
+            "Cloudflare would not list the account for this sign-in ({}). Sign in again and approve every permission OpenBot asks for.",
+            status.as_u16()
+        ));
+    }
+    let accounts: Vec<&str> = body
+        .get("result")
+        .and_then(|v| v.as_array())
+        .map(|accounts| {
+            accounts
+                .iter()
+                .filter_map(|account| account.get("id").and_then(|v| v.as_str()))
+                .collect()
+        })
+        .unwrap_or_default();
+    match accounts.as_slice() {
+        [] => Err(
+            "The Cloudflare sign-in didn't include an account. Sign in again and choose the account whose AI Gateway credits OpenBot should use. If it isn't listed, an admin of that Cloudflare account has turned off sign-in for other apps."
+                .into(),
+        ),
+        [id] if is_cloudflare_account_id(id) => Ok((*id).into()),
+        [_] => Err("Cloudflare returned an account OpenBot cannot use. Sign in again.".into()),
+        _ => Err(
+            "OpenBot uses one Cloudflare account. Sign in again and choose only the account whose AI Gateway credits OpenBot should use."
+                .into(),
+        ),
     }
 }
 
-/// Finish the sign-in. Google and xAI leave a refreshable session in the private credential file
-/// and answer nothing; Unbiased AI answers the API key it minted, which the window carries on exactly
-/// as a typed endpoint key.
-pub fn finish(id: &str) -> Result<Option<String>, String> {
+/// What xAI's answer to an unapproved device code poll means (RFC 8628 §3.5).
+#[derive(Debug, PartialEq)]
+enum XaiPoll {
+    Wait,
+    SlowDown,
+    /// Over, with what to say: in OpenBot's words, whatever xAI sent.
+    Stop(&'static str),
+}
+
+fn xai_poll(body: &serde_json::Value) -> XaiPoll {
+    match body.get("error").and_then(|v| v.as_str()) {
+        Some("authorization_pending") => XaiPoll::Wait,
+        Some("slow_down") => XaiPoll::SlowDown,
+        Some("access_denied") => XaiPoll::Stop("Grok sign-in was not approved."),
+        Some("expired_token") => XaiPoll::Stop("Grok sign-in expired. Try signing in again."),
+        // xAI ended it on its side, for a reason RFC 8628 doesn't name.
+        _ => XaiPoll::Stop(GROK_STOPPED),
+    }
+}
+
+/// Finish an xAI or Cloudflare sign-in and save its refreshable session in the private credential file.
+pub fn finish(id: &str) -> Result<(), String> {
     let flow = active()
         .lock()
         .unwrap()
@@ -554,18 +531,37 @@ pub(crate) fn read_callback_request(
     }
 }
 
-fn receive_callback(stream: &mut TcpStream, state: &str) -> Result<Option<String>, String> {
-    let request =
-        read_callback_request(stream, Duration::from_secs(2)).map_err(|error| error.to_string())?;
+/// One request to the loopback callback. `issuer` is who must have sent the person back, where the
+/// provider says (RFC 9207): an answer naming anybody else is another server's code.
+fn receive_callback(
+    stream: &mut TcpStream,
+    state: &str,
+    provider: &str,
+    issuer: Option<&str>,
+) -> Result<Option<String>, String> {
+    // Not the browser's answer: a connection that says nothing, half a request, or closes early
+    // (a port scan, a browser's speculative connection). The sign-in keeps waiting for the real one.
+    let Ok(request) = read_callback_request(stream, Duration::from_secs(2)) else {
+        return Ok(None);
+    };
     let path = request
         .lines()
         .next()
         .and_then(|line| line.split_whitespace().nth(1))
         .unwrap_or("");
-    let parsed = reqwest::Url::parse(&format!("http://localhost{path}"))
-        .map_err(|_| "Invalid sign-in callback.")?;
-    let query: std::collections::HashMap<_, _> = parsed.query_pairs().into_owned().collect();
-    if parsed.path() != "/oauth/callback" || query.get("state").map(String::as_str) != Some(state) {
+    let parsed = reqwest::Url::parse(&format!("http://localhost{path}")).ok();
+    let query: std::collections::HashMap<_, _> = parsed
+        .as_ref()
+        .map(|parsed| parsed.query_pairs().into_owned().collect())
+        .unwrap_or_default();
+    if parsed.is_none_or(|parsed| parsed.path() != "/oauth/callback")
+        || query.get("state").map(String::as_str) != Some(state)
+        || issuer.is_some_and(|issuer| {
+            query
+                .get("iss")
+                .is_some_and(|iss| iss.trim_end_matches('/') != issuer)
+        })
+    {
         let _ = stream.write_all(
             b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\nInvalid sign-in callback.",
         );
@@ -573,82 +569,72 @@ fn receive_callback(stream: &mut TcpStream, state: &str) -> Result<Option<String
     }
     if let Some(error) = query.get("error") {
         let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\nSign-in was not approved. Return to OpenBot.");
-        return Err(format!("Google sign-in was not approved: {error}"));
+        return Err(declined(provider, error));
     }
     let code = query
         .get("code")
         .filter(|v| !v.is_empty())
         .cloned()
-        .ok_or("Google did not return an authorization code.")?;
-    stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nReturn to OpenBot to finish signing in.").map_err(|e| e.to_string())?;
+        .ok_or_else(|| format!("{provider} did not return an authorization code."))?;
+    // The code is in hand: a tab that closed before reading this does not fail the sign-in.
+    let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nReturn to OpenBot to finish signing in.");
     Ok(Some(code))
 }
 
-fn finish_flow(flow: &Flow, pending: Pending) -> Result<Option<String>, String> {
-    let (provider, client_id, client_secret, project, scope, tokens) = match pending {
-        Pending::Unbiased {
-            platform,
-            client_id,
-            device_code,
-            interval,
-            expires,
-        } => {
-            return finish_unbiased(flow, &platform, &client_id, &device_code, interval, expires)
-                .map(Some)
+/// What to say when the provider sent the person back with an error in place of a code. The value
+/// comes straight from the address bar, so only a code's own characters are kept, and the one a
+/// person causes by pressing Deny gets a sentence of its own.
+fn declined(provider: &str, error: &str) -> String {
+    if error == "access_denied" {
+        return format!(
+            "You didn't approve the {provider} sign-in. Sign in again to use {provider}."
+        );
+    }
+    let code: String = error
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .take(64)
+        .collect();
+    if code.is_empty() {
+        format!("{provider} sign-in didn't finish. Sign in again.")
+    } else {
+        format!("{provider} sign-in didn't finish ({code}). Sign in again.")
+    }
+}
+
+/// Wait for the browser to come back to the loopback listener with the authorization code.
+fn await_callback(
+    flow: &Flow,
+    listener: &TcpListener,
+    state: &str,
+    provider: &str,
+    issuer: Option<&str>,
+) -> Result<String, String> {
+    let deadline = Instant::now() + Duration::from_secs(600);
+    loop {
+        check(flow)?;
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "{provider} sign-in timed out. Try signing in again."
+            ));
         }
-        Pending::Google {
-            listener,
-            verifier,
-            state,
-            redirect,
-            client_id,
-            client_secret,
-            project,
-        } => {
-            let deadline = Instant::now() + Duration::from_secs(600);
-            let code = loop {
-                check(flow)?;
-                if Instant::now() >= deadline {
-                    return Err("Google sign-in timed out. Try signing in again.".into());
+        match listener.accept() {
+            Ok((mut stream, _)) => {
+                if let Some(code) = receive_callback(&mut stream, state, provider, issuer)? {
+                    return Ok(code);
                 }
-                match listener.accept() {
-                    Ok((mut stream, _)) => {
-                        if let Some(code) = receive_callback(&mut stream, &state)? {
-                            break code;
-                        }
-                    }
-                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                        wait(flow, Duration::from_millis(100))?
-                    }
-                    Err(error) => return Err(error.to_string()),
-                }
-            };
-            let mut form = vec![
-                ("client_id", client_id.as_str()),
-                ("code", code.as_str()),
-                ("code_verifier", verifier.as_str()),
-                ("redirect_uri", redirect.as_str()),
-                ("grant_type", "authorization_code"),
-            ];
-            if let Some(secret) = &client_secret {
-                form.push(("client_secret", secret));
             }
-            let tokens = response_json(
-                http()?
-                    .post("https://oauth2.googleapis.com/token")
-                    .form(&form)
-                    .send()
-                    .map_err(|e| e.to_string())?,
-            )?;
-            (
-                "google",
-                client_id,
-                client_secret,
-                Some(project),
-                GOOGLE_SCOPE,
-                tokens,
-            )
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                wait(flow, Duration::from_millis(100))?
+            }
+            Err(error) => return Err(error.to_string()),
         }
+    }
+}
+
+fn finish_flow(flow: &Flow, pending: Pending) -> Result<(), String> {
+    let mut account = None;
+    let (provider, client_id, scope, tokens) = match pending {
         Pending::Xai {
             client_id,
             device_code,
@@ -657,9 +643,12 @@ fn finish_flow(flow: &Flow, pending: Pending) -> Result<Option<String>, String> 
         } => {
             let tokens = loop {
                 if Instant::now() >= expires {
-                    return Err("xAI sign-in expired. Try signing in again.".into());
+                    return Err("Grok sign-in expired. Try signing in again.".into());
                 }
-                wait(flow, Duration::from_secs(interval))?;
+                // Never sooner than the interval xAI gave (RFC 8628 §3.5), and up to half as long
+                // again at random, so sign-ins started together do not poll it in step.
+                let every = Duration::from_secs(interval);
+                wait(flow, every.mul_f64(1.0 + 0.5 * rand::random::<f64>()))?;
                 let response = http()?
                     .post("https://auth.x.ai/oauth2/token")
                     .form(&[
@@ -672,42 +661,48 @@ fn finish_flow(flow: &Flow, pending: Pending) -> Result<Option<String>, String> 
                 let status = response.status();
                 let body: serde_json::Value = response
                     .json()
-                    .map_err(|_| "xAI returned an unreadable sign-in response.")?;
+                    .map_err(|_| "Grok returned an unreadable sign-in response.")?;
                 if status.is_success() {
                     break body;
                 }
-                match body.get("error").and_then(|v| v.as_str()) {
-                    Some("authorization_pending") => continue,
-                    Some("slow_down") => {
+                match xai_poll(&body) {
+                    XaiPoll::Wait => continue,
+                    XaiPoll::SlowDown => {
                         interval = interval.saturating_add(5);
                         continue;
                     }
-                    Some("access_denied") => return Err("xAI sign-in was not approved.".into()),
-                    Some("expired_token") => {
-                        return Err("xAI sign-in expired. Try signing in again.".into())
-                    }
-                    _ => {
-                        return Err(format!(
-                            "xAI sign-in failed ({}). Try signing in again.",
-                            status.as_u16()
-                        ))
-                    }
+                    XaiPoll::Stop(said) => return Err(said.into()),
                 }
             };
-            ("xai", client_id, None, None, XAI_SCOPE, tokens)
+            ("xai", client_id, XAI_SCOPE, tokens)
+        }
+        Pending::Cloudflare {
+            listener,
+            verifier,
+            state,
+            redirect,
+            client_id,
+            dashboard,
+            api,
+        } => {
+            let code = await_callback(flow, &listener, &state, "Cloudflare", Some(&dashboard))?;
+            let tokens = cloudflare_tokens(&dashboard, &client_id, &code, &verifier, &redirect)?;
+            check(flow)?;
+            account = Some(cloudflare_account(
+                &api,
+                &required(&tokens, "access_token")?,
+            )?);
+            ("cloudflare", client_id, CLOUDFLARE_SCOPE, tokens)
         }
     };
     check(flow)?;
-    let credentials =
-        credentials_from_tokens(provider, client_id, client_secret, project, scope, &tokens)?;
-    write(&flow.root, &credentials, || check(flow))?;
-    Ok(None)
+    let mut credentials = credentials_from_tokens(provider, client_id, scope, &tokens)?;
+    credentials.account_id = account;
+    write(&flow.root, &credentials, || check(flow))
 }
 fn credentials_from_tokens(
     provider: &str,
     client_id: String,
-    client_secret: Option<String>,
-    quota_project: Option<String>,
     scope: &str,
     tokens: &serde_json::Value,
 ) -> Result<Credentials, String> {
@@ -715,7 +710,8 @@ fn credentials_from_tokens(
         .get("expires_in")
         .and_then(|v| v.as_u64())
         .filter(|v| *v > 0)
-        .or_else(|| (provider == "xai").then_some(3600))
+        // Neither says how long its access token lasts every time; an hour is what both issue.
+        .or_else(|| matches!(provider, "xai" | "cloudflare").then_some(3600))
         .ok_or("The provider did not return a token expiry.")?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -726,7 +722,6 @@ fn credentials_from_tokens(
         session_id: random(),
         provider: provider.into(),
         client_id,
-        client_secret,
         access_token: required(tokens, "access_token")?,
         refresh_token: required(tokens, "refresh_token")?,
         expires_at: now.saturating_add(duration.saturating_mul(1000)),
@@ -735,7 +730,7 @@ fn credentials_from_tokens(
             .and_then(|v| v.as_str())
             .unwrap_or(scope)
             .into(),
-        quota_project,
+        account_id: None,
         proxy_token: random(),
     })
 }
@@ -752,6 +747,71 @@ pub fn read(root: &Path, provider: &str) -> Result<Credentials, String> {
         return Err("The saved sign-in does not match this provider. Sign in again.".into());
     }
     Ok(saved)
+}
+
+/**
+Delete the Google sign-in for Gemini this computer still keeps: the saved sign-in file, and any copy
+of it a write that never finished left beside it. Run at every launch, so a Google sign-in saved before
+Gemini took an API key only is gone from disk. The saved choice stays, so the AI screen still says
+what to do instead.
+
+Only a file that is positively a Google sign-in goes: an xAI sign-in, a file that can't be read or
+isn't one, a link, and anything over the size a sign-in has are left as they are. Takes the same lock
+as a sign-in's own write. Answers how many files went.
+*/
+pub fn forget_google_sign_in(root: &Path) -> Result<usize, String> {
+    let saved = root.join(FILE);
+    let directory = saved.parent().unwrap();
+    let Ok(metadata) = std::fs::symlink_metadata(directory) else {
+        return Ok(0);
+    };
+    if !metadata.is_dir() {
+        return Ok(0);
+    }
+    let file_name = saved.file_name().unwrap().to_owned();
+    let candidates: Vec<PathBuf> = std::fs::read_dir(directory)
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name().is_some_and(|name| {
+                name == file_name.as_os_str() || name.to_string_lossy().ends_with(".tmp")
+            })
+        })
+        .filter(|path| holds_google_sign_in(path))
+        .collect();
+    if candidates.is_empty() {
+        return Ok(0);
+    }
+    let _lock = credential_lock::acquire(&saved)
+        .map_err(|error| format!("Could not lock the provider sign-in: {error}"))?;
+    let mut forgotten = 0;
+    for path in candidates {
+        // Read again under the lock: an xAI sign-in written meanwhile stays.
+        if holds_google_sign_in(&path) {
+            std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+            forgotten += 1;
+        }
+    }
+    Ok(forgotten)
+}
+
+/// A plain file, no bigger than a sign-in, that is a Google sign-in's tokens.
+fn holds_google_sign_in(path: &Path) -> bool {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if !metadata.is_file() || metadata.len() > 64 * 1024 {
+        return false;
+    }
+    let Ok(bytes) = std::fs::read(path) else {
+        return false;
+    };
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return false;
+    };
+    value.get("provider").and_then(|v| v.as_str()) == Some("google")
+        && (value.get("accessToken").is_some() || value.get("refreshToken").is_some())
 }
 fn write(
     root: &Path,
@@ -809,6 +869,7 @@ fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{io::Write, net::TcpListener};
     #[test]
     fn xai_verification_url_rejects_unsafe_or_foreign_destinations() {
         for url in [
@@ -849,59 +910,10 @@ mod tests {
         );
     }
 
-    #[test]
-    fn unbiased_verification_url_must_belong_to_the_platform_spoken_to() {
-        let platform = "https://platform.unbiased.ai";
-        for url in [
-            "http://platform.unbiased.ai/activate",
-            "https://platform.unbiased.ai.evil.example/activate",
-            "https://evil.example/activate",
-            "https://user@platform.unbiased.ai/activate",
-            "https://user:password@platform.unbiased.ai/activate",
-            "https://platform.unbiased.ai:444/activate",
-            "javascript:alert(1)",
-            "file:///tmp/signin",
-            "/activate",
-        ] {
-            for field in ["verification_uri", "verification_uri_complete"] {
-                let body = serde_json::json!({field: url});
-                assert!(
-                    unbiased_verification_url(&body, platform).is_err(),
-                    "accepted {field}: {url}"
-                );
-            }
-        }
-        let plain = "https://platform.unbiased.ai/activate";
-        let complete = "https://platform.unbiased.ai/activate?user_code=BCDF-GHJK";
-        assert_eq!(
-            unbiased_verification_url(&serde_json::json!({"verification_uri": plain}), platform)
-                .unwrap(),
-            plain
-        );
-        assert_eq!(
-            unbiased_verification_url(
-                &serde_json::json!({"verification_uri": plain, "verification_uri_complete": complete}),
-                platform
-            )
-            .unwrap(),
-            complete
-        );
-        // A test override is its own authority, port and all.
-        assert_eq!(
-            unbiased_verification_url(
-                &serde_json::json!({"verification_uri_complete": "http://127.0.0.1:4321/activate?user_code=X"}),
-                "http://127.0.0.1:4321"
-            )
-            .unwrap(),
-            "http://127.0.0.1:4321/activate?user_code=X"
-        );
-    }
-
     /*
-     * A scripted stand-in for platform.unbiased.ai, so the polling discipline Unbiased AI's guide
-     * requires is checked from the wire, as its conformance kit checks it: request counts and
-     * timings, not the shape of the client. One answer to the start, then one answer per token
-     * poll in order; `None` reads the request and closes the connection without replying.
+     * A scripted stand-in for a provider's servers, so a sign-in is checked from the wire: which
+     * requests were sent, and in what order. One answer per request in order; `None` reads the
+     * request and closes the connection without replying.
      */
     type Scripted = Option<(u16, serde_json::Value)>;
 
@@ -945,14 +957,13 @@ mod tests {
         ))
     }
 
-    fn mock_platform(start: impl FnOnce(&str) -> Scripted, polls: Vec<Scripted>) -> MockPlatform {
+    fn mock_platform(answers: Vec<Scripted>) -> MockPlatform {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
-        let start = start(&url);
         let requests = Arc::new(Mutex::new(Vec::new()));
         let seen = requests.clone();
         std::thread::spawn(move || {
-            let mut polls = polls.into_iter();
+            let mut answers = answers.into_iter();
             for stream in listener.incoming() {
                 let Ok(mut stream) = stream else { break };
                 let Some((path, body)) = read_http_request(&mut stream) else {
@@ -961,12 +972,7 @@ mod tests {
                 seen.lock()
                     .unwrap()
                     .push((path.clone(), body, Instant::now()));
-                let scripted = if path == "/api/oauth/device_authorization" {
-                    start.clone()
-                } else {
-                    polls.next().flatten()
-                };
-                if let Some((status, json)) = scripted {
+                if let Some((status, json)) = answers.next().flatten() {
                     let payload = json.to_string();
                     let _ = stream.write_all(
                         format!(
@@ -982,358 +988,9 @@ mod tests {
         MockPlatform { url, requests }
     }
 
-    fn grant(interval: u64, expires_in: u64) -> impl FnOnce(&str) -> Scripted {
-        move |platform| {
-            Some((
-                200,
-                serde_json::json!({
-                    "device_code": "device-code-for-tests",
-                    "user_code": "BCDF-GHJK",
-                    "verification_uri": format!("{platform}/activate"),
-                    "verification_uri_complete": format!("{platform}/activate?user_code=BCDF-GHJK"),
-                    "expires_in": expires_in,
-                    "interval": interval,
-                }),
-            ))
-        }
-    }
-
-    fn refusal(error: &str) -> Scripted {
-        Some((400, serde_json::json!({"error": error})))
-    }
-
-    fn issued(key: &str) -> Scripted {
-        Some((
-            200,
-            serde_json::json!({"access_token": key, "token_type": "bearer", "workload_name": "copilotkit-openbot-desktop"}),
-        ))
-    }
-
-    /// A flow of its own, off the global slot, so parallel tests cannot cancel one another.
-    fn unbiased_flow() -> Flow {
-        Flow {
-            id: random(),
-            root: std::env::temp_dir(),
-            canceled: AtomicBool::new(false),
-            pending: Mutex::new(None),
-        }
-    }
-
-    fn run_unbiased(platform: &MockPlatform) -> Result<String, String> {
-        let (pending, url, code) = begin_unbiased(&platform.url, "client-for-tests")?;
-        assert_eq!(code, "BCDF-GHJK");
-        assert_eq!(
-            url,
-            format!("{}/activate?user_code=BCDF-GHJK", platform.url)
-        );
-        let Pending::Unbiased {
-            platform: base,
-            client_id,
-            device_code,
-            interval,
-            expires,
-        } = pending
-        else {
-            panic!("the Unbiased AI start produced another provider's flow");
-        };
-        finish_unbiased(
-            &unbiased_flow(),
-            &base,
-            &client_id,
-            &device_code,
-            interval,
-            expires,
-        )
-    }
-
-    fn token_polls(platform: &MockPlatform) -> Vec<(String, Instant)> {
-        platform
-            .requests
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(path, _, _)| path == "/api/oauth/token")
-            .map(|(_, body, at)| (body.clone(), *at))
-            .collect()
-    }
-
-    fn form(body: &str) -> std::collections::HashMap<String, String> {
-        reqwest::Url::parse(&format!("http://form/?{body}"))
-            .unwrap()
-            .query_pairs()
-            .into_owned()
-            .collect()
-    }
-
-    #[test]
-    fn unbiased_polls_after_the_interval_and_sends_nothing_after_the_key() {
-        let platform = mock_platform(
-            grant(1, 900),
-            vec![refusal("authorization_pending"), issued("sk_pareto_test")],
-        );
-        let started = Instant::now();
-        assert_eq!(run_unbiased(&platform).unwrap(), "sk_pareto_test");
-        let polls = token_polls(&platform);
-        assert_eq!(polls.len(), 2);
-        assert!(
-            polls[0].1.duration_since(started) >= Duration::from_secs(1),
-            "polled before the interval had passed"
-        );
-        for (body, _) in &polls {
-            let fields = form(body);
-            assert_eq!(
-                fields.get("grant_type").map(String::as_str),
-                Some(UNBIASED_DEVICE_GRANT)
-            );
-            assert_eq!(
-                fields.get("device_code").map(String::as_str),
-                Some("device-code-for-tests")
-            );
-            assert_eq!(
-                fields.get("client_id").map(String::as_str),
-                Some("client-for-tests")
-            );
-        }
-        let start = form(&platform.requests.lock().unwrap()[0].1);
-        assert_eq!(
-            start.get("client_id").map(String::as_str),
-            Some("client-for-tests")
-        );
-        assert_eq!(
-            start.get("device_name").map(String::as_str),
-            Some("Desktop")
-        );
-        std::thread::sleep(Duration::from_millis(1500));
-        assert_eq!(
-            token_polls(&platform).len(),
-            2,
-            "something was sent after the key was issued"
-        );
-    }
-
-    #[test]
-    fn unbiased_slow_down_adds_five_seconds_for_the_rest_of_the_flow() {
-        let platform = mock_platform(
-            grant(1, 900),
-            vec![refusal("slow_down"), issued("sk_pareto_test")],
-        );
-        assert_eq!(run_unbiased(&platform).unwrap(), "sk_pareto_test");
-        let polls = token_polls(&platform);
-        assert_eq!(polls.len(), 2);
-        assert!(polls[1].1.duration_since(polls[0].1) >= Duration::from_secs(6));
-    }
-
-    /// The body the platform sends for Deny on the approval page, description included.
-    #[test]
-    fn unbiased_access_denied_is_terminal() {
-        let platform = mock_platform(
-            grant(1, 900),
-            vec![Some((
-                400,
-                serde_json::json!({
-                    "error": "access_denied",
-                    "error_description": "the user denied this authorization",
-                }),
-            ))],
-        );
-        let error = run_unbiased(&platform).unwrap_err();
-        assert_eq!(
-            error,
-            "Unbiased AI sign-in was not approved: the user denied this authorization."
-        );
-        std::thread::sleep(Duration::from_millis(1500));
-        assert_eq!(token_polls(&platform).len(), 1);
-    }
-
-    #[test]
-    fn unbiased_access_denied_says_why_when_the_platform_does() {
-        let platform = mock_platform(
-            grant(1, 900),
-            vec![Some((
-                400,
-                serde_json::json!({
-                    "error": "access_denied",
-                    "error_description": "this organization's access is not active; restart login",
-                }),
-            ))],
-        );
-        let error = run_unbiased(&platform).unwrap_err();
-        assert_eq!(
-            error,
-            "Unbiased AI sign-in was not approved: this organization's access is not active; restart login."
-        );
-        assert_eq!(token_polls(&platform).len(), 1);
-    }
-
-    #[test]
-    fn unbiased_temporarily_unavailable_while_polling_keeps_polling() {
-        let platform = mock_platform(
-            grant(1, 900),
-            vec![
-                Some((503, serde_json::json!({"error": "temporarily_unavailable"}))),
-                issued("sk_pareto_test"),
-            ],
-        );
-        assert_eq!(run_unbiased(&platform).unwrap(), "sk_pareto_test");
-        assert_eq!(token_polls(&platform).len(), 2);
-    }
-
-    /// Every error the platform sends that is not pending, slow_down or a hiccup ends the flow on
-    /// that poll: one more poll of a dead code would spin until expiry, and of a redeemed one
-    /// would revoke the key.
-    #[test]
-    fn unbiased_server_sent_terminal_errors_end_polling_at_once() {
-        std::thread::scope(|scope| {
-            for (status, error, expected) in [
-                (400, "expired_token", UNBIASED_EXPIRED),
-                (401, "invalid_client", UNBIASED_UNREGISTERED),
-                (
-                    400,
-                    "invalid_grant",
-                    "Unbiased AI sign-in failed (400): scripted. Sign in again.",
-                ),
-                (
-                    500,
-                    "server_error",
-                    "Unbiased AI sign-in failed (500): scripted. Sign in again.",
-                ),
-                (
-                    400,
-                    "unsupported_grant_type",
-                    "Unbiased AI sign-in failed (400): scripted. Sign in again.",
-                ),
-            ] {
-                scope.spawn(move || {
-                    let platform = mock_platform(
-                        grant(1, 900),
-                        vec![
-                            Some((
-                                status,
-                                serde_json::json!({"error": error, "error_description": "scripted"}),
-                            )),
-                            issued("sk_pareto_never"),
-                        ],
-                    );
-                    let failure = run_unbiased(&platform).unwrap_err();
-                    assert_eq!(failure, expected, "{error}");
-                    std::thread::sleep(Duration::from_millis(1500));
-                    assert_eq!(token_polls(&platform).len(), 1, "{error} was polled again");
-                });
-            }
-        });
-    }
-
-    #[test]
-    fn unbiased_expiry_ends_polling() {
-        let platform = mock_platform(grant(1, 1), vec![refusal("authorization_pending")]);
-        let error = run_unbiased(&platform).unwrap_err();
-        assert_eq!(error, UNBIASED_EXPIRED);
-        assert_eq!(token_polls(&platform).len(), 1);
-    }
-
-    #[test]
-    fn unbiased_transport_failure_is_terminal_and_never_retried() {
-        let platform = mock_platform(grant(1, 900), vec![None]);
-        let error = run_unbiased(&platform).unwrap_err();
-        assert!(error.contains("Lost the connection"), "{error}");
-        std::thread::sleep(Duration::from_millis(1500));
-        assert_eq!(token_polls(&platform).len(), 1);
-    }
-
-    #[test]
-    fn unbiased_unknown_client_at_start_sends_no_token_poll() {
-        let platform = mock_platform(
-            |_| Some((401, serde_json::json!({"error": "invalid_client"}))),
-            vec![issued("sk_pareto_never")],
-        );
-        let error = run_unbiased(&platform).unwrap_err();
-        assert_eq!(error, UNBIASED_UNREGISTERED);
-        assert!(token_polls(&platform).is_empty());
-    }
-
-    #[test]
-    fn unbiased_unreadable_success_is_not_retried() {
-        // The key was minted and is lost; a retry would revoke it, so the flow ends instead.
-        let platform = mock_platform(
-            grant(1, 900),
-            vec![Some((200, serde_json::json!({"token_type": "bearer"})))],
-        );
-        let error = run_unbiased(&platform).unwrap_err();
-        assert!(error.contains("incomplete"), "{error}");
-        std::thread::sleep(Duration::from_millis(1500));
-        assert_eq!(token_polls(&platform).len(), 1);
-    }
-
-    #[test]
-    fn unbiased_cancel_stops_the_wait() {
-        let platform = mock_platform(grant(5, 900), vec![issued("sk_pareto_never")]);
-        let (pending, _, _) = begin_unbiased(&platform.url, "client-for-tests").unwrap();
-        let Pending::Unbiased {
-            platform: base,
-            client_id,
-            device_code,
-            interval,
-            expires,
-        } = pending
-        else {
-            panic!("the Unbiased AI start produced another provider's flow");
-        };
-        let flow = Arc::new(unbiased_flow());
-        let canceller = flow.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(300));
-            canceller.canceled.store(true, Ordering::SeqCst);
-        });
-        let started = Instant::now();
-        let error =
-            finish_unbiased(&flow, &base, &client_id, &device_code, interval, expires).unwrap_err();
-        assert_eq!(error, "Sign-in was canceled.");
-        assert!(started.elapsed() < Duration::from_secs(3));
-        assert!(token_polls(&platform).is_empty());
-    }
-
     /// Held by every test that goes through the one active sign-in slot, which is process-wide:
     /// a `begin` in one test would cancel the flow another is finishing.
     static ACTIVE_SLOT: Mutex<()> = Mutex::new(());
-
-    /// The tests above call the start and poll halves directly. This one goes through the public
-    /// `begin` and `finish` pair the Tauri commands call, with the platform override pointed at
-    /// the mock: the slot bookkeeping, the embedded client id, and the override's trailing slash.
-    #[test]
-    fn unbiased_begin_and_finish_hand_back_the_key_and_clear_the_slot() {
-        let _slot = ACTIVE_SLOT.lock().unwrap_or_else(|e| e.into_inner());
-        let platform = mock_platform(grant(1, 900), vec![issued("sk_pareto_public")]);
-        std::env::remove_var("OPENBOT_UNBIASED_OAUTH_CLIENT_ID");
-        std::env::set_var(
-            "OPENBOT_UNBIASED_PLATFORM_URL",
-            format!("{}/", platform.url),
-        );
-        let authorization = begin(&std::env::temp_dir(), "unbiased").unwrap();
-        std::env::remove_var("OPENBOT_UNBIASED_PLATFORM_URL");
-        assert_eq!(authorization.user_code.as_deref(), Some("BCDF-GHJK"));
-        assert_eq!(
-            authorization.url,
-            format!("{}/activate?user_code=BCDF-GHJK", platform.url)
-        );
-        assert_eq!(
-            finish(&authorization.attempt_id).unwrap(),
-            Some("sk_pareto_public".to_string())
-        );
-        assert!(
-            active().lock().unwrap().is_none(),
-            "the finished sign-in stayed active"
-        );
-        assert!(
-            finish(&authorization.attempt_id).is_err(),
-            "a finished sign-in could be finished again"
-        );
-        let start = form(&platform.requests.lock().unwrap()[0].1);
-        assert_eq!(
-            start.get("client_id").map(String::as_str),
-            Some(UNBIASED_CLIENT)
-        );
-        assert_eq!(token_polls(&platform).len(), 1);
-    }
 
     #[test]
     fn callback_read_keeps_its_time_and_size_bounds() {
@@ -1395,7 +1052,10 @@ mod tests {
         let (sender, receiver) = std::sync::mpsc::channel();
         let worker = std::thread::spawn(move || {
             sender
-                .send(receive_callback(&mut stream, "expected"))
+                .send(
+                    read_callback_request(&mut stream, Duration::from_secs(2))
+                        .map_err(|error| error.to_string()),
+                )
                 .unwrap();
         });
         let early = receiver.recv_timeout(Duration::from_millis(100));
@@ -1409,12 +1069,23 @@ mod tests {
                 .recv_timeout(Duration::from_secs(3))
                 .unwrap()
                 .unwrap(),
-            Some("synthetic".into())
+            "GET /oauth/callback?state=expected&code=synthetic HTTP/1.1\r\n"
         );
-        let mut response = String::new();
-        browser.read_to_string(&mut response).unwrap();
-        assert!(response.starts_with("HTTP/1.1 200 OK\r\n"));
         worker.join().unwrap();
+    }
+
+    /// Gemini takes an API key only: asking to sign in to Google says so, in the words the window
+    /// shows, and never touches a sign-in to another provider that is still waiting.
+    #[test]
+    fn google_sign_in_is_refused_without_cancelling_another() {
+        let _slot = ACTIVE_SLOT.lock().unwrap_or_else(|e| e.into_inner());
+        let root = crate::test_support::temp_root("oauth-google-ended");
+        let waiting = reserve(&root);
+        let refused = begin(&root, "google").err();
+        assert_eq!(refused.as_deref(), Some(GOOGLE_SIGN_IN_ENDED));
+        assert!(check(&waiting).is_ok(), "the Google refusal cancelled it");
+        assert_eq!(active().lock().unwrap().as_ref().unwrap().id, waiting.id);
+        cancel(&waiting.id);
     }
 
     #[test]
@@ -1430,34 +1101,35 @@ mod tests {
     #[test]
     fn tokens_require_refresh_and_expiry() {
         let missing = serde_json::json!({"access_token":"synthetic", "expires_in":3600});
-        assert!(
-            credentials_from_tokens("xai", "client".into(), None, None, XAI_SCOPE, &missing)
-                .is_err()
-        );
+        assert!(credentials_from_tokens("xai", "client".into(), XAI_SCOPE, &missing).is_err());
         let complete = serde_json::json!({"access_token":"synthetic", "refresh_token":"synthetic-refresh", "expires_in":3600});
-        let saved =
-            credentials_from_tokens("xai", "client".into(), None, None, XAI_SCOPE, &complete)
-                .unwrap();
+        let saved = credentials_from_tokens("xai", "client".into(), XAI_SCOPE, &complete).unwrap();
         assert_eq!(saved.provider, "xai");
         assert!(saved.expires_at > 0);
         assert_ne!(saved.proxy_token, saved.access_token);
     }
     #[test]
+    fn xai_poll_waits_only_on_its_waiting_answers_and_says_any_other_in_openbots_words() {
+        let answer = |error: &str| xai_poll(&serde_json::json!({ "error": error }));
+        // xAI's real waiting answer, read live (400 authorization_pending).
+        assert_eq!(answer("authorization_pending"), XaiPoll::Wait);
+        assert_eq!(answer("slow_down"), XaiPoll::SlowDown);
+        // Anything else xAI ends it with: said in OpenBot's words, never xAI's or a status.
+        for error in ["unauthorized_client", "invalid_grant", "server_error"] {
+            assert_eq!(answer(error), XaiPoll::Stop(GROK_STOPPED), "{error}");
+        }
+        assert_eq!(
+            xai_poll(&serde_json::json!({ "error_description": "Account suspended" })),
+            XaiPoll::Stop(GROK_STOPPED)
+        );
+    }
+    #[test]
     fn xai_tokens_accept_documented_missing_expiry() {
         let tokens =
             serde_json::json!({"access_token":"synthetic", "refresh_token":"synthetic-refresh"});
-        assert!(
-            credentials_from_tokens("xai", "client".into(), None, None, XAI_SCOPE, &tokens).is_ok()
-        );
-        assert!(credentials_from_tokens(
-            "google",
-            "client".into(),
-            None,
-            Some("project".into()),
-            GOOGLE_SCOPE,
-            &tokens
-        )
-        .is_err());
+        assert!(credentials_from_tokens("xai", "client".into(), XAI_SCOPE, &tokens).is_ok());
+        // Only xAI documents leaving the expiry out; any other provider has to say it.
+        assert!(credentials_from_tokens("other", "client".into(), XAI_SCOPE, &tokens).is_err());
     }
     #[test]
     fn late_begin_cannot_cancel_newer_authorization() {
@@ -1501,12 +1173,327 @@ mod tests {
             crate::quiet::said(&output.stderr)
         );
     }
+    const CLOUDFLARE_ACCOUNT: &str = "0123456789abcdef0123456789abcdef";
+
+    fn cloudflare_session() -> Scripted {
+        Some((
+            200,
+            serde_json::json!({"access_token": "cf-access", "refresh_token": "cf-refresh", "expires_in": 3600, "token_type": "bearer"}),
+        ))
+    }
+
+    fn cloudflare_accounts(ids: &[&str]) -> Scripted {
+        let result: Vec<_> = ids
+            .iter()
+            .map(|id| serde_json::json!({"id": id, "name": "Synthetic"}))
+            .collect();
+        Some((200, serde_json::json!({"success": true, "result": result})))
+    }
+
+    /// Start a Cloudflare sign-in against a mock and come back to its callback as the browser would.
+    fn cloudflare_sign_in(
+        mock: &MockPlatform,
+        root: &Path,
+        callback: impl FnOnce(&str, &str) -> String,
+    ) -> Result<(), String> {
+        // Port 0: any free port, since the mock has no registered redirect to match.
+        let (pending, url) = begin_cloudflare(&mock.url, &mock.url, "client", &[0]).unwrap();
+        let url = reqwest::Url::parse(&url).unwrap();
+        let query: std::collections::HashMap<_, _> = url.query_pairs().into_owned().collect();
+        let request = callback(&query["redirect_uri"], &query["state"]);
+        let address = reqwest::Url::parse(&query["redirect_uri"]).unwrap();
+        let port = address.port().unwrap();
+        let browser = std::thread::spawn(move || {
+            let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            stream
+                .write_all(format!("GET {request} HTTP/1.1\r\nHost: localhost\r\n\r\n").as_bytes())
+                .unwrap();
+            let mut answer = String::new();
+            let _ = stream.read_to_string(&mut answer);
+        });
+        let flow = Flow {
+            id: random(),
+            root: root.to_owned(),
+            canceled: AtomicBool::new(false),
+            pending: Mutex::new(None),
+        };
+        let finished = finish_flow(&flow, pending);
+        browser.join().unwrap();
+        finished
+    }
+
+    #[test]
+    fn cloudflare_consent_address_asks_for_gateway_access_with_pkce() {
+        let (pending, url) =
+            begin_cloudflare(CLOUDFLARE_DASHBOARD, CLOUDFLARE_API, "client", &[0]).unwrap();
+        let url = reqwest::Url::parse(&url).unwrap();
+        assert_eq!(url.host_str(), Some("dash.cloudflare.com"));
+        assert_eq!(url.path(), "/oauth2/auth");
+        let query: std::collections::HashMap<_, _> = url.query_pairs().into_owned().collect();
+        assert_eq!(query["client_id"], "client");
+        assert_eq!(query["response_type"], "code");
+        assert_eq!(
+            query["scope"],
+            "offline_access aig.run account-settings.read"
+        );
+        assert_eq!(query["code_challenge_method"], "S256");
+        let Pending::Cloudflare {
+            verifier,
+            state,
+            redirect,
+            ..
+        } = pending
+        else {
+            panic!("not a Cloudflare sign-in");
+        };
+        assert_eq!(query["code_challenge"], pkce_challenge(&verifier));
+        assert_eq!(query["state"], state);
+        assert_eq!(query["redirect_uri"], redirect);
+        assert!(redirect.starts_with("http://127.0.0.1:"));
+        assert!(redirect.ends_with("/oauth/callback"));
+    }
+
+    /// Cloudflare matches the redirect exactly, so a taken port moves to the next registered one
+    /// rather than to any free one.
+    #[test]
+    fn cloudflare_uses_the_next_registered_port_when_one_is_taken() {
+        let held = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let taken = held.local_addr().unwrap().port();
+        // A port found free is free only until another test takes it, so a lost race picks again.
+        let (free, pending) = (0..20)
+            .find_map(|_| {
+                let free = {
+                    let probe = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+                    probe.local_addr().unwrap().port()
+                };
+                begin_cloudflare(
+                    CLOUDFLARE_DASHBOARD,
+                    CLOUDFLARE_API,
+                    "client",
+                    &[taken, free],
+                )
+                .ok()
+                .map(|(pending, _)| (free, pending))
+            })
+            .expect("no free port in twenty tries");
+        let Pending::Cloudflare { redirect, .. } = pending else {
+            panic!("not a Cloudflare sign-in");
+        };
+        assert_eq!(redirect, format!("http://127.0.0.1:{free}/oauth/callback"));
+        assert!(
+            begin_cloudflare(CLOUDFLARE_DASHBOARD, CLOUDFLARE_API, "client", &[taken])
+                .err()
+                .unwrap()
+                .contains("sign-in ports")
+        );
+    }
+
+    #[test]
+    fn cloudflare_sign_in_saves_a_renewable_session_for_the_chosen_account() {
+        let root = crate::test_support::temp_root("provider-oauth-cloudflare");
+        let mock = mock_platform(vec![
+            cloudflare_session(),
+            cloudflare_accounts(&[CLOUDFLARE_ACCOUNT]),
+        ]);
+        let finished = cloudflare_sign_in(&mock, &root, |_, state| {
+            format!("/oauth/callback?code=synthetic-code&state={state}")
+        });
+        assert_eq!(finished, Ok(()));
+        let saved = read(&root, "cloudflare").unwrap();
+        assert_eq!(saved.account_id.as_deref(), Some(CLOUDFLARE_ACCOUNT));
+        assert_eq!(saved.access_token, "cf-access");
+        assert_eq!(saved.refresh_token, "cf-refresh");
+        assert_eq!(saved.scope, CLOUDFLARE_SCOPE);
+        // The file names the account under the name the server reads.
+        let written: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(root.join(FILE)).unwrap()).unwrap();
+        assert_eq!(written["accountId"], CLOUDFLARE_ACCOUNT);
+        assert_eq!(written["provider"], "cloudflare");
+        let requests = mock.requests.lock().unwrap();
+        assert_eq!(requests[0].0, "/oauth2/token");
+        for part in [
+            "grant_type=authorization_code",
+            "client_id=client",
+            "code=synthetic-code",
+            "code_verifier=",
+            "redirect_uri=http%3A%2F%2F127.0.0.1%3A",
+        ] {
+            assert!(requests[0].1.contains(part), "token request lacks {part}");
+        }
+        assert!(!requests[0].1.contains("client_secret"));
+        assert_eq!(requests[1].0, "/accounts?per_page=50");
+        drop(requests);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Anything on the computer can touch the port before the browser comes back: a connection that
+    /// closes without a word, half a request, a request that is not the callback. None of them is
+    /// the answer, and none ends the sign-in.
+    #[test]
+    fn cloudflare_sign_in_outlasts_connections_that_are_not_the_callback() {
+        let root = crate::test_support::temp_root("provider-oauth-cloudflare-stray");
+        let mock = mock_platform(vec![
+            cloudflare_session(),
+            cloudflare_accounts(&[CLOUDFLARE_ACCOUNT]),
+        ]);
+        let finished = cloudflare_sign_in(&mock, &root, |redirect, state| {
+            let port = reqwest::Url::parse(redirect).unwrap().port().unwrap();
+            // Closed before a byte is sent.
+            drop(TcpStream::connect(("127.0.0.1", port)).unwrap());
+            // Half a request line, then gone.
+            let mut half = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            half.write_all(b"GET /oauth/call").unwrap();
+            drop(half);
+            // A whole request for something else.
+            let mut other = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            other
+                .write_all(b"GET /favicon.ico HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                .unwrap();
+            drop(other);
+            format!("/oauth/callback?code=synthetic-code&state={state}")
+        });
+        assert_eq!(finished, Ok(()));
+        assert_eq!(
+            read(&root, "cloudflare").unwrap().account_id.as_deref(),
+            Some(CLOUDFLARE_ACCOUNT)
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The error in the address bar is whatever the address bar holds: only a code's own characters
+    /// reach the person or a log.
+    #[test]
+    fn a_declined_sign_in_repeats_only_a_code() {
+        assert_eq!(
+            declined("Cloudflare", "server_error"),
+            "Cloudflare sign-in didn't finish (server_error). Sign in again."
+        );
+        assert_eq!(
+            declined("Cloudflare", "<script>alert(1)</script> token=abc"),
+            "Cloudflare sign-in didn't finish (scriptalert1scripttokenabc). Sign in again."
+        );
+        assert_eq!(
+            declined("Cloudflare", "!!!"),
+            "Cloudflare sign-in didn't finish. Sign in again."
+        );
+        assert_eq!(
+            declined("Cloudflare", &"x".repeat(200))
+                .matches('x')
+                .count(),
+            64
+        );
+    }
+
+    #[test]
+    fn cloudflare_sign_in_refuses_a_grant_it_cannot_bill_to_one_account() {
+        for (accounts, says) in [
+            (vec![], "didn't include an account"),
+            (
+                vec![CLOUDFLARE_ACCOUNT, "fedcba9876543210fedcba9876543210"],
+                "choose only the account",
+            ),
+            (vec!["../../other/path"], "cannot use"),
+        ] {
+            let root = crate::test_support::temp_root("provider-oauth-cloudflare-accounts");
+            let mock = mock_platform(vec![cloudflare_session(), cloudflare_accounts(&accounts)]);
+            let refused = cloudflare_sign_in(&mock, &root, |_, state| {
+                format!("/oauth/callback?code=synthetic-code&state={state}")
+            })
+            .unwrap_err();
+            assert!(refused.contains(says), "{refused}");
+            assert!(read(&root, "cloudflare").is_err());
+            let _ = std::fs::remove_dir_all(root);
+        }
+    }
+
+    /// No refresh token means the client lacks the grant, and a session that would end within the
+    /// hour is not saved as though it would last.
+    #[test]
+    fn cloudflare_sign_in_refuses_a_session_that_cannot_renew() {
+        let root = crate::test_support::temp_root("provider-oauth-cloudflare-no-refresh");
+        let mock = mock_platform(vec![Some((
+            200,
+            serde_json::json!({"access_token": "cf-access", "expires_in": 3600}),
+        ))]);
+        let refused = cloudflare_sign_in(&mock, &root, |_, state| {
+            format!("/oauth/callback?code=synthetic-code&state={state}")
+        })
+        .unwrap_err();
+        assert!(refused.contains("isn't set up correctly"), "{refused}");
+        assert_eq!(mock.requests.lock().unwrap().len(), 1);
+        assert!(read(&root, "cloudflare").is_err());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn cloudflare_sign_in_reports_a_declined_consent_and_asks_nothing_more() {
+        let root = crate::test_support::temp_root("provider-oauth-cloudflare-declined");
+        let mock = mock_platform(vec![]);
+        let refused = cloudflare_sign_in(&mock, &root, |_, state| {
+            format!("/oauth/callback?error=access_denied&state={state}")
+        })
+        .unwrap_err();
+        assert_eq!(
+            refused,
+            "You didn't approve the Cloudflare sign-in. Sign in again to use Cloudflare."
+        );
+        assert!(mock.requests.lock().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// RFC 9207: a callback that says who issued it has to say Cloudflare did.
+    #[test]
+    fn a_callback_naming_another_issuer_is_not_the_answer() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        for (issuer, accepted) in [
+            ("https%3A%2F%2Fevil.example", None),
+            (
+                "https%3A%2F%2Fdash.cloudflare.com",
+                Some("synthetic".to_string()),
+            ),
+        ] {
+            let mut browser = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            browser
+                .write_all(
+                    format!("GET /oauth/callback?state=expected&code=synthetic&iss={issuer} HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                        .as_bytes(),
+                )
+                .unwrap();
+            let (mut stream, _) = listener.accept().unwrap();
+            assert_eq!(
+                receive_callback(
+                    &mut stream,
+                    "expected",
+                    "Cloudflare",
+                    Some(CLOUDFLARE_DASHBOARD)
+                )
+                .unwrap(),
+                accepted
+            );
+        }
+    }
+
+    #[test]
+    fn cloudflare_account_ids_are_exactly_what_the_api_issues() {
+        assert!(is_cloudflare_account_id(CLOUDFLARE_ACCOUNT));
+        for id in [
+            "",
+            "0123456789abcdef",
+            "0123456789ABCDEF0123456789ABCDEF",
+            "0123456789abcdef0123456789abcdeg",
+            "0123456789abcdef0123456789abcde/",
+            "0123456789abcdef0123456789abcdef0",
+        ] {
+            assert!(!is_cloudflare_account_id(id), "accepted {id}");
+        }
+    }
+
     #[test]
     fn persisted_credentials_remain_provider_bound() {
         let root = crate::test_support::temp_root("provider-oauth");
         let tokens = serde_json::json!({"access_token":"synthetic", "refresh_token":"synthetic-refresh", "expires_in":3600});
-        let saved = credentials_from_tokens("xai", "client".into(), None, None, XAI_SCOPE, &tokens)
-            .unwrap();
+        let saved = credentials_from_tokens("xai", "client".into(), XAI_SCOPE, &tokens).unwrap();
         write(&root, &saved, || Ok(())).unwrap();
         assert_eq!(read(&root, "xai").unwrap().session_id, saved.session_id);
         assert!(read(&root, "google").is_err());
@@ -1515,7 +1502,7 @@ mod tests {
     }
     /// How long a lock owner has to say it holds the lock, or to exit. Every owner answers by
     /// itself: the Bun helper is stopped after 60 seconds (`WINDOWS_LOCK_HELPER_ANSWER_MS` in
-    /// server/src/provider-oauth-lock.ts) and the native lock gives up after 5 seconds of waiting.
+    /// the server) and the native lock gives up after 5 seconds of waiting.
     /// This outlasts both, so a failure is the owner's own answer. A shorter wait gave up first
     /// while Windows PowerShell was still starting on a busy runner.
     const LOCK_OWNER_ANSWER: Duration = Duration::from_secs(90);
@@ -1699,12 +1686,10 @@ mod tests {
     fn credential_replacement_waits_for_existing_rotation_owner() {
         let root = crate::test_support::temp_root("provider-oauth-replacement");
         let tokens = serde_json::json!({"access_token":"synthetic", "refresh_token":"synthetic-refresh", "expires_in":3600});
-        let old = credentials_from_tokens("xai", "client".into(), None, None, XAI_SCOPE, &tokens)
-            .unwrap();
+        let old = credentials_from_tokens("xai", "client".into(), XAI_SCOPE, &tokens).unwrap();
         write(&root, &old, || Ok(())).unwrap();
         let lock = credential_lock::acquire(&root.join(FILE)).unwrap();
-        let new = credentials_from_tokens("xai", "client".into(), None, None, XAI_SCOPE, &tokens)
-            .unwrap();
+        let new = credentials_from_tokens("xai", "client".into(), XAI_SCOPE, &tokens).unwrap();
         let newer_session = new.session_id.clone();
         let other_root = root.clone();
         let (send, receive) = std::sync::mpsc::channel();
@@ -1739,8 +1724,7 @@ mod tests {
             .unwrap();
         }
         let tokens = serde_json::json!({"access_token":"synthetic", "refresh_token":"synthetic-refresh", "expires_in":3600});
-        let saved = credentials_from_tokens("xai", "client".into(), None, None, XAI_SCOPE, &tokens)
-            .unwrap();
+        let saved = credentials_from_tokens("xai", "client".into(), XAI_SCOPE, &tokens).unwrap();
         let result = write(&root, &saved, || Ok(()));
         assert!(
             result.is_ok(),
@@ -1754,8 +1738,7 @@ mod tests {
     fn canceled_sign_in_cannot_replace_current_credentials() {
         let root = crate::test_support::temp_root("provider-oauth-canceled");
         let tokens = serde_json::json!({"access_token":"synthetic", "refresh_token":"synthetic-refresh", "expires_in":3600});
-        let saved = credentials_from_tokens("xai", "client".into(), None, None, XAI_SCOPE, &tokens)
-            .unwrap();
+        let saved = credentials_from_tokens("xai", "client".into(), XAI_SCOPE, &tokens).unwrap();
         write(&root, &saved, || Ok(())).unwrap();
         let mut replacement = saved.clone();
         replacement.session_id = "canceled".into();

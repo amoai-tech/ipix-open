@@ -16,6 +16,10 @@ import { approvalInboxResponse } from "./approvals-api";
 import { botGrantsResponse } from "./bot-grants-api";
 import { answerTeamBots, teamBotOf } from "./bots-api";
 import {
+  installDesktopShell,
+  removeDesktopShell,
+} from "./desktop-shell.fixture";
+import {
   MEMORY,
   memoryContract,
   memorySourceBody,
@@ -182,8 +186,10 @@ test("the owner sees Sharing, and each row opens its own page", async () => {
   expect(view.getByText("Setup").closest("a")?.getAttribute("href")).toBe(
     "/bots/expenses/setup",
   );
-  // Public and unpublished: everyone can already use it.
-  expect(await view.findByText("Everyone (public)")).toBeTruthy();
+  // Public and unpublished: everyone in the organization can already use it.
+  expect(
+    await view.findByText("Everyone in the organization (public)"),
+  ).toBeTruthy();
 });
 
 test("someone who neither owns the Bot nor administers the deployment does not see Sharing", async () => {
@@ -193,7 +199,7 @@ test("someone who neither owns the Bot nor administers the deployment does not s
   expect(view.queryByText("Sharing")).toBeNull();
 });
 
-test("the personal edition shows Routines, Skills, Apps, Computer, Approvals, Setup and Agents, in that order", async () => {
+test("the personal edition shows Routines, Skills, Apps, Computer, Approvals and Setup, in that order", async () => {
   serving("admin");
   const served = global.fetch;
   global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
@@ -208,6 +214,7 @@ test("the personal edition shows Routines, Skills, Apps, Computer, Approvals, Se
     ...view.container.querySelectorAll('[data-slot="item-title"]'),
   ].map((title) => title.textContent);
   // Nothing else: no Memory (not offered), no Sharing (nobody to share with), no Reaching you.
+  // No Proactivity: it is a tab of the Bot's page (bot-proactivity-tab.test.tsx).
   expect(titles).toEqual([
     "Routines",
     "Skills",
@@ -215,7 +222,6 @@ test("the personal edition shows Routines, Skills, Apps, Computer, Approvals, Se
     "Computer",
     "Approvals",
     "Setup",
-    "Agents",
   ]);
   expect(view.container.querySelector('a[href$="/memory"]')).toBeNull();
 });
@@ -235,10 +241,37 @@ test("the team edition keeps the order, with Memory, then Sharing and Reaching y
     "Apps",
     "Approvals",
     "Setup",
-    "Agents",
     "Sharing",
     "Reaching you",
   ]);
+});
+
+test("where OpenBot lists a Bot's sign-ins, a member sees Computer, with how many sites it is signed in to", async () => {
+  serving("user");
+  const served = global.fetch;
+  global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input), "http://openbot.invalid").pathname;
+    if (path === DEPLOYMENT_PATH)
+      return Response.json({ edition: "team", botBrowserSignIns: true });
+    if (
+      path ===
+      "/api/v2/organizations/default/computers/expenses/browser/sign-ins"
+    )
+      return Response.json({
+        signIns: [
+          {
+            site: "https://app-na2.hubspot.com",
+            signedInAt: "2026-12-08T16:20:00Z",
+          },
+          { site: "https://www.notion.so", signedInAt: "2026-12-01T09:00:00Z" },
+        ],
+      });
+    return served(input, init);
+  }) as unknown as typeof fetch;
+  const view = draw({ ...BOT, mine: false, canManage: false });
+  const computer = (await view.findByText("Computer")).closest("a");
+  expect(computer?.getAttribute("href")).toBe("/bots/expenses/computer");
+  expect(await view.findByText("2 sites signed in")).toBeTruthy();
 });
 
 test("an administrator sees Sharing on somebody else's Bot", async () => {
@@ -254,7 +287,7 @@ test("someone a Bot was published to sees Sharing, where its link is", async () 
   expect(await view.findByText("Everyone in the organization")).toBeTruthy();
 });
 
-test("the rows for routines, reach, memory, approvals and agents say what this Bot has and open their pages", async () => {
+test("the rows for routines, reach, memory and approvals say what this Bot has and open their pages", async () => {
   serving("user");
   const view = draw(BOT);
   const row = async (title: string, summary: string, path: string) => {
@@ -267,19 +300,20 @@ test("the rows for routines, reach, memory, approvals and agents say what this B
   await row("Reaching you", "Slack", "reach");
   await row("Memory", "1 source", "memory");
   await row("Approvals", "1 rule", "approvals");
-  await row("Agents", "Does the work itself on OpenBot", "agents");
+  expect(view.queryByText("Proactivity")).toBeNull();
 });
 
 /*
- * Task threads are hidden for now (`TASK_THREADS_OFFERED`), and OpenBot runs every Bot as one that
- * does the work itself, so a Bot set to hand work out says what it does now.
+ * A person has Bots, and nothing called an agent: a Bot's page has no Agents row, and its old Agents
+ * address leads back to the Bot (agents-addresses.test.ts).
  */
-test("a Bot set to hand work to agents has the Agents row of a Bot that does the work itself", async () => {
+test("a Bot's page has no Agents row, whatever the Bot is set to", async () => {
   delegationMode = "orchestrate";
   serving("user");
   const view = draw(BOT);
-  expect(await view.findByText("Does the work itself on OpenBot")).toBeTruthy();
-  expect(view.queryByText(/Hands work to/)).toBeNull();
+  expect(await view.findByText("Setup")).toBeTruthy();
+  expect(view.queryByText("Agents")).toBeNull();
+  expect(view.container.querySelector('a[href$="/agents"]')).toBeNull();
 });
 
 /** The personal starter on the harness picked at setup, as OpenBot Desktop on Windows starts it. */
@@ -305,6 +339,61 @@ test("the personal edition's Setup row names the Bot's framework, not the harnes
   const view = draw(ON_HARNESS);
   expect(await view.findByText("Runs on LangChain")).toBeTruthy();
   expect(view.queryByText("agent-harness:4206")).toBeNull();
+});
+
+/**
+ * OpenBot Desktop, and what the server says of folders on this computer: `desktop` is whether OpenBot
+ * Desktop runs this OpenBot, the one place a Bot is given folders.
+ */
+function inDesktop(desktop: boolean) {
+  installDesktopShell();
+  const served = global.fetch;
+  global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).endsWith("/people/me/host-access")
+      ? Response.json({
+          connected: desktop,
+          desktop,
+          grants: [],
+          pending: [],
+        })
+      : served(input, init)) as unknown as typeof fetch;
+}
+
+/*
+ * FOUND IN DOGFOODING (8 Dec 2026): in OpenBot Desktop connected to OpenBot Cloud, the row read
+ * "Folders on this computer, and its browser", and its page had no folders, because only an OpenBot
+ * that Desktop runs on the computer can reach it. Connected, the rows are the web's.
+ */
+test("in OpenBot Desktop connected to a server, a Bot's page offers no folders on this computer", async () => {
+  serving("user");
+  inDesktop(false);
+  try {
+    const view = draw(BOT);
+    expect(await view.findByText("Reaching you")).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      view.queryByText("Folders on this computer, and its browser"),
+    ).toBeNull();
+    expect(view.container.querySelector('a[href$="/computer"]')).toBeNull();
+  } finally {
+    removeDesktopShell();
+  }
+});
+
+test("in OpenBot Desktop running OpenBot on this computer, a Bot's page offers its folders", async () => {
+  serving("user");
+  inDesktop(true);
+  try {
+    const view = draw(BOT);
+    expect(
+      await view.findByText("Folders on this computer, and its browser"),
+    ).toBeTruthy();
+    expect(view.getByText("Computer").closest("a")?.getAttribute("href")).toBe(
+      "/bots/expenses/computer",
+    );
+  } finally {
+    removeDesktopShell();
+  }
 });
 
 test("a team deployment's Setup row still shows the address", async () => {

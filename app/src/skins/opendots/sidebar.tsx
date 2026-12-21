@@ -1,16 +1,3 @@
-import {
-  IconBook,
-  IconClockHour3,
-  IconDots,
-  IconLogout,
-  IconMessageCircle,
-  IconPin,
-  IconPinnedOff,
-  IconPlus,
-  IconSearch,
-  IconTrash,
-  IconX,
-} from "@tabler/icons-react";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useRef, useState } from "react";
@@ -22,9 +9,28 @@ import {
 } from "@/components/app-sidebar/app-sidebar";
 import { ChannelPagination } from "@/components/app-sidebar/channel-pagination";
 import { DeleteConversationDialog } from "@/components/channels/delete-conversation-dialog";
+import { MoveConversationDialog } from "@/components/channels/move-conversation-dialog";
 import { BrandName } from "@/components/edition/brand-name";
 import { NavigationTarget } from "@/components/edition/team-features-dialog";
+import {
+  IconArrowsExchange,
+  IconBook,
+  IconClockHour3,
+  IconDots,
+  IconLogout,
+  IconMessageCircle,
+  IconPin,
+  IconPinnedOff,
+  IconPlus,
+  IconSearch,
+  IconTrash,
+  IconX,
+} from "@/components/icons";
 import { OpenBotVersion } from "@/components/layout/openbot-version";
+import {
+  COMMAND_MENU_KEYS,
+  openCommandMenu,
+} from "@/components/navigation/command-menu";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -32,25 +38,36 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
 import { groupRoster } from "@/lib/agents/roster";
-import { signOutMutationOptions } from "@/lib/auth/mutations";
+import {
+  openSignedOutPage,
+  signOutMutationOptions,
+} from "@/lib/auth/mutations";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { useSignOutOffered } from "@/lib/auth/sign-out-offered";
+import { orderBots } from "@/lib/bots/order";
+import { opensAsGroup } from "@/lib/channels/kind";
 import { conversationTitle, untitledLine } from "@/lib/channels/label";
+import { mayMoveConversation } from "@/lib/channels/move";
 import { setChannelPinnedMutationOptions } from "@/lib/channels/mutations";
 import {
   type ChannelSummary,
   channelListQueryOptions,
 } from "@/lib/channels/queries";
-import { useOffersMemory } from "@/lib/deployment/queries";
-import { appConfig } from "@/lib/generated/application-config";
-import { memoriesQueryOptions } from "@/lib/memory";
 import {
-  COMMAND_MENU_KEYS,
-  openCommandMenu,
-} from "@/components/navigation/command-menu";
+  useChangesConversationBots,
+  useOffersMemory,
+} from "@/lib/deployment/queries";
+import { appConfig } from "@/lib/generated/application-config";
+import {
+  type Failure,
+  failureSaid,
+  isHeld,
+  loadFailure,
+} from "@/lib/load-failure";
+import { memoriesQueryOptions } from "@/lib/memory";
 import { isNavigationLink, useNavigationItems } from "@/lib/navigation";
 import { routinesQueryOptions } from "@/lib/routines/queries";
 import { cn } from "@/lib/utils";
@@ -150,7 +167,11 @@ export function latestChannelWith(
   let latest: ChannelSummary | undefined;
   let latestAt = "";
   for (const channel of channels ?? []) {
-    if (channel.agentIds.length !== 1 || channel.agentIds[0] !== agentId)
+    if (
+      opensAsGroup(channel) ||
+      channel.agentIds.length !== 1 ||
+      channel.agentIds[0] !== agentId
+    )
       continue;
     const at = channel.lastMessageAt ?? channel.createdAt;
     if (at > latestAt) {
@@ -161,10 +182,18 @@ export function latestChannelWith(
   return latest;
 }
 
-/** The Bots a person can talk to, pinned and assigned first, then their own, then shared ones. */
+/**
+ * The Bots a person can talk to, pinned and assigned first, then their own, then shared ones, each
+ * part newest made or talked to first (`orderBots`), so a Bot just made heads their own.
+ */
 export function dotOrder(agents: readonly AgentProfile[]): AgentProfile[] {
-  const roster = groupRoster(agents);
-  return [...roster.pinned, ...roster.yours, ...roster.shared];
+  const roster = groupRoster(orderBots(agents));
+  return [
+    ...roster.pinned,
+    ...roster.yours,
+    ...roster.shared,
+    ...roster.included,
+  ];
 }
 
 function BotsSection({
@@ -200,7 +229,10 @@ function BotsSection({
       </NavLabel>
       {agents.isPending ? null : agents.error ? (
         <p className="px-3.5 py-1.5 text-[12px] text-destructive" role="alert">
-          Couldn't load your Bots. Try again in a moment.
+          {loadFailure(
+            agents.error,
+            "Couldn't load your Bots. Try again in a moment.",
+          )}
         </p>
       ) : dots.length === 0 ? (
         <p className="px-3.5 py-1.5 text-[12px] leading-relaxed text-(--opendots-faint)">
@@ -294,13 +326,20 @@ function ThreadRow({
   const navigate = useNavigate();
   const setPinned = useMutation(setChannelPinnedMutationOptions(queryClient));
   const [confirming, setConfirming] = useState(false);
-  const [pinProblem, setPinProblem] = useState<string | null>(null);
+  const [moving, setMoving] = useState(false);
+  const movable = mayMoveConversation({
+    offered: useChangesConversationBots(),
+    botCount: channel.agentIds.length,
+    startedByYou: channel.canRename,
+    task: channel.task,
+  });
+  const botId = channel.agentIds[0];
+  const [pinProblem, setPinProblem] = useState<Failure | null>(null);
   const unread = isUnread(channel, open ? channel.id : undefined);
   const title = channel.summary || untitledLine(channel) || channel.name;
-  const link: LinkProps =
-    channel.agentIds.length > 1
-      ? { to: "/group/$channelId", params: { channelId: channel.id } }
-      : { to: "/channel/$channelId", params: { channelId: channel.id } };
+  const link: LinkProps = opensAsGroup(channel)
+    ? { to: "/group/$channelId", params: { channelId: channel.id } }
+    : { to: "/channel/$channelId", params: { channelId: channel.id } };
   return (
     <>
       <ContextMenu>
@@ -332,7 +371,7 @@ function ThreadRow({
             {unread ? (
               <span
                 aria-label="Unread"
-                className="size-1.5 shrink-0 rounded-full bg-(--opendots-teal)"
+                className="size-1.5 shrink-0 rounded-full bg-(--opendots-accent)"
                 role="img"
               />
             ) : null}
@@ -344,13 +383,19 @@ function ThreadRow({
               setPinProblem(null);
               setPinned.mutate(
                 { channelId: channel.id, pinned: !channel.pinned },
-                { onError: (thrown) => setPinProblem(thrown.message) },
+                { onError: (thrown) => setPinProblem(thrown) },
               );
             }}
           >
             {channel.pinned ? <IconPinnedOff /> : <IconPin />}
             {channel.pinned ? "Unpin conversation" : "Pin conversation"}
           </ContextMenuItem>
+          {movable && botId ? (
+            <ContextMenuItem onClick={() => setMoving(true)}>
+              <IconArrowsExchange />
+              Move to…
+            </ContextMenuItem>
+          ) : null}
           <ContextMenuItem
             onClick={() => setConfirming(true)}
             variant="destructive"
@@ -362,8 +407,17 @@ function ThreadRow({
       </ContextMenu>
       {pinProblem ? (
         <p className="px-3 pb-1 text-[11px] text-destructive" role="alert">
-          {pinProblem}
+          {failureSaid(pinProblem)}
         </p>
+      ) : null}
+      {movable && botId ? (
+        <MoveConversationDialog
+          botId={botId}
+          busy={channel.busy === true}
+          channelId={channel.id}
+          onOpenChange={setMoving}
+          open={moving}
+        />
       ) : null}
       <DeleteConversationDialog
         channelId={channel.id}
@@ -427,10 +481,10 @@ function RecentChats({
       </NavLabel>
       {searching ? (
         <div className="mb-2 px-1">
-          <Input
+          <SearchInput
             aria-label="Search conversations"
             autoFocus
-            className="h-8 rounded-[9px] bg-background text-[13px]"
+            className="h-8 rounded-[9px] bg-background [&>input]:h-full max-md:[&>input]:text-[13px]"
             onChange={(event) => setSearch(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Escape") closeSearch();
@@ -445,9 +499,20 @@ function RecentChats({
         ref={scrollRoot}
       >
         {channels.isPending ? null : channels.error ? (
-          <p className="px-3.5 py-1.5 text-[12px] text-(--opendots-error-ink)">
-            Couldn't load your conversations. Try again in a moment.
-          </p>
+          /*
+           * OpenBot holding off (a move, a brief outage) is said once in the sidebar: the Bots
+           * section above already says it when its own read is held too.
+           */
+          !agents.isPending &&
+          isHeld(agents.error) &&
+          isHeld(channels.error) ? null : (
+            <p className="px-3.5 py-1.5 text-[12px] text-(--opendots-error-ink)">
+              {loadFailure(
+                channels.error,
+                "Couldn't load your conversations. Try again in a moment.",
+              )}
+            </p>
+          )
         ) : visible.length === 0 ? (
           <p className="px-3.5 py-1.5 text-[12px] leading-relaxed text-(--opendots-faint)">
             {search.trim()
@@ -506,7 +571,7 @@ function WorkspaceLinks({
   // No Memories row where memory isn't offered (see `offersMemory`).
   const memory = useOffersMemory();
   const memories = useQuery({ ...memoriesQueryOptions(), enabled: memory });
-  // OpenDots keeps these rows in the chrome's olive ink; the row you are on only gains the tint.
+  // OpenDots keeps these rows in the sidebar's ink; the row you are on only gains the tint.
   const row = (section: string) =>
     cn(
       navItem,
@@ -628,8 +693,8 @@ function UserRow() {
           disabled={signOut.isPending}
           label="Sign out"
           onClick={async () => {
-            await signOut.mutateAsync();
-            await navigate({ to: "/sign" });
+            const { leaving } = await signOut.mutateAsync();
+            if (!leaving) await openSignedOutPage(navigate);
           }}
         >
           <IconLogout />

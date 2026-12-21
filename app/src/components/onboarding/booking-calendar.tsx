@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  type AppBusinessPlace,
   BOOKING_CALENDAR_ORIGIN,
   type BookingCalendarColors,
   bookingCalendarSrc,
@@ -41,13 +42,22 @@ function tokenHex(token: string): string | undefined {
     .join("");
 }
 
+/**
+ * The calendar's colours, or undefined for Calendly's own. A failed read is the same as none: WebKit
+ * throws `InvalidStateError` from `getImageData` when it can't read the pixel back (low on memory,
+ * say), and this runs as the calendar is first drawn, where a throw took the whole page down.
+ */
 function appColors(): BookingCalendarColors | undefined {
-  const background = tokenHex("--card");
-  const text = tokenHex("--card-foreground");
-  const primary = tokenHex("--primary");
-  return background && text && primary
-    ? { background, text, primary }
-    : undefined;
+  try {
+    const background = tokenHex("--card");
+    const text = tokenHex("--card-foreground");
+    const primary = tokenHex("--primary");
+    return background && text && primary
+      ? { background, text, primary }
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** What Calendly posts to the window it is embedded in: `{ event: "calendly.…", payload }`. */
@@ -68,22 +78,29 @@ type CalendlyMessage = {
  * counts as there only once Calendly, from its own origin and this frame, says so. Until then a
  * spinner stands in its place. Offline, an `error` from the frame, or no word from it in
  * {@link BOOKING_CALENDAR_TIMEOUT_MS} on screen, and `onFailed` hands back to the plain button. A
- * booking made in it calls `onBooked`. Its height follows what it reports, so it never scrolls
- * inside the step.
+ * booking made in it calls `onBooked`. Inline embeds use the reported height. In the desktop
+ * onboarding pane, the frame fills the space available and Calendly owns the scrolling.
+ *
+ * IT SAYS WHERE IT WAS OPENED FROM. `place` is the screen that put it in front of the person, and
+ * its address carries it as `utm_content`, which Calendly keeps on the booking.
  *
  * Links in it that leave Calendly are the Desktop window's business: it opens them in the
  * person's browser. A browser opens them in a new tab.
  */
 export function BookingCalendar({
+  place,
   onFailed,
   onBooked,
+  fitDesktopPane = false,
 }: {
+  place: AppBusinessPlace;
   onFailed: () => void;
   onBooked: () => void;
+  fitDesktopPane?: boolean;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [src] = useState(() =>
-    bookingCalendarSrc(window.location.host, appColors()),
+    bookingCalendarSrc(window.location.host, place, appColors()),
   );
   const [ready, setReady] = useState(false);
   const [height, setHeight] = useState(DEFAULT_HEIGHT);
@@ -157,17 +174,27 @@ export function BookingCalendar({
   }, []);
 
   return (
-    <div className="flex w-full min-w-0 justify-center">
+    <div
+      className={cn(
+        "flex w-full min-w-0 justify-center",
+        fitDesktopPane && "lg:min-h-0 lg:flex-1",
+      )}
+    >
       <div
-        className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-card"
+        className={cn(
+          "relative w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-card",
+          fitDesktopPane && "lg:flex lg:flex-col",
+        )}
         data-booking-calendar=""
         data-ready={ready ? "" : undefined}
       >
         <iframe
           className={cn(
             "block w-full border-0 transition-opacity motion-reduce:transition-none",
+            fitDesktopPane && "lg:min-h-0 lg:flex-1",
             ready ? "opacity-100" : "opacity-0",
           )}
+          height={height}
           ref={frame}
           referrerPolicy="strict-origin-when-cross-origin"
           // Everything a booking needs, and nothing that lets the frame move this window.
@@ -178,7 +205,7 @@ export function BookingCalendar({
            * whose scheme differs from its element's is painted on an opaque white canvas: in the
            * dark theme its last two pixels, below its content, showed as a white line.
            */
-          style={{ colorScheme: "light", height }}
+          style={{ colorScheme: "light" }}
           title="Booking calendar"
         />
         {ready ? null : (

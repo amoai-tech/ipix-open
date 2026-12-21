@@ -10,7 +10,7 @@ import type { OrganizationSettingValuesModelAllowlist } from "./organizationSett
  */
 export interface OrganizationSettingValues {
   readonly context?: OrganizationSettingsContext;
-  /** Whether people must sign in through the company's identity provider. It applies to signing in to the whole OpenBot, so it is set only in the organization `default`. The administrators the deployment's configuration names keep social sign-in as their way in. */
+  /** Whether people must sign in through the company's identity provider. Where this OpenBot may keep more than one organization, it holds this organization's members. Where it keeps only one, it holds everybody, and is set only in that organization. The administrators the deployment's configuration names keep social sign-in as their way in. */
   ssoRequired?: boolean;
   /** Whether what Bots do on their computers is recorded, to read in computer actions. */
   actionRecording?: boolean;
@@ -25,11 +25,14 @@ export interface OrganizationSettingValues {
   /** Whether people may open the skills learned from their recordings to every Bot. */
   skillSharing?: boolean;
   /**
-   * How many check-ins each Bot may run for one person in a day.
+   * Looks per person per day: how many times, over any 24 hours, each person's Chief of Staff, and each Bot on its own schedule, may look for them. A Chief of Staff's round counts once, with every Bot that looks on its schedule. Run now has as many again, so it never uses a scheduled look.
    * @minimum 1
    * @maximum 1440
    */
   proactiveDailyRuns?: number;
-  /** Whether people may pick the model a built-in Bot answers on, per conversation. */
+  /**
+   * Deprecated, and it changes nothing: people can always pick the model a built-in Bot answers on, per conversation. A value sent is saved and read back, and has no effect. To limit which models people may pick, set modelAllowlist (or a team's models, replaceTeamModels) instead.
+   * @deprecated
+   */
   modelSelection?: boolean;
 }

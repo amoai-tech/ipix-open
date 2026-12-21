@@ -1,0 +1,4280 @@
+{
+  "scope": "legacy catalog metadata only; candidate mapping, not approved executable DDL",
+  "legacyCommit": "13bf2af385ebbe68a78c652daf5cffa3db95df24",
+  "targetBase": "7e80e73fb877934255d6906f7b9e32947739fb4a",
+  "tables": [
+    {
+      "object": "public.brands",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "type": "uuid",
+          "column": "id",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "type": "uuid",
+          "column": "user_id",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "name",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "brand_url",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "jsonb",
+          "column": "ai_profile",
+          "default": "'{}'::jsonb",
+          "not_null": true
+        },
+        {
+          "type": "numeric(3,2)",
+          "column": "creative_temperature_default",
+          "default": "0.50",
+          "not_null": true
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "created_at",
+          "default": "now()",
+          "not_null": true
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "updated_at",
+          "default": "now()",
+          "not_null": true
+        },
+        {
+          "type": "brand_intake_status",
+          "column": "intake_status",
+          "default": "'brand_created'::brand_intake_status",
+          "not_null": true
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "approved_profile_at",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "uuid",
+          "column": "org_id",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "instagram_handle",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "vector(768)",
+          "column": "embedding",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "jsonb",
+          "column": "ai_profile_draft",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "uuid",
+          "column": "analysis_lock_token",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "analysis_locked_at",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "uuid",
+          "column": "approved_by",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "integer",
+          "column": "approved_profile_version",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "approved_draft_hash",
+          "default": null,
+          "not_null": false
+        }
+      ],
+      "constraints": [
+        {
+          "name": "brands_approved_by_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (approved_by) REFERENCES auth.users(id) ON DELETE SET NULL"
+        },
+        {
+          "name": "brands_creative_temperature_default_check",
+          "type": "c",
+          "definition": "CHECK (((creative_temperature_default >= (0)::numeric) AND (creative_temperature_default <= (1)::numeric)))"
+        },
+        {
+          "name": "brands_org_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE RESTRICT"
+        },
+        {
+          "name": "brands_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id)"
+        },
+        {
+          "name": "brands_user_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX brands_pkey ON public.brands USING btree (id)",
+        "CREATE INDEX brands_user_id_idx ON public.brands USING btree (user_id)",
+        "CREATE INDEX brands_org_id_idx ON public.brands USING btree (org_id)",
+        "CREATE INDEX brands_instagram_handle_idx ON public.brands USING btree (instagram_handle) WHERE (instagram_handle IS NOT NULL)",
+        "CREATE INDEX brands_intake_status_idx ON public.brands USING btree (intake_status)",
+        "CREATE INDEX brands_embedding_idx ON public.brands USING hnsw (embedding vector_cosine_ops)"
+      ],
+      "triggers": [
+        {
+          "name": "block_brand_org_change",
+          "definition": "CREATE TRIGGER block_brand_org_change BEFORE UPDATE ON public.brands FOR EACH ROW EXECUTE FUNCTION block_brand_org_change()",
+          "tgenabled": "O"
+        },
+        {
+          "name": "brands_set_updated_at",
+          "definition": "CREATE TRIGGER brands_set_updated_at BEFORE UPDATE ON public.brands FOR EACH ROW EXECUTE FUNCTION set_updated_at()",
+          "tgenabled": "O"
+        },
+        {
+          "name": "brands_stamp_analysis_locked_at",
+          "definition": "CREATE TRIGGER brands_stamp_analysis_locked_at BEFORE UPDATE ON public.brands FOR EACH ROW WHEN (((new.analysis_lock_token IS DISTINCT FROM old.analysis_lock_token) AND (new.analysis_lock_token IS NOT NULL))) EXECUTE FUNCTION stamp_analysis_locked_at()",
+          "tgenabled": "O"
+        }
+      ],
+      "policies": [
+        {
+          "cmd": "DELETE",
+          "name": "brands_delete_org",
+          "qual": "(((org_id IS NULL) AND (user_id = ( SELECT auth.uid() AS uid))) OR ((org_id IS NOT NULL) AND is_org_owner(org_id)))",
+          "check": null,
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        },
+        {
+          "cmd": "INSERT",
+          "name": "brands_insert_org",
+          "qual": null,
+          "check": "((org_id IS NOT NULL) AND is_org_editor_or_above(org_id) AND (user_id = ( SELECT auth.uid() AS uid)))",
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        },
+        {
+          "cmd": "SELECT",
+          "name": "brands_select_org",
+          "qual": "(((org_id IS NULL) AND (user_id = ( SELECT auth.uid() AS uid))) OR ((org_id IS NOT NULL) AND is_org_member(org_id)))",
+          "check": null,
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        },
+        {
+          "cmd": "UPDATE",
+          "name": "brands_update_org",
+          "qual": "(((org_id IS NULL) AND (user_id = ( SELECT auth.uid() AS uid))) OR ((org_id IS NOT NULL) AND is_org_editor_or_above(org_id)))",
+          "check": "(((org_id IS NULL) AND (user_id = ( SELECT auth.uid() AS uid))) OR ((org_id IS NOT NULL) AND is_org_editor_or_above(org_id)))",
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        }
+      ],
+      "grants": {
+        "anon": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ],
+        "service_role": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ],
+        "authenticated": [
+          "SELECT",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ]
+      },
+      "security_note": "Legacy broad anon grants are inventory evidence, not authorization or proof of exploitable access. Revoke unnecessary API privileges; test anon direct denial and approved authenticated column restrictions before DDL handoff."
+    },
+    {
+      "object": "public.org_members",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "type": "uuid",
+          "column": "org_id",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "uuid",
+          "column": "user_id",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "role",
+          "default": "'viewer'::text",
+          "not_null": true
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "joined_at",
+          "default": "now()",
+          "not_null": true
+        }
+      ],
+      "constraints": [
+        {
+          "name": "org_members_org_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE"
+        },
+        {
+          "name": "org_members_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (org_id, user_id)"
+        },
+        {
+          "name": "org_members_role_check",
+          "type": "c",
+          "definition": "CHECK ((role = ANY (ARRAY['owner'::text, 'editor'::text, 'viewer'::text])))"
+        },
+        {
+          "name": "org_members_user_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+        },
+        {
+          "name": "org_members_user_id_key",
+          "type": "u",
+          "definition": "UNIQUE (user_id)"
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX org_members_pkey ON public.org_members USING btree (org_id, user_id)",
+        "CREATE INDEX org_members_user_id_idx ON public.org_members USING btree (user_id)",
+        "CREATE INDEX org_members_org_id_idx ON public.org_members USING btree (org_id)",
+        "CREATE UNIQUE INDEX org_members_user_id_key ON public.org_members USING btree (user_id)"
+      ],
+      "triggers": [],
+      "policies": [
+        {
+          "cmd": "DELETE",
+          "name": "org_members_delete",
+          "qual": "(is_org_owner(org_id) OR (( SELECT auth.uid() AS uid) = user_id))",
+          "check": null,
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        },
+        {
+          "cmd": "INSERT",
+          "name": "org_members_insert_owner",
+          "qual": null,
+          "check": "is_org_owner(org_id)",
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        },
+        {
+          "cmd": "SELECT",
+          "name": "org_members_select_member",
+          "qual": "is_org_member(org_id)",
+          "check": null,
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        },
+        {
+          "cmd": "UPDATE",
+          "name": "org_members_update_owner",
+          "qual": "is_org_owner(org_id)",
+          "check": "is_org_owner(org_id)",
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        }
+      ],
+      "grants": {
+        "anon": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ],
+        "service_role": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ],
+        "authenticated": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ]
+      },
+      "security_note": "Legacy broad anon grants are inventory evidence, not authorization or proof of exploitable access. Revoke unnecessary API privileges; test anon direct denial and approved authenticated column restrictions before DDL handoff."
+    },
+    {
+      "object": "public.organizations",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "type": "uuid",
+          "column": "id",
+          "default": "uuid_generate_v4()",
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "name",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "slug",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "type",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "description",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "website_url",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "logo_url",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "created_at",
+          "default": "now()",
+          "not_null": true
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "updated_at",
+          "default": "now()",
+          "not_null": true
+        },
+        {
+          "type": "uuid",
+          "column": "owner_id",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "plan",
+          "default": "'free'::text",
+          "not_null": true
+        }
+      ],
+      "constraints": [
+        {
+          "name": "organizations_name_check",
+          "type": "c",
+          "definition": "CHECK ((char_length(name) > 0))"
+        },
+        {
+          "name": "organizations_owner_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE RESTRICT"
+        },
+        {
+          "name": "organizations_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id)"
+        },
+        {
+          "name": "organizations_plan_check",
+          "type": "c",
+          "definition": "CHECK ((plan = ANY (ARRAY['free'::text, 'pro'::text, 'agency'::text])))"
+        },
+        {
+          "name": "organizations_slug_check",
+          "type": "c",
+          "definition": "CHECK ((slug ~ '^[a-z0-9-]+$'::text))"
+        },
+        {
+          "name": "organizations_slug_key",
+          "type": "u",
+          "definition": "UNIQUE (slug)"
+        },
+        {
+          "name": "organizations_type_check",
+          "type": "c",
+          "definition": "CHECK ((type = ANY (ARRAY['studio'::text, 'agency'::text, 'brand'::text])))"
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX organizations_pkey ON public.organizations USING btree (id)",
+        "CREATE UNIQUE INDEX organizations_slug_key ON public.organizations USING btree (slug)",
+        "CREATE INDEX organizations_owner_id_idx ON public.organizations USING btree (owner_id)",
+        "CREATE UNIQUE INDEX organizations_slug_lower_key ON public.organizations USING btree (lower(slug))"
+      ],
+      "triggers": [
+        {
+          "name": "organizations_auto_add_owner",
+          "definition": "CREATE TRIGGER organizations_auto_add_owner AFTER INSERT ON public.organizations FOR EACH ROW EXECUTE FUNCTION auto_add_org_owner()",
+          "tgenabled": "O"
+        },
+        {
+          "name": "organizations_ensure_planner_default",
+          "definition": "CREATE TRIGGER organizations_ensure_planner_default AFTER INSERT ON public.organizations FOR EACH ROW EXECUTE FUNCTION trg_organizations_ensure_planner_default()",
+          "tgenabled": "O"
+        },
+        {
+          "name": "organizations_set_updated_at",
+          "definition": "CREATE TRIGGER organizations_set_updated_at BEFORE UPDATE ON public.organizations FOR EACH ROW EXECUTE FUNCTION handle_updated_at()",
+          "tgenabled": "O"
+        }
+      ],
+      "policies": [
+        {
+          "cmd": "DELETE",
+          "name": "organizations_delete",
+          "qual": "((( SELECT auth.uid() AS uid) = owner_id) OR (EXISTS ( SELECT 1\n   FROM profiles\n  WHERE ((profiles.id = ( SELECT auth.uid() AS uid)) AND (profiles.role = 'admin'::user_role)))))",
+          "check": null,
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        },
+        {
+          "cmd": "INSERT",
+          "name": "organizations_insert",
+          "qual": null,
+          "check": "((( SELECT auth.uid() AS uid) = owner_id) OR (EXISTS ( SELECT 1\n   FROM profiles\n  WHERE ((profiles.id = ( SELECT auth.uid() AS uid)) AND (profiles.role = 'admin'::user_role)))))",
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        },
+        {
+          "cmd": "SELECT",
+          "name": "organizations_select",
+          "qual": "(is_org_member(id) OR (( SELECT auth.uid() AS uid) = owner_id))",
+          "check": null,
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        },
+        {
+          "cmd": "UPDATE",
+          "name": "organizations_update",
+          "qual": "(is_org_owner(id) OR (EXISTS ( SELECT 1\n   FROM profiles\n  WHERE ((profiles.id = ( SELECT auth.uid() AS uid)) AND (profiles.role = 'admin'::user_role)))))",
+          "check": "(is_org_owner(id) OR (EXISTS ( SELECT 1\n   FROM profiles\n  WHERE ((profiles.id = ( SELECT auth.uid() AS uid)) AND (profiles.role = 'admin'::user_role)))))",
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        }
+      ],
+      "grants": {
+        "anon": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ],
+        "service_role": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ],
+        "authenticated": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ]
+      },
+      "security_note": "Legacy broad anon grants are inventory evidence, not authorization or proof of exploitable access. Revoke unnecessary API privileges; test anon direct denial and approved authenticated column restrictions before DDL handoff."
+    },
+    {
+      "object": "public.profiles",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "type": "uuid",
+          "column": "id",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "email",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "full_name",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "user_role",
+          "column": "role",
+          "default": "'designer'::user_role",
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "avatar_url",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "phone",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "company_name",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "created_at",
+          "default": "now()",
+          "not_null": true
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "updated_at",
+          "default": "now()",
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "auth_provider",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "provider_user_id",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "onboarding_status",
+          "default": "'pending'::text",
+          "not_null": true
+        }
+      ],
+      "constraints": [
+        {
+          "name": "profiles_email_check",
+          "type": "c",
+          "definition": "CHECK ((char_length(email) > 0))"
+        },
+        {
+          "name": "profiles_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE"
+        },
+        {
+          "name": "profiles_onboarding_status_check",
+          "type": "c",
+          "definition": "CHECK ((onboarding_status = ANY (ARRAY['pending'::text, 'brand_draft'::text, 'complete'::text])))"
+        },
+        {
+          "name": "profiles_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id)"
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX profiles_pkey ON public.profiles USING btree (id)"
+      ],
+      "triggers": [],
+      "policies": [
+        {
+          "cmd": "INSERT",
+          "name": "authenticated_users_can_insert_own_profile",
+          "qual": null,
+          "check": "(auth.uid() = id)",
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        },
+        {
+          "cmd": "UPDATE",
+          "name": "authenticated_users_can_update_own_profile",
+          "qual": "(auth.uid() = id)",
+          "check": "(auth.uid() = id)",
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        },
+        {
+          "cmd": "SELECT",
+          "name": "authenticated_users_can_view_own_profile",
+          "qual": "(auth.uid() = id)",
+          "check": null,
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        }
+      ],
+      "grants": {
+        "anon": ["SELECT", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"],
+        "service_role": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ],
+        "authenticated": [
+          "SELECT",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ]
+      },
+      "security_note": "Legacy broad anon grants are inventory evidence, not authorization or proof of exploitable access. Revoke unnecessary API privileges; test anon direct denial and approved authenticated column restrictions before DDL handoff."
+    },
+    {
+      "object": "shoot.shoot_deliverables",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "type": "uuid",
+          "column": "id",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "type": "uuid",
+          "column": "shoot_id",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "shoot.channel",
+          "column": "channel",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "format",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "integer",
+          "column": "quantity",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "aspect_ratio",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "status",
+          "default": "'planned'::text",
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "origin",
+          "default": "'ai_approved'::text",
+          "not_null": true
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "created_at",
+          "default": "now()",
+          "not_null": true
+        }
+      ],
+      "constraints": [
+        {
+          "name": "shoot_deliverables_origin_check",
+          "type": "c",
+          "definition": "CHECK ((origin = ANY (ARRAY['manual'::text, 'ai_approved'::text])))"
+        },
+        {
+          "name": "shoot_deliverables_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id)"
+        },
+        {
+          "name": "shoot_deliverables_quantity_check",
+          "type": "c",
+          "definition": "CHECK ((quantity > 0))"
+        },
+        {
+          "name": "shoot_deliverables_shoot_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (shoot_id) REFERENCES shoot.shoots(id) ON DELETE CASCADE"
+        },
+        {
+          "name": "shoot_deliverables_status_check",
+          "type": "c",
+          "definition": "CHECK ((status = ANY (ARRAY['planned'::text, 'covered'::text, 'delivered'::text])))"
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX shoot_deliverables_pkey ON shoot.shoot_deliverables USING btree (id)",
+        "CREATE INDEX idx_shoot_deliverables_shoot_id ON shoot.shoot_deliverables USING btree (shoot_id)"
+      ],
+      "triggers": [],
+      "policies": [
+        {
+          "cmd": "SELECT",
+          "name": "shoot_deliverables_select_owner",
+          "qual": "(shoot_id IN ( SELECT shoots.id\n   FROM shoot.shoots\n  WHERE (shoots.brand_id IN ( SELECT brands.id\n           FROM brands\n          WHERE is_org_member(brands.org_id)))))",
+          "check": null,
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        }
+      ],
+      "grants": {
+        "anon": [],
+        "service_role": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ],
+        "authenticated": ["SELECT"]
+      }
+    },
+    {
+      "object": "shoot.shoot_plan_approvals",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "type": "uuid",
+          "column": "id",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "type": "uuid",
+          "column": "brand_id",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "workflow_run_id",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "agent_thread_id",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "integer",
+          "column": "revision",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "jsonb",
+          "column": "plan",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "plan_hash",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "status",
+          "default": "'pending'::text",
+          "not_null": true
+        },
+        {
+          "type": "uuid",
+          "column": "staged_by",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "uuid",
+          "column": "decided_by",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "decided_at",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "decision_note",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "idempotency_key",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "request_hash",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "jsonb",
+          "column": "result_payload",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "expires_at",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "created_at",
+          "default": "now()",
+          "not_null": true
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "updated_at",
+          "default": "now()",
+          "not_null": true
+        }
+      ],
+      "constraints": [
+        {
+          "name": "shoot_plan_approvals_brand_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE"
+        },
+        {
+          "name": "shoot_plan_approvals_decided_by_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (decided_by) REFERENCES auth.users(id) ON DELETE SET NULL"
+        },
+        {
+          "name": "shoot_plan_approvals_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id)"
+        },
+        {
+          "name": "shoot_plan_approvals_plan_hash_check",
+          "type": "c",
+          "definition": "CHECK ((plan_hash <> ''::text))"
+        },
+        {
+          "name": "shoot_plan_approvals_revision_check",
+          "type": "c",
+          "definition": "CHECK ((revision > 0))"
+        },
+        {
+          "name": "shoot_plan_approvals_staged_by_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (staged_by) REFERENCES auth.users(id) ON DELETE SET NULL"
+        },
+        {
+          "name": "shoot_plan_approvals_status_check",
+          "type": "c",
+          "definition": "CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'changes_requested'::text, 'cancelled'::text])))"
+        },
+        {
+          "name": "shoot_plan_approvals_workflow_run_id_revision_key",
+          "type": "u",
+          "definition": "UNIQUE (workflow_run_id, revision)"
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX shoot_plan_approvals_pkey ON shoot.shoot_plan_approvals USING btree (id)",
+        "CREATE UNIQUE INDEX shoot_plan_approvals_workflow_run_id_revision_key ON shoot.shoot_plan_approvals USING btree (workflow_run_id, revision)",
+        "CREATE INDEX idx_shoot_plan_approvals_brand_id ON shoot.shoot_plan_approvals USING btree (brand_id)",
+        "CREATE INDEX idx_shoot_plan_approvals_run_status ON shoot.shoot_plan_approvals USING btree (workflow_run_id, status)",
+        "CREATE INDEX idx_shoot_plan_approvals_brand_status ON shoot.shoot_plan_approvals USING btree (brand_id, status)"
+      ],
+      "triggers": [
+        {
+          "name": "trg_shoot_plan_approvals_lock_identity",
+          "definition": "CREATE TRIGGER trg_shoot_plan_approvals_lock_identity BEFORE UPDATE ON shoot.shoot_plan_approvals FOR EACH ROW EXECUTE FUNCTION shoot.shoot_plan_approvals_lock_identity()",
+          "tgenabled": "O"
+        },
+        {
+          "name": "trg_shoot_plan_approvals_updated_at",
+          "definition": "CREATE TRIGGER trg_shoot_plan_approvals_updated_at BEFORE UPDATE ON shoot.shoot_plan_approvals FOR EACH ROW EXECUTE FUNCTION handle_updated_at()",
+          "tgenabled": "O"
+        }
+      ],
+      "policies": [
+        {
+          "cmd": "SELECT",
+          "name": "shoot_plan_approvals_select_org",
+          "qual": "(brand_id IN ( SELECT brands.id\n   FROM brands\n  WHERE is_org_member(brands.org_id)))",
+          "check": null,
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        }
+      ],
+      "grants": {
+        "anon": [],
+        "service_role": ["SELECT", "TRUNCATE", "REFERENCES", "TRIGGER"],
+        "authenticated": ["SELECT"]
+      }
+    },
+    {
+      "object": "shoot.shoots",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "type": "uuid",
+          "column": "id",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "type": "uuid",
+          "column": "brand_id",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "name",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "shoot.shoot_type",
+          "column": "type",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "shoot.shoot_status",
+          "column": "status",
+          "default": "'planning'::shoot.shoot_status",
+          "not_null": true
+        },
+        {
+          "type": "date",
+          "column": "start_date",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "date",
+          "column": "end_date",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "location",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "brief",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text[]",
+          "column": "mood_board_urls",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "shoot.channel[]",
+          "column": "target_channels",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "integer",
+          "column": "dna_score",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "numeric(10,2)",
+          "column": "estimated_budget",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "numeric(10,2)",
+          "column": "actual_cost",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "currency",
+          "default": "'USD'::text",
+          "not_null": true
+        },
+        {
+          "type": "jsonb",
+          "column": "budget_breakdown",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "uuid",
+          "column": "created_by",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "created_at",
+          "default": "now()",
+          "not_null": true
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "updated_at",
+          "default": "now()",
+          "not_null": true
+        },
+        {
+          "type": "uuid",
+          "column": "approval_id",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "integer",
+          "column": "approval_revision",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "approval_plan_hash",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "jsonb",
+          "column": "approved_plan",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "planned_shoot_type",
+          "default": null,
+          "not_null": false
+        }
+      ],
+      "constraints": [
+        {
+          "name": "shoots_approval_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (approval_id) REFERENCES shoot.shoot_plan_approvals(id) ON DELETE RESTRICT"
+        },
+        {
+          "name": "shoots_approval_id_key",
+          "type": "u",
+          "definition": "UNIQUE (approval_id)"
+        },
+        {
+          "name": "shoots_approval_provenance_complete",
+          "type": "c",
+          "definition": "CHECK ((((approval_id IS NULL) AND (approval_revision IS NULL) AND (approval_plan_hash IS NULL) AND (approved_plan IS NULL) AND (planned_shoot_type IS NULL)) OR ((approval_id IS NOT NULL) AND (approval_revision IS NOT NULL) AND (approval_plan_hash IS NOT NULL) AND (approved_plan IS NOT NULL) AND (planned_shoot_type IS NOT NULL))))"
+        },
+        {
+          "name": "shoots_brand_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE"
+        },
+        {
+          "name": "shoots_created_by_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL"
+        },
+        {
+          "name": "shoots_dna_score_check",
+          "type": "c",
+          "definition": "CHECK (((dna_score >= 0) AND (dna_score <= 100)))"
+        },
+        {
+          "name": "shoots_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id)"
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX shoots_pkey ON shoot.shoots USING btree (id)",
+        "CREATE INDEX idx_shoots_brand_id ON shoot.shoots USING btree (brand_id)",
+        "CREATE INDEX idx_shoots_status ON shoot.shoots USING btree (status)",
+        "CREATE INDEX idx_shoots_start_date ON shoot.shoots USING btree (start_date)",
+        "CREATE UNIQUE INDEX shoots_approval_id_key ON shoot.shoots USING btree (approval_id)"
+      ],
+      "triggers": [
+        {
+          "name": "shoot_v2_assets_brand_guard",
+          "definition": "CREATE TRIGGER shoot_v2_assets_brand_guard BEFORE UPDATE OF brand_id ON shoot.shoots FOR EACH ROW EXECUTE FUNCTION shoot_v2_assets_brand_guard()",
+          "tgenabled": "O"
+        },
+        {
+          "name": "trg_shoots_updated_at",
+          "definition": "CREATE TRIGGER trg_shoots_updated_at BEFORE UPDATE ON shoot.shoots FOR EACH ROW EXECUTE FUNCTION shoot.set_updated_at()",
+          "tgenabled": "O"
+        }
+      ],
+      "policies": [
+        {
+          "cmd": "SELECT",
+          "name": "shoots_select_owner",
+          "qual": "(brand_id IN ( SELECT brands.id\n   FROM brands\n  WHERE is_org_member(brands.org_id)))",
+          "check": null,
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        }
+      ],
+      "grants": {
+        "anon": [],
+        "service_role": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ],
+        "authenticated": ["SELECT"]
+      }
+    },
+    {
+      "object": "shoot.shot_deliverable_links",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "type": "uuid",
+          "column": "shot_id",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "uuid",
+          "column": "deliverable_id",
+          "default": null,
+          "not_null": true
+        }
+      ],
+      "constraints": [
+        {
+          "name": "shot_deliverable_links_deliverable_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (deliverable_id) REFERENCES shoot.shoot_deliverables(id) ON DELETE CASCADE"
+        },
+        {
+          "name": "shot_deliverable_links_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (shot_id, deliverable_id)"
+        },
+        {
+          "name": "shot_deliverable_links_shot_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (shot_id) REFERENCES shoot.shot_list(id) ON DELETE CASCADE"
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX shot_deliverable_links_pkey ON shoot.shot_deliverable_links USING btree (shot_id, deliverable_id)",
+        "CREATE INDEX idx_sdl_deliverable_id ON shoot.shot_deliverable_links USING btree (deliverable_id)"
+      ],
+      "triggers": [],
+      "policies": [
+        {
+          "cmd": "SELECT",
+          "name": "sdl_select_owner",
+          "qual": "(deliverable_id IN ( SELECT d.id\n   FROM shoot.shoot_deliverables d\n  WHERE (d.shoot_id IN ( SELECT shoots.id\n           FROM shoot.shoots\n          WHERE (shoots.brand_id IN ( SELECT brands.id\n                   FROM brands\n                  WHERE is_org_member(brands.org_id)))))))",
+          "check": null,
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        }
+      ],
+      "grants": {
+        "anon": [],
+        "service_role": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ],
+        "authenticated": ["SELECT"]
+      }
+    },
+    {
+      "object": "shoot.shot_list",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "type": "uuid",
+          "column": "id",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "type": "uuid",
+          "column": "shoot_id",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "description",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "shoot.channel",
+          "column": "channel",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "aspect_ratio",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "style_notes",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "priority",
+          "default": "'medium'::text",
+          "not_null": false
+        },
+        {
+          "type": "shoot.shot_status",
+          "column": "status",
+          "default": "'pending'::shoot.shot_status",
+          "not_null": true
+        },
+        {
+          "type": "integer",
+          "column": "order",
+          "default": "0",
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "origin",
+          "default": "'manual'::text",
+          "not_null": true
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "created_at",
+          "default": "now()",
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "angle",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "lighting",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "uuid",
+          "column": "reference_id",
+          "default": null,
+          "not_null": false
+        }
+      ],
+      "constraints": [
+        {
+          "name": "shot_list_origin_check",
+          "type": "c",
+          "definition": "CHECK ((origin = ANY (ARRAY['manual'::text, 'ai_approved'::text])))"
+        },
+        {
+          "name": "shot_list_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id)"
+        },
+        {
+          "name": "shot_list_reference_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (reference_id) REFERENCES shoot.shot_type_references(id) ON DELETE RESTRICT"
+        },
+        {
+          "name": "shot_list_shoot_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (shoot_id) REFERENCES shoot.shoots(id) ON DELETE CASCADE"
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX shot_list_pkey ON shoot.shot_list USING btree (id)",
+        "CREATE INDEX idx_shot_list_shoot_id ON shoot.shot_list USING btree (shoot_id)"
+      ],
+      "triggers": [],
+      "policies": [
+        {
+          "cmd": "SELECT",
+          "name": "shot_list_select_owner",
+          "qual": "(shoot_id IN ( SELECT shoots.id\n   FROM shoot.shoots\n  WHERE (shoots.brand_id IN ( SELECT brands.id\n           FROM brands\n          WHERE is_org_member(brands.org_id)))))",
+          "check": null,
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        }
+      ],
+      "grants": {
+        "anon": [],
+        "service_role": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ],
+        "authenticated": ["SELECT"]
+      }
+    },
+    {
+      "object": "shoot.shot_type_references",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "type": "uuid",
+          "column": "id",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "category",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "subcategory",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "angle",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "description",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text[]",
+          "column": "channel_fit",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "type": "text",
+          "column": "model_type",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "background",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "type": "text[]",
+          "column": "tags",
+          "default": "'{}'::text[]",
+          "not_null": false
+        },
+        {
+          "type": "timestamp with time zone",
+          "column": "created_at",
+          "default": "now()",
+          "not_null": false
+        },
+        {
+          "type": "text",
+          "column": "reference_key",
+          "default": null,
+          "not_null": true
+        }
+      ],
+      "constraints": [
+        {
+          "name": "shot_type_references_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id)"
+        },
+        {
+          "name": "shot_type_references_reference_key_format",
+          "type": "c",
+          "definition": "CHECK ((reference_key ~ '^[a-z0-9_]+$'::text))"
+        },
+        {
+          "name": "shot_type_references_reference_key_key",
+          "type": "u",
+          "definition": "UNIQUE (reference_key)"
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX shot_type_references_pkey ON shoot.shot_type_references USING btree (id)",
+        "CREATE UNIQUE INDEX shot_type_references_reference_key_key ON shoot.shot_type_references USING btree (reference_key)"
+      ],
+      "triggers": [
+        {
+          "name": "shot_type_references_lock_reference_key",
+          "definition": "CREATE TRIGGER shot_type_references_lock_reference_key BEFORE UPDATE ON shoot.shot_type_references FOR EACH ROW EXECUTE FUNCTION shoot.shot_type_references_lock_reference_key()",
+          "tgenabled": "O"
+        }
+      ],
+      "policies": [
+        {
+          "cmd": "SELECT",
+          "name": "authenticated can read shot references",
+          "qual": "true",
+          "check": null,
+          "roles": ["authenticated"],
+          "permissive": "PERMISSIVE"
+        }
+      ],
+      "grants": {
+        "anon": [],
+        "service_role": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "TRUNCATE",
+          "REFERENCES",
+          "TRIGGER"
+        ],
+        "authenticated": ["SELECT"]
+      }
+    }
+  ],
+  "functions": [
+    {
+      "function": "public.auto_add_org_owner",
+      "args": "",
+      "definer": true,
+      "config": ["search_path=public"],
+      "anon_exec": false,
+      "authenticated_exec": false,
+      "service_exec": true,
+      "definition_sha256": "191b1f20743757223ee37b7d573bb86d7cb8813aa0f009a917d417cd6782f258",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "public.block_brand_org_change",
+      "args": "",
+      "definer": true,
+      "config": ["search_path=public"],
+      "anon_exec": false,
+      "authenticated_exec": false,
+      "service_exec": true,
+      "definition_sha256": "b0379e6b5a5ec562d48d7bb35e687b315e745f70cb714d128c97b128a4290192",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "public.decide_shoot_plan_revision",
+      "args": "p_approval_id uuid, p_revision integer, p_plan_hash text, p_decision text, p_idempotency_key text, p_note text",
+      "definer": true,
+      "config": ["search_path=\"\""],
+      "anon_exec": false,
+      "authenticated_exec": true,
+      "service_exec": false,
+      "definition_sha256": "6930c7db2ad70b5411ef2a4ae4d9e3344856d7019940d81d771a3c0ae942b79c",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "public.get_shoot_detail",
+      "args": "p_shoot_id uuid",
+      "definer": true,
+      "config": ["search_path=\"\""],
+      "anon_exec": false,
+      "authenticated_exec": true,
+      "service_exec": true,
+      "definition_sha256": "a69f51efa1c8065a930fb74b57f3bbdd01e300f32cb36811388c01bb0db8d962",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "public.get_shoot_plan_approval",
+      "args": "p_approval_id uuid",
+      "definer": true,
+      "config": ["search_path=\"\""],
+      "anon_exec": false,
+      "authenticated_exec": true,
+      "service_exec": false,
+      "definition_sha256": "b08c0307fda9afcefea1e094485744f9c0ca45b77f006f580e1dca1f61a4abac",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "public.get_shoot_plan_approval_proof",
+      "args": "p_approval_id uuid",
+      "definer": true,
+      "config": ["search_path=\"\""],
+      "anon_exec": false,
+      "authenticated_exec": false,
+      "service_exec": true,
+      "definition_sha256": "9906b144015218c5c7507d2662aed46f8171ab379e1fe177fd6f2e9f59723457",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "public.handle_new_user",
+      "args": "",
+      "definer": true,
+      "config": ["search_path=public"],
+      "anon_exec": false,
+      "authenticated_exec": false,
+      "service_exec": true,
+      "definition_sha256": "e21810ed909a1a52c8030627009cad8067b40c76922be23f635f1f03a2fd0a20",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "public.handle_updated_at",
+      "args": "",
+      "definer": false,
+      "config": ["search_path=\"\""],
+      "anon_exec": true,
+      "authenticated_exec": true,
+      "service_exec": true,
+      "definition_sha256": "83b7787bcd8009e24902391159568ba0451016d0ee444364778119762207ee46"
+    },
+    {
+      "function": "public.is_org_editor_or_above",
+      "args": "p_org_id uuid",
+      "definer": true,
+      "config": ["search_path=public"],
+      "anon_exec": false,
+      "authenticated_exec": true,
+      "service_exec": true,
+      "definition_sha256": "f2395db63d40655b0bf7222d6eb3a42151538752d0176f5148a10c259c9da866",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "public.is_org_member",
+      "args": "p_org_id uuid",
+      "definer": true,
+      "config": ["search_path=public"],
+      "anon_exec": false,
+      "authenticated_exec": true,
+      "service_exec": true,
+      "definition_sha256": "7899adbc2b45417039e9196088d64e2a5aac2e401114e375feb603a684b98386",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "public.is_org_owner",
+      "args": "p_org_id uuid",
+      "definer": true,
+      "config": ["search_path=public"],
+      "anon_exec": false,
+      "authenticated_exec": true,
+      "service_exec": true,
+      "definition_sha256": "3ce50422545edf74f1203f10a26a2078ca7d32007882ea8d39bde7501720fedc",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "public.save_approved_shoot",
+      "args": "p_approval_id uuid",
+      "definer": true,
+      "config": ["search_path=\"\""],
+      "anon_exec": false,
+      "authenticated_exec": true,
+      "service_exec": false,
+      "definition_sha256": "0d8e3757574ab204a0441af1bba92094691e4856d24cf01010d4659e8ea29eb4",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "public.set_updated_at",
+      "args": "",
+      "definer": false,
+      "config": ["search_path=\"\""],
+      "anon_exec": true,
+      "authenticated_exec": true,
+      "service_exec": true,
+      "definition_sha256": "0c57996cea08936cb25da37e276ef4932c788cfb1f2bffca8e5a03e076c47b52"
+    },
+    {
+      "function": "public.shoot_v2_assets_brand_guard",
+      "args": "",
+      "definer": false,
+      "config": ["search_path=public, shoot"],
+      "anon_exec": false,
+      "authenticated_exec": false,
+      "service_exec": true,
+      "definition_sha256": "6b91d1f028a4e35bf80861c842b272c553e2d35bc6d6f5b685ec3dad81d40607"
+    },
+    {
+      "function": "public.stage_shoot_plan_revision",
+      "args": "p_brand_id uuid, p_workflow_run_id text, p_plan jsonb, p_staged_by uuid, p_agent_thread_id text, p_expires_at timestamp with time zone",
+      "definer": true,
+      "config": ["search_path=\"\""],
+      "anon_exec": false,
+      "authenticated_exec": false,
+      "service_exec": true,
+      "definition_sha256": "5e0317e32586b9f14f8496cc70b809d59fe9304303dcb41ffdea4492a38a1e62",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "public.stamp_analysis_locked_at",
+      "args": "",
+      "definer": false,
+      "config": ["search_path=\"\""],
+      "anon_exec": false,
+      "authenticated_exec": false,
+      "service_exec": true,
+      "definition_sha256": "56a55fa460bf3e68e823da9fbac5e3a8b2719b982e0a546d63dcb8ede7262373"
+    },
+    {
+      "function": "public.trg_organizations_ensure_planner_default",
+      "args": "",
+      "definer": true,
+      "config": ["search_path=public, planner"],
+      "anon_exec": false,
+      "authenticated_exec": false,
+      "service_exec": true,
+      "definition_sha256": "08fbcf6faf6c5174e78facc3b0980ddd1629e7e9cecb3be99558c52766e270a0",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "shoot.set_updated_at",
+      "args": "",
+      "definer": false,
+      "config": ["search_path=\"\""],
+      "anon_exec": true,
+      "authenticated_exec": true,
+      "service_exec": true,
+      "definition_sha256": "214f0e3b981548d00707303694541bd1dcf3f32c7a0cefc0cf331b99c0d3fbea"
+    },
+    {
+      "function": "shoot.shoot_plan_approvals_lock_identity",
+      "args": "",
+      "definer": true,
+      "config": ["search_path=\"\""],
+      "anon_exec": false,
+      "authenticated_exec": false,
+      "service_exec": false,
+      "definition_sha256": "cc8f2e0638d39344b047142c921e782af404191d98a861b1312ebb131873ca45",
+      "database_owner": "postgres",
+      "owner_superuser": false,
+      "owner_bypassrls": true,
+      "owner_observed_at": "2026-12-07 UTC",
+      "rls_assessment": "PENDING: legacy definer owner bypasses RLS; verify target owner, relation access and explicit actor/membership checks.",
+      "privilege_assessment": "PENDING: verify target owner privileges, search_path, caller EXECUTE and denied paths; do not copy legacy owner or ACL automatically."
+    },
+    {
+      "function": "shoot.shot_type_references_lock_reference_key",
+      "args": "",
+      "definer": false,
+      "config": ["search_path=\"\""],
+      "anon_exec": false,
+      "authenticated_exec": false,
+      "service_exec": false,
+      "definition_sha256": "514575c2f0e278bb4a66a1a018774fad643940747e4a2f9b8a2c6c6e54d42711"
+    }
+  ],
+  "enums": [
+    {
+      "type": "public.brand_intake_status",
+      "labels": [
+        "brand_created",
+        "crawl_running",
+        "crawl_complete",
+        "analysis_running",
+        "scores_complete",
+        "ready",
+        "failed",
+        "draft_ready"
+      ]
+    },
+    {
+      "type": "public.user_role",
+      "labels": [
+        "designer",
+        "studio_admin",
+        "organizer",
+        "photographer",
+        "model",
+        "attendee",
+        "admin"
+      ]
+    },
+    {
+      "type": "shoot.channel",
+      "labels": [
+        "instagram_feed",
+        "instagram_story",
+        "instagram_reel",
+        "tiktok",
+        "pinterest",
+        "amazon",
+        "shopify",
+        "facebook",
+        "youtube",
+        "website"
+      ]
+    },
+    {
+      "type": "shoot.shoot_status",
+      "labels": [
+        "planning",
+        "active",
+        "post_production",
+        "complete",
+        "archived"
+      ]
+    },
+    {
+      "type": "shoot.shoot_type",
+      "labels": [
+        "lifestyle_beach",
+        "lifestyle_city",
+        "lifestyle_interior",
+        "studio_white",
+        "studio_ecommerce",
+        "editorial_vogue",
+        "editorial_campaign",
+        "video_motion"
+      ]
+    },
+    {
+      "type": "shoot.shot_status",
+      "labels": ["pending", "captured", "approved"]
+    }
+  ],
+  "columnGrants": [
+    {
+      "object": "public.brands",
+      "grantee": "anon",
+      "privilege_type": "INSERT",
+      "columns": [
+        "ai_profile",
+        "ai_profile_draft",
+        "analysis_lock_token",
+        "analysis_locked_at",
+        "approved_by",
+        "approved_draft_hash",
+        "approved_profile_at",
+        "approved_profile_version",
+        "brand_url",
+        "created_at",
+        "creative_temperature_default",
+        "embedding",
+        "id",
+        "instagram_handle",
+        "intake_status",
+        "name",
+        "org_id",
+        "updated_at",
+        "user_id"
+      ]
+    },
+    {
+      "object": "public.brands",
+      "grantee": "anon",
+      "privilege_type": "UPDATE",
+      "columns": [
+        "ai_profile",
+        "ai_profile_draft",
+        "analysis_lock_token",
+        "analysis_locked_at",
+        "approved_by",
+        "approved_draft_hash",
+        "approved_profile_at",
+        "approved_profile_version",
+        "brand_url",
+        "created_at",
+        "creative_temperature_default",
+        "embedding",
+        "id",
+        "instagram_handle",
+        "intake_status",
+        "name",
+        "org_id",
+        "updated_at",
+        "user_id"
+      ]
+    },
+    {
+      "object": "public.brands",
+      "grantee": "authenticated",
+      "privilege_type": "INSERT",
+      "columns": ["brand_url", "id", "name", "org_id", "user_id"]
+    },
+    {
+      "object": "public.brands",
+      "grantee": "authenticated",
+      "privilege_type": "UPDATE",
+      "columns": ["brand_url", "name"]
+    },
+    {
+      "object": "public.org_members",
+      "grantee": "anon",
+      "privilege_type": "INSERT",
+      "columns": ["joined_at", "org_id", "role", "user_id"]
+    },
+    {
+      "object": "public.org_members",
+      "grantee": "anon",
+      "privilege_type": "UPDATE",
+      "columns": ["joined_at", "org_id", "role", "user_id"]
+    },
+    {
+      "object": "public.org_members",
+      "grantee": "authenticated",
+      "privilege_type": "INSERT",
+      "columns": ["joined_at", "org_id", "role", "user_id"]
+    },
+    {
+      "object": "public.org_members",
+      "grantee": "authenticated",
+      "privilege_type": "UPDATE",
+      "columns": ["joined_at", "org_id", "role", "user_id"]
+    },
+    {
+      "object": "public.organizations",
+      "grantee": "anon",
+      "privilege_type": "INSERT",
+      "columns": [
+        "created_at",
+        "description",
+        "id",
+        "logo_url",
+        "name",
+        "owner_id",
+        "plan",
+        "slug",
+        "type",
+        "updated_at",
+        "website_url"
+      ]
+    },
+    {
+      "object": "public.organizations",
+      "grantee": "anon",
+      "privilege_type": "UPDATE",
+      "columns": [
+        "created_at",
+        "description",
+        "id",
+        "logo_url",
+        "name",
+        "owner_id",
+        "plan",
+        "slug",
+        "type",
+        "updated_at",
+        "website_url"
+      ]
+    },
+    {
+      "object": "public.organizations",
+      "grantee": "authenticated",
+      "privilege_type": "INSERT",
+      "columns": [
+        "created_at",
+        "description",
+        "id",
+        "logo_url",
+        "name",
+        "owner_id",
+        "plan",
+        "slug",
+        "type",
+        "updated_at",
+        "website_url"
+      ]
+    },
+    {
+      "object": "public.organizations",
+      "grantee": "authenticated",
+      "privilege_type": "UPDATE",
+      "columns": [
+        "created_at",
+        "description",
+        "id",
+        "logo_url",
+        "name",
+        "owner_id",
+        "plan",
+        "slug",
+        "type",
+        "updated_at",
+        "website_url"
+      ]
+    },
+    {
+      "object": "public.profiles",
+      "grantee": "authenticated",
+      "privilege_type": "INSERT",
+      "columns": [
+        "auth_provider",
+        "avatar_url",
+        "company_name",
+        "created_at",
+        "email",
+        "full_name",
+        "id",
+        "onboarding_status",
+        "phone",
+        "provider_user_id",
+        "updated_at"
+      ]
+    },
+    {
+      "object": "public.profiles",
+      "grantee": "authenticated",
+      "privilege_type": "UPDATE",
+      "columns": [
+        "auth_provider",
+        "avatar_url",
+        "company_name",
+        "created_at",
+        "email",
+        "full_name",
+        "id",
+        "onboarding_status",
+        "phone",
+        "provider_user_id",
+        "updated_at"
+      ]
+    }
+  ],
+  "authTriggers": [
+    {
+      "definition": "CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION handle_new_user()",
+      "name": "on_auth_user_created",
+      "tgenabled": "O"
+    }
+  ],
+  "legacyMigrationVersions": [
+    "20250125000000",
+    "20250125000001",
+    "20250125000002",
+    "20250125000003",
+    "20250125000004",
+    "20250125000005",
+    "20250125000006",
+    "20250125000007",
+    "20250125000008",
+    "20250125000009",
+    "20250125000010",
+    "20250125000011",
+    "20251129061515",
+    "20251129061543",
+    "20251129061555",
+    "20251129061731",
+    "20251129061736",
+    "20251129061741",
+    "20251129061747",
+    "20251129061806",
+    "20251129061807",
+    "20251129062152",
+    "20251129062153",
+    "20251129062235",
+    "20251129062737",
+    "20251129062743",
+    "20251129062748",
+    "20251129062750",
+    "20251129062753",
+    "20251129062757",
+    "20251129062801",
+    "20251129062809",
+    "20251129062813",
+    "20251129062816",
+    "20251129062820",
+    "20251129062859",
+    "20251129062905",
+    "20251129062910",
+    "20251129063303",
+    "20251129063609",
+    "20251129063617",
+    "20251129063633",
+    "20251129063638",
+    "20251129063645",
+    "20251129063656",
+    "20251129063729",
+    "20251129070448",
+    "20251129070503",
+    "20251129070533",
+    "20251129070554",
+    "20251129070600",
+    "20251129070604",
+    "20251129070609",
+    "20251129070614",
+    "20251129070624",
+    "20251129070628",
+    "20251129070634",
+    "20251129070638",
+    "20251129070642",
+    "20251129070652",
+    "20251129070655",
+    "20251129070700",
+    "20251129070703",
+    "20251129070707",
+    "20251129071356",
+    "20251129071402",
+    "20251129071413",
+    "20251129080632",
+    "20251129173107",
+    "20251129174117",
+    "20251130205049",
+    "20251130205105",
+    "20251130205110",
+    "20251130205136",
+    "20260117025233",
+    "20260117025240",
+    "20260117025252",
+    "20260117025258",
+    "20260117025305",
+    "20260117025320",
+    "20260117025331",
+    "20260117025403",
+    "20260121084408",
+    "20260121084424",
+    "20260121084425",
+    "20260121084451",
+    "20260121084455",
+    "20260121084519",
+    "20260121084538",
+    "20260614000000",
+    "20260614000001",
+    "20260614000002",
+    "20260618090000",
+    "20260621000000",
+    "20260622120000",
+    "20260623000000",
+    "20260624000000",
+    "20260624000001",
+    "20260624180628",
+    "20260625000000",
+    "20260625000001",
+    "20260625120000",
+    "20260625155519",
+    "20260626000000",
+    "20260626000001",
+    "20260626000002",
+    "20260626000003",
+    "20260626000004",
+    "20260626000005",
+    "20260626000006",
+    "20260626000007",
+    "20260627000000",
+    "20260627120000",
+    "20260627130000",
+    "20260627140000",
+    "20260627150000",
+    "20260627160000",
+    "20260627170000",
+    "20260627180000",
+    "20260627200000",
+    "20260628105303",
+    "20260628105606",
+    "20260628120000",
+    "20260628173206",
+    "20260630052200",
+    "20260630120000",
+    "20260630143000",
+    "20260701070100",
+    "20260701125300",
+    "20260701125400",
+    "20260701125500",
+    "20260701125600",
+    "20260701135900",
+    "20260701141200",
+    "20260702140000",
+    "20260702150000",
+    "20260702160000",
+    "20260702170000",
+    "20260703025133",
+    "20260703030208",
+    "20260703030218",
+    "20260703030226",
+    "20260703194500",
+    "20260703205923",
+    "20260703220000",
+    "20260703223000",
+    "20260703230000",
+    "20260703240000",
+    "20260704023432",
+    "20260704024144",
+    "20260704085653",
+    "20260704085805",
+    "20260704103223",
+    "20260705003842",
+    "20260705004146",
+    "20260707100000",
+    "20260707104507",
+    "20260707132407",
+    "20260709000000",
+    "20260710080000",
+    "20260710081000",
+    "20260710082000",
+    "20260710083000",
+    "20260710123617",
+    "20260710203324",
+    "20260712084425",
+    "20260712091149",
+    "20260712091706",
+    "20260712094357",
+    "20260712100030",
+    "20260712235936",
+    "20260714072837",
+    "20260714100216",
+    "20260714100858",
+    "20260714102056",
+    "20260714193304",
+    "20260714211800",
+    "20260714223218",
+    "20260715000000",
+    "20260715010000",
+    "20260715020000",
+    "20260716115854",
+    "20260716173256",
+    "20260716180015",
+    "20260716182007",
+    "20260716182739",
+    "20260716190118",
+    "20260716190654",
+    "20260716191154",
+    "20260716191733",
+    "20260716192636",
+    "20260716201314",
+    "20260716202037",
+    "20260716203949",
+    "20260716205424",
+    "20260716210838",
+    "20260716214521",
+    "20260716215242",
+    "20260718003034",
+    "20260718003640",
+    "20260718025415",
+    "20260718031801",
+    "20260718104616",
+    "20260718120000",
+    "20260718130000",
+    "20260718131500",
+    "20260718140000",
+    "20260718150000",
+    "20260718180000",
+    "20260718191000",
+    "20260718200000",
+    "20260719010000",
+    "20260719012000",
+    "20260719020000",
+    "20260719021000",
+    "20260719022000",
+    "20260720032307",
+    "20260720032604",
+    "20260720032827",
+    "20260720050758",
+    "20260720055255",
+    "20260720072001",
+    "20260720073657",
+    "20260720114712",
+    "20260720133826",
+    "20260720143048",
+    "20260720160815",
+    "20260720163626",
+    "20260720170252",
+    "20260722052854",
+    "20260722083853",
+    "20260722084151",
+    "20260722093028",
+    "20260722094054",
+    "20260722094055",
+    "20260722111926",
+    "20260722112643",
+    "20260722112940",
+    "20260722150000",
+    "20260724092825",
+    "20260724095130",
+    "20260724102922",
+    "20260724103700",
+    "20260724173755",
+    "20260726220514",
+    "20260727020000",
+    "20260730032222",
+    "20260730032238",
+    "20260730032309",
+    "20260730032332",
+    "20260730032358",
+    "20260730032416",
+    "20260730032430",
+    "20260730032448",
+    "20260730032549",
+    "20260730032611",
+    "20260730032627",
+    "20260730032638",
+    "20260730032647",
+    "20260730032722",
+    "20260730032731",
+    "20260730032739",
+    "20260730032752",
+    "20260730032812",
+    "20260730032820",
+    "20260730032827",
+    "20260730032841",
+    "20260730032848",
+    "20260730032856",
+    "20260730032906",
+    "20260730032914",
+    "20260730032949",
+    "20260730050000",
+    "20260730060000",
+    "20260730220000",
+    "20260730223430",
+    "20260730223528",
+    "20260730232458",
+    "20260801051614",
+    "20260801051934",
+    "20260801080000",
+    "20260801091009",
+    "20260802043000",
+    "20260802081000",
+    "20260802100030",
+    "20260805000000",
+    "20260805010000",
+    "20260806000000",
+    "20260806010000",
+    "20260806055154",
+    "20260810025951",
+    "20260810031711",
+    "20260810122542",
+    "20260812000000",
+    "20260812000001",
+    "20260812000002",
+    "20260812000003",
+    "20260812034316",
+    "20260812054302",
+    "20260812054303",
+    "20260812054304",
+    "20260812054305",
+    "20260816000000",
+    "20260818215030",
+    "20260818221926",
+    "20260822070000",
+    "20260824064755",
+    "20260824065443",
+    "20260824065614",
+    "20260824104900",
+    "20260825095051",
+    "20260901183613",
+    "20260902223000",
+    "20260903020000",
+    "20260903120000",
+    "20260904213320",
+    "20260904213833",
+    "20260905094610",
+    "20260905123545",
+    "20260907000000",
+    "20260907010000",
+    "20260907020000",
+    "20260907030000",
+    "20260907040000",
+    "20260907120000",
+    "20260909000000",
+    "20260909000001",
+    "20260909124501",
+    "20260909224846",
+    "20260911000000",
+    "20260912184625",
+    "20260914215600",
+    "20260915000000",
+    "20260915120000",
+    "20260915130000",
+    "20260915160000",
+    "20260918000000",
+    "20260918000001",
+    "20260918000002",
+    "20260922090000",
+    "20260923173858",
+    "20260923173942",
+    "20260926100000",
+    "20260926105135",
+    "20260927194500",
+    "20260928055117",
+    "20261110000000",
+    "20261110113223",
+    "20261110153417",
+    "20261119000000"
+  ],
+  "legacyMigrationFiles": [
+    {
+      "path": "supabase/migrations/20250125000000_extensions_and_enums.sql",
+      "blob": "9ebbc52a4b9c6e0a93d057de0bfb68635aef09bc",
+      "version": "20250125000000"
+    },
+    {
+      "path": "supabase/migrations/20250125000001_create_venues.sql",
+      "blob": "59ba65330c71a7549f794c97894e5df0fdaaf86c",
+      "version": "20250125000001"
+    },
+    {
+      "path": "supabase/migrations/20250125000002_create_events_core.sql",
+      "blob": "720d4554a71abd2d25c05ec8ec11dfe598b58543",
+      "version": "20250125000002"
+    },
+    {
+      "path": "supabase/migrations/20250125000003_create_ticket_system.sql",
+      "blob": "18e51782b99b5760c68dbfeaa32959a27a031eb7",
+      "version": "20250125000003"
+    },
+    {
+      "path": "supabase/migrations/20250125000004_create_event_assets.sql",
+      "blob": "f1f98971082cb37454c8401622e72768b44f60ff",
+      "version": "20250125000004"
+    },
+    {
+      "path": "supabase/migrations/20250125000005_create_stakeholder_system.sql",
+      "blob": "76c214c201caeea16bb3e136df1ab9c383419148",
+      "version": "20250125000005"
+    },
+    {
+      "path": "supabase/migrations/20250125000006_create_sponsor_system.sql",
+      "blob": "e17374cc60fdd02bd26c9cb13c4815210efa8578",
+      "version": "20250125000006"
+    },
+    {
+      "path": "supabase/migrations/20250125000007_create_casting_system.sql",
+      "blob": "26094305a28c479d5a8cb04ae697d5b2bee2b77e",
+      "version": "20250125000007"
+    },
+    {
+      "path": "supabase/migrations/20250125000008_create_brands_designers.sql",
+      "blob": "50037a8494336e9151e0e3efe044ec3e5fcd66d1",
+      "version": "20250125000008"
+    },
+    {
+      "path": "supabase/migrations/20250125000009_create_phases_tasks.sql",
+      "blob": "bf4e3a921687cb7a508f710c0204b038a258d5fd",
+      "version": "20250125000009"
+    },
+    {
+      "path": "supabase/migrations/20250125000010_create_scheduling_availability.sql",
+      "blob": "b49abeefeb20d93327444db4a452d0dd3b59e8a6",
+      "version": "20250125000010"
+    },
+    {
+      "path": "supabase/migrations/20250125000011_create_triggers_functions.sql",
+      "blob": "1a5436f9f89a4d55ed9963d34287809e7799f631",
+      "version": "20250125000011"
+    },
+    {
+      "path": "supabase/migrations/20251129061515_extensions_enums_20250127.sql",
+      "blob": "690d78b8dbeceaeaedf700d5b48a7bb08be94628",
+      "version": "20251129061515"
+    },
+    {
+      "path": "supabase/migrations/20251129061543_create_profiles_20250127.sql",
+      "blob": "011d1a9130a523be2e1c6eed08b51cf5122396a8",
+      "version": "20251129061543"
+    },
+    {
+      "path": "supabase/migrations/20251129061555_create_media_size_specs_20250128.sql",
+      "blob": "1685729ef40c8e1ea69e31f303f0c6135a55ae88",
+      "version": "20251129061555"
+    },
+    {
+      "path": "supabase/migrations/20251129061731_create_shoots_table_service_booking_fixed_20250128.sql",
+      "blob": "0da5410cc1d1e35a9c93a6e815ecc7de184845bb",
+      "version": "20251129061731"
+    },
+    {
+      "path": "supabase/migrations/20251129061736_create_shoot_items_table_service_booking_fixed_20250128.sql",
+      "blob": "255ea0c172c96910b8602a1526c4f985242d8c9a",
+      "version": "20251129061736"
+    },
+    {
+      "path": "supabase/migrations/20251129061741_create_shoot_assets_table_service_booking_fixed_20250128.sql",
+      "blob": "e990ba68a1328c9cc646147f98d2f683d0707e9d",
+      "version": "20251129061741"
+    },
+    {
+      "path": "supabase/migrations/20251129061747_create_shoot_payments_table_service_booking_fixed_20250128.sql",
+      "blob": "27b72fb49578065a298704f0da122769ef2d64f7",
+      "version": "20251129061747"
+    },
+    {
+      "path": "supabase/migrations/20251129061806_create_shoot_booking_rls_policies_fixed_20250128.sql",
+      "blob": "1ffb1b900d86834a70c7915e0a535cc527023608",
+      "version": "20251129061806"
+    },
+    {
+      "path": "supabase/migrations/20251129061807_create_shoot_booking_triggers_fixed_20250128.sql",
+      "blob": "9ed46fa4496becd19ab7ca6f34bad0a820f0587a",
+      "version": "20251129061807"
+    },
+    {
+      "path": "supabase/migrations/20251129062152_create_organizations_table.sql",
+      "blob": "55abe74f8eda80718a6ae4d18c1d717c1ef70308",
+      "version": "20251129062152"
+    },
+    {
+      "path": "supabase/migrations/20251129062153_seed_organizations_20250128.sql",
+      "blob": "35dcc087adbb122bb4d0b3bd701aec328214d68b",
+      "version": "20251129062153"
+    },
+    {
+      "path": "supabase/migrations/20251129062235_seed_media_size_specs_20250128.sql",
+      "blob": "693d26b5e506d1553672a6e5fb683705cc68b6a4",
+      "version": "20251129062235"
+    },
+    {
+      "path": "supabase/migrations/20251129062737_create_assets_table_20250128.sql",
+      "blob": "acf0219583c69d810391b6d441a543b3280c111c",
+      "version": "20251129062737"
+    },
+    {
+      "path": "supabase/migrations/20251129062743_extend_assets_table_20250128.sql",
+      "blob": "198c90d093956daaf19de0d82e99240ba4548031",
+      "version": "20251129062743"
+    },
+    {
+      "path": "supabase/migrations/20251129062748_create_instagram_connections_table_20250128.sql",
+      "blob": "f6bf69ae73c8ce62a8b888571addb2a2098b3440",
+      "version": "20251129062748"
+    },
+    {
+      "path": "supabase/migrations/20251129062750_create_instagram_posts_table_20250128.sql",
+      "blob": "9b283c0d9f6a3d35784183c0f266997e190726db",
+      "version": "20251129062750"
+    },
+    {
+      "path": "supabase/migrations/20251129062753_create_facebook_connections_table_20250128.sql",
+      "blob": "64215dee967d4933f73f1246d004db0f62e7cd8e",
+      "version": "20251129062753"
+    },
+    {
+      "path": "supabase/migrations/20251129062757_create_facebook_posts_table_20250128.sql",
+      "blob": "cbc2427cc13fc0c654babed0bf46bc9cae0c6500",
+      "version": "20251129062757"
+    },
+    {
+      "path": "supabase/migrations/20251129062801_create_assets_rls_policies_20250128.sql",
+      "blob": "60169f4a69ecd9dc77b1f329dfbe9bfaa1ade781",
+      "version": "20251129062801"
+    },
+    {
+      "path": "supabase/migrations/20251129062809_create_instagram_connections_rls_policies_20250128.sql",
+      "blob": "9ff16cd07becdb5cbf91952d9b1f9ed0aa97bc14",
+      "version": "20251129062809"
+    },
+    {
+      "path": "supabase/migrations/20251129062813_create_instagram_posts_rls_policies_20250128.sql",
+      "blob": "26a7308c7403e2edb8099f99de611da01fd89d73",
+      "version": "20251129062813"
+    },
+    {
+      "path": "supabase/migrations/20251129062816_create_facebook_connections_rls_policies_20250128.sql",
+      "blob": "138d672e8d5d6d3eac0624a93ab2f3c8f44647ea",
+      "version": "20251129062816"
+    },
+    {
+      "path": "supabase/migrations/20251129062820_create_facebook_posts_rls_policies_20250128.sql",
+      "blob": "345647ecc3e13fdf712b08b06a10cee4839a99ce",
+      "version": "20251129062820"
+    },
+    {
+      "path": "supabase/migrations/20251129062859_create_asset_variants_table_retry_20250128.sql",
+      "blob": "4c6e8b12ef2fae3b95335661c44f66aa71bbefdf",
+      "version": "20251129062859"
+    },
+    {
+      "path": "supabase/migrations/20251129062905_create_asset_variants_rls_policies_retry_20250128.sql",
+      "blob": "cb7019384ce21432e9967183f0d99c937bd27f6f",
+      "version": "20251129062905"
+    },
+    {
+      "path": "supabase/migrations/20251129062910_create_assets_triggers_retry_20250128.sql",
+      "blob": "b3aaf5b92cf5963f61497c93b8a7d5fbc8864d0e",
+      "version": "20251129062910"
+    },
+    {
+      "path": "supabase/migrations/20251129063303_create_updated_functions_20250128.sql",
+      "blob": "9e4277c873f4c2aa1cf4140b5db8f6e3f62bbd2c",
+      "version": "20251129063303"
+    },
+    {
+      "path": "supabase/migrations/20251129063609_create_shopify_shops_20250128.sql",
+      "blob": "25806fcdb8f14a0fb7764839a5d649477ed2b1cf",
+      "version": "20251129063609"
+    },
+    {
+      "path": "supabase/migrations/20251129063617_create_shopify_products_20250128.sql",
+      "blob": "6242e4d6cdc8ccb1eab185a7d471f926ce57b88b",
+      "version": "20251129063617"
+    },
+    {
+      "path": "supabase/migrations/20251129063633_create_shopify_media_links_20250128.sql",
+      "blob": "16d58fdf181f081e10f1949e5b4598c9d7edb4e1",
+      "version": "20251129063633"
+    },
+    {
+      "path": "supabase/migrations/20251129063638_create_amazon_connections_20250128.sql",
+      "blob": "6d37eab0def22942b95270bf648f5a15b4896fb8",
+      "version": "20251129063638"
+    },
+    {
+      "path": "supabase/migrations/20251129063645_create_amazon_products_20250128.sql",
+      "blob": "282b2bab719f053df501ae3f9c9814cf5df424fa",
+      "version": "20251129063645"
+    },
+    {
+      "path": "supabase/migrations/20251129063656_create_amazon_media_links_20250128.sql",
+      "blob": "a3ac4f49cf43fde2b2a028c3effd035bc73834ce",
+      "version": "20251129063656"
+    },
+    {
+      "path": "supabase/migrations/20251129063729_create_cloudinary_assets_table_20250128.sql",
+      "blob": "1137b3c07f9add41325ea3ab10b035727eb96221",
+      "version": "20251129063729"
+    },
+    {
+      "path": "supabase/migrations/20251129070448_create_fashion_show_enums.sql",
+      "blob": "253cd8b788821c2f149bdb292da3ac380af656e2",
+      "version": "20251129070448"
+    },
+    {
+      "path": "supabase/migrations/20251129070503_create_fashion_show_designer_profiles.sql",
+      "blob": "82064c1ec307c95ab5a2b68a8e4f380738b426c9",
+      "version": "20251129070503"
+    },
+    {
+      "path": "supabase/migrations/20251129070533_create_event_rehearsals.sql",
+      "blob": "6499c58cc6576438944a6ea5204898b37dad0df0",
+      "version": "20251129070533"
+    },
+    {
+      "path": "supabase/migrations/20251129070554_create_organizer_team_members.sql",
+      "blob": "e0a2cd586d3b38c95b326443f24b38ffa0872d81",
+      "version": "20251129070554"
+    },
+    {
+      "path": "supabase/migrations/20251129070600_extend_events_table_fashion_show.sql",
+      "blob": "ffb21538caafcc0dc2b1d9e302b54984d32b3911",
+      "version": "20251129070600"
+    },
+    {
+      "path": "supabase/migrations/20251129070604_extend_venues_table_fashion_show.sql",
+      "blob": "979b724abf879a27d7f905112076f957d9fd242b",
+      "version": "20251129070604"
+    },
+    {
+      "path": "supabase/migrations/20251129070609_extend_organizer_teams_table.sql",
+      "blob": "49cf4ce3efbfbacc4247d510db58914327f16d2e",
+      "version": "20251129070609"
+    },
+    {
+      "path": "supabase/migrations/20251129070614_fix_task_assignees_stakeholder_id.sql",
+      "blob": "4c86e8afdf80c078f3008518849fb81c38b04a4b",
+      "version": "20251129070614"
+    },
+    {
+      "path": "supabase/migrations/20251129070624_extend_event_schedule_table.sql",
+      "blob": "e6b3b2c5a938e7914ff04c5865c5a410160402ac",
+      "version": "20251129070624"
+    },
+    {
+      "path": "supabase/migrations/20251129070628_extend_tasks_table_fashion_show.sql",
+      "blob": "c83127e9ca7787c336d724ccb39d025b384d081a",
+      "version": "20251129070628"
+    },
+    {
+      "path": "supabase/migrations/20251129070634_extend_stakeholders_table_fashion_show.sql",
+      "blob": "8dd04f7e7367cd420d2c39029242e7076d2945a7",
+      "version": "20251129070634"
+    },
+    {
+      "path": "supabase/migrations/20251129070638_update_event_designers_fashion_show.sql",
+      "blob": "ab7ca1ea91300c30a7f091e9c5ea94ff011e2471",
+      "version": "20251129070638"
+    },
+    {
+      "path": "supabase/migrations/20251129070642_update_event_models_fashion_show.sql",
+      "blob": "cfaa71b2015c18d8b6d5817f2bea886843f271a4",
+      "version": "20251129070642"
+    },
+    {
+      "path": "supabase/migrations/20251129070652_update_availability_tables_fashion_show.sql",
+      "blob": "58bca34ca40af4234f19cd1319d8207c571643a8",
+      "version": "20251129070652"
+    },
+    {
+      "path": "supabase/migrations/20251129070655_add_event_designers_foreign_key.sql",
+      "blob": "c9481f22e7216f7ea3886ffe3d6dc7092c1fed6c",
+      "version": "20251129070655"
+    },
+    {
+      "path": "supabase/migrations/20251129070700_update_call_times_fashion_show.sql",
+      "blob": "60ac65dc81fbef5063311a1e940050b47ee8a9b8",
+      "version": "20251129070700"
+    },
+    {
+      "path": "supabase/migrations/20251129070703_add_call_times_designer_foreign_key.sql",
+      "blob": "8efd94e3f9a1dc91a78d861a2145da0eafccf91c",
+      "version": "20251129070703"
+    },
+    {
+      "path": "supabase/migrations/20251129070707_add_event_schedule_designer_foreign_key.sql",
+      "blob": "1636926042441d8d892395378c6bcb6eb49a60dc",
+      "version": "20251129070707"
+    },
+    {
+      "path": "supabase/migrations/20251129071356_seed_fashion_show_designer_profiles.sql",
+      "blob": "087368cfc0f7f99299ae15f884748e843392ab0d",
+      "version": "20251129071356"
+    },
+    {
+      "path": "supabase/migrations/20251129071402_seed_organizer_team_members.sql",
+      "blob": "791c7317627bd82cded5a6ce3f85afe2dfee85f9",
+      "version": "20251129071402"
+    },
+    {
+      "path": "supabase/migrations/20251129071413_seed_event_rehearsals.sql",
+      "blob": "707614b20c59155f105adf2a33f9d3993d96de52",
+      "version": "20251129071413"
+    },
+    {
+      "path": "supabase/migrations/20251129080632_seed_fashion_show_designer_profiles_fixed_20250128.sql",
+      "blob": "fe847bbf3f861cdf90f70409bcff06e05085b306",
+      "version": "20251129080632"
+    },
+    {
+      "path": "supabase/migrations/20251129173107_seed_01_organizations.sql",
+      "blob": "1b37a6f55e8fe96476905f373ca42cc69f479a47",
+      "version": "20251129173107"
+    },
+    {
+      "path": "supabase/migrations/20251129174117_seed_organizations_live.sql",
+      "blob": "5a1b7408cda59d10ef54bee8347bc5c1d403d86e",
+      "version": "20251129174117"
+    },
+    {
+      "path": "supabase/migrations/20251130205049_make_assets_shoot_id_nullable.sql",
+      "blob": "2224fd51bbf3f019a4ce207ba00f3107b89d2ac5",
+      "version": "20251130205049"
+    },
+    {
+      "path": "supabase/migrations/20251130205105_add_asset_links_table.sql",
+      "blob": "e51805034377fa12fde36e4f83035d7edd3be044",
+      "version": "20251130205105"
+    },
+    {
+      "path": "supabase/migrations/20251130205110_standardize_asset_triggers.sql",
+      "blob": "42193378784a58fd6008fef8bdd9d2d46829d060",
+      "version": "20251130205110"
+    },
+    {
+      "path": "supabase/migrations/20251130205136_backfill_asset_links.sql",
+      "blob": "89987e57805e9df2466d5e87ca1c915ffff10472",
+      "version": "20251130205136"
+    },
+    {
+      "path": "supabase/migrations/20260117025233_fix_fashion_brands_rls_policies.sql",
+      "blob": "25d1283c051883b1e9704afe2ad25fcca6ccc556",
+      "version": "20260117025233"
+    },
+    {
+      "path": "supabase/migrations/20260117025240_fix_fashion_show_designer_profiles_rls.sql",
+      "blob": "eb0fdfeb4ef22f2b87afaa6bdb36369aa6988297",
+      "version": "20260117025240"
+    },
+    {
+      "path": "supabase/migrations/20260117025252_add_missing_foreign_key_indexes.sql",
+      "blob": "55e5267641ecde183ef186c9a4c8dd09dee576bf",
+      "version": "20260117025252"
+    },
+    {
+      "path": "supabase/migrations/20260117025258_remove_duplicate_index.sql",
+      "blob": "11c317cf4a13aa57f58bae6352614970f8c2c5a4",
+      "version": "20260117025258"
+    },
+    {
+      "path": "supabase/migrations/20260117025305_rls_policy_optimization_guide.sql",
+      "blob": "497ce760e7d57e19990f1df20ba4480f51a30cf6",
+      "version": "20260117025305"
+    },
+    {
+      "path": "supabase/migrations/20260117025320_fix_organizations_rls_policies_corrected.sql",
+      "blob": "585a8c5c2c57f0c1ea6cf074df6cda8a39d75eac",
+      "version": "20260117025320"
+    },
+    {
+      "path": "supabase/migrations/20260117025331_fix_functions_search_path_corrected.sql",
+      "blob": "d12062f9f409286e13457a4f625671ba9765ac6f",
+      "version": "20260117025331"
+    },
+    {
+      "path": "supabase/migrations/20260117025403_fix_asset_links_rls_policy_simplified.sql",
+      "blob": "b1199b698273aa7b6f3611522fa8be5219e2d958",
+      "version": "20260117025403"
+    },
+    {
+      "path": "supabase/migrations/20260121084408_fix_sponsorship_packages_reference_rls.sql",
+      "blob": "e1a76ab6ad7c28590e6baf039700b3e93836eaae",
+      "version": "20260121084408"
+    },
+    {
+      "path": "supabase/migrations/20260121084424_add_remaining_fk_indexes.sql",
+      "blob": "021f344dd711f31363629d73502d1aacde71eefa",
+      "version": "20260121084424"
+    },
+    {
+      "path": "supabase/migrations/20260121084425_fix_function_search_path_dynamic.sql",
+      "blob": "3fcc27801f42154ebc053ae6e35188cfc8348f69",
+      "version": "20260121084425"
+    },
+    {
+      "path": "supabase/migrations/20260121084451_fix_sponsor_organizations_rls.sql",
+      "blob": "de6dabc49bd882fa68e28b92a75a47b1ac1d8279",
+      "version": "20260121084451"
+    },
+    {
+      "path": "supabase/migrations/20260121084455_fix_fashion_brands_insert_rls.sql",
+      "blob": "49d482d21487fdfe76e46edb0789da8f2736b6b8",
+      "version": "20260121084455"
+    },
+    {
+      "path": "supabase/migrations/20260121084519_fix_organizations_insert_rls_v2.sql",
+      "blob": "7303746bb1c45024cfd83eb975839685e905aba2",
+      "version": "20260121084519"
+    },
+    {
+      "path": "supabase/migrations/20260121084538_fix_remaining_rls_issues.sql",
+      "blob": "6dac5be6f607f0a716b180a7e97a4563f5b36196",
+      "version": "20260121084538"
+    },
+    {
+      "path": "supabase/migrations/20260614000000_ipix_platform_mvp.sql",
+      "blob": "6ac916f8e9c6d049628947e229695f11bd5b66a2",
+      "version": "20260614000000"
+    },
+    {
+      "path": "supabase/migrations/20260614000001_plt002_profiles_rls_and_trigger.sql",
+      "blob": "9f00a5894c9c6267546d3790b7e30d319ff1b2b5",
+      "version": "20260614000001"
+    },
+    {
+      "path": "supabase/migrations/20260614000002_brand_scores_delete_rls.sql",
+      "blob": "84029d965cfa5bdd86afd2179640c926db6669a7",
+      "version": "20260614000002"
+    },
+    {
+      "path": "supabase/migrations/20260618090000_assets_brand_rls.sql",
+      "blob": "43fb2a23043c3b1dded92e41d2a771db66921937",
+      "version": "20260618090000"
+    },
+    {
+      "path": "supabase/migrations/20260621000000_context_engineering.sql",
+      "blob": "a8581d54bfb75864f3d474a4f6fff755f20a325c",
+      "version": "20260621000000"
+    },
+    {
+      "path": "supabase/migrations/20260622120000_shoot_core_schema.sql",
+      "blob": "06814797bf0a63c06346be1c9a01994a2d91cda4",
+      "version": "20260622120000"
+    },
+    {
+      "path": "supabase/migrations/20260623000000_web015_chatbot_lead_drafts.sql",
+      "blob": "ae9b3996e722c19f4287967cc14ebd76a4ba76ab",
+      "version": "20260623000000"
+    },
+    {
+      "path": "supabase/migrations/20260624000000_ipi16_org_layer.sql",
+      "blob": "5272c01eb05c5f76a937c82dd56b5e172fb9a23e",
+      "version": "20260624000000"
+    },
+    {
+      "path": "supabase/migrations/20260624000001_ipi16_org_auto_owner.sql",
+      "blob": "2dc2b877038607a94cd6f09acb934d615f30dfe3",
+      "version": "20260624000001"
+    },
+    {
+      "path": "supabase/migrations/20260624180628_brand_scores_rls_org_member.sql",
+      "blob": "69ee1dd01cb430ff55b578abc3e7fdc5183e193f",
+      "version": "20260624180628"
+    },
+    {
+      "path": "supabase/migrations/20260625000000_brand_scores_unique_update_rls.sql",
+      "blob": "ff6ce16babf235a204cdf72ee665bc5ad9f4b5bf",
+      "version": "20260625000000"
+    },
+    {
+      "path": "supabase/migrations/20260625000001_add_ai_profile_draft.sql",
+      "blob": "7ce8a0ec0d3ace7bf139fcbdfe54db2132cb4789",
+      "version": "20260625000001"
+    },
+    {
+      "path": "supabase/migrations/20260625120000_brand_scores_dedup_rls_repair.sql",
+      "blob": "8c5ccc341c16f7b44e2edb45f01d4668fe13c93f",
+      "version": "20260625120000"
+    },
+    {
+      "path": "supabase/migrations/20260625155519_brand_graph_tables_and_rpcs.sql",
+      "blob": "90dcb62bc9e8f732ad4d24956a592802ef6854b7",
+      "version": "20260625155519"
+    },
+    {
+      "path": "supabase/migrations/20260626000000_brand_intelligence_v2_foundation.sql",
+      "blob": "e89d5b1b4b0401b8f7efcc6aad852c6dbe37a417",
+      "version": "20260626000000"
+    },
+    {
+      "path": "supabase/migrations/20260626000001_brand_social_channels.sql",
+      "blob": "8289548136d6b34d852c62551a80a319eff42ca1",
+      "version": "20260626000001"
+    },
+    {
+      "path": "supabase/migrations/20260626000002_brand_competitors.sql",
+      "blob": "16fee76df513ad453ed07d7d6f618edd786cf4f9",
+      "version": "20260626000002"
+    },
+    {
+      "path": "supabase/migrations/20260626000003_brand_crawl_results.sql",
+      "blob": "f4efc8d3f53e53b8844ce1714b25231b602e138e",
+      "version": "20260626000003"
+    },
+    {
+      "path": "supabase/migrations/20260626000004_brand_agent_results.sql",
+      "blob": "b1d621b51c469cb34f557427f27475fdaf2ded7e",
+      "version": "20260626000004"
+    },
+    {
+      "path": "supabase/migrations/20260626000005_brand_intake_drafts_rls.sql",
+      "blob": "b05d161ee1f3c93dd7b58f4d020c8d615c1e8d2a",
+      "version": "20260626000005"
+    },
+    {
+      "path": "supabase/migrations/20260626000006_brand_agent_results_require_brand_id.sql",
+      "blob": "5654bdb80adb8557f52dcc3f0a671bbb878b7d55",
+      "version": "20260626000006"
+    },
+    {
+      "path": "supabase/migrations/20260626000007_shoot_portfolio_view.sql",
+      "blob": "52a4911179a3cd0d94400c844b9e04dff931be90",
+      "version": "20260626000007"
+    },
+    {
+      "path": "supabase/migrations/20260627000000_brand_crawls_job_pages.sql",
+      "blob": "ee62e0c604982dfc9e80aa3a468ccc0c7263e02b",
+      "version": "20260627000000"
+    },
+    {
+      "path": "supabase/migrations/20260627120000_fix_brand_crawl_results_scrape_uidx.sql",
+      "blob": "019f5dfeaa4c5b068e62f31bc0bf37c0cce18aa1",
+      "version": "20260627120000"
+    },
+    {
+      "path": "supabase/migrations/20260627130000_brand_scores_insert_org_rls.sql",
+      "blob": "2f088b7a0627fee046d05f85ca6dfd55f2b776c5",
+      "version": "20260627130000"
+    },
+    {
+      "path": "supabase/migrations/20260627140000_brand_scores_insert_editor_rls.sql",
+      "blob": "34b88baf31ce78499ef128bea98053dbb2329349",
+      "version": "20260627140000"
+    },
+    {
+      "path": "supabase/migrations/20260627150000_brand_scores_delete_editor_rls.sql",
+      "blob": "782bcaeecbeb55a9932bab34a37d54f0631fa150",
+      "version": "20260627150000"
+    },
+    {
+      "path": "supabase/migrations/20260627160000_brand_scores_update_editor_rls.sql",
+      "blob": "9e51f366c3d7bb07db5162cf0ded2c89cb78bbf2",
+      "version": "20260627160000"
+    },
+    {
+      "path": "supabase/migrations/20260627170000_brands_rls_null_org_backfill.sql",
+      "blob": "e9b60cb029bb75def3a77e1bd9083360663f3e93",
+      "version": "20260627170000"
+    },
+    {
+      "path": "supabase/migrations/20260627180000_media_spec_tables.sql",
+      "blob": "a8379d48d9cef9679b4ecb213710319b385b7334",
+      "version": "20260627180000"
+    },
+    {
+      "path": "supabase/migrations/20260627200000_shot_type_references.sql",
+      "blob": "7f8b5e3319e8aabaed44a837ea9de8f04b636c9d",
+      "version": "20260627200000"
+    },
+    {
+      "path": "supabase/migrations/20260628105303_add_commit_shoot_draft_rpc.sql",
+      "blob": "aa018bf32751ca81838db0e13d01aa69d72515a5",
+      "version": "20260628105303"
+    },
+    {
+      "path": "supabase/migrations/20260628105606_fix_commit_shoot_draft_channel_cast.sql",
+      "blob": "d82620b72f574b9ad6a81592a0e0633a830acba8",
+      "version": "20260628105606"
+    },
+    {
+      "path": "supabase/migrations/20260628120000_harden_commit_shoot_draft_grants.sql",
+      "blob": "79b96a31905dcbcf392fc585321f3ff9bc08991c",
+      "version": "20260628120000"
+    },
+    {
+      "path": "supabase/migrations/20260628173206_mastra_rls_hardening.sql",
+      "blob": "5bc19ff415f3955ee7cc966e3eff3a41f3f45bfa",
+      "version": "20260628173206"
+    },
+    {
+      "path": "supabase/migrations/20260630052200_cloudinary_assets_extend_and_brand_rls.sql",
+      "blob": "8bec85887c1adfb90bb4766bb808512304990a28",
+      "version": "20260630052200"
+    },
+    {
+      "path": "supabase/migrations/20260630120000_get_shoot_detail_rpc.sql",
+      "blob": "2dcbe1ce751077bcb573b1483ac64bcd49ae2a3c",
+      "version": "20260630120000"
+    },
+    {
+      "path": "supabase/migrations/20260630143000_cloudinary_assets_brand_id_rls_enforcement.sql",
+      "blob": "5c0f90ab07a78598449429e86567a00cd1ee2e2f",
+      "version": "20260630143000"
+    },
+    {
+      "path": "supabase/migrations/20260701070100_fix_security_definer_views.sql",
+      "blob": "65403e361279e020779b2f62b3978bf4e3f1c058",
+      "version": "20260701070100"
+    },
+    {
+      "path": "supabase/migrations/20260701125300_talent_booking_core_schema.sql",
+      "blob": "3f7373d633452979bab9ca7932074463f438be55",
+      "version": "20260701125300"
+    },
+    {
+      "path": "supabase/migrations/20260701125400_notifications_table.sql",
+      "blob": "01e4f37871659b966bccf3056c9167a4c74bf3b5",
+      "version": "20260701125400"
+    },
+    {
+      "path": "supabase/migrations/20260701125500_confirm_booking_rpc.sql",
+      "blob": "590f1bae1bddc76cf2f198df71ea505029b87d5c",
+      "version": "20260701125500"
+    },
+    {
+      "path": "supabase/migrations/20260701125600_expire_stale_bookings_cron.sql",
+      "blob": "c2318bb90652877827c3a3490eaa3ed20f8fc293",
+      "version": "20260701125600"
+    },
+    {
+      "path": "supabase/migrations/20260701135900_notifications_rls_tighten.sql",
+      "blob": "e085681001093e3fc909daf05cd6060d38b23e04",
+      "version": "20260701135900"
+    },
+    {
+      "path": "supabase/migrations/20260701141200_talent_public_rpc_bridge.sql",
+      "blob": "c1ae086db52642b8702b4a3eee9220cb01ec1dc8",
+      "version": "20260701141200"
+    },
+    {
+      "path": "supabase/migrations/20260702140000_talent_booking_review_fixes.sql",
+      "blob": "26ccc19974043c47a8be50c50afdcd83523aeb3b",
+      "version": "20260702140000"
+    },
+    {
+      "path": "supabase/migrations/20260702150000_bookings_identity_lock_allow_fk_cascade.sql",
+      "blob": "358ad4fbd97887cfe79052925ecbb416c7b90ac0",
+      "version": "20260702150000"
+    },
+    {
+      "path": "supabase/migrations/20260702160000_booking_trigger_reschedule_and_delete_fix.sql",
+      "blob": "ab2a1c47823f95238d1b2e88fc141208c9aff842",
+      "version": "20260702160000"
+    },
+    {
+      "path": "supabase/migrations/20260702170000_booking_trigger_reschedule_notification_fix.sql",
+      "blob": "cc7537c0ccd0a32c00d933978d3a4bfb93bb3a2a",
+      "version": "20260702170000"
+    },
+    {
+      "path": "supabase/migrations/20260703025133_extend_get_shoot_detail_rpc.sql",
+      "blob": "6c89d2b5cf4794a6bac284a5d1185d45db1d9ca2",
+      "version": "20260703025133"
+    },
+    {
+      "path": "supabase/migrations/20260703030208_shoot_data_contract_fixes.sql",
+      "blob": "6047e8688432f5b0de684ee28dbc26e3756359f8",
+      "version": "20260703030208"
+    },
+    {
+      "path": "supabase/migrations/20260703030218_get_brand_assets_rpc.sql",
+      "blob": "dd89104804b82a5d5ffd749da7e6d6a6867dd670",
+      "version": "20260703030218"
+    },
+    {
+      "path": "supabase/migrations/20260703030226_get_shoot_detail_cover_url.sql",
+      "blob": "62796cbe63b2c26a1941ae7fe3be74ff31e20262",
+      "version": "20260703030226"
+    },
+    {
+      "path": "supabase/migrations/20260703194500_ipi340_create_booking_request_rpc.sql",
+      "blob": "6c6aaa95d082fac5b30c111b6dd7c9edc006a67c",
+      "version": "20260703194500"
+    },
+    {
+      "path": "supabase/migrations/20260703205923_ipi339_bookings_version_column.sql",
+      "blob": "706a32419dcde9c36dd547df32be69a6bc00ed82",
+      "version": "20260703205923"
+    },
+    {
+      "path": "supabase/migrations/20260703220000_ipi342_get_list_booking_rpcs.sql",
+      "blob": "7685e6c5e290e31bb382c9d5ceecd1ab170d7a60",
+      "version": "20260703220000"
+    },
+    {
+      "path": "supabase/migrations/20260703223000_ipi343_notification_reads_and_rpcs.sql",
+      "blob": "6f70882cb6dc4cc71a721d1369bc51497b043f84",
+      "version": "20260703223000"
+    },
+    {
+      "path": "supabase/migrations/20260703230000_shoot_data_review_fixes.sql",
+      "blob": "f349c7d42e30904805c936b9b55c6cddbaf71a0a",
+      "version": "20260703230000"
+    },
+    {
+      "path": "supabase/migrations/20260703240000_shoot_data_contract_nits.sql",
+      "blob": "68d98f52dde669ca654b0557c4569d6770dc7643",
+      "version": "20260703240000"
+    },
+    {
+      "path": "supabase/migrations/20260704023432_ipi341_transition_booking_rpc.sql",
+      "blob": "4aec2624be49ac229995aac9f739de06024ba888",
+      "version": "20260704023432"
+    },
+    {
+      "path": "supabase/migrations/20260704024144_ipi341_rls_update_with_check.sql",
+      "blob": "7164d373071e2805eb2cfcf23981d6fdecf77291",
+      "version": "20260704024144"
+    },
+    {
+      "path": "supabase/migrations/20260704085653_crm_core_schema.sql",
+      "blob": "f393ce76a81ed8b67c883f5262d616afee89408e",
+      "version": "20260704085653"
+    },
+    {
+      "path": "supabase/migrations/20260704085805_crm_deals_trigger_revoke_public_execute.sql",
+      "blob": "4fc6df4cc8fd50c12b43d6ff3059dd53aa47176a",
+      "version": "20260704085805"
+    },
+    {
+      "path": "supabase/migrations/20260704103223_crm_schema_hardening.sql",
+      "blob": "6a8e8f9ea6018fae207a2e7bce2a63214350fd14",
+      "version": "20260704103223"
+    },
+    {
+      "path": "supabase/migrations/20260705003842_notifications_crm_deal_rls.sql",
+      "blob": "6a88086ef03d017f76f90565534849aab52e505a",
+      "version": "20260705003842"
+    },
+    {
+      "path": "supabase/migrations/20260705004146_crm_fk_cascade_indexes.sql",
+      "blob": "fb1a74669dd0cfd9be15caf021e9aa27af3b4573",
+      "version": "20260705004146"
+    },
+    {
+      "path": "supabase/migrations/20260707100000_ipi268_campaigns_schema.sql",
+      "blob": "941601718dd09efbad0cbf439ce75fdd53b176c5",
+      "version": "20260707100000"
+    },
+    {
+      "path": "supabase/migrations/20260707104507_check_talent_availability_rpc.sql",
+      "blob": "7d538d77f547cc17b4f8bba3a88397b94229e507",
+      "version": "20260707104507"
+    },
+    {
+      "path": "supabase/migrations/20260707132407_get_shoot_detail_asset_resource_type.sql",
+      "blob": "0439a608d7952b2b20e960eb5072137f89e95cfb",
+      "version": "20260707132407"
+    },
+    {
+      "path": "supabase/migrations/20260709000000_planner_schema_rls.sql",
+      "blob": "7a08ea5eda9f3fedc4303b23df473a5f5c4e2876",
+      "version": "20260709000000"
+    },
+    {
+      "path": "supabase/migrations/20260710080000_planner_grants_and_seed_backfill.sql",
+      "blob": "455451b0a3fa2295cf1024bef3b8b680d27ce48f",
+      "version": "20260710080000"
+    },
+    {
+      "path": "supabase/migrations/20260710081000_planner_realtime_auth_helper.sql",
+      "blob": "17398492e8a20258e265fc73ac1479ad1372d3a0",
+      "version": "20260710081000"
+    },
+    {
+      "path": "supabase/migrations/20260710082000_planner_broadcast_contributor_only.sql",
+      "blob": "e716b26a7db78e22b67d183f92a7658f62ec906a",
+      "version": "20260710082000"
+    },
+    {
+      "path": "supabase/migrations/20260710083000_planner_realtime_uuid_guard.sql",
+      "blob": "9ee9713fe65e6557e2ecd2715d71543b5c9f9111",
+      "version": "20260710083000"
+    },
+    {
+      "path": "supabase/migrations/20260710123617_planner_org_default_workflow_bootstrap.sql",
+      "blob": "77f62535a4e79089275dedfe8a62b7c9ab956063",
+      "version": "20260710123617"
+    },
+    {
+      "path": "supabase/migrations/20260710203324_assets_select_org_aware.sql",
+      "blob": "6d86883a8cf2ec4511294fd41a0fb768fb5c3744",
+      "version": "20260710203324"
+    },
+    {
+      "path": "supabase/migrations/20260712084425_crm_deals_convert_rpc.sql",
+      "blob": "c61471cbbd440e1ba20815b4c26adbb1435df10b",
+      "version": "20260712084425"
+    },
+    {
+      "path": "supabase/migrations/20260712091149_crm_deals_convert_hardening.sql",
+      "blob": "af3e3703f54a366a0f137dbc87a1ac3ea068aef3",
+      "version": "20260712091149"
+    },
+    {
+      "path": "supabase/migrations/20260712091706_crm_deals_convert_hardening_fix_ambiguous_column.sql",
+      "blob": "ac01406465cfc9c819ab57527f474d443cd3c539",
+      "version": "20260712091706"
+    },
+    {
+      "path": "supabase/migrations/20260712094357_crm_deals_convert_reject_cross_org_company.sql",
+      "blob": "268d498f2a22611e2f3ca855a0c1d658340a4bc1",
+      "version": "20260712094357"
+    },
+    {
+      "path": "supabase/migrations/20260712100030_crm_deals_convert_validate_company_org_all_decisions.sql",
+      "blob": "d5d443d426313ef9f2296ac089089a09e436ca4d",
+      "version": "20260712100030"
+    },
+    {
+      "path": "supabase/migrations/20260712235936_planner_get_my_assignment_rpc.sql",
+      "blob": "0aa7787d7b0274519297f9b06a22bb82358656ad",
+      "version": "20260712235936"
+    },
+    {
+      "path": "supabase/migrations/20260714072837_planner_revoke_anon_execute.sql",
+      "blob": "699ea05650c49387430d50ef2626cbc63834fe8d",
+      "version": "20260714072837"
+    },
+    {
+      "path": "supabase/migrations/20260714100216_planner_member_mutations_rpc.sql",
+      "blob": "3a6cd8e217eb374779a356940ea3921f96272920",
+      "version": "20260714100216"
+    },
+    {
+      "path": "supabase/migrations/20260714100858_planner_member_mutations_deadlock_fix.sql",
+      "blob": "7482757277122a612d4833315a72a7f7b65af37b",
+      "version": "20260714100858"
+    },
+    {
+      "path": "supabase/migrations/20260714102056_planner_member_mutations_ambiguous_column_fix.sql",
+      "blob": "62009a2a35142a322e8af55253e6fdef4c786be3",
+      "version": "20260714102056"
+    },
+    {
+      "path": "supabase/migrations/20260714193304_planner_get_member_names_rpc.sql",
+      "blob": "cc9d97b33276e2b8f4883fa7c478adb444a41c9a",
+      "version": "20260714193304"
+    },
+    {
+      "path": "supabase/migrations/20260714211800_planner_member_mutations_security_fix.sql",
+      "blob": "9d0de234c62a05c5c0f59d8fff66edf9387fe384",
+      "version": "20260714211800"
+    },
+    {
+      "path": "supabase/migrations/20260714223218_assignments_insert_manager_owner_gate.sql",
+      "blob": "6032b8672ce1db9bd6401f6cc71aa497a27d5c80",
+      "version": "20260714223218"
+    },
+    {
+      "path": "supabase/migrations/20260715000000_add_brand_intake_drafts_unique_brand_id.sql",
+      "blob": "b286ccc54702faa0d28804bb4bde3d14259594d9",
+      "version": "20260715000000"
+    },
+    {
+      "path": "supabase/migrations/20260715010000_add_brand_intake_drafts_pending_query_index.sql",
+      "blob": "3866adcfe265ba212ba0f33d97056a81f5fa264a",
+      "version": "20260715010000"
+    },
+    {
+      "path": "supabase/migrations/20260715020000_planner_get_member_names_display_name.sql",
+      "blob": "5355e3ab18638b2b8b462daa1d2cf782f9613f75",
+      "version": "20260715020000"
+    },
+    {
+      "path": "supabase/migrations/20260716115854_ipi276_assets_cloudinary_org_rls.sql",
+      "blob": "b919702e3e16eb2818cee130e0f7b8773e4b606e",
+      "version": "20260716115854"
+    },
+    {
+      "path": "supabase/migrations/20260716173256_planner_shift_update_task_rpc.sql",
+      "blob": "cd2ecc763aed689844b0db4699f8010e3c711c0d",
+      "version": "20260716173256"
+    },
+    {
+      "path": "supabase/migrations/20260716180015_planner_shift_update_task_security_fixes.sql",
+      "blob": "1427accd7bbc282afbaea5590964d7fa9bc73c59",
+      "version": "20260716180015"
+    },
+    {
+      "path": "supabase/migrations/20260716182007_planner_shift_update_task_security_fixes_2.sql",
+      "blob": "30572fe2db8b0841f28ccd81042ff318bf30a63c",
+      "version": "20260716182007"
+    },
+    {
+      "path": "supabase/migrations/20260716182739_ipi641_cloudinary_asset_id.sql",
+      "blob": "348594ead84c9ff144b0cfd3b3e5864a5284edc6",
+      "version": "20260716182739"
+    },
+    {
+      "path": "supabase/migrations/20260716190118_planner_shift_update_task_security_fixes_3.sql",
+      "blob": "fdbabfc5d22665ecbc56e3aaf158740fc480fb15",
+      "version": "20260716190118"
+    },
+    {
+      "path": "supabase/migrations/20260716190654_planner_shift_update_task_security_fixes_4.sql",
+      "blob": "5b1046abb5561defccaf97ee8a7b172c26d6c608",
+      "version": "20260716190654"
+    },
+    {
+      "path": "supabase/migrations/20260716191154_planner_shift_task_security_fix_5.sql",
+      "blob": "0d7f1a41dd984b0ef7df1ca60a78d487b501fc64",
+      "version": "20260716191154"
+    },
+    {
+      "path": "supabase/migrations/20260716191733_planner_shift_task_security_fix_6.sql",
+      "blob": "dd662957903e7537be51523650ea95083f107c5c",
+      "version": "20260716191733"
+    },
+    {
+      "path": "supabase/migrations/20260716192636_planner_shift_task_security_fix_7.sql",
+      "blob": "9fbaa618cdf660db40d55d1c4f473c36f1fb343d",
+      "version": "20260716192636"
+    },
+    {
+      "path": "supabase/migrations/20260716201314_planner_create_instance_rpc.sql",
+      "blob": "a4e0495988a33b5b6d9f670b306f591f7f2b0a4c",
+      "version": "20260716201314"
+    },
+    {
+      "path": "supabase/migrations/20260716202037_planner_create_instance_no_auto_deps.sql",
+      "blob": "9ae2aa406711fe924f63c28b91980dafe47670b1",
+      "version": "20260716202037"
+    },
+    {
+      "path": "supabase/migrations/20260716203949_planner_shift_update_task_security_fix_8.sql",
+      "blob": "7f74811e8e6eda12f3e471f80c1ccebff3c17ae3",
+      "version": "20260716203949"
+    },
+    {
+      "path": "supabase/migrations/20260716205424_planner_update_task_hash_expected_updated_at.sql",
+      "blob": "e7245dd7c92f9deb65f64fb790db13743c44cc9e",
+      "version": "20260716205424"
+    },
+    {
+      "path": "supabase/migrations/20260716210838_planner_shift_update_task_security_fix_10.sql",
+      "blob": "ebc661ee30c674b90bd2f2d583b56f22bdef52f9",
+      "version": "20260716210838"
+    },
+    {
+      "path": "supabase/migrations/20260716214521_planner_create_instance_shoot_tenancy_and_race_fix.sql",
+      "blob": "a64c1ef56e38b0a316c511e9e3297c2fa4ba8e6c",
+      "version": "20260716214521"
+    },
+    {
+      "path": "supabase/migrations/20260716215242_planner_create_instance_idempotency_key_guard.sql",
+      "blob": "fb2a7f6656a571dbc526770d204e8b576297f650",
+      "version": "20260716215242"
+    },
+    {
+      "path": "supabase/migrations/20260718003034_planner_create_instance_engine_computed_tasks.sql",
+      "blob": "50d51e7677b1385025255986f451a917e86464d0",
+      "version": "20260718003034"
+    },
+    {
+      "path": "supabase/migrations/20260718003640_planner_create_instance_owner_assignment.sql",
+      "blob": "6d68a460c009a5975ec492ab990f7611a97f5423",
+      "version": "20260718003640"
+    },
+    {
+      "path": "supabase/migrations/20260718025415_planner_create_instance_authz_and_validation_hardening.sql",
+      "blob": "3846f5f01f4656d3e9570ea8a8daad33de65e310",
+      "version": "20260718025415"
+    },
+    {
+      "path": "supabase/migrations/20260718031801_planner_create_instance_final.sql",
+      "blob": "b1c4d3a373b9bb157a9513039325934b75373313",
+      "version": "20260718031801"
+    },
+    {
+      "path": "supabase/migrations/20260718104616_ipi685_capture_lead_write_rpc.sql",
+      "blob": "a750ac639aab18852acdef8cd8f1684dc17c2776",
+      "version": "20260718104616"
+    },
+    {
+      "path": "supabase/migrations/20260718120000_ipi664_revoke_chatbot_anon_authenticated_grants.sql",
+      "blob": "c9199b1a7e158bf06097f294310a1b234f80ec20",
+      "version": "20260718120000"
+    },
+    {
+      "path": "supabase/migrations/20260718130000_ipi670_enforce_complete_workflow_phases.sql",
+      "blob": "7f3b48e32938b75930dd34ef74e75f3567f06c3f",
+      "version": "20260718130000"
+    },
+    {
+      "path": "supabase/migrations/20260718131500_ipi670_canonicalize_distinct_phase_ids.sql",
+      "blob": "83ebe41fb6f61451c7f75ac4ce062f191599627e",
+      "version": "20260718131500"
+    },
+    {
+      "path": "supabase/migrations/20260718140000_ipi665_fix_db_lint_errors.sql",
+      "blob": "fbc2fcf34fb900245ea89ba52862310ec81be846",
+      "version": "20260718140000"
+    },
+    {
+      "path": "supabase/migrations/20260718150000_ipi665_search_brands_execute_grants.sql",
+      "blob": "dfeb7351d30c4cb2df8825f53fc6ab45042e3bf5",
+      "version": "20260718150000"
+    },
+    {
+      "path": "supabase/migrations/20260718180000_ipi677_tighten_lead_intake_draft_grants.sql",
+      "blob": "fc3fb5dcbd7bc6446d5094db762fa28257fcdfa7",
+      "version": "20260718180000"
+    },
+    {
+      "path": "supabase/migrations/20260718191000_ipi679_revoke_definer_execute.sql",
+      "blob": "ee26b5482f1b307b33f90d6b96d3b05ca58f55b9",
+      "version": "20260718191000"
+    },
+    {
+      "path": "supabase/migrations/20260718200000_ipi692_processed_firecrawl_webhooks.sql",
+      "blob": "422ee919467f0f9de08d13279f8b25ce31c5a79d",
+      "version": "20260718200000"
+    },
+    {
+      "path": "supabase/migrations/20260719010000_ipi680_revoke_anon_graphql_execute.sql",
+      "blob": "cc3ab86b6926d31f84bd768e407ceaa610b472d0",
+      "version": "20260719010000"
+    },
+    {
+      "path": "supabase/migrations/20260719012000_ipi680_drop_pg_graphql.sql",
+      "blob": "3c5531b1ed38b13117896a0b710be309876cf300",
+      "version": "20260719012000"
+    },
+    {
+      "path": "supabase/migrations/20260719020000_ipi684_revoke_default_execute_on_functions.sql",
+      "blob": "87948db07b19d591371c86de2edc6773c51b189c",
+      "version": "20260719020000"
+    },
+    {
+      "path": "supabase/migrations/20260719021000_ipi684_revoke_default_execute_global.sql",
+      "blob": "94a83d169a78a32ce21eedbfe778f6f832555e48",
+      "version": "20260719021000"
+    },
+    {
+      "path": "supabase/migrations/20260719022000_ipi684_ensure_global_default_execute_revoke.sql",
+      "blob": "ddf84eb2cc0ec0e04f9be0a404e298490b438053",
+      "version": "20260719022000"
+    },
+    {
+      "path": "supabase/migrations/20260720032307_planner_select_assigned.sql",
+      "blob": "5f3f87c0cd4dad3b495df1e6649d41dcad9a07f4",
+      "version": "20260720032307"
+    },
+    {
+      "path": "supabase/migrations/20260720032604_planner_is_at_least_volatile.sql",
+      "blob": "2613346d7e95cb10fe125433af8324fe61731c36",
+      "version": "20260720032604"
+    },
+    {
+      "path": "supabase/migrations/20260720032827_planner_bootstrap_before_insert.sql",
+      "blob": "fb3ab631559564974339ec10160561a39658f198",
+      "version": "20260720032827"
+    },
+    {
+      "path": "supabase/migrations/20260720050758_ipi721_shoot_org_visibility.sql",
+      "blob": "b6137fc6c0b9eaba55ab1e6bfdae0f1bd2ca004e",
+      "version": "20260720050758"
+    },
+    {
+      "path": "supabase/migrations/20260720055255_ipi727_commit_shoot_draft_authz.sql",
+      "blob": "fa7fd2e577c0d5c6ada4d7d7a58d1864267ed98e",
+      "version": "20260720055255"
+    },
+    {
+      "path": "supabase/migrations/20260720072001_ipi737_brand_url_backfill.sql",
+      "blob": "813cc178ae26b460d84ed0443fdccb4f56f17a2b",
+      "version": "20260720072001"
+    },
+    {
+      "path": "supabase/migrations/20260720073657_ipi732_shoot_creation_editor_owner.sql",
+      "blob": "4bb4496e2bd871f482758a42c2d82b3e0cf8ab9b",
+      "version": "20260720073657"
+    },
+    {
+      "path": "supabase/migrations/20260720114712_brands_analysis_lock_token.sql",
+      "blob": "4d3a36bbe036d5544240e12ff5c9c8858d83a8c6",
+      "version": "20260720114712"
+    },
+    {
+      "path": "supabase/migrations/20260720133826_take_over_stale_analysis_lock.sql",
+      "blob": "cc1c1f35519b2c82fa7c2bacb8c980f354585641",
+      "version": "20260720133826"
+    },
+    {
+      "path": "supabase/migrations/20260720143048_analysis_lock_null_tolerant_and_db_clock.sql",
+      "blob": "9b96ff6839b74ad28ea8fe7e51b079ef2a32bd8b",
+      "version": "20260720143048"
+    },
+    {
+      "path": "supabase/migrations/20260720160815_ipi562_crm_org_composite_fks_and_grants.sql",
+      "blob": "83d1b4fe80d13673ce6628f5264fbfacca840f23",
+      "version": "20260720160815"
+    },
+    {
+      "path": "supabase/migrations/20260720163626_expire_stale_brand_analysis_cron.sql",
+      "blob": "ebaba217b4ca0e15050c6ab88df6767f446a5a10",
+      "version": "20260720163626"
+    },
+    {
+      "path": "supabase/migrations/20260720170252_expire_stale_brand_analysis_null_grace_period.sql",
+      "blob": "c037f9c9802d153b882947bed7e2b8098e09c27a",
+      "version": "20260720170252"
+    },
+    {
+      "path": "supabase/migrations/20260722052854_ipi435_assets_library_search_indexes.sql",
+      "blob": "00f9134316082f2ba1ef4c6f10bb67562a28555c",
+      "version": "20260722052854"
+    },
+    {
+      "path": "supabase/migrations/20260722083853_ipi770_where_used_org_aware_select.sql",
+      "blob": "1604b5444afc094f2d6ccf0f11f8205740aa4896",
+      "version": "20260722083853"
+    },
+    {
+      "path": "supabase/migrations/20260722084151_ipi770_asset_links_event_type_harden.sql",
+      "blob": "fd40af0a0c98e278586bf6fe14176d3c7fc49cad",
+      "version": "20260722084151"
+    },
+    {
+      "path": "supabase/migrations/20260722093028_mastra_schema_pinned_1_12_0.sql",
+      "blob": "02d0c44c9f655c7e1b0d815865726e2cf9069d69",
+      "version": "20260722093028"
+    },
+    {
+      "path": "supabase/migrations/20260722094054_seed_hyperdrive_mastra_runtime_role.sql",
+      "blob": "80ca4ad3c465636b2dcd16fcf4b6926dbed07b87",
+      "version": "20260722094054"
+    },
+    {
+      "path": "supabase/migrations/20260722094055_mastra_runtime_grants_and_rls.sql",
+      "blob": "f627da3e2704e5a9fb509b606bc34f7d3add6d9c",
+      "version": "20260722094055"
+    },
+    {
+      "path": "supabase/migrations/20260722111926_enable_pgtap.sql",
+      "blob": "63a2471f1d19e237dd2ed7e31be52bd5525de18b",
+      "version": "20260722111926"
+    },
+    {
+      "path": "supabase/migrations/20260722112643_grant_set_role_hyperdrive_mastra_runtime_to_postgres.sql",
+      "blob": "cd05e8fdcf559e85ae21414bc05313ce464cbb92",
+      "version": "20260722112643"
+    },
+    {
+      "path": "supabase/migrations/20260722112940_grant_extensions_usage_to_hyperdrive_mastra_runtime.sql",
+      "blob": "9c56307c7c6f8f67c4a2e2a2e287369a1ef8e3af",
+      "version": "20260722112940"
+    },
+    {
+      "path": "supabase/migrations/20260722150000_mastra_schema_cutover_preserve_data.sql",
+      "blob": "a9335538b764871e9571b4b572c9c4c1899f2104",
+      "version": "20260722150000"
+    },
+    {
+      "path": "supabase/migrations/20260724092825_create_missing_mastra_platform_tables.sql",
+      "blob": "b642693d45f9f1a8dd8266918275f66134adcde8",
+      "version": "20260724092825"
+    },
+    {
+      "path": "supabase/migrations/20260724095130_mastra_platform_effective_privilege_assert.sql",
+      "blob": "a8923b663fbae1d7c735c5aa16fcd581af50c484",
+      "version": "20260724095130"
+    },
+    {
+      "path": "supabase/migrations/20260724102922_lock_public_mastra_shadow_tables.sql",
+      "blob": "72a9c60ea06c878b180c2bacccce26c17c3b756c",
+      "version": "20260724102922"
+    },
+    {
+      "path": "supabase/migrations/20260724103700_public_mastra_shadow_privilege_assert.sql",
+      "blob": "8d211c11a633addfda46da88566f35b9865793a9",
+      "version": "20260724103700"
+    },
+    {
+      "path": "supabase/migrations/20260724173755_public_mastra_shadow_catalog_assert.sql",
+      "blob": "26011ba1cba844ba383a80847baeb848ce4b94e4",
+      "version": "20260724173755"
+    },
+    {
+      "path": "supabase/migrations/20260726220514_widen_brand_intake_drafts_status_check.sql",
+      "blob": "fc1d60948cc48d62328490328c0ce1d9d827f57b",
+      "version": "20260726220514"
+    },
+    {
+      "path": "supabase/migrations/20260727020000_org_tenant_isolation.sql",
+      "blob": "e564aeadeb7b038627cab6c424ed7a595491a3a5",
+      "version": "20260727020000"
+    },
+    {
+      "path": "supabase/migrations/20260730032222_drop_duplicate_index_brand_scores.sql",
+      "blob": "1564f1e8706c8e2bbc31bdba2bb5f93c95635098",
+      "version": "20260730032222"
+    },
+    {
+      "path": "supabase/migrations/20260730032238_consolidate_multiple_permissive_policies_organizations.sql",
+      "blob": "6912190577025991736a628f85923a26f2d98ae5",
+      "version": "20260730032238"
+    },
+    {
+      "path": "supabase/migrations/20260730032309_consolidate_multiple_permissive_policies_profiles.sql",
+      "blob": "f8e0d554bfca87d6ff35be07c2aa1217ca1875e5",
+      "version": "20260730032309"
+    },
+    {
+      "path": "supabase/migrations/20260730032332_consolidate_multiple_permissive_policies_payments.sql",
+      "blob": "177667a37c8cc04eddfc181923cc5ce4a691c555",
+      "version": "20260730032332"
+    },
+    {
+      "path": "supabase/migrations/20260730032358_consolidate_multiple_permissive_policies_registrations.sql",
+      "blob": "b316ed681d998c235d0c69294c25227019dac3d5",
+      "version": "20260730032358"
+    },
+    {
+      "path": "supabase/migrations/20260730032416_consolidate_multiple_permissive_policies_task_assignees.sql",
+      "blob": "4bd1ae5a13a65da7c546bfe4f102640f8029b41e",
+      "version": "20260730032416"
+    },
+    {
+      "path": "supabase/migrations/20260730032430_consolidate_multiple_permissive_policies_ticket_tiers.sql",
+      "blob": "4add37fdf3127e1038985c1d166f384e662d4d06",
+      "version": "20260730032430"
+    },
+    {
+      "path": "supabase/migrations/20260730032448_consolidate_multiple_permissive_policies_organizations_delete_insert.sql",
+      "blob": "10518be231c486cd7b6804428bf898078147f9a1",
+      "version": "20260730032448"
+    },
+    {
+      "path": "supabase/migrations/20260730032549_consolidate_multiple_permissive_policies_organizer_team_members.sql",
+      "blob": "92fb0f8b0cba43d95e24e3b80ccae3e94b519ea9",
+      "version": "20260730032549"
+    },
+    {
+      "path": "supabase/migrations/20260730032611_consolidate_multiple_permissive_policies_model_availability.sql",
+      "blob": "7aa76c38d5fd1181df491a6e60b52c9316a01230",
+      "version": "20260730032611"
+    },
+    {
+      "path": "supabase/migrations/20260730032627_consolidate_multiple_permissive_policies_model_profiles.sql",
+      "blob": "7397c744b02fa052ca6410a2db5ffe087861e201",
+      "version": "20260730032627"
+    },
+    {
+      "path": "supabase/migrations/20260730032638_consolidate_multiple_permissive_policies_stakeholders.sql",
+      "blob": "a456abed89ea3f371f29b7714f71d7dd6e9cb331",
+      "version": "20260730032638"
+    },
+    {
+      "path": "supabase/migrations/20260730032647_consolidate_multiple_permissive_policies_talent_availability.sql",
+      "blob": "cefcfb3acba18b1144b786f68c2a711180044d41",
+      "version": "20260730032647"
+    },
+    {
+      "path": "supabase/migrations/20260730032722_consolidate_multiple_permissive_policies_fashion_show_designer_profiles.sql",
+      "blob": "d1b10c70ab8b3da438742216b5e55dcf23d5670f",
+      "version": "20260730032722"
+    },
+    {
+      "path": "supabase/migrations/20260730032731_consolidate_multiple_permissive_policies_events.sql",
+      "blob": "3b6c4f4a88b8f1ed36d132d7c7736e8dd793f448",
+      "version": "20260730032731"
+    },
+    {
+      "path": "supabase/migrations/20260730032739_consolidate_multiple_permissive_policies_event_designers.sql",
+      "blob": "abfd96865a12ec3cf26dece443dbb1587cfb6ae5",
+      "version": "20260730032739"
+    },
+    {
+      "path": "supabase/migrations/20260730032752_consolidate_multiple_permissive_policies_event_phases.sql",
+      "blob": "317ec93576878c5bc76cedf53b3ebaab2d021049",
+      "version": "20260730032752"
+    },
+    {
+      "path": "supabase/migrations/20260730032812_consolidate_multiple_permissive_policies_event_schedules_sponsors.sql",
+      "blob": "31590748b50c49baf49e0a3a409f47161c0e8d75",
+      "version": "20260730032812"
+    },
+    {
+      "path": "supabase/migrations/20260730032820_consolidate_multiple_permissive_policies_event_stakeholders.sql",
+      "blob": "da7f38d84a3b4ffabf2352c251567df0f613a8fe",
+      "version": "20260730032820"
+    },
+    {
+      "path": "supabase/migrations/20260730032827_consolidate_multiple_permissive_policies_event_models.sql",
+      "blob": "4fec6ba0001720665a3df0b31a16733d070a3b0e",
+      "version": "20260730032827"
+    },
+    {
+      "path": "supabase/migrations/20260730032841_consolidate_multiple_permissive_policies_assets.sql",
+      "blob": "880bee7c8ce3c2032f4eb8d26a68c2db8898f348",
+      "version": "20260730032841"
+    },
+    {
+      "path": "supabase/migrations/20260730032848_consolidate_multiple_permissive_policies_brand_crawl_results.sql",
+      "blob": "a5b630c2276ba80011bcc6d712d256f547ccf573",
+      "version": "20260730032848"
+    },
+    {
+      "path": "supabase/migrations/20260730032856_consolidate_multiple_permissive_policies_call_times.sql",
+      "blob": "81d259b43593e645982c417d9ab011e0fb0170c4",
+      "version": "20260730032856"
+    },
+    {
+      "path": "supabase/migrations/20260730032906_consolidate_multiple_permissive_policies_event_assets.sql",
+      "blob": "7bcb4afedbc96267c1f4799aa918ad094e7c21b2",
+      "version": "20260730032906"
+    },
+    {
+      "path": "supabase/migrations/20260730032914_consolidate_multiple_permissive_policies_event_rehearsals.sql",
+      "blob": "b8d52f68d079ff7dee30d7a938583e15da6da2ce",
+      "version": "20260730032914"
+    },
+    {
+      "path": "supabase/migrations/20260730032949_consolidate_multiple_permissive_policies_events_anon.sql",
+      "blob": "f696983d6161a85f51040008eed2c08515ba607f",
+      "version": "20260730032949"
+    },
+    {
+      "path": "supabase/migrations/20260730050000_fix_consolidation_regressions.sql",
+      "blob": "8258c7ab837b8d7b8a7aa2e2bab1d5501446be0c",
+      "version": "20260730050000"
+    },
+    {
+      "path": "supabase/migrations/20260730060000_tighten_model_availability_and_wrap_auth.sql",
+      "blob": "3ea675b9ec13eba66cb3f0496a157393112e6472",
+      "version": "20260730060000"
+    },
+    {
+      "path": "supabase/migrations/20260730220000_ipi809_revoke_org_function_execute.sql",
+      "blob": "6b104746c7cbddfbc69dfee3bf96a28f799f6601",
+      "version": "20260730220000"
+    },
+    {
+      "path": "supabase/migrations/20260730223430_ipi872_rerevoke_chatbot_anon_authenticated_grants.sql",
+      "blob": "0dab5b82cacf66be351fad0e0807919c341699e5",
+      "version": "20260730223430"
+    },
+    {
+      "path": "supabase/migrations/20260730223528_ipi872_rereaffirm_lead_intake_draft_grants.sql",
+      "blob": "ee7d3f9422343e75a3147a9b119a1a1ac7a41a3a",
+      "version": "20260730223528"
+    },
+    {
+      "path": "supabase/migrations/20260730232458_ipi875_rerevoke_public_mastra_shadow_grants.sql",
+      "blob": "7200e125fcbd8354c150855807b276bdd7cb7a72",
+      "version": "20260730232458"
+    },
+    {
+      "path": "supabase/migrations/20260801051614_ipi888_revoke_firecrawl_webhook_anon_authenticated_grants.sql",
+      "blob": "248bd90c6391421b2e389c7c3e7b45839a916315",
+      "version": "20260801051614"
+    },
+    {
+      "path": "supabase/migrations/20260801051934_onboarding_sessions_and_materialize_rpc.sql",
+      "blob": "ea290bc473074d9256501aeeaa1328e3fa1a9f2e",
+      "version": "20260801051934"
+    },
+    {
+      "path": "supabase/migrations/20260801080000_brands_realtime_publication.sql",
+      "blob": "757e80d62902677e4a56070801bc1d2500ab80db",
+      "version": "20260801080000"
+    },
+    {
+      "path": "supabase/migrations/20260801091009_ipi896_revoke_default_table_privileges.sql",
+      "blob": "4526089e84ce34e2a92865b4580da49ea7b5e5db",
+      "version": "20260801091009"
+    },
+    {
+      "path": "supabase/migrations/20260802043000_ipi903_materialize_persist_analysis_screen.sql",
+      "blob": "31a0e14e7659ad84d4761f955bbdb4ffa8cb9e23",
+      "version": "20260802043000"
+    },
+    {
+      "path": "supabase/migrations/20260802081000_materialize_onboarding_replay_select.sql",
+      "blob": "8a077a2fe1207413d4ade54dfa4a10e4b0f993c5",
+      "version": "20260802081000"
+    },
+    {
+      "path": "supabase/migrations/20260802100030_planner_gate_approvals.sql",
+      "blob": "4eab9572da693fb91e5c4957b182291deeaa7e4e",
+      "version": "20260802100030"
+    },
+    {
+      "path": "supabase/migrations/20260805000000_assets_brand_hygiene.sql",
+      "blob": "6f45b88378b1cb027a114a693a3dadc9758cb4d9",
+      "version": "20260805000000"
+    },
+    {
+      "path": "supabase/migrations/20260805010000_ipi924_search_brands_org_scope.sql",
+      "blob": "29232acf3f7feee780bc4540bb39caceab4b55c7",
+      "version": "20260805010000"
+    },
+    {
+      "path": "supabase/migrations/20260806000000_ipi772_get_openable_shoots.sql",
+      "blob": "562631df6cfa7f99b347473cc74668e69f4660a6",
+      "version": "20260806000000"
+    },
+    {
+      "path": "supabase/migrations/20260806010000_ipi924_search_brands_org_scope.sql",
+      "blob": "c237b86fce06c4c9640c39d421ab05950b99086e",
+      "version": "20260806010000"
+    },
+    {
+      "path": "supabase/migrations/20260806055154_cld_rls_001_assets_org_only.sql",
+      "blob": "33252238e9e81e629e876e7dd9da533a5f5ab309",
+      "version": "20260806055154"
+    },
+    {
+      "path": "supabase/migrations/20260810025951_cld_dna_001_single_source.sql",
+      "blob": "31145ab3cabd1895378aab20c331c0ddd98d02ca",
+      "version": "20260810025951"
+    },
+    {
+      "path": "supabase/migrations/20260810031711_cld_spec_001_retire_media_size_specs.sql",
+      "blob": "042b278047f1d711fbe3ad6b997a51e96bc516aa",
+      "version": "20260810031711"
+    },
+    {
+      "path": "supabase/migrations/20260810122542_ipi962_drop_cloudinary_assets_brand_id.sql",
+      "blob": "2bb6f94fb09bbf3e88f01b11dfa0c698f55f0a50",
+      "version": "20260810122542"
+    },
+    {
+      "path": "supabase/migrations/20260812000000_ipi441_asset_events.sql",
+      "blob": "728d2286a11ff98ae58ae58f850698c1bd9fc5dc",
+      "version": "20260812000000"
+    },
+    {
+      "path": "supabase/migrations/20260812000001_ipi441_asset_events_repair.sql",
+      "blob": "00f03b6d46fdc1835ff04fee84a038b78b716491",
+      "version": "20260812000001"
+    },
+    {
+      "path": "supabase/migrations/20260812000002_ipi441_asset_events_hardening.sql",
+      "blob": "234ef17bf931fdfbb42750c36325a7b04c22a842",
+      "version": "20260812000002"
+    },
+    {
+      "path": "supabase/migrations/20260812000003_ipi441_asset_events_composite_and_rls.sql",
+      "blob": "b5595036ce5c7cf1d430850283ac3d36a0e872df",
+      "version": "20260812000003"
+    },
+    {
+      "path": "supabase/migrations/20260812034316_talent_avatar_public_id.sql",
+      "blob": "12189ba13419e9b92f19a34c6bc6246c4f362763",
+      "version": "20260812034316"
+    },
+    {
+      "path": "supabase/migrations/20260812054302_handle_moderation_event_atomic.sql",
+      "blob": "4d55265af67fad72e1c604fd0dd83dc311c4e502",
+      "version": "20260812054302"
+    },
+    {
+      "path": "supabase/migrations/20260812054303_handle_moderation_event_fix.sql",
+      "blob": "6fc86ba49d983f67527b859425193c330d92770c",
+      "version": "20260812054303"
+    },
+    {
+      "path": "supabase/migrations/20260812054304_handle_moderation_event_return_text.sql",
+      "blob": "1f7e9432601999e8a93fcbba39e345129bff8128",
+      "version": "20260812054304"
+    },
+    {
+      "path": "supabase/migrations/20260812054305_handle_moderation_event_idempotency.sql",
+      "blob": "ccd1a131f1aa49eb474cea67ede132df38a95dd3",
+      "version": "20260812054305"
+    },
+    {
+      "path": "supabase/migrations/20260816000000_ipi801_drop_public_mastra_shadows.sql",
+      "blob": "0bd73856c360841d3b127c0f86bf0ccedec199fb",
+      "version": "20260816000000"
+    },
+    {
+      "path": "supabase/migrations/20260818215030_ipi585_create_talent_profile_rpc.sql",
+      "blob": "7ef3f7c05cad7be3041f50ee42a6494bd2cfadf1",
+      "version": "20260818215030"
+    },
+    {
+      "path": "supabase/migrations/20260818221926_ipi585_talent_source_review_status.sql",
+      "blob": "e2377dd9f4e5dbec5d3dd7ae744d8db39326f1ff",
+      "version": "20260818221926"
+    },
+    {
+      "path": "supabase/migrations/20260822070000_ipi1008_mastra_workflow_definitions.sql",
+      "blob": "4dbe18baedad4952446ed83f1803ff0472b32981",
+      "version": "20260822070000"
+    },
+    {
+      "path": "supabase/migrations/20260824064755_ipi_v2_000_sb_fix_001_revoke_anon_get_brand_assets.sql",
+      "blob": "0e8863c707f317d02976d0017286ecc371eaa72b",
+      "version": "20260824064755"
+    },
+    {
+      "path": "supabase/migrations/20260824065443_ipi_v2_000_sb_fix_004_backend_only_table_grants.sql",
+      "blob": "041e0f5a8a1065a5c920ffc4a954956993d7944d",
+      "version": "20260824065443"
+    },
+    {
+      "path": "supabase/migrations/20260824065614_ipi_v2_000_sb_fix_009_lock_mutable_function_search_path.sql",
+      "blob": "3c95ba2d228aceb1e61dcb416ebdb2e90a8bf835",
+      "version": "20260824065614"
+    },
+    {
+      "path": "supabase/migrations/20260824104900_ipi_v2_000_sb_fix_010_restore_media_size_specs_comment.sql",
+      "blob": "e3bbf09cca4d81f2597fa8e5d269888edfa8d397",
+      "version": "20260824104900"
+    },
+    {
+      "path": "supabase/migrations/20260825095051_ipi897_revoke_planner_default_privileges.sql",
+      "blob": "3e0469a52fcc4aba92721ce53b30471b68e9a083",
+      "version": "20260825095051"
+    },
+    {
+      "path": "supabase/migrations/20260901183613_ipi1127_planner_thread_claims.sql",
+      "blob": "e7e2fc533f7c96d5df70e4a751163c8f9a54a748",
+      "version": "20260901183613"
+    },
+    {
+      "path": "supabase/migrations/20260902223000_ipi1122_sb_media_harden.sql",
+      "blob": "1284f902a2d22369dd1a9011d54f0c515ea8a723",
+      "version": "20260902223000"
+    },
+    {
+      "path": "supabase/migrations/20260903020000_ipi1111_apply_cloudinary_asset_event.sql",
+      "blob": "5db8bb7c628d774d80195f0c2183d76e537d6beb",
+      "version": "20260903020000"
+    },
+    {
+      "path": "supabase/migrations/20260903120000_ipi1110_v2_shoot_owned_rpc.sql",
+      "blob": "8365de8d7c335cf5782ca5d7f7ecf640d2883e74",
+      "version": "20260903120000"
+    },
+    {
+      "path": "supabase/migrations/20260904213320_ipi1147_sb_sec_010.sql",
+      "blob": "932d48390130f446ab68edf7e71a1e4d9c622c34",
+      "version": "20260904213320"
+    },
+    {
+      "path": "supabase/migrations/20260904213833_ipi1147_sb_sec_010_search_path_fix.sql",
+      "blob": "196349e8d55abd176a52bdbe356225785ec7277d",
+      "version": "20260904213833"
+    },
+    {
+      "path": "supabase/migrations/20260905094610_ipi1111-schema-version-guard.sql",
+      "blob": "b6472f8f521266f96a7d5445b95ceb3320c83afa",
+      "version": "20260905094610"
+    },
+    {
+      "path": "supabase/migrations/20260905123545_ipi1089_onboarding_one_materialized_per_user.sql",
+      "blob": "7b93d4f5ed067a212842778e46470e37ac3ae3b1",
+      "version": "20260905123545"
+    },
+    {
+      "path": "supabase/migrations/20260907000000_ipi1162_sb_mig_003_slice4a_reconciliation.sql",
+      "blob": "dbefefbd57961cd3910d0f33010831e712d2f32a",
+      "version": "20260907000000"
+    },
+    {
+      "path": "supabase/migrations/20260907010000_ipi1167_sb_fix_011_block_brand_org_change_null_safety.sql",
+      "blob": "f511d4f64cc135253154becd1ecae5b7f5691d5a",
+      "version": "20260907010000"
+    },
+    {
+      "path": "supabase/migrations/20260907020000_ipi1163_sb_sec_retire_anon_demo_event_policies.sql",
+      "blob": "d9ff05cd953a2a6ab552b66915630e08b7d044da",
+      "version": "20260907020000"
+    },
+    {
+      "path": "supabase/migrations/20260907030000_ipi1163_sb_sec_tighten_brand_scores_select_via_brand.sql",
+      "blob": "168960ce1306e76a3c868ad2075e8fe1ee4719d0",
+      "version": "20260907030000"
+    },
+    {
+      "path": "supabase/migrations/20260907040000_ipi1163_sb_sec_revoke_excess_anon_grants.sql",
+      "blob": "6c5653fb8b058122689869b4fe8306503306d7b3",
+      "version": "20260907040000"
+    },
+    {
+      "path": "supabase/migrations/20260907120000_plans_001_read_contract.sql",
+      "blob": "309f1a1878321a4c91d6a150c35fe74cc64d98cf",
+      "version": "20260907120000"
+    },
+    {
+      "path": "supabase/migrations/20260909000000_ipi1093_brand_intel_approve_contract.sql",
+      "blob": "f738c88e36650570b75e57b7fce27043ca57023d",
+      "version": "20260909000000"
+    },
+    {
+      "path": "supabase/migrations/20260909000001_ipi1093_brand_draft_hash_rpc.sql",
+      "blob": "2010fe1304629177591e300a555deca24b7fef1f",
+      "version": "20260909000001"
+    },
+    {
+      "path": "supabase/migrations/20260909124501_reconcile_public_schema_with_live.sql",
+      "blob": "2a146b2ba7b46083859260bd78c4e74c227a35a8",
+      "version": "20260909124501"
+    },
+    {
+      "path": "supabase/migrations/20260909224846_ipi1093_brand_draft_snapshot_rpc.sql",
+      "blob": "c3ec4a600024353ffdb1eaeacd0171f85c34df34",
+      "version": "20260909224846"
+    },
+    {
+      "path": "supabase/migrations/20260911000000_ipi1093_brand_db_write_boundary.sql",
+      "blob": "ff55dcc8931cf85578c7bbf59aa8d960d4c73b39",
+      "version": "20260911000000"
+    },
+    {
+      "path": "supabase/migrations/20260912184625_ipi1118_shoot_assets_canonical_read.sql",
+      "blob": "25f24b07a407b055a416cb98efb54771328592eb",
+      "version": "20260912184625"
+    },
+    {
+      "path": "supabase/migrations/20260914215600_ipi1138_get_shoot_detail_deliverable_fields.sql",
+      "blob": "a13aeb67cb18728308935cf7a57c39318c845154",
+      "version": "20260914215600"
+    },
+    {
+      "path": "supabase/migrations/20260915000000_ipi1119_media_approval.sql",
+      "blob": "674b0c5eaf5c827089222fa512f40f90dd57ee12",
+      "version": "20260915000000"
+    },
+    {
+      "path": "supabase/migrations/20260915120000_ipi644_shoot_reference_media.sql",
+      "blob": "de35889464f6f461b551305ecc2c804c653c2501",
+      "version": "20260915120000"
+    },
+    {
+      "path": "supabase/migrations/20260915130000_ipi644_reference_candidate_recording.sql",
+      "blob": "e2cf671b55aa3e0374ac18b3c628238200e36267",
+      "version": "20260915130000"
+    },
+    {
+      "path": "supabase/migrations/20260915160000_ipi644_drop_reference_rights_fields.sql",
+      "blob": "40530a45c2803fa4ed45cfd1f1f64301467d70a8",
+      "version": "20260915160000"
+    },
+    {
+      "path": "supabase/migrations/20260918000000_ipi1084_shoot_plan_approval.sql",
+      "blob": "9d61254b38c27860148df2e7ac117d9485bee688",
+      "version": "20260918000000"
+    },
+    {
+      "path": "supabase/migrations/20260918000001_ipi1084_plan_approval_service_read.sql",
+      "blob": "2a49eee70400eb85aba83fc61f4bf68027b00825",
+      "version": "20260918000001"
+    },
+    {
+      "path": "supabase/migrations/20260918000002_ipi1084_decide_revoke_service_role.sql",
+      "blob": "155bffe9c3608e29a09cbb9e9d4f33fe2cb6639d",
+      "version": "20260918000002"
+    },
+    {
+      "path": "supabase/migrations/20260922090000_ipi1083_save_approved_shoot_once.sql",
+      "blob": "694b8b3102d6bc9dde948b231ef4128e1dd38bad",
+      "version": "20260922090000"
+    },
+    {
+      "path": "supabase/migrations/20260923173858_ipi1311_reconcile_duplicate_org_membership.sql",
+      "blob": "9bc409355756b55c1ef5d1395cbb5b14e10a3db2",
+      "version": "20260923173858"
+    },
+    {
+      "path": "supabase/migrations/20260923173942_ipi1311_org_members_one_membership_per_user.sql",
+      "blob": "36342cb1e673490679bf9a44d4ee0f9ae44fce74",
+      "version": "20260923173942"
+    },
+    {
+      "path": "supabase/migrations/20260926100000_ipi1348_expire_stale_brand_crawl.sql",
+      "blob": "57550e6ef9a3daf92c0cb247cea8339315d921aa",
+      "version": "20260926100000"
+    },
+    {
+      "path": "supabase/migrations/20260926105135_ipi1348_expire_stale_brand_crawl.sql",
+      "blob": "932998301455baaa60c164d8aa71e69ce46dcc3a",
+      "version": "20260926105135"
+    },
+    {
+      "path": "supabase/migrations/20260927194500_ipi1332_mastra_1_71_schema_delta.sql",
+      "blob": "e0822f0aea0b9d9421e01d1e991be9028c3e16bd",
+      "version": "20260927194500"
+    },
+    {
+      "path": "supabase/migrations/20260928055117_ipi_1117_planner_run_realtime_auth.sql",
+      "blob": "c7b31e94b46abfcf2083ea275abc9f7dd7c77583",
+      "version": "20260928055117"
+    },
+    {
+      "path": "supabase/migrations/20261110000000_ipi1385_mastra_1_82_run_fencing.sql",
+      "blob": "c247de0eb623061a590e114b7d51607b1c9c92f4",
+      "version": "20261110000000"
+    },
+    {
+      "path": "supabase/migrations/20261110113223_ipi1433_block_client_profile_role_writes.sql",
+      "blob": "0a6d0f71b58364a5d663ee45be68e6dcad768ce3",
+      "version": "20261110113223"
+    },
+    {
+      "path": "supabase/migrations/20261110153417_ipi1314_limit_brand_insert_and_update_to_owner_editor.sql",
+      "blob": "e772c2a5b3637141797441280fca6569a62822e4",
+      "version": "20261110153417"
+    },
+    {
+      "path": "supabase/migrations/20261119000000_ipi1460_mastra_184_compat.sql",
+      "blob": "693d204d135c427f2fcd38359702487ab626f337",
+      "version": "20261119000000"
+    }
+  ],
+  "extensions": [
+    {
+      "name": "uuid-ossp",
+      "schema": "extensions",
+      "version": "1.1"
+    },
+    {
+      "name": "pgcrypto",
+      "schema": "extensions",
+      "version": "1.3"
+    },
+    {
+      "name": "vector",
+      "schema": "public",
+      "version": "0.8.0"
+    }
+  ],
+  "targetBaseline": {
+    "observedUtcDate": "2026-12-07",
+    "source": "Supabase MCP list_tables (public, shoot, planner, talent) and list_migrations, read-only",
+    "businessTables": 0,
+    "migrationVersions": 0,
+    "scope": "point-in-time observation; not a continuously synchronized assertion"
+  },
+  "fingerprintNote": "SHA-256 of pg_get_functiondef UTF-8; existing MD5 matched during refresh. Change-detection metadata, not signature or approval.",
+  "triggerModeLegend": {
+    "O": "origin/local",
+    "D": "disabled",
+    "R": "replica",
+    "A": "always"
+  }
+}

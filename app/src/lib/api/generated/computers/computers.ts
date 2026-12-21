@@ -44,10 +44,15 @@ import type {
   ComputerKey,
   ComputerNavigate,
   ComputerNavigation,
+  ComputerNotReadyForPictureResponse,
   ComputerPage,
   ComputerPageFrameAnswer,
   ComputerPageText,
   ComputerReset,
+  ComputerRestore,
+  ComputerRestoreConflictResponse,
+  ComputerRestoreRequest,
+  ComputerRetention,
   ComputerScreenshot,
   ComputerScroll,
   ComputerSecretAsk,
@@ -55,6 +60,7 @@ import type {
   ComputerSecretValue,
   ComputerSecretsOffResponse,
   ComputerSnapshot,
+  ComputerSnapshotAsk,
   ComputerStatus,
   ComputerStopped,
   ComputerTarget,
@@ -63,6 +69,10 @@ import type {
   ComputerUpdated,
   ForbiddenResponse,
   GetComputerControlParams,
+  GetComputerRetentionParams,
+  GetComputerScreenshotImageParams,
+  GetComputerScreenshotParams,
+  GetWorkspaceSnapshotsParams,
   IdempotencyConflictResponse,
   InvalidRequestResponse,
   ListComputerFilesHeaders,
@@ -72,10 +82,12 @@ import type {
   OrganizationNotFoundResponse,
   PressComputerKeyHeaders,
   ReadComputerFileHeaders,
+  ReadComputerPageParams,
   ReleaseComputerControlHeaders,
   RequestComputerControlHeaders,
   RequestComputerSecretHeaders,
   ResetComputerHeaders,
+  RestoreComputerHeaders,
   RunComputerCommandHeaders,
   ScrollComputerHeaders,
   SendComputerHumanInputHeaders,
@@ -84,21 +96,58 @@ import type {
   StopComputerHeaders,
   SupplyComputerSecretHeaders,
   TakeComputerControlHeaders,
+  TooManyRequestsResponse,
   TypeComputerHeaders,
   UnauthenticatedResponse,
   UnexpectedErrorResponse,
   UpdateComputerHeaders,
   WakeComputerHeaders,
+  WorkspaceSnapshotNotFoundResponse,
+  WorkspaceSnapshots,
   WriteComputerFileHeaders,
 } from "../model";
 
 import { apiRequest } from "../../request";
 
-type AwaitedInput<T> = PromiseLike<T> | T;
-
-type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
-
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+const getHeaders = (
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<
+        string,
+        string | number | boolean | bigint | readonly string[] | undefined
+      >
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<
+              string | number | boolean | bigint | readonly string[] | undefined
+            >(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === "object" ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit["headers"],
+    Record<string, unknown>
+  >;
+};
 
 const withQueryKey = <T extends object, K>(
   query: T,
@@ -138,7 +187,7 @@ export const getListComputersUrl = (
 };
 
 /**
- * Return one page of the computers the organization's Bots run on: each person's, and each isolated Bot's. Where every person's Bots share one computer, each entry is one person's seat on one Bot there. A computer another organization's Bots run on is never listed. Ordered by whose computer it is, then by Bot. Only an administrator of the organization may read them. A missing cursor starts at the first page and nextCursor null ends the list.
+ * Return one page of the computers the organization's Bots run on: each person's, and each isolated Bot's. Where every person's Bots share one computer, each entry is one person's seat on one Bot there. A computer another organization's Bots run on is never listed. Ordered by whose computer it is, then by Bot. Only an administrator of the organization may read them. A missing cursor starts at the first page and nextCursor null ends the list. With search or botId, only the computers that match, in the same order; a cursor is read only with the search and botId it was given with.
  * @summary List the organization's computers
  */
 export const listComputers = async (
@@ -156,10 +205,22 @@ export const getListComputersQueryKey = (
   organizationId: string,
   params?: ListComputersParams,
 ) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/computers`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listComputers>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | AdminOnlyResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getListComputersQueryOptions = <
@@ -169,6 +230,7 @@ export const getListComputersQueryOptions = <
     | UnauthenticatedResponse
     | AdminOnlyResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -200,7 +262,13 @@ export const getListComputersQueryOptions = <
     Awaited<ReturnType<typeof listComputers>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listComputers>>,
+      TError
+    >;
+  };
 };
 
 export type ListComputersQueryResult = NonNullable<
@@ -211,10 +279,15 @@ export type ListComputersQueryError =
   | UnauthenticatedResponse
   | AdminOnlyResponse
   | OrganizationNotFoundResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return one page of the computers the organization's Bots run on: each person's, and each isolated Bot's. Where every person's Bots share one computer, each entry is one person's seat on one Bot there. A computer another organization's Bots run on is never listed. Ordered by whose computer it is, then by Bot. Only an administrator of the organization may read them. A missing cursor starts at the first page and nextCursor null ends the list. With search or botId, only the computers that match, in the same order; a cursor is read only with the search and botId it was given with.
+ * @summary List the organization's computers
+ */
 export function useListComputers<
   TData = Awaited<ReturnType<typeof listComputers>>,
   TError =
@@ -222,6 +295,7 @@ export function useListComputers<
     | UnauthenticatedResponse
     | AdminOnlyResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -244,8 +318,16 @@ export function useListComputers<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listComputers>>,
+    TError
+  >;
 };
+/**
+ * Return one page of the computers the organization's Bots run on: each person's, and each isolated Bot's. Where every person's Bots share one computer, each entry is one person's seat on one Bot there. A computer another organization's Bots run on is never listed. Ordered by whose computer it is, then by Bot. Only an administrator of the organization may read them. A missing cursor starts at the first page and nextCursor null ends the list. With search or botId, only the computers that match, in the same order; a cursor is read only with the search and botId it was given with.
+ * @summary List the organization's computers
+ */
 export function useListComputers<
   TData = Awaited<ReturnType<typeof listComputers>>,
   TError =
@@ -253,6 +335,7 @@ export function useListComputers<
     | UnauthenticatedResponse
     | AdminOnlyResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -275,35 +358,16 @@ export function useListComputers<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListComputers<
-  TData = Awaited<ReturnType<typeof listComputers>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | AdminOnlyResponse
-    | OrganizationNotFoundResponse
-    | ServerErrorResponse
-    | ComputerUnavailableResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  params?: ListComputersParams,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof listComputers>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listComputers>>,
+    TError
+  >;
 };
 /**
+ * Return one page of the computers the organization's Bots run on: each person's, and each isolated Bot's. Where every person's Bots share one computer, each entry is one person's seat on one Bot there. A computer another organization's Bots run on is never listed. Ordered by whose computer it is, then by Bot. Only an administrator of the organization may read them. A missing cursor starts at the first page and nextCursor null ends the list. With search or botId, only the computers that match, in the same order; a cursor is read only with the search and botId it was given with.
  * @summary List the organization's computers
  */
-
 export function useListComputers<
   TData = Awaited<ReturnType<typeof listComputers>>,
   TError =
@@ -311,6 +375,7 @@ export function useListComputers<
     | UnauthenticatedResponse
     | AdminOnlyResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -325,7 +390,43 @@ export function useListComputers<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listComputers>>,
+    TError
+  >;
+};
+/**
+ * Return one page of the computers the organization's Bots run on: each person's, and each isolated Bot's. Where every person's Bots share one computer, each entry is one person's seat on one Bot there. A computer another organization's Bots run on is never listed. Ordered by whose computer it is, then by Bot. Only an administrator of the organization may read them. A missing cursor starts at the first page and nextCursor null ends the list. With search or botId, only the computers that match, in the same order; a cursor is read only with the search and botId it was given with.
+ * @summary List the organization's computers
+ */
+export function useListComputers<
+  TData = Awaited<ReturnType<typeof listComputers>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | AdminOnlyResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  params?: ListComputersParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listComputers>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listComputers>>,
+    TError
+  >;
 } {
   const queryOptions = getListComputersQueryOptions(
     organizationId,
@@ -336,7 +437,13 @@ export function useListComputers<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listComputers>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -355,35 +462,14 @@ export const stopComputer = async (
   headers: StopComputerHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerStopped> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerStopped>(getStopComputerUrl(organizationId), {
     ...options,
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-      ...getHeaders(options?.headers),
-    },
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      headers,
+      options?.headers,
+    ),
     body: JSON.stringify(computerTarget),
   });
 };
@@ -397,6 +483,7 @@ export const getStopComputerMutationOptions = <
     | AdminOnlyResponse
     | OrganizationComputerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -446,6 +533,7 @@ export type StopComputerMutationError =
   | AdminOnlyResponse
   | OrganizationComputerNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -456,6 +544,7 @@ export type StopComputerMutationVariables = {
 };
 
 /**
+ * Stop one computer from the list now, and record it on the audit trail. Its files and sign-ins stay, and it starts again when a Bot next needs it. The computer is named by whose it is, person:<id> or bot:<id>; botId names one Bot's seat on a shared computer. A computer that is not one of the organization's is not found. Only an administrator of the organization may do this.
  * @summary Stop a computer
  */
 export const useStopComputer = <
@@ -465,6 +554,7 @@ export const useStopComputer = <
     | AdminOnlyResponse
     | OrganizationComputerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -502,35 +592,14 @@ export const resetComputer = async (
   headers: ResetComputerHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerReset> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerReset>(getResetComputerUrl(organizationId), {
     ...options,
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-      ...getHeaders(options?.headers),
-    },
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      headers,
+      options?.headers,
+    ),
     body: JSON.stringify(computerTarget),
   });
 };
@@ -544,6 +613,7 @@ export const getResetComputerMutationOptions = <
     | AdminOnlyResponse
     | OrganizationComputerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -593,6 +663,7 @@ export type ResetComputerMutationError =
   | AdminOnlyResponse
   | OrganizationComputerNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -603,6 +674,7 @@ export type ResetComputerMutationVariables = {
 };
 
 /**
+ * Delete one computer's browser profile, and every sign-in with it, and record it on the audit trail. The computer is named by whose it is, person:<id> or bot:<id>; botId names one Bot's seat on a shared computer. A computer that is not one of the organization's is not found. Only an administrator of the organization may do this.
  * @summary Reset a computer
  */
 export const useResetComputer = <
@@ -612,6 +684,7 @@ export const useResetComputer = <
     | AdminOnlyResponse
     | OrganizationComputerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -649,35 +722,14 @@ export const updateComputer = async (
   headers: UpdateComputerHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerUpdated> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerUpdated>(getUpdateComputerUrl(organizationId), {
     ...options,
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-      ...getHeaders(options?.headers),
-    },
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      headers,
+      options?.headers,
+    ),
     body: JSON.stringify(computerTarget),
   });
 };
@@ -691,6 +743,7 @@ export const getUpdateComputerMutationOptions = <
     | AdminOnlyResponse
     | OrganizationComputerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -740,6 +793,7 @@ export type UpdateComputerMutationError =
   | AdminOnlyResponse
   | OrganizationComputerNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -750,6 +804,7 @@ export type UpdateComputerMutationVariables = {
 };
 
 /**
+ * Move one computer onto the image this OpenBot now runs, and record it on the audit trail. Files and sign-ins stay; a running computer restarts. The computer is named by whose it is, person:<id> or bot:<id>. A computer that is not one of the organization's is not found. Only an administrator of the organization may do this.
  * @summary Update a computer
  */
 export const useUpdateComputer = <
@@ -759,6 +814,7 @@ export const useUpdateComputer = <
     | AdminOnlyResponse
     | OrganizationComputerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -787,7 +843,7 @@ export const getGetComputerUrl = (organizationId: string, botId: string) => {
 };
 
 /**
- * Say where the Bot's computer is in its life for the caller: absent (not running, and it starts on the Bot's next action), starting, ready or unreachable. Reading it never starts the computer.
+ * Say where the Bot's computer is in its life for the caller: absent (not running, and it starts on the Bot's next action), starting, ready, unreachable, or failed (it tried to start and can't, with the reason). Reading it never starts the computer.
  * @summary Read a Bot's computer
  */
 export const getComputer = async (
@@ -805,9 +861,21 @@ export const getGetComputerQueryKey = (
   organizationId: string,
   botId: string,
 ) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/computers/${botId}`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getComputer>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getGetComputerQueryOptions = <
@@ -817,6 +885,7 @@ export const getGetComputerQueryOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -852,7 +921,13 @@ export const getGetComputerQueryOptions = <
     Awaited<ReturnType<typeof getComputer>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getComputer>>,
+      TError
+    >;
+  };
 };
 
 export type GetComputerQueryResult = NonNullable<
@@ -863,10 +938,15 @@ export type GetComputerQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | ComputerBotNotFoundResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Say where the Bot's computer is in its life for the caller: absent (not running, and it starts on the Bot's next action), starting, ready, unreachable, or failed (it tried to start and can't, with the reason). Reading it never starts the computer.
+ * @summary Read a Bot's computer
+ */
 export function useGetComputer<
   TData = Awaited<ReturnType<typeof getComputer>>,
   TError =
@@ -874,6 +954,7 @@ export function useGetComputer<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -896,8 +977,12 @@ export function useGetComputer<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getComputer>>, TError>;
 };
+/**
+ * Say where the Bot's computer is in its life for the caller: absent (not running, and it starts on the Bot's next action), starting, ready, unreachable, or failed (it tried to start and can't, with the reason). Reading it never starts the computer.
+ * @summary Read a Bot's computer
+ */
 export function useGetComputer<
   TData = Awaited<ReturnType<typeof getComputer>>,
   TError =
@@ -905,6 +990,7 @@ export function useGetComputer<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -927,35 +1013,12 @@ export function useGetComputer<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetComputer<
-  TData = Awaited<ReturnType<typeof getComputer>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | ComputerBotNotFoundResponse
-    | ServerErrorResponse
-    | ComputerUnavailableResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  botId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof getComputer>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getComputer>>, TError>;
 };
 /**
+ * Say where the Bot's computer is in its life for the caller: absent (not running, and it starts on the Bot's next action), starting, ready, unreachable, or failed (it tried to start and can't, with the reason). Reading it never starts the computer.
  * @summary Read a Bot's computer
  */
-
 export function useGetComputer<
   TData = Awaited<ReturnType<typeof getComputer>>,
   TError =
@@ -963,6 +1026,7 @@ export function useGetComputer<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -977,7 +1041,35 @@ export function useGetComputer<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getComputer>>, TError>;
+};
+/**
+ * Say where the Bot's computer is in its life for the caller: absent (not running, and it starts on the Bot's next action), starting, ready, unreachable, or failed (it tried to start and can't, with the reason). Reading it never starts the computer.
+ * @summary Read a Bot's computer
+ */
+export function useGetComputer<
+  TData = Awaited<ReturnType<typeof getComputer>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getComputer>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getComputer>>, TError>;
 } {
   const queryOptions = getGetComputerQueryOptions(
     organizationId,
@@ -988,7 +1080,13 @@ export function useGetComputer<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getComputer>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -998,7 +1096,7 @@ export const getWakeComputerUrl = (organizationId: string, botId: string) => {
 };
 
 /**
- * Start the Bot's computer when it is off, because a person opened its screen or terminal, and answer at once with its state without waiting for it to come up. The audit trail records a computer resumed this way.
+ * Start the Bot's computer when it is off, because a person opened its screen or terminal, and answer at once with its state without waiting for it to come up. A failed computer whose failure is recoverable is started afresh, as Try again asks; one that isn't answers failed as it is. The audit trail records a computer resumed this way.
  * @summary Start a Bot's computer
  */
 export const wakeComputer = async (
@@ -1007,31 +1105,10 @@ export const wakeComputer = async (
   headers: WakeComputerHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerStatus> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerStatus>(getWakeComputerUrl(organizationId, botId), {
     ...options,
     method: "POST",
-    headers: { ...headers, ...getHeaders(options?.headers) },
+    headers: getHeaders(headers, options?.headers),
   });
 };
 
@@ -1044,6 +1121,7 @@ export const getWakeComputerMutationOptions = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -1093,6 +1171,7 @@ export type WakeComputerMutationError =
   | ForbiddenResponse
   | ComputerBotNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -1103,6 +1182,7 @@ export type WakeComputerMutationVariables = {
 };
 
 /**
+ * Start the Bot's computer when it is off, because a person opened its screen or terminal, and answer at once with its state without waiting for it to come up. A failed computer whose failure is recoverable is started afresh, as Try again asks; one that isn't answers failed as it is. The audit trail records a computer resumed this way.
  * @summary Start a Bot's computer
  */
 export const useWakeComputer = <
@@ -1112,6 +1192,7 @@ export const useWakeComputer = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -1135,24 +1216,826 @@ export const useWakeComputer = <
 > => {
   return useMutation(getWakeComputerMutationOptions(options), queryClient);
 };
-export const getGetComputerScreenshotUrl = (
+export const getGetWorkspaceSnapshotsUrl = (
   organizationId: string,
   botId: string,
+  params?: GetWorkspaceSnapshotsParams,
 ) => {
-  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/computers/${encodeURIComponent(String(botId))}/screenshot`;
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/computers/${encodeURIComponent(String(botId))}/workspace-snapshots?${stringifiedParams}`
+    : `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/computers/${encodeURIComponent(String(botId))}/workspace-snapshots`;
 };
 
 /**
- * Return a picture of the Bot's screen as it is now, as a base64 PNG in JSON. A computer that is asleep or starting is not woken: the answer is ready false with its state.
+ * Return the saved copies of the computer this Bot runs on for the caller, newest first, and the latest restore of it. OpenBot saves each computer's files and browser sign-ins once a day and keeps the last 7, and saves it again just before every restore. computer names another person's computer the Bot runs on (person:<id> or bot:<id>), which only an administrator of the organization may read. available is false where this OpenBot keeps no copies. canRestore says whether the caller may restore it: an administrator of the organization, or the person whose computer it is when they own the Bot (an isolated Bot's computer is its owner's). Reading it never starts the computer.
+ * @summary Read a computer's saved copies
+ */
+export const getWorkspaceSnapshots = async (
+  organizationId: string,
+  botId: string,
+  params?: GetWorkspaceSnapshotsParams,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<WorkspaceSnapshots> => {
+  return apiRequest<WorkspaceSnapshots>(
+    getGetWorkspaceSnapshotsUrl(organizationId, botId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetWorkspaceSnapshotsQueryKey = (
+  organizationId: string,
+  botId: string,
+  params?: GetWorkspaceSnapshotsParams,
+) => {
+  const queryKey = [
+    `/api/v2/organizations/${organizationId}/computers/${botId}/workspace-snapshots`,
+    ...(params ? [params] : []),
+  ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse
+  >;
+};
+
+export const getGetWorkspaceSnapshotsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params?: GetWorkspaceSnapshotsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetWorkspaceSnapshotsQueryKey(organizationId, botId, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getWorkspaceSnapshots>>
+  > = ({ signal }) =>
+    getWorkspaceSnapshots(organizationId, botId, params, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      organizationId !== null &&
+      organizationId !== undefined &&
+      botId !== null &&
+      botId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+    TError,
+    TData
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+      TError
+    >;
+  };
+};
+
+export type GetWorkspaceSnapshotsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getWorkspaceSnapshots>>
+>;
+export type GetWorkspaceSnapshotsQueryError =
+  | InvalidRequestResponse
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | ComputerBotNotFoundResponse
+  | TooManyRequestsResponse
+  | ServerErrorResponse
+  | ComputerUnavailableResponse
+  | UnexpectedErrorResponse;
+
+/**
+ * Return the saved copies of the computer this Bot runs on for the caller, newest first, and the latest restore of it. OpenBot saves each computer's files and browser sign-ins once a day and keeps the last 7, and saves it again just before every restore. computer names another person's computer the Bot runs on (person:<id> or bot:<id>), which only an administrator of the organization may read. available is false where this OpenBot keeps no copies. canRestore says whether the caller may restore it: an administrator of the organization, or the person whose computer it is when they own the Bot (an isolated Bot's computer is its owner's). Reading it never starts the computer.
+ * @summary Read a computer's saved copies
+ */
+export function useGetWorkspaceSnapshots<
+  TData = Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params: undefined | GetWorkspaceSnapshotsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+          TError,
+          Awaited<ReturnType<typeof getWorkspaceSnapshots>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+    TError
+  >;
+};
+/**
+ * Return the saved copies of the computer this Bot runs on for the caller, newest first, and the latest restore of it. OpenBot saves each computer's files and browser sign-ins once a day and keeps the last 7, and saves it again just before every restore. computer names another person's computer the Bot runs on (person:<id> or bot:<id>), which only an administrator of the organization may read. available is false where this OpenBot keeps no copies. canRestore says whether the caller may restore it: an administrator of the organization, or the person whose computer it is when they own the Bot (an isolated Bot's computer is its owner's). Reading it never starts the computer.
+ * @summary Read a computer's saved copies
+ */
+export function useGetWorkspaceSnapshots<
+  TData = Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params?: GetWorkspaceSnapshotsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+          TError,
+          Awaited<ReturnType<typeof getWorkspaceSnapshots>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+    TError
+  >;
+};
+/**
+ * Return the saved copies of the computer this Bot runs on for the caller, newest first, and the latest restore of it. OpenBot saves each computer's files and browser sign-ins once a day and keeps the last 7, and saves it again just before every restore. computer names another person's computer the Bot runs on (person:<id> or bot:<id>), which only an administrator of the organization may read. available is false where this OpenBot keeps no copies. canRestore says whether the caller may restore it: an administrator of the organization, or the person whose computer it is when they own the Bot (an isolated Bot's computer is its owner's). Reading it never starts the computer.
+ * @summary Read a computer's saved copies
+ */
+export function useGetWorkspaceSnapshots<
+  TData = Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params?: GetWorkspaceSnapshotsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+    TError
+  >;
+};
+/**
+ * Return the saved copies of the computer this Bot runs on for the caller, newest first, and the latest restore of it. OpenBot saves each computer's files and browser sign-ins once a day and keeps the last 7, and saves it again just before every restore. computer names another person's computer the Bot runs on (person:<id> or bot:<id>), which only an administrator of the organization may read. available is false where this OpenBot keeps no copies. canRestore says whether the caller may restore it: an administrator of the organization, or the person whose computer it is when they own the Bot (an isolated Bot's computer is its owner's). Reading it never starts the computer.
+ * @summary Read a computer's saved copies
+ */
+export function useGetWorkspaceSnapshots<
+  TData = Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params?: GetWorkspaceSnapshotsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+    TError
+  >;
+} {
+  const queryOptions = getGetWorkspaceSnapshotsQueryOptions(
+    organizationId,
+    botId,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getWorkspaceSnapshots>>,
+      TError
+    >;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetComputerRetentionUrl = (
+  organizationId: string,
+  botId: string,
+  params?: GetComputerRetentionParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/computers/${encodeURIComponent(String(botId))}/retention?${stringifiedParams}`
+    : `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/computers/${encodeURIComponent(String(botId))}/retention`;
+};
+
+/**
+ * Return when OpenBot removes the computer this Bot runs on for the caller because no Bot has used it. Where removeUnusedAfterDays is set, a computer that is off and that no Bot has used for that many days has its files, browser sign-ins and saved copies removed, and the next Bot that needs it starts on a fresh computer. A running computer is never removed. removeUnusedAfterDays null means this OpenBot never removes unused computers. computer names another person's computer the Bot runs on (person:<id> or bot:<id>), which only an administrator of the organization may read. Reading it never starts the computer.
+ * @summary Read when an unused computer is removed
+ */
+export const getComputerRetention = async (
+  organizationId: string,
+  botId: string,
+  params?: GetComputerRetentionParams,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<ComputerRetention> => {
+  return apiRequest<ComputerRetention>(
+    getGetComputerRetentionUrl(organizationId, botId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetComputerRetentionQueryKey = (
+  organizationId: string,
+  botId: string,
+  params?: GetComputerRetentionParams,
+) => {
+  const queryKey = [
+    `/api/v2/organizations/${organizationId}/computers/${botId}/retention`,
+    ...(params ? [params] : []),
+  ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getComputerRetention>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse
+  >;
+};
+
+export const getGetComputerRetentionQueryOptions = <
+  TData = Awaited<ReturnType<typeof getComputerRetention>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params?: GetComputerRetentionParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getComputerRetention>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetComputerRetentionQueryKey(organizationId, botId, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getComputerRetention>>
+  > = ({ signal }) =>
+    getComputerRetention(organizationId, botId, params, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      organizationId !== null &&
+      organizationId !== undefined &&
+      botId !== null &&
+      botId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getComputerRetention>>,
+    TError,
+    TData
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getComputerRetention>>,
+      TError
+    >;
+  };
+};
+
+export type GetComputerRetentionQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getComputerRetention>>
+>;
+export type GetComputerRetentionQueryError =
+  | InvalidRequestResponse
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | ComputerBotNotFoundResponse
+  | TooManyRequestsResponse
+  | ServerErrorResponse
+  | ComputerUnavailableResponse
+  | UnexpectedErrorResponse;
+
+/**
+ * Return when OpenBot removes the computer this Bot runs on for the caller because no Bot has used it. Where removeUnusedAfterDays is set, a computer that is off and that no Bot has used for that many days has its files, browser sign-ins and saved copies removed, and the next Bot that needs it starts on a fresh computer. A running computer is never removed. removeUnusedAfterDays null means this OpenBot never removes unused computers. computer names another person's computer the Bot runs on (person:<id> or bot:<id>), which only an administrator of the organization may read. Reading it never starts the computer.
+ * @summary Read when an unused computer is removed
+ */
+export function useGetComputerRetention<
+  TData = Awaited<ReturnType<typeof getComputerRetention>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params: undefined | GetComputerRetentionParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getComputerRetention>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getComputerRetention>>,
+          TError,
+          Awaited<ReturnType<typeof getComputerRetention>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerRetention>>,
+    TError
+  >;
+};
+/**
+ * Return when OpenBot removes the computer this Bot runs on for the caller because no Bot has used it. Where removeUnusedAfterDays is set, a computer that is off and that no Bot has used for that many days has its files, browser sign-ins and saved copies removed, and the next Bot that needs it starts on a fresh computer. A running computer is never removed. removeUnusedAfterDays null means this OpenBot never removes unused computers. computer names another person's computer the Bot runs on (person:<id> or bot:<id>), which only an administrator of the organization may read. Reading it never starts the computer.
+ * @summary Read when an unused computer is removed
+ */
+export function useGetComputerRetention<
+  TData = Awaited<ReturnType<typeof getComputerRetention>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params?: GetComputerRetentionParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getComputerRetention>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getComputerRetention>>,
+          TError,
+          Awaited<ReturnType<typeof getComputerRetention>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerRetention>>,
+    TError
+  >;
+};
+/**
+ * Return when OpenBot removes the computer this Bot runs on for the caller because no Bot has used it. Where removeUnusedAfterDays is set, a computer that is off and that no Bot has used for that many days has its files, browser sign-ins and saved copies removed, and the next Bot that needs it starts on a fresh computer. A running computer is never removed. removeUnusedAfterDays null means this OpenBot never removes unused computers. computer names another person's computer the Bot runs on (person:<id> or bot:<id>), which only an administrator of the organization may read. Reading it never starts the computer.
+ * @summary Read when an unused computer is removed
+ */
+export function useGetComputerRetention<
+  TData = Awaited<ReturnType<typeof getComputerRetention>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params?: GetComputerRetentionParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getComputerRetention>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerRetention>>,
+    TError
+  >;
+};
+/**
+ * Return when OpenBot removes the computer this Bot runs on for the caller because no Bot has used it. Where removeUnusedAfterDays is set, a computer that is off and that no Bot has used for that many days has its files, browser sign-ins and saved copies removed, and the next Bot that needs it starts on a fresh computer. A running computer is never removed. removeUnusedAfterDays null means this OpenBot never removes unused computers. computer names another person's computer the Bot runs on (person:<id> or bot:<id>), which only an administrator of the organization may read. Reading it never starts the computer.
+ * @summary Read when an unused computer is removed
+ */
+export function useGetComputerRetention<
+  TData = Awaited<ReturnType<typeof getComputerRetention>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params?: GetComputerRetentionParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getComputerRetention>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerRetention>>,
+    TError
+  >;
+} {
+  const queryOptions = getGetComputerRetentionQueryOptions(
+    organizationId,
+    botId,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getComputerRetention>>,
+      TError
+    >;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getRestoreComputerUrl = (
+  organizationId: string,
+  botId: string,
+) => {
+  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/computers/${encodeURIComponent(String(botId))}/restore`;
+};
+
+/**
+ * Put the computer this Bot runs on back the way it was in one of its saved copies, and record it on the audit trail. Nothing is restored unless someone asks: OpenBot first saves the computer as it is now (kept as a copy of kind before-restore), then replaces every file and browser sign-in on it with the copy's and starts it again. Every Bot on that computer goes back, and routines that use it wait until it is back. The answer comes at once, with the restore running; read getWorkspaceSnapshots for how it ends. computer names another person's computer, as in getWorkspaceSnapshots. Only an administrator of the organization, or the person whose computer it is when they own the Bot, may do this. One restore of a computer runs at a time.
+ * @summary Restore a computer from a saved copy
+ */
+export const restoreComputer = async (
+  organizationId: string,
+  botId: string,
+  computerRestoreRequest: ComputerRestoreRequest,
+  headers: RestoreComputerHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<ComputerRestore> => {
+  return apiRequest<ComputerRestore>(
+    getRestoreComputerUrl(organizationId, botId),
+    {
+      ...options,
+      method: "POST",
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
+      body: JSON.stringify(computerRestoreRequest),
+    },
+  );
+};
+
+export const getRestoreComputerMutationKey = () => ["restoreComputer"] as const;
+
+export const getRestoreComputerMutationOptions = <
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | WorkspaceSnapshotNotFoundResponse
+    | ComputerRestoreConflictResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof restoreComputer>>,
+    TError,
+    RestoreComputerMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiRequest>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof restoreComputer>>,
+  TError,
+  RestoreComputerMutationVariables,
+  TContext
+> => {
+  const mutationKey = getRestoreComputerMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof restoreComputer>>,
+    RestoreComputerMutationVariables
+  > = (props) => {
+    const { organizationId, botId, data, headers } = props ?? {};
+
+    return restoreComputer(
+      organizationId,
+      botId,
+      data,
+      headers,
+      requestOptions,
+    );
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RestoreComputerMutationResult = NonNullable<
+  Awaited<ReturnType<typeof restoreComputer>>
+>;
+export type RestoreComputerMutationBody = ComputerRestoreRequest;
+export type RestoreComputerMutationError =
+  | InvalidRequestResponse
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | WorkspaceSnapshotNotFoundResponse
+  | ComputerRestoreConflictResponse
+  | TooManyRequestsResponse
+  | ServerErrorResponse
+  | ComputerUnavailableResponse
+  | UnexpectedErrorResponse;
+export type RestoreComputerMutationVariables = {
+  organizationId: string;
+  botId: string;
+  data: ComputerRestoreRequest;
+  headers: RestoreComputerHeaders;
+};
+
+/**
+ * Put the computer this Bot runs on back the way it was in one of its saved copies, and record it on the audit trail. Nothing is restored unless someone asks: OpenBot first saves the computer as it is now (kept as a copy of kind before-restore), then replaces every file and browser sign-in on it with the copy's and starts it again. Every Bot on that computer goes back, and routines that use it wait until it is back. The answer comes at once, with the restore running; read getWorkspaceSnapshots for how it ends. computer names another person's computer, as in getWorkspaceSnapshots. Only an administrator of the organization, or the person whose computer it is when they own the Bot, may do this. One restore of a computer runs at a time.
+ * @summary Restore a computer from a saved copy
+ */
+export const useRestoreComputer = <
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | WorkspaceSnapshotNotFoundResponse
+    | ComputerRestoreConflictResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof restoreComputer>>,
+      TError,
+      RestoreComputerMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof restoreComputer>>,
+  TError,
+  RestoreComputerMutationVariables,
+  TContext
+> => {
+  return useMutation(getRestoreComputerMutationOptions(options), queryClient);
+};
+export const getGetComputerScreenshotUrl = (
+  organizationId: string,
+  botId: string,
+  params?: GetComputerScreenshotParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/computers/${encodeURIComponent(String(botId))}/screenshot?${stringifiedParams}`
+    : `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/computers/${encodeURIComponent(String(botId))}/screenshot`;
+};
+
+/**
+ * Return a picture of the Bot's screen as it is now, in base64 in JSON: a PNG at the screen's own size unless format or maxWidth ask for less. A computer that is asleep or starting is not woken: the answer is ready false with its state. getComputerScreenshotImage answers the same picture as bytes, without base64, which is what a client that draws the screen again and again should read.
  * @summary Read one frame of a Bot's screen
  */
 export const getComputerScreenshot = async (
   organizationId: string,
   botId: string,
+  params?: GetComputerScreenshotParams,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerScreenshot> => {
   return apiRequest<ComputerScreenshot>(
-    getGetComputerScreenshotUrl(organizationId, botId),
+    getGetComputerScreenshotUrl(organizationId, botId, params),
     {
       ...options,
       method: "GET",
@@ -1163,10 +2046,24 @@ export const getComputerScreenshot = async (
 export const getGetComputerScreenshotQueryKey = (
   organizationId: string,
   botId: string,
+  params?: GetComputerScreenshotParams,
 ) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/computers/${botId}/screenshot`,
+    ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getComputerScreenshot>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getGetComputerScreenshotQueryOptions = <
@@ -1176,12 +2073,14 @@ export const getGetComputerScreenshotQueryOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
 >(
   organizationId: string,
   botId: string,
+  params?: GetComputerScreenshotParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1197,12 +2096,15 @@ export const getGetComputerScreenshotQueryOptions = <
 
   const queryKey =
     queryOptions?.queryKey ??
-    getGetComputerScreenshotQueryKey(organizationId, botId);
+    getGetComputerScreenshotQueryKey(organizationId, botId, params);
 
   const queryFn: QueryFunction<
     Awaited<ReturnType<typeof getComputerScreenshot>>
   > = ({ signal }) =>
-    getComputerScreenshot(organizationId, botId, { signal, ...requestOptions });
+    getComputerScreenshot(organizationId, botId, params, {
+      signal,
+      ...requestOptions,
+    });
 
   return {
     queryKey,
@@ -1217,7 +2119,13 @@ export const getGetComputerScreenshotQueryOptions = <
     Awaited<ReturnType<typeof getComputerScreenshot>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getComputerScreenshot>>,
+      TError
+    >;
+  };
 };
 
 export type GetComputerScreenshotQueryResult = NonNullable<
@@ -1228,10 +2136,15 @@ export type GetComputerScreenshotQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | ComputerBotNotFoundResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return a picture of the Bot's screen as it is now, in base64 in JSON: a PNG at the screen's own size unless format or maxWidth ask for less. A computer that is asleep or starting is not woken: the answer is ready false with its state. getComputerScreenshotImage answers the same picture as bytes, without base64, which is what a client that draws the screen again and again should read.
+ * @summary Read one frame of a Bot's screen
+ */
 export function useGetComputerScreenshot<
   TData = Awaited<ReturnType<typeof getComputerScreenshot>>,
   TError =
@@ -1239,12 +2152,14 @@ export function useGetComputerScreenshot<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
 >(
   organizationId: string,
   botId: string,
+  params: undefined | GetComputerScreenshotParams,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -1265,8 +2180,16 @@ export function useGetComputerScreenshot<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerScreenshot>>,
+    TError
+  >;
 };
+/**
+ * Return a picture of the Bot's screen as it is now, in base64 in JSON: a PNG at the screen's own size unless format or maxWidth ask for less. A computer that is asleep or starting is not woken: the answer is ready false with its state. getComputerScreenshotImage answers the same picture as bytes, without base64, which is what a client that draws the screen again and again should read.
+ * @summary Read one frame of a Bot's screen
+ */
 export function useGetComputerScreenshot<
   TData = Awaited<ReturnType<typeof getComputerScreenshot>>,
   TError =
@@ -1274,12 +2197,14 @@ export function useGetComputerScreenshot<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
 >(
   organizationId: string,
   botId: string,
+  params?: GetComputerScreenshotParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1300,39 +2225,16 @@ export function useGetComputerScreenshot<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetComputerScreenshot<
-  TData = Awaited<ReturnType<typeof getComputerScreenshot>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | ComputerBotNotFoundResponse
-    | ServerErrorResponse
-    | ComputerUnavailableResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  botId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof getComputerScreenshot>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerScreenshot>>,
+    TError
+  >;
 };
 /**
+ * Return a picture of the Bot's screen as it is now, in base64 in JSON: a PNG at the screen's own size unless format or maxWidth ask for less. A computer that is asleep or starting is not woken: the answer is ready false with its state. getComputerScreenshotImage answers the same picture as bytes, without base64, which is what a client that draws the screen again and again should read.
  * @summary Read one frame of a Bot's screen
  */
-
 export function useGetComputerScreenshot<
   TData = Awaited<ReturnType<typeof getComputerScreenshot>>,
   TError =
@@ -1340,12 +2242,14 @@ export function useGetComputerScreenshot<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
 >(
   organizationId: string,
   botId: string,
+  params?: GetComputerScreenshotParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1358,18 +2262,395 @@ export function useGetComputerScreenshot<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerScreenshot>>,
+    TError
+  >;
+};
+/**
+ * Return a picture of the Bot's screen as it is now, in base64 in JSON: a PNG at the screen's own size unless format or maxWidth ask for less. A computer that is asleep or starting is not woken: the answer is ready false with its state. getComputerScreenshotImage answers the same picture as bytes, without base64, which is what a client that draws the screen again and again should read.
+ * @summary Read one frame of a Bot's screen
+ */
+export function useGetComputerScreenshot<
+  TData = Awaited<ReturnType<typeof getComputerScreenshot>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params?: GetComputerScreenshotParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getComputerScreenshot>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerScreenshot>>,
+    TError
+  >;
 } {
   const queryOptions = getGetComputerScreenshotQueryOptions(
     organizationId,
     botId,
+    params,
     options,
   );
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getComputerScreenshot>>,
+      TError
+    >;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetComputerScreenshotImageUrl = (
+  organizationId: string,
+  botId: string,
+  params?: GetComputerScreenshotImageParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/computers/${encodeURIComponent(String(botId))}/screenshot/image?${stringifiedParams}`
+    : `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/computers/${encodeURIComponent(String(botId))}/screenshot/image`;
+};
+
+/**
+ * Return a picture of the Bot's screen as it is now, as the picture's own bytes: a JPEG unless format asks for another, no wider than maxWidth when it is given. The screen's own size, which a tap on the picture is scaled back to, is in X-Screen-Width and X-Screen-Height. A computer that is asleep or starting is not woken: there is no picture to answer, so it is refused with 409 COMPUTER_NOT_READY, whose state says which, and the client keeps the last picture it drew. An image view can load the address as it is, with the request's own sign-in.
+ * @summary Read one frame of a Bot's screen as a picture
+ */
+export const getComputerScreenshotImage = async (
+  organizationId: string,
+  botId: string,
+  params?: GetComputerScreenshotImageParams,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<Blob> => {
+  return apiRequest<Blob>(
+    getGetComputerScreenshotImageUrl(organizationId, botId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetComputerScreenshotImageQueryKey = (
+  organizationId: string,
+  botId: string,
+  params?: GetComputerScreenshotImageParams,
+) => {
+  const queryKey = [
+    `/api/v2/organizations/${organizationId}/computers/${botId}/screenshot/image`,
+    ...(params ? [params] : []),
+  ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | ComputerNotReadyForPictureResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse
+  >;
+};
+
+export const getGetComputerScreenshotImageQueryOptions = <
+  TData = Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | ComputerNotReadyForPictureResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params?: GetComputerScreenshotImageParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetComputerScreenshotImageQueryKey(organizationId, botId, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getComputerScreenshotImage>>
+  > = ({ signal }) =>
+    getComputerScreenshotImage(organizationId, botId, params, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      organizationId !== null &&
+      organizationId !== undefined &&
+      botId !== null &&
+      botId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+    TError,
+    TData
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+      TError
+    >;
+  };
+};
+
+export type GetComputerScreenshotImageQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getComputerScreenshotImage>>
+>;
+export type GetComputerScreenshotImageQueryError =
+  | InvalidRequestResponse
+  | UnauthenticatedResponse
+  | ForbiddenResponse
+  | ComputerBotNotFoundResponse
+  | ComputerNotReadyForPictureResponse
+  | TooManyRequestsResponse
+  | ServerErrorResponse
+  | ComputerUnavailableResponse
+  | UnexpectedErrorResponse;
+
+/**
+ * Return a picture of the Bot's screen as it is now, as the picture's own bytes: a JPEG unless format asks for another, no wider than maxWidth when it is given. The screen's own size, which a tap on the picture is scaled back to, is in X-Screen-Width and X-Screen-Height. A computer that is asleep or starting is not woken: there is no picture to answer, so it is refused with 409 COMPUTER_NOT_READY, whose state says which, and the client keeps the last picture it drew. An image view can load the address as it is, with the request's own sign-in.
+ * @summary Read one frame of a Bot's screen as a picture
+ */
+export function useGetComputerScreenshotImage<
+  TData = Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | ComputerNotReadyForPictureResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params: undefined | GetComputerScreenshotImageParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+          TError,
+          Awaited<ReturnType<typeof getComputerScreenshotImage>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+    TError
+  >;
+};
+/**
+ * Return a picture of the Bot's screen as it is now, as the picture's own bytes: a JPEG unless format asks for another, no wider than maxWidth when it is given. The screen's own size, which a tap on the picture is scaled back to, is in X-Screen-Width and X-Screen-Height. A computer that is asleep or starting is not woken: there is no picture to answer, so it is refused with 409 COMPUTER_NOT_READY, whose state says which, and the client keeps the last picture it drew. An image view can load the address as it is, with the request's own sign-in.
+ * @summary Read one frame of a Bot's screen as a picture
+ */
+export function useGetComputerScreenshotImage<
+  TData = Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | ComputerNotReadyForPictureResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params?: GetComputerScreenshotImageParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+          TError,
+          Awaited<ReturnType<typeof getComputerScreenshotImage>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+    TError
+  >;
+};
+/**
+ * Return a picture of the Bot's screen as it is now, as the picture's own bytes: a JPEG unless format asks for another, no wider than maxWidth when it is given. The screen's own size, which a tap on the picture is scaled back to, is in X-Screen-Width and X-Screen-Height. A computer that is asleep or starting is not woken: there is no picture to answer, so it is refused with 409 COMPUTER_NOT_READY, whose state says which, and the client keeps the last picture it drew. An image view can load the address as it is, with the request's own sign-in.
+ * @summary Read one frame of a Bot's screen as a picture
+ */
+export function useGetComputerScreenshotImage<
+  TData = Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | ComputerNotReadyForPictureResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params?: GetComputerScreenshotImageParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+    TError
+  >;
+};
+/**
+ * Return a picture of the Bot's screen as it is now, as the picture's own bytes: a JPEG unless format asks for another, no wider than maxWidth when it is given. The screen's own size, which a tap on the picture is scaled back to, is in X-Screen-Width and X-Screen-Height. A computer that is asleep or starting is not woken: there is no picture to answer, so it is refused with 409 COMPUTER_NOT_READY, whose state says which, and the client keeps the last picture it drew. An image view can load the address as it is, with the request's own sign-in.
+ * @summary Read one frame of a Bot's screen as a picture
+ */
+export function useGetComputerScreenshotImage<
+  TData = Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | ComputerNotReadyForPictureResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params?: GetComputerScreenshotImageParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+    TError
+  >;
+} {
+  const queryOptions = getGetComputerScreenshotImageQueryOptions(
+    organizationId,
+    botId,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getComputerScreenshotImage>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1406,9 +2687,20 @@ export const getGetComputerPageFrameQueryKey = (
   botId: string,
   toolCallId: string,
 ) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/computers/${botId}/page-frames/${toolCallId}`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getComputerPageFrame>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getGetComputerPageFrameQueryOptions = <
@@ -1418,6 +2710,7 @@ export const getGetComputerPageFrameQueryOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1464,7 +2757,13 @@ export const getGetComputerPageFrameQueryOptions = <
     Awaited<ReturnType<typeof getComputerPageFrame>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getComputerPageFrame>>,
+      TError
+    >;
+  };
 };
 
 export type GetComputerPageFrameQueryResult = NonNullable<
@@ -1475,9 +2774,14 @@ export type GetComputerPageFrameQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | ComputerBotNotFoundResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return the picture taken when one tool call of the caller's opened its page, for reading a conversation back. frame is null when none was kept. Only the caller's own frames are ever returned.
+ * @summary Read the frame kept when a page was opened
+ */
 export function useGetComputerPageFrame<
   TData = Awaited<ReturnType<typeof getComputerPageFrame>>,
   TError =
@@ -1485,6 +2789,7 @@ export function useGetComputerPageFrame<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1511,8 +2816,16 @@ export function useGetComputerPageFrame<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerPageFrame>>,
+    TError
+  >;
 };
+/**
+ * Return the picture taken when one tool call of the caller's opened its page, for reading a conversation back. frame is null when none was kept. Only the caller's own frames are ever returned.
+ * @summary Read the frame kept when a page was opened
+ */
 export function useGetComputerPageFrame<
   TData = Awaited<ReturnType<typeof getComputerPageFrame>>,
   TError =
@@ -1520,6 +2833,7 @@ export function useGetComputerPageFrame<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1546,39 +2860,16 @@ export function useGetComputerPageFrame<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetComputerPageFrame<
-  TData = Awaited<ReturnType<typeof getComputerPageFrame>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | ComputerBotNotFoundResponse
-    | ServerErrorResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  botId: string,
-  toolCallId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof getComputerPageFrame>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerPageFrame>>,
+    TError
+  >;
 };
 /**
+ * Return the picture taken when one tool call of the caller's opened its page, for reading a conversation back. frame is null when none was kept. Only the caller's own frames are ever returned.
  * @summary Read the frame kept when a page was opened
  */
-
 export function useGetComputerPageFrame<
   TData = Awaited<ReturnType<typeof getComputerPageFrame>>,
   TError =
@@ -1586,6 +2877,7 @@ export function useGetComputerPageFrame<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1604,7 +2896,47 @@ export function useGetComputerPageFrame<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerPageFrame>>,
+    TError
+  >;
+};
+/**
+ * Return the picture taken when one tool call of the caller's opened its page, for reading a conversation back. frame is null when none was kept. Only the caller's own frames are ever returned.
+ * @summary Read the frame kept when a page was opened
+ */
+export function useGetComputerPageFrame<
+  TData = Awaited<ReturnType<typeof getComputerPageFrame>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  toolCallId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getComputerPageFrame>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerPageFrame>>,
+    TError
+  >;
 } {
   const queryOptions = getGetComputerPageFrameQueryOptions(
     organizationId,
@@ -1616,7 +2948,13 @@ export function useGetComputerPageFrame<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getComputerPageFrame>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1624,21 +2962,35 @@ export function useGetComputerPageFrame<
 export const getReadComputerPageUrl = (
   organizationId: string,
   botId: string,
+  params?: ReadComputerPageParams,
 ) => {
-  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/computers/${encodeURIComponent(String(botId))}/page`;
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/computers/${encodeURIComponent(String(botId))}/page?${stringifiedParams}`
+    : `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/computers/${encodeURIComponent(String(botId))}/page`;
 };
 
 /**
- * Return the text of the page the Bot's browser is showing, with its address and title.
+ * Return the text of the page the Bot's browser is showing, with its address and title. Asked with the Bot's threadId and toolCallId, the step runs once, however many times it is asked.
  * @summary Read the page a Bot's browser is on
  */
 export const readComputerPage = async (
   organizationId: string,
   botId: string,
+  params?: ReadComputerPageParams,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerPageText> => {
   return apiRequest<ComputerPageText>(
-    getReadComputerPageUrl(organizationId, botId),
+    getReadComputerPageUrl(organizationId, botId, params),
     {
       ...options,
       method: "GET",
@@ -1649,10 +3001,25 @@ export const readComputerPage = async (
 export const getReadComputerPageQueryKey = (
   organizationId: string,
   botId: string,
+  params?: ReadComputerPageParams,
 ) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/computers/${botId}/page`,
+    ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof readComputerPage>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | ComputerActionConflictResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getReadComputerPageQueryOptions = <
@@ -1663,12 +3030,14 @@ export const getReadComputerPageQueryOptions = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
 >(
   organizationId: string,
   botId: string,
+  params?: ReadComputerPageParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1684,12 +3053,15 @@ export const getReadComputerPageQueryOptions = <
 
   const queryKey =
     queryOptions?.queryKey ??
-    getReadComputerPageQueryKey(organizationId, botId);
+    getReadComputerPageQueryKey(organizationId, botId, params);
 
   const queryFn: QueryFunction<
     Awaited<ReturnType<typeof readComputerPage>>
   > = ({ signal }) =>
-    readComputerPage(organizationId, botId, { signal, ...requestOptions });
+    readComputerPage(organizationId, botId, params, {
+      signal,
+      ...requestOptions,
+    });
 
   return {
     queryKey,
@@ -1704,7 +3076,13 @@ export const getReadComputerPageQueryOptions = <
     Awaited<ReturnType<typeof readComputerPage>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof readComputerPage>>,
+      TError
+    >;
+  };
 };
 
 export type ReadComputerPageQueryResult = NonNullable<
@@ -1716,10 +3094,15 @@ export type ReadComputerPageQueryError =
   | ForbiddenResponse
   | ComputerBotNotFoundResponse
   | ComputerActionConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return the text of the page the Bot's browser is showing, with its address and title. Asked with the Bot's threadId and toolCallId, the step runs once, however many times it is asked.
+ * @summary Read the page a Bot's browser is on
+ */
 export function useReadComputerPage<
   TData = Awaited<ReturnType<typeof readComputerPage>>,
   TError =
@@ -1728,12 +3111,14 @@ export function useReadComputerPage<
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
 >(
   organizationId: string,
   botId: string,
+  params: undefined | ReadComputerPageParams,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -1754,8 +3139,16 @@ export function useReadComputerPage<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof readComputerPage>>,
+    TError
+  >;
 };
+/**
+ * Return the text of the page the Bot's browser is showing, with its address and title. Asked with the Bot's threadId and toolCallId, the step runs once, however many times it is asked.
+ * @summary Read the page a Bot's browser is on
+ */
 export function useReadComputerPage<
   TData = Awaited<ReturnType<typeof readComputerPage>>,
   TError =
@@ -1764,12 +3157,14 @@ export function useReadComputerPage<
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
 >(
   organizationId: string,
   botId: string,
+  params?: ReadComputerPageParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1790,40 +3185,16 @@ export function useReadComputerPage<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useReadComputerPage<
-  TData = Awaited<ReturnType<typeof readComputerPage>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | ComputerBotNotFoundResponse
-    | ComputerActionConflictResponse
-    | ServerErrorResponse
-    | ComputerUnavailableResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  botId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof readComputerPage>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof readComputerPage>>,
+    TError
+  >;
 };
 /**
+ * Return the text of the page the Bot's browser is showing, with its address and title. Asked with the Bot's threadId and toolCallId, the step runs once, however many times it is asked.
  * @summary Read the page a Bot's browser is on
  */
-
 export function useReadComputerPage<
   TData = Awaited<ReturnType<typeof readComputerPage>>,
   TError =
@@ -1832,12 +3203,14 @@ export function useReadComputerPage<
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
 >(
   organizationId: string,
   botId: string,
+  params?: ReadComputerPageParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1850,18 +3223,67 @@ export function useReadComputerPage<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof readComputerPage>>,
+    TError
+  >;
+};
+/**
+ * Return the text of the page the Bot's browser is showing, with its address and title. Asked with the Bot's threadId and toolCallId, the step runs once, however many times it is asked.
+ * @summary Read the page a Bot's browser is on
+ */
+export function useReadComputerPage<
+  TData = Awaited<ReturnType<typeof readComputerPage>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | ComputerActionConflictResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params?: ReadComputerPageParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof readComputerPage>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof readComputerPage>>,
+    TError
+  >;
 } {
   const queryOptions = getReadComputerPageQueryOptions(
     organizationId,
     botId,
+    params,
     options,
   );
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof readComputerPage>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1910,10 +3332,23 @@ export const getGetComputerControlQueryKey = (
   botId: string,
   params?: GetComputerControlParams,
 ) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/computers/${botId}/control`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getComputerControl>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | ComputerControlConflictResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getGetComputerControlQueryOptions = <
@@ -1924,6 +3359,7 @@ export const getGetComputerControlQueryOptions = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerControlConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -1969,7 +3405,13 @@ export const getGetComputerControlQueryOptions = <
     Awaited<ReturnType<typeof getComputerControl>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getComputerControl>>,
+      TError
+    >;
+  };
 };
 
 export type GetComputerControlQueryResult = NonNullable<
@@ -1981,10 +3423,15 @@ export type GetComputerControlQueryError =
   | ForbiddenResponse
   | ComputerBotNotFoundResponse
   | ComputerControlConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Say whether the Bot or a person holds the mouse and keyboard, and any request the Bot has made for a person's help. With requestId, the state as that request sees it.
+ * @summary Read who is driving a Bot's computer
+ */
 export function useGetComputerControl<
   TData = Awaited<ReturnType<typeof getComputerControl>>,
   TError =
@@ -1993,6 +3440,7 @@ export function useGetComputerControl<
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerControlConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -2020,8 +3468,16 @@ export function useGetComputerControl<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerControl>>,
+    TError
+  >;
 };
+/**
+ * Say whether the Bot or a person holds the mouse and keyboard, and any request the Bot has made for a person's help. With requestId, the state as that request sees it.
+ * @summary Read who is driving a Bot's computer
+ */
 export function useGetComputerControl<
   TData = Awaited<ReturnType<typeof getComputerControl>>,
   TError =
@@ -2030,6 +3486,7 @@ export function useGetComputerControl<
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerControlConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -2057,41 +3514,16 @@ export function useGetComputerControl<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetComputerControl<
-  TData = Awaited<ReturnType<typeof getComputerControl>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | ComputerBotNotFoundResponse
-    | ComputerControlConflictResponse
-    | ServerErrorResponse
-    | ComputerUnavailableResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  botId: string,
-  params?: GetComputerControlParams,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof getComputerControl>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerControl>>,
+    TError
+  >;
 };
 /**
+ * Say whether the Bot or a person holds the mouse and keyboard, and any request the Bot has made for a person's help. With requestId, the state as that request sees it.
  * @summary Read who is driving a Bot's computer
  */
-
 export function useGetComputerControl<
   TData = Awaited<ReturnType<typeof getComputerControl>>,
   TError =
@@ -2100,6 +3532,7 @@ export function useGetComputerControl<
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerControlConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -2119,7 +3552,49 @@ export function useGetComputerControl<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerControl>>,
+    TError
+  >;
+};
+/**
+ * Say whether the Bot or a person holds the mouse and keyboard, and any request the Bot has made for a person's help. With requestId, the state as that request sees it.
+ * @summary Read who is driving a Bot's computer
+ */
+export function useGetComputerControl<
+  TData = Awaited<ReturnType<typeof getComputerControl>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | ComputerBotNotFoundResponse
+    | ComputerControlConflictResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | ComputerUnavailableResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  botId: string,
+  params?: GetComputerControlParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getComputerControl>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getComputerControl>>,
+    TError
+  >;
 } {
   const queryOptions = getGetComputerControlQueryOptions(
     organizationId,
@@ -2131,7 +3606,13 @@ export function useGetComputerControl<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getComputerControl>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -2154,37 +3635,16 @@ export const requestComputerControl = async (
   headers: RequestComputerControlHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerControl> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerControl>(
     getRequestComputerControlUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerControlAsk),
     },
   );
@@ -2200,6 +3660,7 @@ export const getRequestComputerControlMutationOptions = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerControlConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -2255,6 +3716,7 @@ export type RequestComputerControlMutationError =
   | ForbiddenResponse
   | ComputerBotNotFoundResponse
   | ComputerControlConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -2266,6 +3728,7 @@ export type RequestComputerControlMutationVariables = {
 };
 
 /**
+ * Raise a request for a person to drive the Bot's computer: the Bot asking for help with something it cannot do, or a person asking to take over themselves (source manual).
  * @summary Ask a person to take over a Bot's computer
  */
 export const useRequestComputerControl = <
@@ -2275,6 +3738,7 @@ export const useRequestComputerControl = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerControlConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -2319,37 +3783,16 @@ export const takeComputerControl = async (
   headers: TakeComputerControlHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerControl> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerControl>(
     getTakeComputerControlUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerControlRequestRef),
     },
   );
@@ -2365,6 +3808,7 @@ export const getTakeComputerControlMutationOptions = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerControlConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -2420,6 +3864,7 @@ export type TakeComputerControlMutationError =
   | ForbiddenResponse
   | ComputerBotNotFoundResponse
   | ComputerControlConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -2431,6 +3876,7 @@ export type TakeComputerControlMutationVariables = {
 };
 
 /**
+ * Give the caller the mouse and keyboard for a request. The Bot's actions are refused until it is handed back. The audit trail records the takeover.
  * @summary Take over a Bot's computer
  */
 export const useTakeComputerControl = <
@@ -2440,6 +3886,7 @@ export const useTakeComputerControl = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerControlConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -2484,37 +3931,16 @@ export const releaseComputerControl = async (
   headers: ReleaseComputerControlHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerControl> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerControl>(
     getReleaseComputerControlUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerControlRequestRef),
     },
   );
@@ -2530,6 +3956,7 @@ export const getReleaseComputerControlMutationOptions = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerControlConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -2585,6 +4012,7 @@ export type ReleaseComputerControlMutationError =
   | ForbiddenResponse
   | ComputerBotNotFoundResponse
   | ComputerControlConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -2596,6 +4024,7 @@ export type ReleaseComputerControlMutationVariables = {
 };
 
 /**
+ * Hand the mouse and keyboard back to the Bot. Any recording in the Bot's browser ends, and a task that stopped for the person carries on.
  * @summary Hand a Bot's computer back
  */
 export const useReleaseComputerControl = <
@@ -2605,6 +4034,7 @@ export const useReleaseComputerControl = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerControlConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -2649,37 +4079,16 @@ export const cancelComputerControl = async (
   headers: CancelComputerControlHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerControl> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerControl>(
     getCancelComputerControlUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerControlRequestRef),
     },
   );
@@ -2695,6 +4104,7 @@ export const getCancelComputerControlMutationOptions = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerControlConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -2750,6 +4160,7 @@ export type CancelComputerControlMutationError =
   | ForbiddenResponse
   | ComputerBotNotFoundResponse
   | ComputerControlConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -2761,6 +4172,7 @@ export type CancelComputerControlMutationVariables = {
 };
 
 /**
+ * Decline the Bot's request without taking over. A task that stopped for the person carries on from the refusal.
  * @summary Decline a request to take over
  */
 export const useCancelComputerControl = <
@@ -2770,6 +4182,7 @@ export const useCancelComputerControl = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerControlConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -2814,37 +4227,16 @@ export const requestComputerSecret = async (
   headers: RequestComputerSecretHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerControl> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerControl>(
     getRequestComputerSecretUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerSecretAsk),
     },
   );
@@ -2860,6 +4252,7 @@ export const getRequestComputerSecretMutationOptions = <
     | ComputerSecretsOffResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -2915,6 +4308,7 @@ export type RequestComputerSecretMutationError =
   | ComputerSecretsOffResponse
   | ComputerBotNotFoundResponse
   | ComputerActionConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -2926,6 +4320,7 @@ export type RequestComputerSecretMutationVariables = {
 };
 
 /**
+ * A Bot's tool call: ask the person to type a password or other secret into one field of the page, named by a ref from the Bot's latest snapshot. The Bot never sees the value. Needs the password manager to be on for the caller.
  * @summary Ask a person for a value a Bot must not be told
  */
 export const useRequestComputerSecret = <
@@ -2935,6 +4330,7 @@ export const useRequestComputerSecret = <
     | ComputerSecretsOffResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -2979,37 +4375,16 @@ export const supplyComputerSecret = async (
   headers: SupplyComputerSecretHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerSecretSupplied> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerSecretSupplied>(
     getSupplyComputerSecretUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerSecretValue),
     },
   );
@@ -3025,6 +4400,7 @@ export const getSupplyComputerSecretMutationOptions = <
     | ComputerSecretsOffResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -3080,6 +4456,7 @@ export type SupplyComputerSecretMutationError =
   | ComputerSecretsOffResponse
   | ComputerBotNotFoundResponse
   | ComputerActionConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -3091,6 +4468,7 @@ export type SupplyComputerSecretMutationVariables = {
 };
 
 /**
+ * Type the secret the Bot asked for into the field it named. The value goes to the page and nowhere else: it is not logged, not recorded and never answered back. Needs the password manager to be on for the caller. What is typed is never kept, not even to recognise a retry: a request sent again with the same Idempotency-Key is matched to the first by everything but its text.
  * @summary Type the value a Bot asked for
  */
 export const useSupplyComputerSecret = <
@@ -3100,6 +4478,7 @@ export const useSupplyComputerSecret = <
     | ComputerSecretsOffResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -3146,37 +4525,16 @@ export const sendComputerHumanInput = async (
   headers: SendComputerHumanInputHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerHumanInputResult> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerHumanInputResult>(
     getSendComputerHumanInputUrl(organizationId, botId, kind),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerHumanInput),
     },
   );
@@ -3192,6 +4550,7 @@ export const getSendComputerHumanInputMutationOptions = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -3248,6 +4607,7 @@ export type SendComputerHumanInputMutationError =
   | ForbiddenResponse
   | ComputerBotNotFoundResponse
   | ComputerActionConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -3260,6 +4620,7 @@ export type SendComputerHumanInputMutationVariables = {
 };
 
 /**
+ * Send one gesture from the person driving the Bot's computer: a click at a point, text to type, a key, or a scroll. Only while the caller holds control. What a person types is not recorded; the takeover is. What is typed is never kept, not even to recognise a retry: a request sent again with the same Idempotency-Key is matched to the first by everything but its text.
  * @summary Send a person's own mouse or keyboard input
  */
 export const useSendComputerHumanInput = <
@@ -3269,6 +4630,7 @@ export const useSendComputerHumanInput = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -3303,42 +4665,27 @@ export const getSnapshotComputerUrl = (
 };
 
 /**
- * Return the page's elements a Bot can click or type into, each with a ref, and the snapshotId those refs belong to. A Bot's tool call made through the app: the answer is the tool's outcome, and a refusal or failure is a problem. The boundary decides the action and the audit trail records it before the computer is asked. The answer is what the page held, so it is never kept: the action runs once per Idempotency-Key, and sending the same key again answers 409 ANSWER_NOT_KEPT, not the answer a second time. It was done; send a new key to do it again.
+ * Return the page's elements a Bot can click or type into, each with a ref, and the snapshotId those refs belong to. A Bot's tool call made through the app: the answer is the tool's outcome, and a refusal or failure is a problem. The boundary decides the action and the audit trail records it before the computer is asked. The answer is what the page held, so it is never kept: the action runs once per Idempotency-Key, and sending the same key again answers 409 ANSWER_NOT_KEPT, not the answer a second time. It was done; send a new key to do it again. The body is optional: sent with the Bot's threadId and toolCallId, the step runs once, however many times it is asked.
  * @summary List what a Bot can act on in the page
  */
 export const snapshotComputer = async (
   organizationId: string,
   botId: string,
   headers: SnapshotComputerHeaders,
+  computerSnapshotAsk?: ComputerSnapshotAsk,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerSnapshot> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerSnapshot>(
     getSnapshotComputerUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: { ...headers, ...getHeaders(options?.headers) },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
+      body: JSON.stringify(computerSnapshotAsk),
     },
   );
 };
@@ -3353,6 +4700,7 @@ export const getSnapshotComputerMutationOptions = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerAnswerNotKeptResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -3384,9 +4732,15 @@ export const getSnapshotComputerMutationOptions = <
     Awaited<ReturnType<typeof snapshotComputer>>,
     SnapshotComputerMutationVariables
   > = (props) => {
-    const { organizationId, botId, headers } = props ?? {};
+    const { organizationId, botId, headers, data } = props ?? {};
 
-    return snapshotComputer(organizationId, botId, headers, requestOptions);
+    return snapshotComputer(
+      organizationId,
+      botId,
+      headers,
+      data,
+      requestOptions,
+    );
   };
 
   return { mutationFn, ...mutationOptions };
@@ -3395,13 +4749,14 @@ export const getSnapshotComputerMutationOptions = <
 export type SnapshotComputerMutationResult = NonNullable<
   Awaited<ReturnType<typeof snapshotComputer>>
 >;
-
+export type SnapshotComputerMutationBody = ComputerSnapshotAsk | undefined;
 export type SnapshotComputerMutationError =
   | InvalidRequestResponse
   | UnauthenticatedResponse
   | ForbiddenResponse
   | ComputerBotNotFoundResponse
   | ComputerAnswerNotKeptResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -3409,9 +4764,11 @@ export type SnapshotComputerMutationVariables = {
   organizationId: string;
   botId: string;
   headers: SnapshotComputerHeaders;
+  data?: ComputerSnapshotAsk;
 };
 
 /**
+ * Return the page's elements a Bot can click or type into, each with a ref, and the snapshotId those refs belong to. A Bot's tool call made through the app: the answer is the tool's outcome, and a refusal or failure is a problem. The boundary decides the action and the audit trail records it before the computer is asked. The answer is what the page held, so it is never kept: the action runs once per Idempotency-Key, and sending the same key again answers 409 ANSWER_NOT_KEPT, not the answer a second time. It was done; send a new key to do it again. The body is optional: sent with the Bot's threadId and toolCallId, the step runs once, however many times it is asked.
  * @summary List what a Bot can act on in the page
  */
 export const useSnapshotComputer = <
@@ -3421,6 +4778,7 @@ export const useSnapshotComputer = <
     | ForbiddenResponse
     | ComputerBotNotFoundResponse
     | ComputerAnswerNotKeptResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -3462,37 +4820,16 @@ export const navigateComputer = async (
   headers: NavigateComputerHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerNavigation> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerNavigation>(
     getNavigateComputerUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerNavigate),
     },
   );
@@ -3508,6 +4845,7 @@ export const getNavigateComputerMutationOptions = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -3563,6 +4901,7 @@ export type NavigateComputerMutationError =
   | ComputerActionRefusedResponse
   | ComputerBotNotFoundResponse
   | ComputerActionConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -3574,6 +4913,7 @@ export type NavigateComputerMutationVariables = {
 };
 
 /**
+ * Open a web address and return the page's text. With toolCallId, a picture of the page is kept for reading the conversation back. A Bot's tool call made through the app: the answer is the tool's outcome, and a refusal or failure is a problem. The boundary decides the action and the audit trail records it before the computer is asked.
  * @summary Open a web address in a Bot's browser
  */
 export const useNavigateComputer = <
@@ -3583,6 +4923,7 @@ export const useNavigateComputer = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -3621,37 +4962,16 @@ export const clickComputer = async (
   headers: ClickComputerHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerActionResult> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerActionResult>(
     getClickComputerUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerClick),
     },
   );
@@ -3666,6 +4986,7 @@ export const getClickComputerMutationOptions = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -3715,6 +5036,7 @@ export type ClickComputerMutationError =
   | ComputerActionRefusedResponse
   | ComputerBotNotFoundResponse
   | ComputerActionConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -3726,6 +5048,7 @@ export type ClickComputerMutationVariables = {
 };
 
 /**
+ * Click the element a ref from the latest snapshot names. A Bot's tool call made through the app: the answer is the tool's outcome, and a refusal or failure is a problem. The boundary decides the action and the audit trail records it before the computer is asked.
  * @summary Click an element in a Bot's browser
  */
 export const useClickComputer = <
@@ -3735,6 +5058,7 @@ export const useClickComputer = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -3773,37 +5097,16 @@ export const typeComputer = async (
   headers: TypeComputerHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerActionResult> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerActionResult>(
     getTypeComputerUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerType),
     },
   );
@@ -3818,6 +5121,7 @@ export const getTypeComputerMutationOptions = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -3867,6 +5171,7 @@ export type TypeComputerMutationError =
   | ComputerActionRefusedResponse
   | ComputerBotNotFoundResponse
   | ComputerActionConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -3878,6 +5183,7 @@ export type TypeComputerMutationVariables = {
 };
 
 /**
+ * Type text into the field a ref from the latest snapshot names, and with submit, send its form. A Bot's tool call made through the app: the answer is the tool's outcome, and a refusal or failure is a problem. The boundary decides the action and the audit trail records it before the computer is asked. What is typed is never kept, not even to recognise a retry: a request sent again with the same Idempotency-Key is matched to the first by everything but its text.
  * @summary Type into an element in a Bot's browser
  */
 export const useTypeComputer = <
@@ -3887,6 +5193,7 @@ export const useTypeComputer = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -3928,37 +5235,16 @@ export const pressComputerKey = async (
   headers: PressComputerKeyHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerActionResult> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerActionResult>(
     getPressComputerKeyUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerKey),
     },
   );
@@ -3974,6 +5260,7 @@ export const getPressComputerKeyMutationOptions = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -4029,6 +5316,7 @@ export type PressComputerKeyMutationError =
   | ComputerActionRefusedResponse
   | ComputerBotNotFoundResponse
   | ComputerActionConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -4040,6 +5328,7 @@ export type PressComputerKeyMutationVariables = {
 };
 
 /**
+ * Press a key such as Enter or Tab, on the element a ref names or on the page. A Bot's tool call made through the app: the answer is the tool's outcome, and a refusal or failure is a problem. The boundary decides the action and the audit trail records it before the computer is asked.
  * @summary Press a key in a Bot's browser
  */
 export const usePressComputerKey = <
@@ -4049,6 +5338,7 @@ export const usePressComputerKey = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -4087,37 +5377,16 @@ export const scrollComputer = async (
   headers: ScrollComputerHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerActionResult> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerActionResult>(
     getScrollComputerUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerScroll),
     },
   );
@@ -4132,6 +5401,7 @@ export const getScrollComputerMutationOptions = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -4181,6 +5451,7 @@ export type ScrollComputerMutationError =
   | ComputerActionRefusedResponse
   | ComputerBotNotFoundResponse
   | ComputerActionConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -4192,6 +5463,7 @@ export type ScrollComputerMutationVariables = {
 };
 
 /**
+ * Scroll the page by deltaY pixels, or by the computer's own default distance when none is given. A Bot's tool call made through the app: the answer is the tool's outcome, and a refusal or failure is a problem. The boundary decides the action and the audit trail records it before the computer is asked.
  * @summary Scroll the page in a Bot's browser
  */
 export const useScrollComputer = <
@@ -4201,6 +5473,7 @@ export const useScrollComputer = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -4242,37 +5515,16 @@ export const runComputerCommand = async (
   headers: RunComputerCommandHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerCommandResult> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerCommandResult>(
     getRunComputerCommandUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerCommand),
     },
   );
@@ -4288,6 +5540,7 @@ export const getRunComputerCommandMutationOptions = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerAnswerNotKeptResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -4343,6 +5596,7 @@ export type RunComputerCommandMutationError =
   | ComputerActionRefusedResponse
   | ComputerBotNotFoundResponse
   | ComputerAnswerNotKeptResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -4354,6 +5608,7 @@ export type RunComputerCommandMutationVariables = {
 };
 
 /**
+ * Run a shell command in the Bot's workspace and return what it printed. timeoutMs is between 1000 and 600000. A Bot's tool call made through the app: the answer is the tool's outcome, and a refusal or failure is a problem. The boundary decides the action and the audit trail records it before the computer is asked. The answer is what the command printed, so it is never kept: the action runs once per Idempotency-Key, and sending the same key again answers 409 ANSWER_NOT_KEPT, not the answer a second time. It was done; send a new key to do it again.
  * @summary Run a command on a Bot's computer
  */
 export const useRunComputerCommand = <
@@ -4363,6 +5618,7 @@ export const useRunComputerCommand = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerAnswerNotKeptResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -4407,37 +5663,16 @@ export const listComputerFiles = async (
   headers: ListComputerFilesHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerFiles> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerFiles>(
     getListComputerFilesUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerFilesList),
     },
   );
@@ -4453,6 +5688,7 @@ export const getListComputerFilesMutationOptions = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerAnswerNotKeptResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -4508,6 +5744,7 @@ export type ListComputerFilesMutationError =
   | ComputerActionRefusedResponse
   | ComputerBotNotFoundResponse
   | ComputerAnswerNotKeptResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -4519,6 +5756,7 @@ export type ListComputerFilesMutationVariables = {
 };
 
 /**
+ * List the files and folders in the Bot's workspace, or in one folder of it. A Bot's tool call made through the app: the answer is the tool's outcome, and a refusal or failure is a problem. The boundary decides the action and the audit trail records it before the computer is asked. The answer is the names of a person's files, so it is never kept: the action runs once per Idempotency-Key, and sending the same key again answers 409 ANSWER_NOT_KEPT, not the answer a second time. It was done; send a new key to do it again.
  * @summary List a Bot's files
  */
 export const useListComputerFiles = <
@@ -4528,6 +5766,7 @@ export const useListComputerFiles = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerAnswerNotKeptResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -4569,37 +5808,16 @@ export const readComputerFile = async (
   headers: ReadComputerFileHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerFileText> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerFileText>(
     getReadComputerFileUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerFileRead),
     },
   );
@@ -4615,6 +5833,7 @@ export const getReadComputerFileMutationOptions = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerAnswerNotKeptResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -4670,6 +5889,7 @@ export type ReadComputerFileMutationError =
   | ComputerActionRefusedResponse
   | ComputerBotNotFoundResponse
   | ComputerAnswerNotKeptResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -4681,6 +5901,7 @@ export type ReadComputerFileMutationVariables = {
 };
 
 /**
+ * Return the text of one file in the Bot's workspace. A Bot's tool call made through the app: the answer is the tool's outcome, and a refusal or failure is a problem. The boundary decides the action and the audit trail records it before the computer is asked. The answer is the file's text, so it is never kept: the action runs once per Idempotency-Key, and sending the same key again answers 409 ANSWER_NOT_KEPT, not the answer a second time. It was done; send a new key to do it again.
  * @summary Read one of a Bot's files
  */
 export const useReadComputerFile = <
@@ -4690,6 +5911,7 @@ export const useReadComputerFile = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerAnswerNotKeptResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -4731,37 +5953,16 @@ export const writeComputerFile = async (
   headers: WriteComputerFileHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<ComputerFileWritten> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<ComputerFileWritten>(
     getWriteComputerFileUrl(organizationId, botId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(computerFileWrite),
     },
   );
@@ -4777,6 +5978,7 @@ export const getWriteComputerFileMutationOptions = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,
@@ -4832,6 +6034,7 @@ export type WriteComputerFileMutationError =
   | ComputerActionRefusedResponse
   | ComputerBotNotFoundResponse
   | ComputerActionConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | ComputerUnavailableResponse
   | UnexpectedErrorResponse;
@@ -4843,6 +6046,7 @@ export type WriteComputerFileMutationVariables = {
 };
 
 /**
+ * Write or append text to one file in the Bot's workspace. A Bot's tool call made through the app: the answer is the tool's outcome, and a refusal or failure is a problem. The boundary decides the action and the audit trail records it before the computer is asked.
  * @summary Write one of a Bot's files
  */
 export const useWriteComputerFile = <
@@ -4852,6 +6056,7 @@ export const useWriteComputerFile = <
     | ComputerActionRefusedResponse
     | ComputerBotNotFoundResponse
     | ComputerActionConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | ComputerUnavailableResponse
     | UnexpectedErrorResponse,

@@ -1,8 +1,12 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect } from "bun:test";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Browser, Page } from "playwright-core";
 import { compile } from "tailwindcss";
+import { BROWSER_TEARDOWN_MS } from "./browser-teardown";
+import { still } from "./page-still";
+import { test } from "./renderer-crash";
+import { browserBuild } from "./browser-bundle";
 
 /**
  * An unticked tickbox can be seen, in light and in dark.
@@ -14,9 +18,8 @@ import { compile } from "tailwindcss";
  * 1.4.11 (Non-text Contrast) asks for 3:1 between what identifies a control and the colours next to
  * it, and an unticked tickbox is identified by its edge alone.
  *
- * Measured on what the browser paints, not on the tokens: the app's own Agents section
- * (`BotDelegation`) and the tickbox on the page, a card, a menu or dialog, and a `bg-muted/50` row,
- * all from checkbox-contrast.fixture.tsx, styled by the app's stylesheet. Each unticked tickbox is
+ * Measured on what the browser paints, not on the tokens: the tickbox on the page, a card, a menu or
+ * dialog, and a `bg-muted/50` row, all from checkbox-contrast.fixture.tsx, styled by the app's stylesheet. Each unticked tickbox is
  * screenshotted with a few pixels of what is round it, and the edge's colour is held against the
  * colour beside it, by WCAG's relative luminance and contrast ratio.
  *
@@ -44,7 +47,7 @@ const NON_TEXT_CONTRAST = 3;
 const MARGIN = 6;
 
 async function bundle(): Promise<string> {
-  const built = await Bun.build({
+  const built = await browserBuild({
     entrypoints: [join(import.meta.dir, "checkbox-contrast.fixture.tsx")],
     target: "browser",
     external: ["maplibre-gl"],
@@ -152,7 +155,7 @@ const browsers: Browser[] = [];
 
 afterAll(async () => {
   await Promise.all(browsers.map((browser) => browser.close()));
-});
+}, BROWSER_TEARDOWN_MS);
 
 async function open(
   name: "chromium" | "webkit",
@@ -185,7 +188,7 @@ async function open(
     });
   });
   await page.goto(`${ORIGIN}/`, { waitUntil: "domcontentloaded" });
-  await page.getByText("Agents it may use").first().waitFor();
+  await page.locator("[data-surface]").first().waitFor({ state: "attached" });
   const classes = await page.evaluate(() =>
     [...document.querySelectorAll("[class]")].flatMap((element) => [
       ...element.classList,
@@ -193,7 +196,7 @@ async function open(
   );
   await page.addStyleTag({ content: await stylesheet([...new Set(classes)]) });
   // The tickbox eases its border colour in; let it land.
-  await page.waitForTimeout(400);
+  await still(page);
   return page;
 }
 
@@ -302,8 +305,8 @@ describe.skipIf(!asked)("an unticked tickbox", () => {
           console.log(
             `  ${each.ratio.toFixed(2)}:1  ${each.what}  edge ${each.edge} beside ${each.beside}`,
           );
-        // The Agents page's two agents not yet chosen, and the four surfaces.
-        expect(found.length).toBe(6);
+        // The four surfaces.
+        expect(found.length).toBe(4);
         expect(found.filter((each) => each.ratio < NON_TEXT_CONTRAST)).toEqual(
           [],
         );

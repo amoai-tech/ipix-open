@@ -1,4 +1,6 @@
-import { readFiring } from "@/lib/channels/routine-firing";
+import { answeredBy } from "@openbot/shared/handoff-markers";
+import { isStartedForThePerson } from "@/lib/channels/live-check-in";
+import { isAnswerToQuestion } from "@/lib/question-answer";
 import type { TranscriptItem } from "./tool-activity";
 
 /**
@@ -16,7 +18,8 @@ export function isPersonSentMessage(
   role: "user" | "assistant",
   text: string,
 ): boolean {
-  return role === "user" && readFiring(text) === null;
+  // A live check-in (a Chief of Staff's first look, `readLiveCheckIn`) is not the person either.
+  return role === "user" && !isStartedForThePerson(text);
 }
 
 /** One mark on the rail: the row it jumps to, and what its preview says. */
@@ -30,9 +33,15 @@ export type Turn = {
   reply: string;
 };
 
-function isPersons(item: TranscriptItem): boolean {
+/**
+ * Whether a row is the person sending something that starts a turn (`turnsOf`): their text or files,
+ * not a routine firing, and not their answer to a question the Bot asked.
+ */
+export function isPersons(item: TranscriptItem): boolean {
   return (
-    (item.kind === "text" && isPersonSentMessage(item.role, item.text)) ||
+    (item.kind === "text" &&
+      isPersonSentMessage(item.role, item.text) &&
+      !isAnswerToQuestion(item.id)) ||
     item.kind === "attachments"
   );
 }
@@ -67,7 +76,9 @@ function strip(markdown: string): string {
 /**
  * The conversation's turns, oldest first. A turn starts where the person sent something — text, or
  * files, which arrive as their own row beside the caption and are one turn with it — and runs until
- * they send again. A routine firing starts none: nobody typed it.
+ * they send again. A routine firing starts none: nobody typed it. Nor does an answer to a question
+ * the Bot asked: it carries on the turn the Bot asked in. Counted as a turn, one question and its
+ * answer drew a rail of two marks beside a conversation the person had sent one thing to.
  */
 export function turnsOf(items: readonly TranscriptItem[]): Turn[] {
   const turns: Turn[] = [];
@@ -104,6 +115,49 @@ export function turnsOf(items: readonly TranscriptItem[]): Turn[] {
   });
 
   return turns;
+}
+
+/**
+ * The Bot's replies, each as the row its toolbar goes under and the words its Copy copies.
+ *
+ * A reply is everything one Bot said between two things that arrived from the other side (the
+ * person's message, their files, a routine firing): every line of it, joined as paragraphs, and
+ * none of the tool cards drawn between them. Its toolbar goes under its last line. Another Bot
+ * answering in the same turn is its own reply, under its own name. `skip` names rows that are not
+ * part of what the reply says: a task's folded working, a steer note.
+ */
+export function replyCopies(
+  items: readonly TranscriptItem[],
+  skip: (id: string) => boolean,
+): Map<string, string> {
+  const replies = new Map<string, string>();
+  let speaker: string | null = null;
+  let last: string | null = null;
+  let words: string[] = [];
+  const close = () => {
+    if (last !== null && words.length > 0)
+      replies.set(last, words.join("\n\n"));
+    speaker = null;
+    last = null;
+    words = [];
+  };
+  for (const item of items) {
+    if (
+      item.kind === "attachments" ||
+      (item.kind === "text" && item.role === "user")
+    ) {
+      close();
+      continue;
+    }
+    if (item.kind !== "text" || skip(item.id)) continue;
+    const said = answeredBy(item.id) ?? "";
+    if (last !== null && said !== speaker) close();
+    speaker = said;
+    last = item.id;
+    if (item.text.trim() !== "") words.push(item.text);
+  }
+  close();
+  return replies;
 }
 
 /** How close to the end, in pixels, counts as being at the end of the conversation. */

@@ -1,18 +1,19 @@
 import { NOT_RUN_AFTER_FAILURE } from "@openbot/shared/approval-outcomes";
-import { calledTooEarly } from "@openbot/shared/tool-steps";
+import { calledTooEarly, failureStopsStep } from "@openbot/shared/tool-steps";
 import { useMemo, useSyncExternalStore } from "react";
-import { readOutcome } from "@/lib/computers/activity";
 import {
   componentKeys,
   type PublishedPlayground,
 } from "@/lib/components/queries";
+import { readOutcome } from "@/lib/computers/activity";
+import { subscribeToQueryCache } from "@/lib/query-cache-store";
 import { queryClient } from "@/query-client";
 import { GALLERY_COMPONENTS } from "./gallery-registry";
 
 /**
  * The browser's half of a step's rules (`shared/tool-steps.ts`): which calls draw a component, the
  * component asked for too early that is neither drawn nor answered as drawn, and a computer's actions
- * in one step taken one at a time and stopped at the first failure.
+ * in one step taken one at a time and stopped at the first command or browser action that fails.
  */
 
 /** A message as these rules read it: an assistant message carries its step's calls. */
@@ -39,18 +40,18 @@ export function componentTest(
     GALLERY_COMPONENTS.some((component) => component.name === name);
 }
 
+const followPublished = (changed: () => void) =>
+  subscribeToQueryCache(queryClient, changed);
+
 /**
  * The same test for a component that draws: it follows the published components as the page loads
  * them, and never fetches them itself (`SandboxedTools` does). Read from the page's own query cache,
  * as the handlers read it, so a transcript drawn outside a query provider still has its answer.
+ * Told after a render that changed the cache, not during it: see `subscribeToQueryCache`.
  */
 export function useComponentTest(): (name: string) => boolean {
-  const published = useSyncExternalStore(
-    (changed) => queryClient.getQueryCache().subscribe(changed),
-    () =>
-      queryClient.getQueryData<PublishedPlayground[]>(
-        componentKeys.published(),
-      ),
+  const published = useSyncExternalStore(followPublished, () =>
+    queryClient.getQueryData<PublishedPlayground[]>(componentKeys.published()),
   );
   return useMemo(() => componentTest(published), [published]);
 }
@@ -105,10 +106,11 @@ function didNotWork(result: unknown): boolean {
  * a time, from any replica, and the computer takes its actions one at a time in the order they
  * reach it.
  *
- * STOPPED AT THE FIRST FAILURE. An action after one that did not work is answered as not run
- * ({@link NOT_RUN_AFTER_FAILURE}), not thrown: a thrown handler ends the Bot's turn with nothing
- * said. An earlier action of the step already answered as failed, by this tab or by the server's
- * continuation, counts too.
+ * STOPPED AT THE FIRST FAILURE THAT BREAKS WHAT FOLLOWS. An action after a command or browser action
+ * that did not work is answered as not run ({@link NOT_RUN_AFTER_FAILURE}), not thrown: a thrown
+ * handler ends the Bot's turn with nothing said. An earlier one already answered as failed, by this
+ * tab or by the server's continuation, counts too. A read that failed stops nothing
+ * (`failureStopsStep`, shared/tool-steps.ts).
  *
  * A call outside any step it can find (no conversation, or one that does not hold it) is taken as
  * it is.
@@ -139,8 +141,9 @@ export async function inStepOrder<T>(
     const oldest = lines.keys().next().value;
     if (oldest !== undefined) lines.delete(oldest);
   }
+  const stops = failureStopsStep(step[at]?.function.name ?? "");
   const failed = () => {
-    line.failedAt = Math.min(line.failedAt ?? at, at);
+    if (stops) line.failedAt = Math.min(line.failedAt ?? at, at);
   };
   const before = line.tail;
   let done = () => {};
@@ -167,7 +170,7 @@ export async function inStepOrder<T>(
   }
 }
 
-/** Whether a computer action asked for earlier in the step already has an answer that failed. */
+/** Whether a command or browser action asked for earlier in the step already has an answer that failed. */
 function failedBefore(
   messages: readonly StepMessage[],
   step: readonly { id: string; function: { name: string } }[],
@@ -175,7 +178,7 @@ function failedBefore(
 ): boolean {
   const earlier = step
     .slice(0, at)
-    .filter((call) => call.function.name.startsWith("computer_"))
+    .filter((call) => failureStopsStep(call.function.name))
     .map((call) => call.id);
   return messages.some(
     (message) =>

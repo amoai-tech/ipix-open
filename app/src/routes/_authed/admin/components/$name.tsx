@@ -1,23 +1,23 @@
+import { formatDateTime } from "@openbot/shared/time-text";
 import {
-  IconAlertTriangle,
-  IconChevronRight,
-  IconClock,
-  IconCode,
-  IconDatabase,
-  IconFileText,
-  IconTag,
-  IconUsers,
-  IconWorld,
-} from "@tabler/icons-react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+  type UseQueryResult,
+  useMutation,
+  useMutationState,
+  useQuery,
+} from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { AdminComponentPreview } from "@/components/component-preview";
+import { IconChevronRight } from "@/components/icons";
 import {
   PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
+import {
+  type RosterGlance,
+  useRosterGlance,
+} from "@/components/manage/paged-bots";
 import { SettingsItemBackground } from "@/components/settings/background";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,18 +40,17 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useBotListScope } from "@/lib/agents/list-scope";
-import { agentListQueryOptions } from "@/lib/agents/queries";
+import { type AgentProfile, botsByIdQueryOptions } from "@/lib/agents/queries";
 import {
+  componentWriteKey,
   saveComponentDraftMutationOptions,
   setComponentFunctionMutationOptions,
-  setComponentGrantMutationOptions,
   setComponentPublishedMutationOptions,
 } from "@/lib/components/mutations";
 import {
@@ -62,7 +61,12 @@ import {
   PLAYGROUND_KIND,
 } from "@/lib/components/queries";
 import { RENDERABLE_NAMES } from "@/lib/copilot/gallery-registry";
+import { failureSaid, loadFailure, loadFailureText } from "@/lib/load-failure";
 import { queryClient } from "@/query-client";
+
+const BOTS_FAILED = "Couldn't load your Bots. Try again in a moment.";
+const FUNCTIONS_FAILED =
+  "Couldn't load the data functions. Try again in a moment.";
 
 /**
  * Governance for one compiled component: publication, per-Bot grants, the model-facing description,
@@ -81,10 +85,25 @@ export const Route = createFileRoute("/_authed/admin/components/$name")({
 function RouteComponent() {
   const { name } = Route.useParams();
   const components = useQuery(componentListQueryOptions());
-  const agents = useQuery(agentListQueryOptions(false, useBotListScope()));
+  const scope = useBotListScope();
+  /*
+   * Not every Bot in the organization, which under Admin is tens of thousands: the first page, which
+   * in most organizations holds them all, and the Bots this component is withheld from by id.
+   */
+  const roster = useRosterGlance(scope);
+  const withheldFrom = components.data?.find(
+    (entry) => entry.name === name,
+  )?.withheldFrom;
+  const withheldBots = useQuery({
+    ...botsByIdQueryOptions(withheldFrom ?? [], scope),
+    // Only once the first page says it isn't every Bot: in most organizations it is.
+    enabled:
+      !roster.pending &&
+      roster.whole === null &&
+      (withheldFrom?.length ?? 0) > 0,
+  });
   const dataFunctions = useQuery(componentFunctionsQueryOptions(name));
 
-  const setGrant = useMutation(setComponentGrantMutationOptions(queryClient));
   const setFunction = useMutation(
     setComponentFunctionMutationOptions(queryClient),
   );
@@ -92,6 +111,17 @@ function RouteComponent() {
     setComponentPublishedMutationOptions(queryClient),
   );
   const saveDraft = useMutation(saveComponentDraftMutationOptions(queryClient));
+  /*
+   * Which data functions of this component have a write out: each switch waits on its own alone,
+   * so turning one on leaves the others free.
+   */
+  const functionWrites = useMutationState({
+    filters: { mutationKey: componentWriteKey, status: "pending" },
+    select: (write) =>
+      write.state.variables as
+        | { name?: string; functionName?: string }
+        | undefined,
+  });
 
   /*
    * Read out of the list rather than held in state, so a change made here is reflected here.
@@ -109,7 +139,10 @@ function RouteComponent() {
     return (
       <PageShell backButton={BACK} title="Components">
         <p className="mt-8 text-destructive text-sm" role="alert">
-          Couldn't load components. Try again in a moment.
+          {loadFailure(
+            components.error,
+            "Couldn't load components. Try again in a moment.",
+          )}
         </p>
       </PageShell>
     );
@@ -152,42 +185,84 @@ function RouteComponent() {
      * the last one opened would be what a save wrote back.
      */
     <ComponentDetail
-      bots={agents.data ?? []}
       component={component}
-      dataFunctions={dataFunctions.data ?? []}
-      key={component.name}
-      onPublish={(published) => setPublished.mutate({ name, published })}
-      onSaveDraft={(description) =>
-        saveDraft.mutate({ component, description })
+      grantSummary={availableTo(component, roster, withheldBots)}
+      dataFunctions={dataFunctions.data}
+      dataFunctionsError={dataFunctions.error}
+      // The last refusal of Published or the description: pressing one clears what the other said.
+      failure={setPublished.error ?? saveDraft.error}
+      functionFailure={setFunction.error}
+      functionPending={(functionName) =>
+        functionWrites.some(
+          (write) =>
+            write?.name === name && write.functionName === functionName,
+        )
       }
+      key={component.name}
+      onPublish={(published) => {
+        // Only a refusal is cleared: a write still out keeps its control waiting.
+        if (saveDraft.isError) saveDraft.reset();
+        setPublished.mutate({ name, published });
+      }}
+      onSaveDraft={(description) => {
+        if (setPublished.isError) setPublished.reset();
+        saveDraft.mutate({ component, description });
+      }}
       onSetFunction={(functionName, granted) =>
         setFunction.mutate({ functionName, granted, name })
       }
-      onSetGrant={(agentId, granted) =>
-        setGrant.mutate({ agentId, granted, name })
-      }
+      publishing={setPublished.isPending}
     />
   );
 }
 
+/**
+ * The "Available to" row's summary. Where every Bot came on the first page, exactly as it always was:
+ * "All 6 Bots", "4 of 6 Bots". Past that the total isn't known without reading every Bot, so it
+ * counts the Bots it is withheld from, read by id: "All Bots", or "Off for 3 Bots". A Bot hidden
+ * from this person's list isn't counted, as it isn't listed. Empty while a read is in flight, and a
+ * read that failed is said, never drawn as no Bots.
+ */
+function availableTo(
+  component: ComponentRecord,
+  roster: RosterGlance,
+  withheldBots: UseQueryResult<AgentProfile[]>,
+): string {
+  const withheld = new Set(component.withheldFrom);
+  if (roster.pending) return "";
+  if (roster.whole) {
+    const bots = roster.whole.shown;
+    const granted = bots.filter((bot) => !withheld.has(bot.id));
+    return bots.length === 0
+      ? "No Bots yet"
+      : granted.length === bots.length
+        ? `All ${bots.length} Bots`
+        : granted.length === 0
+          ? "No Bots"
+          : `${granted.length} of ${bots.length} Bots`;
+  }
+  if (roster.error) return loadFailureText(roster.error, BOTS_FAILED);
+  if (withheld.size === 0) return "All Bots";
+  if (withheldBots.isPending) return "";
+  if (withheldBots.error)
+    return loadFailureText(withheldBots.error, BOTS_FAILED);
+  const off = withheldBots.data.filter(
+    (bot) => withheld.has(bot.id) && !bot.hidden,
+  ).length;
+  return off === 0
+    ? "All Bots"
+    : `Off for ${off} ${off === 1 ? "Bot" : "Bots"}`;
+}
+
 /** Which sub-dialog is open, if any. */
-type Sheet = "description" | "grants" | "functions" | null;
+type Sheet = "description" | "functions" | null;
 
 /**
  * A row that states something and cannot be changed. No chevron, because there is nothing behind it.
  */
-function FactRow({
-  icon,
-  label,
-  children,
-}: {
-  icon: ReactNode;
-  label: string;
-  children: ReactNode;
-}) {
+function FactRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Item size="sm">
-      <ItemMedia variant="icon">{icon}</ItemMedia>
       <ItemContent>
         <ItemTitle>{label}</ItemTitle>
       </ItemContent>
@@ -203,13 +278,11 @@ function FactRow({
  * follows — a chevron on the right announces where it goes, but it is not the only thing you can hit.
  */
 function SheetRow({
-  icon,
   label,
   summary,
   onOpen,
   testId,
 }: {
-  icon: ReactNode;
   label: string;
   summary: string;
   onOpen: () => void;
@@ -217,7 +290,7 @@ function SheetRow({
 }) {
   return (
     <Item
-      className="w-full text-left transition-colors hover:bg-muted/50"
+      className="w-full text-left"
       /*
        * No children on the render element. `useRender` merges props, and children given here would
        * replace the row's own — which is how this first drew as three empty rows. The button takes
@@ -226,7 +299,6 @@ function SheetRow({
       render={<button data-testid={testId} onClick={onOpen} type="button" />}
       size="sm"
     >
-      <ItemMedia variant="icon">{icon}</ItemMedia>
       <ItemContent>
         <ItemTitle>{label}</ItemTitle>
         <ItemDescription>{summary}</ItemDescription>
@@ -250,46 +322,59 @@ function SheetRow({
  */
 function ComponentDetail({
   component,
-  bots,
-  dataFunctions,
-  onSetGrant,
+  grantSummary,
+  dataFunctions: dataFunctionsRead,
+  dataFunctionsError,
+  failure,
+  functionFailure,
+  functionPending,
   onSetFunction,
   onPublish,
   onSaveDraft,
+  publishing,
 }: {
   component: ComponentRecord;
-  bots: { id: string; name: string }[];
-  dataFunctions: DataFunctionSummary[];
-  onSetGrant: (agentId: string, granted: boolean) => void;
+  /** What the "Available to" row says (`availableTo`). */
+  grantSummary: string;
+  /** Why Published or the description went back, in the server's words: they move from the press. */
+  failure: Error | null;
+  /** Why a data function's switch went back, said in the dialog it is in. */
+  functionFailure: Error | null;
+  /** Whether this data function's switch has a write out. */
+  functionPending: (functionName: string) => boolean;
+  /** Published has a write out: it waits, dimmed, until the server has answered. */
+  publishing: boolean;
+  /** Undefined until the read answers, and when it failed (`dataFunctionsError`). */
+  dataFunctions: DataFunctionSummary[] | undefined;
+  dataFunctionsError: unknown;
   onSetFunction: (functionName: string, granted: boolean) => void;
   onPublish: (published: boolean) => void;
   onSaveDraft: (description: string) => void;
 }) {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [draft, setDraft] = useState(component.draftDescription);
-  const withheld = new Set(component.withheldFrom);
   const heldFunctions = new Set(component.functions);
   const renderable =
     RENDERABLE_NAMES.has(component.name) || component.kind === PLAYGROUND_KIND;
+  /*
+   * A read that failed is said, never drawn as an empty list: "No Bots yet" and "no data functions"
+   * were what this page said about an OpenBot that has both when the read didn't answer.
+   */
+  const functionsFailed =
+    dataFunctionsRead === undefined && Boolean(dataFunctionsError);
+  const dataFunctions = dataFunctionsRead ?? [];
 
-  const granted = bots.filter((bot) => !withheld.has(bot.id));
   const held = dataFunctions.filter((fn) => heldFunctions.has(fn.name));
 
-  const grantSummary =
-    bots.length === 0
-      ? "No Bots yet"
-      : granted.length === bots.length
-        ? `All ${bots.length} Bots`
-        : granted.length === 0
-          ? "No Bots"
-          : `${granted.length} of ${bots.length} Bots`;
-
-  const functionSummary =
-    dataFunctions.length === 0
-      ? "This deployment has no data functions"
-      : held.length === 0
-        ? "Nothing. It shows only what the Bot passes it."
-        : held.map((fn) => fn.name).join(", ");
+  const functionSummary = functionsFailed
+    ? loadFailureText(dataFunctionsError, FUNCTIONS_FAILED)
+    : dataFunctionsRead === undefined
+      ? ""
+      : dataFunctions.length === 0
+        ? "This deployment has no data functions"
+        : held.length === 0
+          ? "Nothing. It shows only what the Bot passes it."
+          : held.map((fn) => fn.name).join(", ");
 
   return (
     <PageShell
@@ -316,6 +401,11 @@ function ComponentDetail({
         description="Describe this component and choose which Bots can display it."
         title="Configuration"
       >
+        {failure ? (
+          <p className="mt-4 text-destructive text-sm" role="alert">
+            {failureSaid(failure)}
+          </p>
+        ) : null}
         <PageRows>
           {/*
            * First, and only when it applies: a component this build cannot draw is a fact that
@@ -324,9 +414,6 @@ function ComponentDetail({
           {renderable ? null : (
             <>
               <Item size="sm">
-                <ItemMedia variant="icon">
-                  <IconAlertTriangle className="text-amber-600 dark:text-amber-400" />
-                </ItemMedia>
                 <ItemContent>
                   <ItemTitle>Not in this build</ItemTitle>
                   <ItemDescription>
@@ -339,9 +426,6 @@ function ComponentDetail({
           )}
 
           <Item size="sm">
-            <ItemMedia variant="icon">
-              <IconWorld />
-            </ItemMedia>
             <ItemContent>
               <ItemTitle>Published</ItemTitle>
               <ItemDescription>
@@ -358,6 +442,7 @@ function ComponentDetail({
                 aria-label="Published"
                 checked={component.published}
                 data-testid={`publish-${component.name}`}
+                disabled={publishing}
                 onCheckedChange={onPublish}
               />
             </ItemActions>
@@ -366,7 +451,6 @@ function ComponentDetail({
           <Separator />
 
           <SheetRow
-            icon={<IconFileText />}
             label="Description"
             onOpen={() => setSheet("description")}
             summary={component.draftDescription || "Nothing yet"}
@@ -375,18 +459,34 @@ function ComponentDetail({
 
           <Separator />
 
-          <SheetRow
-            icon={<IconUsers />}
-            label="Available to"
-            onOpen={() => setSheet("grants")}
-            summary={grantSummary}
-            testId={`grants-${component.name}`}
-          />
+          {/*
+           * A screen of its own, not a dialog: it lists every Bot in the organization, each person's
+           * own copy of a starter Bot among them, and names whose each one is.
+           */}
+          <Item
+            className="w-full text-left"
+            /* No children on the render element: they would replace the row's own. */
+            render={
+              <Link
+                data-testid={`grants-${component.name}`}
+                params={{ name: component.name }}
+                to="/admin/components/$name/bots"
+              />
+            }
+            size="sm"
+          >
+            <ItemContent>
+              <ItemTitle>Available to</ItemTitle>
+              <ItemDescription>{grantSummary}</ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <IconChevronRight className="size-4 text-muted-foreground" />
+            </ItemActions>
+          </Item>
 
           <Separator />
 
           <SheetRow
-            icon={<IconDatabase />}
             label="Can read"
             onOpen={() => setSheet("functions")}
             summary={functionSummary}
@@ -397,18 +497,16 @@ function ComponentDetail({
 
       <PageSection title="Details">
         <PageRows>
-          <FactRow icon={<IconTag />} label="Kind">
-            {component.kind}
-          </FactRow>
+          <FactRow label="Kind">{component.kind}</FactRow>
           <Separator />
-          <FactRow icon={<IconCode />} label="Called as">
+          <FactRow label="Called as">
             <code className="rounded bg-foreground/5 px-1.5 py-0.5 text-xs">
               {component.name}
             </code>
           </FactRow>
           <Separator />
-          <FactRow icon={<IconClock />} label="Last changed">
-            {new Date(component.updatedAt).toLocaleString()}
+          <FactRow label="Last changed">
+            {formatDateTime(component.updatedAt)}
             {component.updatedBy ? ` by ${component.updatedBy}` : null}
           </FactRow>
         </PageRows>
@@ -468,56 +566,6 @@ function ComponentDetail({
         </DialogContent>
       </Dialog>
 
-      {/* Grants take effect as they are switched, so there is nothing here to save or to discard. */}
-      <Dialog
-        onOpenChange={(open) => !open && setSheet(null)}
-        open={sheet === "grants"}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Available to</DialogTitle>
-            <DialogDescription>
-              Turn a Bot off and it never learns this component exists. Changes
-              apply right away.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="mt-4">
-            {bots.length === 0 ? (
-              <p className="text-muted-foreground text-sm">No Bots yet.</p>
-            ) : (
-              <div className="flex flex-col">
-                {bots.map((bot, index) => {
-                  const has = !withheld.has(bot.id);
-                  return (
-                    <div key={bot.id}>
-                      {index === 0 ? null : <Separator />}
-                      <Item size="sm">
-                        <ItemContent>
-                          <ItemTitle>{bot.name}</ItemTitle>
-                        </ItemContent>
-                        <ItemActions>
-                          <Switch
-                            aria-label={bot.name}
-                            checked={has}
-                            data-testid={`grant-${component.name}-${bot.id}`}
-                            onCheckedChange={(next) => onSetGrant(bot.id, next)}
-                          />
-                        </ItemActions>
-                      </Item>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </DialogBody>
-          <DialogFooter className="mt-4">
-            <Button onClick={() => setSheet(null)} size="sm">
-              Done
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
       <Dialog
         onOpenChange={(open) => !open && setSheet(null)}
         open={sheet === "functions"}
@@ -533,12 +581,22 @@ function ComponentDetail({
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="mt-4">
-            {dataFunctions.length === 0 ? (
+            {functionsFailed ? (
+              <p className="text-destructive text-sm" role="alert">
+                {loadFailure(dataFunctionsError, FUNCTIONS_FAILED)}
+              </p>
+            ) : dataFunctionsRead ===
+              undefined ? null : dataFunctions.length === 0 ? (
               <p className="text-muted-foreground text-sm">
                 This deployment has no data functions.
               </p>
             ) : (
               <div className="flex flex-col">
+                {functionFailure ? (
+                  <p className="mb-2 text-destructive text-sm" role="alert">
+                    {failureSaid(functionFailure)}
+                  </p>
+                ) : null}
                 {dataFunctions.map((fn, index) => {
                   const has = heldFunctions.has(fn.name);
                   return (
@@ -554,6 +612,7 @@ function ComponentDetail({
                             aria-label={fn.name}
                             checked={has}
                             data-testid={`function-${component.name}-${fn.name}`}
+                            disabled={functionPending(fn.name)}
                             onCheckedChange={(next) =>
                               onSetFunction(fn.name, next)
                             }

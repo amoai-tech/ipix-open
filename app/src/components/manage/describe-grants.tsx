@@ -1,8 +1,3 @@
-import {
-  IconCircleMinus,
-  IconCirclePlus,
-  IconHistory,
-} from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { useState } from "react";
@@ -30,7 +25,6 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
@@ -45,10 +39,12 @@ import {
   type AppGrantTranslation,
   translateAppGrants,
 } from "@/lib/app-grants/translate";
+import { failureSaid } from "@/lib/load-failure";
 import {
   approvalNamesNobody,
   type SharedUseApproval,
 } from "@/lib/plugins/shared-use";
+import { toolName } from "@/lib/plugins/tool-words";
 import { relativeTime } from "@/lib/relative-time";
 import { queryClient } from "@/query-client";
 
@@ -121,16 +117,23 @@ export function replayWords(report: AppGrantReplay, appTitle: string): string {
   ].join("");
 }
 
+/**
+ * An action in the words every list of an app's tools uses ("Send email"), from its ref
+ * (`<app>/<tool>`), never its stored name (`GMAIL_SEND_EMAIL`).
+ */
+function actionWords(action: { ref: string; name: string }): string {
+  const slash = action.ref.indexOf("/");
+  return toolName(slash > 0 ? action.ref.slice(0, slash) : "", action.name);
+}
+
 /** One card of actions, a few at a time: a description can turn on thirty of them. */
 function ActionRows<T extends ChangedAction>({
   actions,
-  icon,
   note,
   verdict,
   verdictClassName,
 }: {
   actions: T[];
-  icon: React.ReactNode;
   note: (action: T) => string;
   verdict: string;
   verdictClassName: string;
@@ -143,12 +146,9 @@ function ActionRows<T extends ChangedAction>({
         {shown.map((action, index) => (
           <React.Fragment key={action.ref}>
             <Item size="sm">
-              <ItemMedia aria-hidden variant="icon">
-                {icon}
-              </ItemMedia>
               <ItemContent className="min-w-0">
-                <ItemTitle className="font-mono text-xs">
-                  {action.name}
+                <ItemTitle className="line-clamp-none [overflow-wrap:anywhere]">
+                  {actionWords(action)}
                 </ItemTitle>
                 <ItemDescription
                   className={
@@ -171,6 +171,7 @@ function ActionRows<T extends ChangedAction>({
       {actions.length > SHOWN ? (
         <div>
           <Button
+            aria-expanded={open}
             onClick={() => setOpen(!open)}
             size="sm"
             type="button"
@@ -184,7 +185,7 @@ function ActionRows<T extends ChangedAction>({
   );
 }
 
-const TURNS_OFF = "text-amber-600 dark:text-amber-500";
+const TURNS_OFF = "text-warning";
 const TURNS_ON = "text-foreground";
 
 /**
@@ -335,7 +336,7 @@ export function DescribeGrants({
         ) : null}
         {checked && preview.error ? (
           <p className="text-destructive text-sm" role="alert">
-            {preview.error.message}
+            {failureSaid(preview.error)}
           </p>
         ) : null}
         {checked && changes ? (
@@ -345,7 +346,6 @@ export function DescribeGrants({
             {changes.removed.length > 0 ? (
               <ActionRows
                 actions={changes.removed}
-                icon={<IconCircleMinus />}
                 note={kindOf}
                 verdict="Turns off"
                 verdictClassName={TURNS_OFF}
@@ -354,7 +354,6 @@ export function DescribeGrants({
             {changes.added.length > 0 ? (
               <ActionRows
                 actions={changes.added}
-                icon={<IconCirclePlus />}
                 note={kindOf}
                 verdict="Turns on"
                 verdictClassName={TURNS_ON}
@@ -372,7 +371,7 @@ export function DescribeGrants({
       </FieldGroup>
       {save.error ? (
         <p className="mt-5 text-destructive text-sm" role="alert">
-          {save.error.message}
+          {failureSaid(save.error)}
         </p>
       ) : null}
       {/*
@@ -391,7 +390,7 @@ export function DescribeGrants({
           </DialogBody>
           {save.error ? (
             <p className="mt-4 text-destructive text-sm" role="alert">
-              {save.error.message}
+              {failureSaid(save.error)}
             </p>
           ) : null}
           <DialogFooter className="mt-4">
@@ -456,7 +455,6 @@ function RecentUse({
           {report.removedUsed.length > 0 ? (
             <ActionRows<ReplayedAction>
               actions={report.removedUsed}
-              icon={<IconHistory />}
               note={(action) =>
                 `Called ${plural(action.calls, "time")}, last ${relativeTime(action.lastCalled)}.`
               }
@@ -467,7 +465,6 @@ function RecentUse({
           {report.refusedGiven.length > 0 ? (
             <ActionRows<ReplayedAction>
               actions={report.refusedGiven}
-              icon={<IconHistory />}
               note={(action) =>
                 `Refused ${plural(action.calls, "time")} because it didn't have it, last ${relativeTime(action.lastCalled)}.`
               }
@@ -481,7 +478,7 @@ function RecentUse({
         <FieldDescription>
           {`Writes it has never used: ${report.addedUnusedWrites
             .slice(0, 5)
-            .map((action) => action.name)
+            .map(actionWords)
             .join(", ")}${
             report.addedUnusedWrites.length > 5
               ? ` and ${report.addedUnusedWrites.length - 5} more`

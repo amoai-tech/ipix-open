@@ -4,16 +4,20 @@ import {
   DECLINED_BY_PERSON,
   declinedByPerson,
   doneByPerson,
+  NOT_RUN_UNANSWERED,
+  OUTCOME_UNKNOWN,
   outcomeForPerson,
 } from "@openbot/shared/approval-outcomes";
+import { localStore } from "@openbot/shared/browser-storage";
 import type { DecisionToolName } from "@openbot/shared/decision-tools";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import {
   type ApprovalDecision,
-  type ApprovalInboxData,
-  approvalInboxOptions,
+  type ApprovalQueueData,
+  approvalQueueOptions,
 } from "@/lib/approvals";
+import { withoutOpenBotNotes } from "@/lib/plugins/tool-result";
 import type { ToolOutcome } from "./call";
 import { followView, latestView } from "./panel-view";
 import { fileSize, sentFileOf } from "./sent-file";
@@ -136,7 +140,7 @@ const NO_DECISIONS: StepDecisions = new Map();
  * no line in Activity, and a step declined there had no time once the conversation was opened again.
  */
 export function decisionsIn(
-  inbox: ApprovalInboxData | undefined,
+  inbox: ApprovalQueueData | undefined,
 ): StepDecisions {
   const decisions = new Map<string, StepDecision>();
   for (const request of inbox?.requests ?? []) {
@@ -280,7 +284,7 @@ function wipeOf(computerId: string): Wipe | null {
   if (known !== undefined) return known;
   let stored: string | null = null;
   try {
-    stored = window.localStorage.getItem(WIPED + computerId);
+    stored = localStore().getItem(WIPED + computerId);
   } catch {
     // A browser that refuses storage (a private window, a policy) still keeps the wipe for this page.
   }
@@ -292,7 +296,7 @@ function wipeOf(computerId: string): Wipe | null {
 function keepWipe(computerId: string, wipe: Wipe): void {
   wipes.set(computerId, wipe);
   try {
-    window.localStorage.setItem(
+    localStore().setItem(
       WIPED + computerId,
       JSON.stringify({
         ...(wipe.at === undefined ? {} : { at: wipe.at }),
@@ -312,8 +316,9 @@ function keepWipe(computerId: string, wipe: Wipe): void {
  */
 if (typeof window !== "undefined")
   window.addEventListener("storage", (event) => {
-    if (!event.key?.startsWith(WIPED)) return;
-    const computerId = event.key.slice(WIPED.length);
+    const { key } = event;
+    if (!key?.startsWith(WIPED)) return;
+    const computerId = key.slice(WIPED.length);
     const wipe = wipeIn(event.newValue);
     if (!wipe) return;
     // What this page knew, not what storage holds now: that is already the new value.
@@ -467,7 +472,7 @@ const KINDS: Record<string, ComputerActivity["kind"]> = {
 /**
  * The browser steps, which the pane lists as well.
  *
- * Every step the computer's browser takes for a Bot (`COMPUTER_TOOLS` in `server/src/computer/schema.ts`),
+ * Every step the computer's browser takes for a Bot (`COMPUTER_TOOLS` in the server),
  * reading a page included: a run that only researches is all reading, and it is still what the Bot did.
  */
 const BROWSER_STEPS = [
@@ -571,6 +576,15 @@ export function browserDetails(
   };
 }
 
+/**
+ * Whether a step's answer says it was started and cut off before it answered, so nobody knows
+ * whether it happened: the server's own words for it, or the approval gate's.
+ */
+function cutOff(text: string): boolean {
+  const said = text.trim();
+  return said === OUTCOME_UNKNOWN || said.startsWith("Outcome unknown:");
+}
+
 /** CopilotKit's stand-in for a frontend tool's answer that has not been given yet. */
 const FORWARDED_TO_CLIENT = "Forwarded to client";
 
@@ -594,7 +608,9 @@ const FORWARDED_TO_CLIENT = "Forwarded to client";
  */
 export function readOutcome(content: unknown): ToolOutcome | null {
   if (typeof content !== "string") return null;
-  const text = content.trim();
+  // Read from the message itself, so without OpenBot's notes to the model (`withoutOpenBotNotes`):
+  // the run guard's note on a step's last answer made a computer's JSON read as a refusal.
+  const text = withoutOpenBotNotes(content).trim();
   if (!text || text === FORWARDED_TO_CLIENT) return null;
   let parsed: unknown;
   try {
@@ -605,11 +621,53 @@ export function readOutcome(content: unknown): ToolOutcome | null {
   if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
     const outcome = parsed as Record<string, unknown>;
     if (outcome.waiting === true) return null;
+    /*
+     * A STEP THE RUN ENDED UNDER. When a run ends with a step still open (the person's Stop, a
+     * server that restarted, a stream cut short), the runtime closes the step with an answer of its
+     * own, `{ status: "stopped" | "error", reason, message }`, which has no `ok`. Found in an
+     * end-to-end run with the server restarted part way through a save: read as a computer's answer,
+     * it drew "Saved a file" for a file that was never written.
+     */
+    if (
+      outcome.ok === undefined &&
+      (outcome.status === "stopped" || outcome.status === "error") &&
+      typeof outcome.message === "string"
+    )
+      return {
+        ...outcome,
+        ok: false,
+        reason: outcome.message,
+        // The person's Stop: a command reads as stopped under way (`commandCall`).
+        ...(outcome.status === "stopped" ? { runStopped: true } : {}),
+      };
+    /*
+     * A STEP CUT OFF INSIDE THE SERVER'S OWN RUN, as the server answers it there: `{ ok: false,
+     * error: "Outcome unknown: ..." }`. Read as the sentence on its own is (below): not run, and
+     * said to the person in their words, never as a failure with nothing to say.
+     */
+    const said =
+      typeof outcome.error === "string"
+        ? outcome.error
+        : typeof outcome.reason === "string"
+          ? outcome.reason
+          : "";
+    if (outcome.ok === false && cutOff(said))
+      return { ...outcome, ok: false, outcomeUnknown: true, reason: said };
     return { ...outcome, ok: outcome.ok !== false };
   }
   if (doneByPerson(text)) return { ok: true, doneByPerson: true, reason: text };
   if (declinedByPerson(text))
     return { ok: false, refused: true, declined: true, reason: text };
+  /*
+   * A step that never ran because nothing took it before the Bot went on: nothing turned it away.
+   * Read as a refusal, a command a sleeping phone never ran was drawn "Blocked", in red.
+   */
+  if (text === NOT_RUN_UNANSWERED) return { ok: false, reason: text };
+  /*
+   * Nor one whose run was cut off before it answered, so nobody knows whether it happened, and which
+   * was not run again: the server says so of a step it ran itself. Nothing turned it away either.
+   */
+  if (cutOff(text)) return { ok: false, outcomeUnknown: true, reason: text };
   return text.startsWith("Error:")
     ? { ok: false, reason: text.slice("Error:".length).trim() }
     : { ok: false, refused: true, reason: text };
@@ -715,7 +773,7 @@ function browserDidOf(
 
 /**
  * The label each snapshot gave each ref, by the snapshot's id: `{ snapshotId, elements: [{ ref,
- * name }] }` is what `computer_snapshot` answers (`SnapshotResult` in `server/src/computer/schema.ts`).
+ * name }] }` is what `computer_snapshot` answers (`SnapshotResult` in the server).
  */
 type SnapshotLabels = Map<number, Map<string, string>>;
 
@@ -841,6 +899,18 @@ export function detailsOf(
       ...(typeof result.exitCode === "number"
         ? { exitCode: result.exitCode }
         : {}),
+      /*
+       * Not run: the pane must not say "Exit 0" about a command the computer never ran. A command
+       * that ran has an exit code; an answer with none that did not work (the gate refused the step,
+       * the computer could not be reached) is a command that did not run. It read as "Ran … Exit 0"
+       * beside a card saying "Didn't run", and that was taken for the command having run.
+       */
+      ...(result.ok === false &&
+      typeof result.exitCode !== "number" &&
+      result.refused !== true &&
+      result.doneByPerson !== true
+        ? { failed: true }
+        : {}),
       ...notTheBot,
       ...(result.truncated === true ? { truncated: true } : {}),
       ...(result.timedOut === true ? { timedOut: true } : {}),
@@ -926,7 +996,7 @@ function commandAskedAbout(call: {
 function decisionIn(content: unknown): "approved" | "declined" | null {
   if (typeof content !== "string") return null;
   try {
-    const parsed: unknown = JSON.parse(content);
+    const parsed: unknown = JSON.parse(withoutOpenBotNotes(content));
     const decision =
       parsed && typeof parsed === "object"
         ? (parsed as { decision?: unknown }).decision
@@ -1062,7 +1132,7 @@ export function useConversationActivity(
   const { copilotkit } = useCopilotKit();
   // The person's answers on the steps' cards: the same inbox the conversation's cards read.
   const decisions = useQuery({
-    ...approvalInboxOptions(),
+    ...approvalQueueOptions(),
     select: decisionsIn,
   }).data;
   useEffect(

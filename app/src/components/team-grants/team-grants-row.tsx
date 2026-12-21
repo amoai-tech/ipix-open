@@ -1,8 +1,9 @@
-import { IconChevronRight, IconUsersGroup } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { IconChevronRight } from "@/components/icons";
+import { noTeamsAtAll, TeamChecklist } from "@/components/teams/team-checklist";
+import { useTeamSearch, useTeamsNamed } from "@/components/teams/use-teams";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogBody,
@@ -17,21 +18,26 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import {
-  replaceAppTeamGrantsMutationOptions,
-  replaceSkillTeamGrantsMutationOptions,
+  changesAnything,
+  type ListChange,
+  listChange,
+} from "@/lib/list-change";
+import { failureSaid } from "@/lib/load-failure";
+import {
+  changeAppTeamGrantsMutationOptions,
+  changeSkillTeamGrantsMutationOptions,
 } from "@/lib/team-grants/mutations";
 import {
   appTeamGrantsQueryOptions,
   skillTeamGrantsQueryOptions,
   type TeamGrants,
 } from "@/lib/team-grants/queries";
-import { MISSING_TEAM, teamName } from "@/lib/teams/names";
-import { type TeamSummary, teamListQueryOptions } from "@/lib/teams/queries";
+import { teamName } from "@/lib/teams/names";
+import type { TeamSummary } from "@/lib/teams/queries";
 import { queryClient } from "@/query-client";
 
 /**
@@ -49,8 +55,6 @@ type Placement = {
    * left dangling while the row has no answer yet and draws nothing.
    */
   separator: "before" | "after";
-  /** The leading icon. Left out in a card whose other rows have none. */
-  icon?: boolean;
 };
 
 /** The Teams row on an app's page. `appId` is the app's id, as the list of apps answers it. */
@@ -60,14 +64,14 @@ export function AppTeamGrantsRow({
   ...placement
 }: { appId: string; title: string } & Placement) {
   const granted = useQuery(appTeamGrantsQueryOptions(appId));
-  const replace = useMutation(replaceAppTeamGrantsMutationOptions(queryClient));
+  const replace = useMutation(changeAppTeamGrantsMutationOptions(queryClient));
   return (
     <TeamGrantsRow
       {...placement}
       granted={granted}
       onOpen={replace.reset}
-      onSave={(teams, done) =>
-        replace.mutate({ appId, teams }, { onSuccess: done })
+      onSave={(change, done) =>
+        replace.mutate({ appId, change }, { onSuccess: done })
       }
       saveError={replace.error}
       saving={replace.isPending}
@@ -84,15 +88,15 @@ export function SkillTeamGrantsRow({
 }: { skillId: string; title: string } & Placement) {
   const granted = useQuery(skillTeamGrantsQueryOptions(skillId));
   const replace = useMutation(
-    replaceSkillTeamGrantsMutationOptions(queryClient),
+    changeSkillTeamGrantsMutationOptions(queryClient),
   );
   return (
     <TeamGrantsRow
       {...placement}
       granted={granted}
       onOpen={replace.reset}
-      onSave={(teams, done) =>
-        replace.mutate({ skillId, teams }, { onSuccess: done })
+      onSave={(change, done) =>
+        replace.mutate({ skillId, change }, { onSuccess: done })
       }
       saveError={replace.error}
       saving={replace.isPending}
@@ -113,8 +117,8 @@ type RowProps = Placement & {
   saveError: Error | null;
   /** Called as the dialog opens, so it never opens on the last attempt's error. */
   onOpen: () => void;
-  /** Replace the grants with these teams, and call `done` once the server holds them. */
-  onSave: (teams: TeamGrants, done: () => void) => void;
+  /** Grant it to the teams ticked and take it from the ones unticked, and call `done` once saved. */
+  onSave: (change: ListChange<string>, done: () => void) => void;
 };
 
 function TeamGrantsRow({
@@ -125,29 +129,26 @@ function TeamGrantsRow({
   onOpen,
   onSave,
   separator,
-  icon = true,
 }: RowProps) {
-  const teams = useQuery(teamListQueryOptions());
+  // Only the granted teams are read, each by its id, never the whole organization.
+  const teams = useTeamsNamed(granted.data ?? [], {
+    enabled: granted.data !== undefined,
+  });
   const [open, setOpen] = useState(false);
 
   // Nothing while either read is open: a row with half its answer would name no team or the wrong ones.
-  if (granted.isPending || teams.isPending) return null;
+  if (granted.isPending || (teams.isPending && !granted.error)) return null;
 
   const failed = granted.error ?? teams.error;
-  const media = icon ? (
-    <ItemMedia variant="icon">
-      <IconUsersGroup />
-    </ItemMedia>
-  ) : null;
   const row =
-    failed || !granted.data || !teams.data ? (
+    failed || !granted.data || !teams.teams ? (
       <Item size="sm">
-        {media}
         <ItemContent>
           <ItemTitle>Teams</ItemTitle>
           <ItemDescription role="alert">
-            {failed?.message ??
-              "Couldn't load the teams it's given to. Try again in a moment."}
+            {failed
+              ? failureSaid(failed)
+              : "Couldn't load the teams it's given to. Try again in a moment."}
           </ItemDescription>
         </ItemContent>
       </Item>
@@ -165,12 +166,11 @@ function TeamGrantsRow({
           }
           size="sm"
         >
-          {media}
           <ItemContent>
             <ItemTitle>Teams</ItemTitle>
             {/* Every name is read, so the line wraps instead of being cut at two. */}
             <ItemDescription className="line-clamp-none">
-              {grantedSummary(granted.data, teams.data.teams)}
+              {grantedSummary(granted.data, teams.teams)}
             </ItemDescription>
           </ItemContent>
           <ItemActions>
@@ -184,7 +184,6 @@ function TeamGrantsRow({
             onClose={() => setOpen(false)}
             onSave={onSave}
             saving={saving}
-            teams={teams.data.teams}
             title={title}
           />
         ) : null}
@@ -216,7 +215,6 @@ function grantedSummary(
 function TeamGrantsDialog({
   title,
   granted,
-  teams,
   saving,
   error,
   onSave,
@@ -224,32 +222,31 @@ function TeamGrantsDialog({
 }: {
   title: string;
   granted: TeamGrants;
-  teams: readonly TeamSummary[];
   saving: boolean;
   error: Error | null;
-  onSave: (teams: TeamGrants, done: () => void) => void;
+  onSave: (change: ListChange<string>, done: () => void) => void;
   onClose: () => void;
 }) {
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(
-    () => new Set(granted),
-  );
   /*
-   * Every team of the organization, then each granted team that is no longer one of them. Those are
-   * listed ticked under what a deleted team is called everywhere, so they can be unticked and taken
-   * off on save.
+   * The teams as the dialog opened on them, kept as they were: a save sends only what was ticked and
+   * unticked against these, never the list as read again since, which another admin may have
+   * changed (list-change.ts).
    */
-  const choices = [
-    ...teams.map((team) => ({ id: team.id, name: team.name })),
-    ...granted
-      .filter((teamId) => !teams.some((team) => team.id === teamId))
-      .map((teamId) => ({ id: teamId, name: MISSING_TEAM })),
-  ];
+  const [opened] = useState<readonly string[]>(() => granted);
+  const [chosen, setChosen] = useState<readonly string[]>(() => granted);
+  /*
+   * The organization's teams from its search, a page at a time, with each granted team the search
+   * hasn't reached listed first, and one that is no longer a team listed ticked under what a deleted
+   * team is called everywhere, so it can be unticked and taken off on save.
+   */
+  const search = useTeamSearch();
+  const nothingToTick = noTeamsAtAll(search) && granted.length === 0;
   const toggle = (teamId: string) =>
-    setChosen((previous) => {
-      const next = new Set(previous);
-      if (!next.delete(teamId)) next.add(teamId);
-      return next;
-    });
+    setChosen((previous) =>
+      previous.includes(teamId)
+        ? previous.filter((one) => one !== teamId)
+        : [...previous, teamId],
+    );
   return (
     <Dialog onOpenChange={(next) => !next && onClose()} open>
       <DialogContent>
@@ -262,35 +259,16 @@ function TeamGrantsDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="mt-4 overflow-y-auto">
-          {choices.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              There are no teams yet. Create one on the Teams page.
-            </p>
-          ) : (
-            // Filled rows: a card-coloured row is invisible against a dialog.
-            <div className="flex flex-col gap-px">
-              {choices.map((choice) => (
-                <Item key={choice.id} size="sm" variant="muted">
-                  <ItemContent className="min-w-0">
-                    {/* A long name wraps under itself: cut short, two teams could read alike. */}
-                    <ItemTitle className="line-clamp-none block w-auto [overflow-wrap:anywhere]">
-                      {choice.name}
-                    </ItemTitle>
-                  </ItemContent>
-                  <ItemActions>
-                    <Checkbox
-                      aria-label={choice.name}
-                      checked={chosen.has(choice.id)}
-                      onCheckedChange={() => toggle(choice.id)}
-                    />
-                  </ItemActions>
-                </Item>
-              ))}
-            </div>
-          )}
+          <TeamChecklist
+            chosen={chosen}
+            label={`Teams that can use ${title}`}
+            listGone
+            onToggle={toggle}
+            search={search}
+          />
           {error ? (
             <p className="mt-4 text-destructive text-sm" role="alert">
-              {error.message}
+              {failureSaid(error)}
             </p>
           ) : null}
         </DialogBody>
@@ -299,8 +277,12 @@ function TeamGrantsDialog({
             Cancel
           </Button>
           <Button
-            disabled={saving || choices.length === 0}
-            onClick={() => onSave([...chosen], onClose)}
+            disabled={saving || search.isPending || nothingToTick}
+            onClick={() => {
+              const change = listChange(opened, chosen);
+              if (!changesAnything(change)) return onClose();
+              onSave(change, onClose);
+            }}
             size="sm"
             type="button"
           >

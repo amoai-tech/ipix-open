@@ -1,16 +1,21 @@
+import { localStore } from "@openbot/shared/browser-storage";
 import type { BrowserApiState } from "@openbot/shared/openbot-browser";
-import { IconArrowLeft, IconPlayerRecordFilled } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
-import { PageRows } from "@/components/layout/page-shell";
+import { ComputerBlocked } from "@/components/computer/computer-blocked";
+import { IconArrowLeft } from "@/components/icons";
+import { PageCard, PageRows } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
+import { Item, ItemContent } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import { openBrowserMutationOptions } from "@/lib/browser/mutations";
+import { atComputerLimit, settledRefusal } from "@/lib/computers/refusal";
+import { type Failure, failureSaid } from "@/lib/load-failure";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
+import { CANT_OPEN_BROWSER } from "./browser-screen";
 import {
   LearningNextRow,
   learningNextWords,
@@ -36,7 +41,7 @@ type Step = 1 | 2 | 3;
 
 function introduced(): boolean {
   try {
-    return localStorage.getItem(INTRODUCED_KEY) === "1";
+    return localStore().getItem(INTRODUCED_KEY) === "1";
   } catch {
     return false;
   }
@@ -44,7 +49,7 @@ function introduced(): boolean {
 
 function rememberIntroduced() {
   try {
-    localStorage.setItem(INTRODUCED_KEY, "1");
+    localStore().setItem(INTRODUCED_KEY, "1");
   } catch {
     // Storage refused (a private window): the introduction shows again next time, which is harmless.
   }
@@ -74,7 +79,17 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
     if (saved) rememberIntroduced();
   }, [saved]);
 
-  const error = state.problem ?? (show.error ?? recording.error)?.message;
+  // The refusal kept whole, not as its words, so a hold is drawn calmly (`failureSaid`).
+  const error: Failure | null = state.problem
+    ? { message: state.problem }
+    : (show.error ?? recording.error);
+  /*
+   * Opening the browser refused for good: said calmly, in place of the error. Show browser only opens it. Record opens
+   * it and then starts the Recorder, so only the computer limit's refusal of it is the browser's.
+   */
+  const blocked = state.problem
+    ? null
+    : (settledRefusal(show.error) ?? atComputerLimit(recording.startError));
   const named = !!recording.title.trim();
   // A recording that is running, or one that just ended, is always the third step. Without a name or a result there is
   // nothing for it to show, so it is naming the task again.
@@ -107,7 +122,7 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
           </Button>
         }
       >
-        <PageRows className="mt-0 w-full max-w-md shadow-lg">
+        <PageCard className="w-full max-w-md">
           <Item
             size="sm"
             render={
@@ -121,9 +136,6 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
               />
             }
           >
-            <ItemMedia variant="icon">
-              <IconPlayerRecordFilled className="text-destructive" />
-            </ItemMedia>
             <ItemContent>
               <Input
                 aria-label="Task name"
@@ -141,7 +153,7 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
             choice={choice}
             recording={false}
           />
-        </PageRows>
+        </PageCard>
       </Slide>
     );
   } else if (live) {
@@ -150,7 +162,7 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
         title="Recording in your browser"
         description="Do the task in your browser. When you're done, press Stop at the top of the tab and save."
       >
-        <PageRows className="mt-0 w-full max-w-md shadow-lg">
+        <PageRows className="mx-0 mt-0 w-full max-w-md">
           <RecordingRow
             recording={recording}
             whileRecording={
@@ -180,7 +192,7 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
         description="Recording starts as your browser opens. When you're done, press Stop at the top of the tab and save."
         onBack={() => setStep(2)}
       >
-        <div className="flex h-40 w-full max-w-md flex-col items-center justify-center gap-3 rounded-xl border border-foreground/20 border-dashed bg-background/50">
+        <div className="flex h-40 w-full max-w-md flex-col items-center justify-center gap-3 rounded-xl border border-border border-dashed bg-background">
           <Button
             disabled={recording.starting}
             onClick={() => void recording.record()}
@@ -208,7 +220,7 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
         }
         action={<Button onClick={() => setStep(2)}>Record another</Button>}
       >
-        <PageRows className="mt-0 w-full max-w-md shadow-lg">
+        <PageRows className="mx-0 mt-0 w-full max-w-md">
           <StoppedRow stopped={stopped} />
         </PageRows>
       </Slide>
@@ -221,9 +233,15 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
         <StepDots step={shown} />
         {body}
       </div>
-      {error ? (
+      {blocked ? (
+        <ComputerBlocked
+          className="mt-4 rounded-lg border border-border"
+          refusal={blocked}
+          title={CANT_OPEN_BROWSER}
+        />
+      ) : error ? (
         <p className="mt-2 text-destructive text-sm" role="alert">
-          {error}
+          {failureSaid(error)}
         </p>
       ) : null}
       <NarrationChoiceDialog {...recording.question} />
@@ -242,7 +260,7 @@ function StepDots({ step }: { step: Step }) {
         <span
           key={each}
           className={cn(
-            "h-1.5 rounded-full transition-all",
+            "h-1.5 rounded-full transition-[width,background-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
             each === step ? "w-5 bg-foreground" : "w-1.5 bg-foreground/20",
           )}
         />
@@ -281,7 +299,7 @@ function SavedStep({
         </div>
       }
     >
-      <PageRows className="mt-0 w-full max-w-md shadow-lg">
+      <PageRows className="mx-0 mt-0 w-full max-w-md">
         <StoppedRow stopped={stopped} />
         {learning.loaded ? (
           <>

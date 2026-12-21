@@ -1,25 +1,23 @@
-# Build the checkout's frontend, not the unpublished OpenBot server.
-# Bun 1.4.3-slim: matches packageManager and the upstream management-agent Dockerfile.
-FROM oven/bun@sha256:14a223fa35747ec728bce300ef85888bc5f7958164d15bbba6a54b22b52a3288 AS frontend
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+# Build the exact authenticated release frontend, not the older integrated checkout.
+# CI verifies the publisher signature and binds this archive hash to the immutable image.
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS release-source
 WORKDIR /src
-COPY package.json bun.lock ./
-COPY app/package.json app/package.json
-COPY shared/package.json shared/package.json
-COPY extension/package.json extension/package.json
-COPY management-agent/package.json management-agent/package.json
-RUN bun install --frozen-lockfile
-COPY tsconfig.base.json release-policy.json ./
-COPY app/index.html app/vite.config.ts app/tsconfig.json app/
-COPY app/src/ app/src/
-COPY shared/ shared/
-COPY scripts/generate-app-config.ts scripts/
+ADD --checksum=sha256:eca1b61c88b85ad5a51a1f2f478894c027f14a9554d462dbd654cd48d0a6d723 https://github.com/CopilotKit/OpenBot/releases/download/v1.3.1/openbot-source.tar.gz /tmp/openbot-source.tar.gz
+RUN tar -xzf /tmp/openbot-source.tar.gz --strip-components=1 -C /src && rm /tmp/openbot-source.tar.gz
+# Explicitly copy the lockfile from the checksum-pinned release, not from the old fork.
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS frontend
+WORKDIR /src
+COPY --from=release-source /src/ /src/
+COPY --from=release-source /src/bun.lock /src/bun.lock
+RUN test -s bun.lock && bun install --frozen-lockfile
 COPY config/ipix/ config/ipix/
-# Railway's runtime package path must not leak into the build-time generator.
 ENV TENANT_PACKAGE_DIR=/src/config/ipix
 RUN bun run --filter app build
 
-# OpenBot v1.1.2, verified against the published image used in the first Railway pilot.
-FROM ghcr.io/copilotkit/openbot@sha256:9d54d34c6bd269e9c2c331e33438ed243e73d031804877e14e57b9ba2934034d
+# OpenBot v1.3.1, verified against the attested official release manifest.
+FROM ghcr.io/copilotkit/openbot@sha256:1088ebf58c59970090e85037b39b23f0832da89ae5154b3f1b0d2751840d7878
+ENV OPENBOT_BUILD_VERSION=v1.3.1 OPENBOT_BUILD_COMMIT=78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5
 RUN rm -rf /app/app/dist
 COPY --from=frontend /src/app/dist/ /app/app/dist/
 COPY --from=frontend /src/config/ipix/ /app/config/ipix/

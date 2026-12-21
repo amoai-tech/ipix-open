@@ -25,8 +25,10 @@ describe("Admin's groups", () => {
       "People",
       "Teams",
       "Permissions",
+      "Artifacts",
+      "Enterprise history",
       "Identity providers",
-      "Providers",
+      "AI providers",
     ]);
     // No group calls everybody a team: a team is one named group inside the organization.
     expect(ADMIN_SECTIONS.map((section) => section.title)).not.toContain(
@@ -42,17 +44,28 @@ describe("Admin's groups", () => {
     expect(titled("Apps")).toBe("/admin/plugins");
     expect(titled("Activity")).toBe("/admin/audit");
     expect(titled("Vault")).toBe("/admin/credentials");
-    expect(titled("Routines")).toBe("/admin/proactive");
+    expect(titled("Proactivity")).toBe("/admin/proactive");
     const titles = entries.map((entry) => entry.title);
     for (const retired of ["Plugins", "Audit", "Credentials", "Check-ins"])
       expect(titles).not.toContain(retired);
   });
 
-  test("send Teams to the page everybody in the organization opens, outside Admin", () => {
+  test("name the page under Routines for what it sets: Proactivity, at the address it always had", () => {
+    // Regression (dogfooding, Dec 8): the entry and the page read "Routines" and held only the
+    // proactivity switch, its daily limit and how it went. Routines are each person's own.
+    const routines = ADMIN_SECTIONS.find(
+      (section) => section.title === "Routines",
+    );
+    expect(
+      routines?.items.map((entry) => [entry.title, to(entry.linkOptions)]),
+    ).toEqual([["Proactivity", "/admin/proactive"]]);
+  });
+
+  test("keep Teams inside Admin, where the same pages everybody opens at /teams are drawn", () => {
     const teams = ADMIN_SECTIONS.flatMap((section) => section.items).find(
       (entry) => entry.title === "Teams",
     );
-    expect(to(teams?.linkOptions)).toBe("/teams");
+    expect(to(teams?.linkOptions)).toBe("/admin/teams");
   });
 
   test("list every Admin page once", () => {
@@ -63,11 +76,13 @@ describe("Admin's groups", () => {
     expect(addresses.sort()).toEqual(
       [
         "/admin/approvals",
+        "/admin/artifacts",
         "/admin/audit",
         "/admin/boundaries",
         "/admin/components",
         "/admin/computers",
         "/admin/credentials",
+        "/admin/history-sync",
         "/admin/identity-providers",
         "/admin/learning",
         "/admin/people",
@@ -77,8 +92,8 @@ describe("Admin's groups", () => {
         "/admin/proactive",
         "/admin/providers",
         "/admin/skills",
+        "/admin/teams",
         "/admin/what-if",
-        "/teams",
       ].sort(),
     );
   });

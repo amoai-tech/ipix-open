@@ -1,5 +1,6 @@
 // app/src/components/plugins/account-mode-dialog.tsx
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTeamsNamed } from "@/components/teams/use-teams";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,8 +14,8 @@ import {
   accountModePreview,
   setAccountModeMutationOptions,
 } from "@/lib/apps/mutations";
-import { approvalNamesTeam, describeApproval } from "@/lib/plugins/shared-use";
-import { teamListQueryOptions } from "@/lib/teams/queries";
+import { failureSaid } from "@/lib/load-failure";
+import { approvalTeamIds, describeApproval } from "@/lib/plugins/shared-use";
 
 /**
  * The one moment an administrator decides between people's own accounts and one shared account.
@@ -51,13 +52,11 @@ export function AccountModeDialog({
     queryFn: () => accountModePreview(serverId, target),
     enabled: open,
   });
-  // A Bot's approval keeps a team's id; its name comes from the organization's teams, read once.
-  const teams = useQuery({
-    ...teamListQueryOptions(),
-    enabled:
-      open &&
-      (preview.data?.bots ?? []).some((bot) => approvalNamesTeam(bot.exposure)),
-  }).data?.teams;
+  // A Bot's approval keeps a team's id; its name comes from reading that team, never every team.
+  const teams = useTeamsNamed(
+    (preview.data?.bots ?? []).flatMap((bot) => approvalTeamIds(bot.exposure)),
+    { enabled: open },
+  ).teams;
   const change = useMutation({
     ...setAccountModeMutationOptions(queryClient),
     onSuccess: () => onOpenChange(false),
@@ -106,7 +105,7 @@ export function AccountModeDialog({
         ) : null}
         {preview.error || change.error ? (
           <p className="mt-4 text-destructive text-sm" role="alert">
-            {(change.error ?? preview.error)?.message}
+            {failureSaid(change.error ?? preview.error)}
           </p>
         ) : null}
         <DialogFooter className="mt-4">

@@ -8,7 +8,7 @@
 //!   fine on a laptop somebody is debugging and they are not fine as the default a product ships.
 //!   Every one of them is generated here.
 //! - **A real `KEY_ENCRYPTION_KEY`.** `.env.example` carries a valid public key, and
-//!   `server/src/config.ts` only throws on it under `NODE_ENV=production`. A desktop install is not
+//!   the server only throws on it under `NODE_ENV=production`. A desktop install is not
 //!   production, so it would land in the warn branch and encrypt the credential vault with a key
 //!   printed in a public repository, objected to by a `console.warn` nobody running a window reads.
 //! - **The personal edition, always.** This app runs OpenBot for one person, so it writes
@@ -25,18 +25,18 @@ use rand::RngCore;
 use crate::engine::EngineStatus;
 
 /**
-Where a signed-in ChatGPT plan's token store lives, on this machine and inside the harness.
+Where a signed-in ChatGPT plan's token store lives, beside the `.env`.
 
-Two paths for one file, joined by a directory bind mount `docker-compose.yml` declares. It has to be
-a file rather than a setting because the harness's provider WRITES to it: when the access token
-expires it renews and saves, and the mount is what makes that renewal outlast the container.
+The server reads it through a directory bind mount `docker-compose.yml` declares, at the path
+`OPENBOT_CHATGPT_SIGN_IN_FILE` names (`crate::ai_connection::start_settings`). It has to be a file
+rather than a setting because the server WRITES to it: when the access token expires it renews and
+saves, and the mount is what makes that renewal outlast the container.
 
 The host file is always written, even when nobody signed in to a plan. That keeps the mounted
-directory in the shape the provider expects and avoids leaving a stale plan token behind after
+directory in the shape the server expects and avoids leaving a stale plan token behind after
 somebody switches away from the plan.
 */
 pub const CHATGPT_STORE_FILE: &str = ".langchain/chatgpt-auth.json";
-pub const CHATGPT_STORE_INSIDE: &str = "/root/.langchain/chatgpt-auth.json";
 
 /// Host ports, persisted in this deployment's .env and reused while they remain available.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,6 +47,9 @@ pub struct Ports {
     pub computer: u16,
     pub langgraph: u16,
     pub supervisor: u16,
+    /// The artifacts host's: where an artifact's page is served for the app to frame, on an
+    /// origin of its own (`ARTIFACTS_PUBLIC_HOST`, which `docker-compose.yml` makes from it).
+    pub artifacts: u16,
     pub harness: Option<u16>,
 }
 
@@ -59,19 +62,21 @@ impl Default for Ports {
             computer: 4100,
             langgraph: 4201,
             supervisor: 4500,
+            artifacts: 3011,
             harness: None,
         }
     }
 }
 
 /// The `.env` keys a deployment's host ports are kept under.
-const PORT_KEYS: [&str; 7] = [
+const PORT_KEYS: [&str; 8] = [
     "APP_PORT",
     "SERVER_PORT",
     "POSTGRES_PORT",
     "COMPUTER_PORT",
     "LANGGRAPH_PORT",
     "SUPERVISOR_PORT",
+    "ARTIFACTS_PORT",
     "PICKED_HARNESS_HOST_PORT",
 ];
 
@@ -135,6 +140,7 @@ impl Ports {
             if waiting.is_empty() || std::time::Instant::now() >= deadline {
                 break;
             }
+            // exact-wait: waits for this machine's own ports to free.
             std::thread::sleep(std::time::Duration::from_millis(250));
         }
         self.available(ours, harness)
@@ -150,6 +156,7 @@ impl Ports {
             ("COMPUTER_PORT", &mut ports.computer),
             ("LANGGRAPH_PORT", &mut ports.langgraph),
             ("SUPERVISOR_PORT", &mut ports.supervisor),
+            ("ARTIFACTS_PORT", &mut ports.artifacts),
         ] {
             if let Some(value) = values.get(key) {
                 *port = parse_port(key, value)?;
@@ -192,6 +199,7 @@ impl Ports {
             ("COMPUTER_PORT", self.computer),
             ("LANGGRAPH_PORT", self.langgraph),
             ("SUPERVISOR_PORT", self.supervisor),
+            ("ARTIFACTS_PORT", self.artifacts),
         ]
         .into_iter()
         .map(|(key, port)| (key.to_string(), port.to_string()))
@@ -260,6 +268,7 @@ impl Ports {
             computer: choose(self.computer)?,
             langgraph: choose(self.langgraph)?,
             supervisor: choose(self.supervisor)?,
+            artifacts: choose(self.artifacts)?,
             harness: harness
                 .map(|default| choose(self.harness.unwrap_or(default)))
                 .transpose()?,
@@ -448,6 +457,7 @@ mod port_tests {
                 computer: port,
                 langgraph: port,
                 supervisor: port,
+                artifacts: port,
                 harness: None,
             };
             let chosen = preferred.available(&HashSet::new(), None).unwrap();
@@ -470,6 +480,7 @@ mod port_tests {
             computer: port,
             langgraph: port,
             supervisor: port,
+            artifacts: port,
             harness: Some(port),
         };
         let (chosen, held) = preferred.reserve(&HashSet::new(), Some(port)).unwrap();
@@ -478,7 +489,7 @@ mod port_tests {
             .values()
             .map(|value| value.parse().unwrap())
             .collect();
-        assert_eq!(values.len(), 7);
+        assert_eq!(values.len(), 8);
         assert!(!values.contains(&port));
         // Checked on the binds that chose them, still open. Given back and bound again here, a
         // port can still be taken: a process another test is starting holds a copy of every open
@@ -728,14 +739,35 @@ fn secret() -> String {
 
 /// A new value for `key`. The install's token travels in an address and a cookie, so it is 32
 /// random bytes in the URL-safe alphabet with no padding, which both carry as they are.
-fn minted(key: &str) -> String {
+///
+/// The artifacts store's root credentials are hex: an S3 access key is the first field of a
+/// SigV4 `Credential=` scope, which `/` splits, and the store refuses `=` and `,` in one. Its
+/// access key is 10 bytes (20 characters) and its secret 20 bytes (40), the lengths S3 keys have.
+pub(crate) fn minted(key: &str) -> String {
     if key == crate::install_token::NAME {
         let mut bytes = [0u8; 32];
         rand::rng().fill_bytes(&mut bytes);
         return base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
     }
+    if let Some(length) = match key {
+        OBJECT_STORAGE_ACCESS_KEY => Some(10),
+        OBJECT_STORAGE_SECRET_KEY => Some(20),
+        _ => None,
+    } {
+        let mut bytes = vec![0u8; length];
+        rand::rng().fill_bytes(&mut bytes);
+        return bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    }
     secret()
 }
+
+/// The artifacts store's root user, which the server signs its requests with too. Minted once per
+/// installation and kept in the credential store, as every other secret here; the store's data
+/// outlives a Start, and a new key would lock the server out of it.
+pub const OBJECT_STORAGE_ACCESS_KEY: &str = "OBJECT_STORAGE_ACCESS_KEY";
+
+/// The artifacts store's root password. See [`OBJECT_STORAGE_ACCESS_KEY`].
+pub const OBJECT_STORAGE_SECRET_KEY: &str = "OBJECT_STORAGE_SECRET_KEY";
 
 /// The settings the shell owns, in the order a person reading the file would want them.
 ///
@@ -792,10 +824,20 @@ pub fn compose(
             "OPENAI_CONTAINER_BASE_URL",
             "ANTHROPIC_API_KEY",
             "CLAUDE_CODE_OAUTH_TOKEN",
+            /*
+             * Retired with the ChatGPT plan's own engine (`crate::plan::RETIRED_CHATGPT_PLAN_SERVICE`),
+             * and cleared on every answer so a machine an earlier version set up for that plan keeps
+             * neither: where that engine read the plan store, and where the server reached it.
+             */
             "CHATGPT_AUTH_FILE",
-            // Where the ChatGPT plan's model calls go; see `crate::plan::CHATGPT_PLAN_URL`.
-            // Emptied on any other answer, which is also what stops that service being started.
             "CHATGPT_PLAN_HARNESS_URL",
+            /*
+             * Retired with the Claude plan's own model service
+             * (`crate::plan::RETIRED_CLAUDE_PLAN_SERVICE`): where the server and the Bots reached
+             * it, and its image.
+             */
+            "CLAUDE_PLAN_HARNESS_URL",
+            "CLAUDE_PLAN_IMAGE",
             "OPENBOT_MODEL_OAUTH_FILE",
             "BOT_PROVIDER",
             /*
@@ -852,33 +894,21 @@ pub fn compose(
              * server takes the middle of Anthropic's current line from Anthropic's own listing.
              */
         }
-        ModelCredential::ClaudePlan { token } => {
-            insert_if_given(&mut env, "CLAUDE_CODE_OAUTH_TOKEN", token);
-        }
         /*
-         * A path, not the credential. The store itself goes to a file beside this one, because the
-         * harness's provider does not merely read it: it writes the renewed tokens back. Through a
-         * bind mount that renewal lands on this machine and survives the container; carried as an
-         * environment variable it would be lost on every restart, and the refresh token it replaced
-         * would already have been spent.
+         * Nothing here either: the token stays out of this file and out of the server's settings. It
+         * is handed over in a file only the person can read (`crate::ai_connection`,
+         * `hand_over_claude_sign_in`), which the server reads on every model call, as Claude Code
+         * keeps its own sign-in. The clearing above empties a token an earlier version put here.
          */
-        ModelCredential::ChatGptPlan { store } => {
-            if !store.trim().is_empty() {
-                // The Bot sends a plan's model calls to the ChatGPT plan's own engine, at the
-                // address every Start writes (`crate::ai_connection::gateway_settings`).
-                env.insert("CHATGPT_AUTH_FILE".into(), CHATGPT_STORE_INSIDE.into());
-                /*
-                 * The Bot is the TypeScript LangGraph image, which sends a plan's model calls to
-                 * the Python image that holds the Codex transport, and so do the server's own
-                 * Bots. Both read this address; the token is the deployment's MANAGED_AGENT_TOKEN,
-                 * which every one of them already has.
-                 */
-                env.insert(
-                    "CHATGPT_PLAN_HARNESS_URL".into(),
-                    crate::plan::CHATGPT_PLAN_URL.into(),
-                );
-            }
-        }
+        ModelCredential::ClaudePlan { .. } => {}
+        /*
+         * Nothing here, and no engine of its own. The plan's record is a file beside this one
+         * (`write_plan_store`), which the server reads, renews in place and calls OpenAI with, for
+         * every Bot on the engine the person picked. Where the server finds it is written on every
+         * Start whatever the connection (`crate::ai_connection::start_settings`), so a plan signed
+         * in to in the app reaches the server with no restart.
+         */
+        ModelCredential::ChatGptPlan { .. } => {}
         ModelCredential::ProviderOAuth {
             path,
             proxy_token,
@@ -999,7 +1029,7 @@ pub fn compose(
     }
     /*
      * No Learning container named: the server assigns this Intelligence's own (auto-assign, in
-     * server/src/learning/auto-assign.ts), after checking it is there.
+     * the server), after checking it is there.
      *
      * Written empty rather than left out, so it is ours and `write` takes out a line somebody else
      * left. A CLI set up against hosted Intelligence writes `"openbot"` into this same file; against
@@ -1064,7 +1094,7 @@ pub fn compose(
     );
     /*
      * Where a vendor sends the person back after they approve an app connected over its own OAuth
-     * (`redirectUriFor` in server/src/plugins/oauth.ts). Unset, the server refuses every such
+     * (`redirectUriFor` in the server). Unset, the server refuses every such
      * connection and tells the person to ask an admin for this setting, which on their own computer
      * is nobody.
      *
@@ -1103,7 +1133,7 @@ pub fn compose(
      * One computer, and every Bot on it is this person's.
      *
      * The personal edition refuses a supervisor (`personalEditionRequirements` in
-     * server/src/config.ts), so both addresses are written empty: the host's, and the one
+     * the server), so both addresses are written empty: the host's, and the one
      * `docker-compose.yml` gives the server's container, which defaults to the supervisor only while
      * it is unset. Empty rather than left out, because `write` keeps a line it does not own and an
      * earlier Start wrote the supervisor's address here.
@@ -1150,10 +1180,6 @@ pub fn compose(
     env.extend(crate::ai_connection::gateway_settings());
     if let Some(connection) = crate::ai_connection::connection_setting(&model.credential) {
         env.insert(crate::ai_connection::CONNECTION_ENV.into(), connection);
-    }
-    // A plan's own engine serves a Bot picked for that plan, so the server is pointed there.
-    if let Some(plan) = crate::ai_connection::Plan::serving(&model.credential, harness) {
-        env.extend(plan.picked_harness_settings(harness));
     }
 
     // The whole deployment is on this machine, so the server must be allowed to talk to it.
@@ -1379,19 +1405,17 @@ pub enum ModelCredential {
     A ChatGPT plan, signed in to.
 
     NOT the compatible shape below, and that distinction is load-bearing. A plan token is a bearer
-    for `https://chatgpt.com/backend-api/codex`, and `langchain-openai` PINS that address and
-    refuses a caller-supplied one, deliberately, so a token cannot be aimed at somebody else's
-    server and handed over. Writing this as `OPENAI_BASE_URL` plus a key would be us hand-rolling
-    the thing the library exists to prevent, and the Codex path also shapes its requests
-    differently, so it would not have worked anyway.
+    for OpenAI's own plan address only, so a token cannot be aimed at somebody else's server and
+    handed over. Writing this as `OPENAI_BASE_URL` plus a key would send it wherever that address
+    points, and the plan's requests are shaped differently, so it would not have worked anyway.
 
     THE WHOLE STORE, NOT THE ACCESS TOKEN. The token in it lasts under an hour and nothing can
     renew it; the refresh token beside it is what keeps the Bot answering tomorrow. Carrying one
     field would produce a Bot that works this morning and fails this afternoon with an auth error,
     which is the hardest kind of fault for somebody to report.
 
-    The harness picks its model class from the presence of this store. See the harness note in the
-    build doc.
+    The server reads the store and carries the plan's model calls for every Bot
+    (`CHATGPT_STORE_FILE`).
     */
     ChatGptPlan { store: String },
     /// A native-held OAuth session; the local proxy owns access-token refresh.
@@ -1426,10 +1450,14 @@ pub const NO_KEY_NEEDED: &str = "no-key-needed";
 const BANNER: &str = "# Written by OpenBot Desktop. Anything else in this file is left alone.";
 
 /// The secrets this deployment mints for itself, once.
-pub const MINTED: [&str; 9] = [
+pub const MINTED: [&str; 11] = [
     "AGENT_TOOL_TOKEN",
     "COMPUTER_TOKEN",
     "KEY_ENCRYPTION_KEY",
+    // The artifacts store's root credentials, which `docker-compose.yml` gives the store, the
+    // one-shot service that makes its bucket, and the server.
+    OBJECT_STORAGE_ACCESS_KEY,
+    OBJECT_STORAGE_SECRET_KEY,
     // What local Intelligence's Learning agent proves itself to the server with when it thinks on
     // the person's plan. See `learning_model`.
     crate::learning_model::TOKEN,
@@ -1578,7 +1606,7 @@ pub fn already_set(path: &Path, keys: &[&str]) -> BTreeMap<String, String> {
 Lay down the token store a signed-in ChatGPT plan reads from, beside the `.env`.
 
 Always written, and see `CHATGPT_STORE_FILE` for why: a directory bind mount needs the file already
-present inside it before the harness starts. Answering the model screen with anything else clears
+present inside it before the server starts. Answering the model screen with anything else clears
 it, on the same reasoning as the keys the writer empties. A plan that was signed out of should not
 leave a credential on disk for a later run to pick up.
 
@@ -1627,11 +1655,53 @@ pub(crate) fn write_private_file(path: &Path, bytes: &[u8]) -> std::io::Result<(
     result
 }
 
+/// A saved ChatGPT sign-in this version can use: a Sign in with ChatGPT credential record
+/// (`crate::chatgpt_sign_in`), not the token store an earlier version's Codex sign-in left.
 pub fn saved_chatgpt_plan_store(dir: &Path) -> bool {
     read_plan_store(dir)
         .ok()
         .flatten()
-        .is_some_and(|store| store.trim() != "{}")
+        .is_some_and(|store| is_sign_in_with_chatgpt_record(&store))
+}
+
+/// A ChatGPT sign-in an earlier version saved, which the plan's engine can no longer use: the
+/// person signs in again.
+pub fn chatgpt_sign_in_changed(dir: &Path) -> bool {
+    read_plan_store(dir)
+        .ok()
+        .flatten()
+        .is_some_and(|store| !is_sign_in_with_chatgpt_record(&store))
+}
+
+/// What the person reads when a ChatGPT sign-in saved by an earlier version is used.
+pub const CHATGPT_SIGN_IN_CHANGED: &str =
+    "ChatGPT's sign-in has changed. Sign in to ChatGPT again to keep using your plan.";
+
+/// Whether a saved store is a Sign in with ChatGPT credential record that allows plan use: an
+/// issued client id, an access and a refresh token, and the plan's scope.
+pub fn is_sign_in_with_chatgpt_record(store: &str) -> bool {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(store) else {
+        return false;
+    };
+    let text = |name: &str| {
+        value
+            .get(name)
+            .and_then(|v| v.as_str())
+            .is_some_and(|v| !v.trim().is_empty())
+    };
+    let client = value
+        .get("client_id")
+        .and_then(|v| v.as_str())
+        .is_some_and(|id| !id.trim().is_empty() && id != crate::chatgpt_sign_in::DYNAMIC_CLIENT);
+    let plan = value
+        .get("scopes")
+        .and_then(|v| v.as_array())
+        .is_some_and(|scopes| {
+            scopes
+                .iter()
+                .any(|scope| scope.as_str() == Some(crate::chatgpt_sign_in::PLAN_SCOPE))
+        });
+    client && plan && text("access_token") && text("refresh_token")
 }
 
 pub fn read_plan_store(dir: &Path) -> std::io::Result<Option<String>> {
@@ -2141,6 +2211,135 @@ HTTPS_PROXY=http://proxy:8080
             &kept,
         );
         assert_eq!(again.get(name), Some(&minted), "minted again");
+    }
+
+    /**
+    An installation a Desktop from before the codes set up, whose token is in the window's history
+    as part of an entry address: the first Start of this Desktop gives the server a new one, and
+    every Start after it keeps that one. Every other minted secret is kept throughout, the
+    encryption key above all.
+    */
+    #[test]
+    fn a_token_that_went_in_an_address_is_replaced_once_and_the_rest_kept() {
+        let name = crate::install_token::NAME;
+        let root = std::env::temp_dir().join(format!(
+            "openbot-env-install-token-{}",
+            rand::random::<u64>()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let start = |kept: &BTreeMap<String, String>| {
+            compose(
+                &intelligence(),
+                &Model::default(),
+                &engine_status(None),
+                &Ports::default(),
+                &pinned(),
+                None,
+                kept,
+            )
+        };
+        let minted_by = |env: &BTreeMap<String, String>| -> BTreeMap<String, String> {
+            MINTED
+                .iter()
+                .map(|key| ((*key).to_string(), env[*key].clone()))
+                .collect()
+        };
+        // What a Desktop from before the codes minted and stored.
+        let before = minted_by(&start(&BTreeMap::new()));
+
+        // This Desktop's first Start: the token goes, the rest stays.
+        let mut kept = before.clone();
+        assert!(crate::install_token::kept_for_start(&root, &mut kept));
+        let first = start(&kept);
+        assert_ne!(
+            first.get(name),
+            before.get(name),
+            "the token in history still opens it"
+        );
+        for key in MINTED.iter().filter(|key| **key != name) {
+            assert_eq!(first.get(*key), before.get(*key), "{key} changed");
+        }
+        crate::install_token::mark_kept_out_of_addresses(&root).unwrap();
+
+        // Every Start after it keeps the new one.
+        let mut kept = minted_by(&first);
+        assert!(!crate::install_token::kept_for_start(&root, &mut kept));
+        assert_eq!(start(&kept).get(name), first.get(name));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /**
+    The artifacts store's root credentials: minted by the first Start, in a shape an S3 signature
+    and the store both take (hex, 20 and 40 characters), kept by every Start after it, and put in
+    the credential store, never in `.env`. The store's data outlives a Start, so a key minted again
+    would lock the server out of every artifact.
+    */
+    #[test]
+    fn the_artifacts_store_keys_are_minted_once_in_a_shape_s3_takes_and_never_written_to_the_file()
+    {
+        let first = compose(
+            &intelligence(),
+            &Model::default(),
+            &engine_status(None),
+            &Ports::default(),
+            &pinned(),
+            None,
+            &BTreeMap::new(),
+        );
+        for (name, length) in [
+            (OBJECT_STORAGE_ACCESS_KEY, 20),
+            (OBJECT_STORAGE_SECRET_KEY, 40),
+        ] {
+            assert!(MINTED.contains(&name), "Start reads only MINTED back");
+            assert!(crate::vault::is_secret(name), "{name} is a credential");
+            let minted = first.get(name).expect("the first Start mints it");
+            assert_eq!(minted.len(), length, "{name}: {minted}");
+            assert!(
+                minted
+                    .chars()
+                    .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)),
+                "{name} is hex: {minted}"
+            );
+        }
+        assert_ne!(
+            first[OBJECT_STORAGE_ACCESS_KEY],
+            first[OBJECT_STORAGE_SECRET_KEY]
+        );
+        let (settings, secrets) = crate::vault::split(first.clone());
+        let kept: BTreeMap<String, String> = secrets
+            .into_iter()
+            .filter(|(key, _)| MINTED.contains(&key.as_str()))
+            .collect();
+        for name in [OBJECT_STORAGE_ACCESS_KEY, OBJECT_STORAGE_SECRET_KEY] {
+            assert!(!settings.contains_key(name), "{name} is never in .env");
+            assert_eq!(kept.get(name), first.get(name));
+        }
+        let again = compose(
+            &intelligence(),
+            &Model::default(),
+            &engine_status(None),
+            &Ports::default(),
+            &pinned(),
+            None,
+            &kept,
+        );
+        for name in [OBJECT_STORAGE_ACCESS_KEY, OBJECT_STORAGE_SECRET_KEY] {
+            assert_eq!(again.get(name), first.get(name), "{name} was minted again");
+        }
+        // Two installations do not share a store key.
+        let other = compose(
+            &intelligence(),
+            &Model::default(),
+            &engine_status(None),
+            &Ports::default(),
+            &pinned(),
+            None,
+            &BTreeMap::new(),
+        );
+        assert_ne!(
+            other[OBJECT_STORAGE_SECRET_KEY],
+            first[OBJECT_STORAGE_SECRET_KEY]
+        );
     }
 
     /// A blank one is not a value to keep. An empty line is what clearing looks like, not a secret.
@@ -2940,7 +3139,7 @@ HTTPS_PROXY=http://proxy:8080
 
     /// After the person approves an app in their browser, Composio sends them back to the app's
     /// own address, which the server takes from the first of `TRUSTED_ORIGINS` (`appUrl` in
-    /// server/src/config.ts). That was `http://localhost:3010`: `localhost` may resolve to the
+    /// the server). That was `http://localhost:3010`: `localhost` may resolve to the
     /// address the engine did not publish, and OpenBot names this machine by number everywhere
     /// else. The first is 127.0.0.1, and the other two names are still trusted.
     #[test]
@@ -2950,6 +3149,32 @@ HTTPS_PROXY=http://proxy:8080
         assert_eq!(origins.first(), Some(&"http://127.0.0.1:3010"));
         assert!(origins.contains(&"http://localhost:3010"));
         assert!(origins.contains(&"http://[::1]:3010"));
+    }
+
+    /**
+    An artifact's page opened nowhere on Desktop ("This page can't be shown here"): the server frames
+    a page only from an artifacts host, and Desktop gave it none. Start now records a port of the
+    artifacts host's own, which `docker-compose.yml` publishes on 127.0.0.1 and names to the server
+    as `ARTIFACTS_PUBLIC_HOST`. It is never the app's or the server's port, and never one of the
+    app's trusted origins: a page there is untrusted, and must not be able to write as the app.
+    */
+    #[test]
+    fn start_records_an_artifacts_port_of_its_own_that_the_app_never_trusts() {
+        let env = fresh();
+        let artifacts = &env["ARTIFACTS_PORT"];
+        assert_eq!(artifacts, "3011");
+        assert_ne!(artifacts, &env["APP_PORT"]);
+        assert_ne!(artifacts, &env["SERVER_PORT"]);
+        for origin in env["TRUSTED_ORIGINS"].split(',') {
+            assert!(!origin.ends_with(&format!(":{artifacts}")), "{origin}");
+        }
+        // Kept across Starts like every other port, and moved like them when somebody holds it.
+        let root = crate::test_support::temp_root("artifacts-port");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join(".env"), "ARTIFACTS_PORT=52111\n").unwrap();
+        assert_eq!(Ports::read(&root).unwrap().artifacts, 52111);
+        assert!(Ports::recorded(&root).unwrap().contains(&52111));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -3174,15 +3399,16 @@ mod model_tests {
 
     /**
     Every Start points the engines at the model gateway with a token of the deployment's own, tells
-    the server which connection the setup window chose and never its key, and on a Claude plan
-    sends the server to the plan's own engine for the Claude Agent SDK Bot the plan picked.
+    the server which connection the setup window chose and never its key, and runs the Bot the
+    person picked in its own container whatever the plan: on a Claude plan the Bot's model calls go
+    to the plan's model service, and on a ChatGPT plan nothing of the plan's own runs.
     */
     #[test]
-    fn a_start_names_the_gateway_and_the_connection_and_a_plan_serves_its_own_bot() {
-        let claude_sdk = PickedHarness::Installed {
-            image: "ghcr.io/copilotkit/openbot-agent-claude-sdk@sha256:abc".into(),
-            port: 4212,
-            name: "Claude Agent SDK".into(),
+    fn a_start_names_the_gateway_and_the_connection_and_a_plan_never_moves_the_bot() {
+        let typescript = PickedHarness::Installed {
+            image: "ghcr.io/copilotkit/openbot-agent-langgraph-ts@sha256:abc".into(),
+            port: 4215,
+            name: "LangGraph TypeScript".into(),
             mastra: false,
             run_path: String::new(),
             remote_agent_id: String::new(),
@@ -3197,7 +3423,7 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            Some(&claude_sdk),
+            Some(&typescript),
             &BTreeMap::new(),
         );
         assert!(usable(
@@ -3214,16 +3440,44 @@ mod model_tests {
         );
         assert_eq!(
             env["PICKED_HARNESS_CONTAINER_URL"],
-            "http://agent-claude-plan:4212"
+            "http://agent-harness:4215"
+        );
+        // Retired with each plan's own engine, and written empty.
+        for retired in [
+            "CHATGPT_PLAN_HARNESS_URL",
+            "CHATGPT_AUTH_FILE",
+            "CLAUDE_PLAN_HARNESS_URL",
+            "CLAUDE_PLAN_IMAGE",
+        ] {
+            assert_eq!(env[retired], "", "{retired}");
+        }
+
+        // A ChatGPT plan: the same Bot, in the same container, and nothing of the plan's own.
+        let env = compose(
+            &intelligence(),
+            &Model {
+                credential: ModelCredential::ChatGptPlan {
+                    store: r#"{"access_token":"sentinel-plan-token"}"#.into(),
+                },
+            },
+            &engine(),
+            &Ports::default(),
+            &pinned(),
+            Some(&typescript),
+            &BTreeMap::new(),
         );
         assert_eq!(
-            env["CLAUDE_PLAN_HARNESS_URL"],
-            "http://agent-claude-plan:4212"
+            env[crate::ai_connection::CONNECTION_ENV],
+            r#"{"login":"plan","provider":"openai"}"#
         );
         assert_eq!(
-            env["CHATGPT_PLAN_HARNESS_URL"],
-            "http://agent-chatgpt-plan:4206"
+            env["PICKED_HARNESS_CONTAINER_URL"],
+            "http://agent-harness:4215"
         );
+        for retired in ["CHATGPT_PLAN_HARNESS_URL", "CHATGPT_AUTH_FILE"] {
+            assert_eq!(env[retired], "", "{retired}");
+        }
+        assert!(env.values().all(|value| !value.contains("sentinel")));
 
         // The same Bot on an Anthropic key runs in its own container, on the gateway.
         let env = compose(
@@ -3236,7 +3490,7 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            Some(&claude_sdk),
+            Some(&typescript),
             &BTreeMap::from([(
                 crate::ai_connection::GATEWAY_TOKEN.to_string(),
                 "kept-gateway-token-from-the-last-start".to_string(),
@@ -3244,7 +3498,7 @@ mod model_tests {
         );
         assert_eq!(
             env["PICKED_HARNESS_CONTAINER_URL"],
-            "http://agent-harness:4212"
+            "http://agent-harness:4215"
         );
         // Minted once per installation, as the other tokens are.
         assert_eq!(
@@ -3314,10 +3568,12 @@ mod model_tests {
 
     /// The must-not case, and the reason `ModelCredential` is a choice rather than two fields.
     ///
-    /// `ANTHROPIC_API_KEY` wins over the plan's OAuth token in the Claude Agent SDK, so a stack
-    /// carrying both bills a person who signed in to a plan they already pay for. The key is
-    /// written EMPTY rather than left out, because `write` preserves lines it does not own and an
-    /// older key would otherwise survive.
+    /// A key beside the plan's sign-in decides what the person is billed for, so a stack carrying
+    /// both bills a person who signed in to a plan they already pay for. The key is written EMPTY
+    /// rather than left out, because `write` preserves lines it does not own and an older key would
+    /// otherwise survive. And the plan's own token is never in this file or the server's settings:
+    /// it is handed over in a file only the person can read (`crate::ai_connection`), and a token an
+    /// earlier version wrote here is emptied.
     #[test]
     fn a_claude_plan_never_leaves_an_anthropic_key_in_place() {
         let env = compose(
@@ -3333,10 +3589,8 @@ mod model_tests {
             None,
             &BTreeMap::new(),
         );
-        assert_eq!(
-            env.get("CLAUDE_CODE_OAUTH_TOKEN"),
-            Some(&"oauth-token".to_string())
-        );
+        assert_eq!(env.get("CLAUDE_CODE_OAUTH_TOKEN"), Some(&String::new()));
+        assert!(!env.values().any(|value| value.contains("oauth-token")));
         assert_eq!(env.get("ANTHROPIC_API_KEY"), Some(&String::new()));
     }
 
@@ -3495,8 +3749,8 @@ mod model_tests {
     }
 
     /// The must-not case for the other plan. A ChatGPT plan token is not an OpenAI key and is not
-    /// aimed with a base URL: the library pins the Codex address precisely so a token cannot be
-    /// pointed at somebody else's server, and a leftover key would outrank the plan.
+    /// aimed with a base URL: it is a bearer for OpenAI's own plan address only, and a leftover key
+    /// would outrank the plan. Nor is it handed to an engine of its own: the server reads the record.
     #[test]
     fn a_chatgpt_plan_writes_no_key_and_aims_at_nothing() {
         let env = compose(
@@ -3512,10 +3766,8 @@ mod model_tests {
             None,
             &BTreeMap::new(),
         );
-        assert_eq!(
-            env.get("CHATGPT_AUTH_FILE"),
-            Some(&CHATGPT_STORE_INSIDE.to_string())
-        );
+        assert_eq!(env.get("CHATGPT_AUTH_FILE"), Some(&String::new()));
+        assert_eq!(env.get("CHATGPT_PLAN_HARNESS_URL"), Some(&String::new()));
         assert_eq!(env.get("OPENAI_API_KEY"), Some(&String::new()));
         assert_eq!(env.get("OPENAI_BASE_URL"), Some(&String::new()));
     }
@@ -3560,6 +3812,43 @@ mod model_tests {
         assert!(crate::vault::is_secret(crate::learning_model::TOKEN));
     }
 
+    /// A ChatGPT sign-in an earlier version saved through Codex (langchain-openai's token store) is
+    /// not a saved sign-in any more: the window asks for the sign-in again, and Start says why. One
+    /// from Sign in with ChatGPT is.
+    #[test]
+    fn an_earlier_versions_chatgpt_sign_in_has_to_be_done_again() {
+        let root = crate::test_support::temp_root("chatgpt-sign-in-changed");
+        // What langchain-openai's Codex login wrote.
+        let codex = r#"{"access_token":"a.b.c","refresh_token":"r","id_token":"i","account_id":"acct","expires_at":1}"#;
+        write_plan_store(
+            &root,
+            &ModelCredential::ChatGptPlan {
+                store: codex.into(),
+            },
+        )
+        .unwrap();
+        assert!(!saved_chatgpt_plan_store(&root));
+        assert!(chatgpt_sign_in_changed(&root));
+
+        let record = serde_json::json!({
+            "client_id": "oaiapp_issued", "access_token": "a.b.c", "refresh_token": "r",
+            "id_token": "i", "scopes": ["chatgpt.tokens.use.direct", "openid", "resource.invoke"],
+        })
+        .to_string();
+        write_plan_store(&root, &ModelCredential::ChatGptPlan { store: record }).unwrap();
+        assert!(saved_chatgpt_plan_store(&root));
+        assert!(!chatgpt_sign_in_changed(&root));
+
+        // Signed in without allowing plan use: not one the engine can use either.
+        let no_plan = r#"{"client_id":"oaiapp_issued","access_token":"a","refresh_token":"r","scopes":["openid"]}"#;
+        assert!(!is_sign_in_with_chatgpt_record(no_plan));
+        // Nobody signed in: neither saved nor changed.
+        write_plan_store(&root, &ModelCredential::None).unwrap();
+        assert!(!saved_chatgpt_plan_store(&root));
+        assert!(!chatgpt_sign_in_changed(&root));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn the_chatgpt_store_host_path_stays_inside_the_mounted_langchain_directory() {
         let path = Path::new(CHATGPT_STORE_FILE);
@@ -3568,7 +3857,6 @@ mod model_tests {
             path.file_name().and_then(|name| name.to_str()),
             Some("chatgpt-auth.json")
         );
-        assert_eq!(CHATGPT_STORE_INSIDE, "/root/.langchain/chatgpt-auth.json");
     }
 
     /// THE CREDENTIAL ITSELF NEVER REACHES THE `.env`, only the path of the file holding it.
@@ -3785,11 +4073,9 @@ mod model_tests {
             None,
             &BTreeMap::new(),
         );
-        assert_eq!(
-            env.get("CLAUDE_CODE_OAUTH_TOKEN"),
-            Some(&"oauth-token".to_string())
-        );
         for cleared in [
+            // The plan's own token too: it is handed over in a file, never kept here.
+            "CLAUDE_CODE_OAUTH_TOKEN",
             "OPENAI_API_KEY",
             "OPENAI_BASE_URL",
             "OPENAI_CONTAINER_BASE_URL",

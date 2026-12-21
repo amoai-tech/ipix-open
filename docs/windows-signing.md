@@ -18,34 +18,46 @@ automatically merges that filename into every Windows build.
 
 ## Request a signed validation build
 
-iPix does not sign automatically on pull requests or when a label is added.
-The signing workflow is dispatched by a maintainer or the release workflow.
-There is no `pull_request_target` trigger.
+To sign a pull request's build, add the `windows-signing` label to a
+same-repository PR and approve its `windows-signing` environment deployment.
+The workflow checks out the exact PR head SHA from the labeling event. New
+pushes run the regression job; remove and reapply the label to sign the new SHA.
+Fork PRs cannot enter this signing job. There is no `pull_request_target` trigger.
 
 To sign any ref, use **Actions → Desktop Windows signing → Run workflow**, select the
 ref to validate, and set `signing-mode` to `keyvault`. The default `none` runs
 only credential-free regressions. Environment reviewers should check the exact
 source SHA and workflow changes before approving access to the publisher's key.
 
-A successful signing run extracts `openbot-desktop.exe` from the NSIS installer
-with 7-Zip, then verifies **both** that payload and the single `*-setup.exe`
+A successful signing run extracts `openbot-desktop.exe` and the 1Password helper
+`openbot-1password.exe` from the NSIS installer with 7-Zip (an installer without
+the helper fails), then verifies those payloads and the single `*-setup.exe`
 installer using Windows Authenticode and
 `signtool verify /pa /all /v /tw`. Signatures must be valid, timestamped, and have
 publisher `Tawkit, Inc.`. Any warning or nonzero SignTool exit fails the job.
 `signatures.json` records the source SHA, artifact SHA-256 hashes, signer and
 timestamp certificates; the companion text files retain verbose SignTool output.
-The binaries upload only after both pass. The extracted app is retained from
+The binaries upload only after all of them pass. The extracted app is retained from
 `desktop/signed-app/`: Tauri restores the unsigned build executable after bundling,
 so verifying `target/release/openbot-desktop.exe` would inspect the wrong copy.
 These checks do not test SmartScreen reputation or exercise the app UI.
 
 ## Sign a release
 
-Every release starts this workflow. As soon as `publish-release.yml` has created the tag and
-the release, right after the images, it dispatches this workflow on the tag with
-`signing-mode: keyvault` and `release-tag` set to that version. The tag alone would not start it: GitHub starts no
-workflow from a push made with `GITHUB_TOKEN`, and this workflow has no tag trigger anyway.
-The run still waits for a `windows-signing` reviewer to approve it.
+A stable release is signed at its cut: Create release PR starts
+[Release signing](../.github/workflows/release-signing.yml) on the release PR's branch, which calls
+this workflow beside Desktop macOS signing in one run, and Publish release attaches what it signed
+once the release commit is found to have the very tree it signed (see
+[Signed Mac builds](releasing.md#signed-mac-builds-and-the-updater)). Every approval of that run
+is asked for at its start, so one review approves the Windows build, its updater signature and
+the Mac builds together.
+
+Any other release (a candidate or beta, or a stable release whose tree changed after the cut)
+is signed from its tag: as soon as `publish-release.yml` has created the tag and the release, it
+dispatches this workflow on the tag with `signing-mode: keyvault` and `release-tag` set to that
+version. The tag alone would not start it: GitHub starts no workflow from a push made with
+`GITHUB_TOKEN`, and this workflow has no tag trigger anyway. The run still waits for a
+`windows-signing` reviewer to approve it.
 
 On a tag, the build carries the plain release version, the same as a candidate's unsigned
 installer, and is built by
@@ -75,7 +87,7 @@ is the attach step.
 ## Updates
 
 A signed Windows app updates itself the way a signed Mac app does: it reads the same `latest.json`
-at launch and every six hours, shows **OpenBot X is available** with **Update and restart** in
+at launch and about every 15 minutes, shows **OpenBot X is available** with **Update and restart** in
 OpenBot's window and the setup window, and installs only on that click. See
 [The updater](releasing.md#the-updater). `tauri.windows-signing.conf.json` carries the same
 `plugins.updater` block as the Mac overlay (public key and endpoints), plus
@@ -150,11 +162,8 @@ pwsh -NoProfile -File desktop/scripts/test-windows-signing.ps1
 
 The regression suite uses synthetic command results to test missing config,
 native failures, unsigned/altered signatures, publisher mismatch, absent
-timestamps, absent/stale installers, and evidence for both files. To run it without Azure
-access, a maintainer must dispatch
-[Desktop Windows signing](https://github.com/amoai-tech/ipix-open/actions/workflows/desktop-signing.yml)
-with `signing-mode: none`. It does not run automatically on pull requests.
-Only a protected signing run proves the
+timestamps, absent/stale installers, and evidence for both files. It runs on
+Windows PR CI without Azure access. Only a protected signing run proves the
 certificate, OIDC federation, and real Windows signature chain together.
 
 References: [Tauri custom signing](https://v2.tauri.app/distribute/sign/windows/),

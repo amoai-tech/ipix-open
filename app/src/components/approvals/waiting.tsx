@@ -1,26 +1,37 @@
-import { offersStandingRule } from "@openbot/shared/standing-rule";
+import {
+  APPROVAL_CHOICES,
+  choiceWords,
+} from "@openbot/shared/approval-choices";
+import { offeredChoices, standingOf } from "@openbot/shared/standing-rule";
 import {
   approvalDetails,
+  approvalItemOf,
   approvalPhrase,
   approvalWords,
 } from "@openbot/shared/tool-name";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { Fragment, type ReactNode, useState } from "react";
+import { BotOrb } from "@/components/agents/bot-orb";
+import { ShareItem } from "@/components/approvals/action-details";
+import { ShareDetails, shareOf } from "@/components/approvals/share-details";
 import {
   IconDots,
   IconHandStop,
   IconMessageQuestion,
   IconX,
-} from "@tabler/icons-react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { Fragment, type ReactNode, useState } from "react";
-import { BotOrb } from "@/components/agents/bot-orb";
-import { ShareDetails, shareOf } from "@/components/approvals/share-details";
+} from "@/components/icons";
 import { PageRows } from "@/components/layout/page-shell";
 import {
   BoardRow,
   ROW_MENU_WIDTH,
   RowMenu,
 } from "@/components/needs-you/board-row";
+import {
+  SettingsChangeRows,
+  settingsChangeOf,
+} from "@/components/settings-tools/settings-change-card";
+import { MetaLine } from "@/components/meta-line";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -55,22 +66,24 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { useBotNames } from "@/lib/agents/bot-names";
 import { agentListQueryOptions } from "@/lib/agents/queries";
+import { useAppTitleOf } from "@/lib/apps/app-titles";
 import {
   type ApprovalDecision,
-  type ApprovalInboxData,
+  type ApprovalQueueData,
   answerPersonQuestionMutationOptions,
-  approvalInboxOptions,
+  approvalQueueOptions,
   decideApprovalMutationOptions,
   dismissPersonQuestionMutationOptions,
 } from "@/lib/approvals";
+import { failureSaid } from "@/lib/load-failure";
 import { readFailure } from "@/lib/read-failure";
 import { relativeTime } from "@/lib/relative-time";
 import type { WaitingWhere } from "@/lib/tasks/groups";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
-type WaitingQuestion = ApprovalInboxData["questions"][number];
-type WaitingRequest = ApprovalInboxData["requests"][number];
+type WaitingQuestion = ApprovalQueueData["questions"][number];
+type WaitingRequest = ApprovalQueueData["requests"][number];
 
 /**
  * What waits on the person in the approval inbox, for one Bot or for all of them: the questions its
@@ -78,7 +91,7 @@ type WaitingRequest = ApprovalInboxData["requests"][number];
  * the Bot whose conversation it is.
  */
 function useWaiting(agentId: string | undefined) {
-  const inbox = useQuery(approvalInboxOptions());
+  const inbox = useQuery(approvalQueueOptions());
   const ours = (botId: string) => agentId === undefined || botId === agentId;
   return {
     error: inbox.error,
@@ -134,7 +147,7 @@ function QuestionRow({
         </Button>
         {answer.error ? (
           <p role="alert" className="text-sm text-destructive">
-            {answer.error.message}
+            {failureSaid(answer.error)}
           </p>
         ) : null}
       </ItemFooter>
@@ -158,8 +171,41 @@ function ApprovalDetails({
   className?: string;
 }) {
   if (shareOf(action))
-    return <ShareDetails action={action} className={className} />;
-  const details = approvalDetails(action.args);
+    return (
+      <div className={cn("space-y-2", className)}>
+        {/* Which message an edit changes, by its first line, as the card in the conversation says. */}
+        <ShareItem target={action.target} />
+        <ShareDetails action={action} />
+      </div>
+    );
+  /*
+   * A change to OpenBot's own settings says what it changes in words, as its card in the
+   * conversation does. FOUND IN THE END-TO-END TEST: a Bot adding a memory source was listed here by
+   * its arguments, "Bot ID agent_…", "Action add_source", "Source composio-github/GITHUB_LIST_…".
+   */
+  const change = settingsChangeOf(
+    action.target && typeof action.target === "object"
+      ? (action.target as { change?: unknown }).change
+      : undefined,
+  );
+  if (change)
+    return (
+      <section
+        aria-label="What it would change"
+        className={cn("flex flex-col gap-2", className)}
+      >
+        <p className="text-sm">{change.summary}</p>
+        <SettingsChangeRows change={change} state="waiting" />
+      </section>
+    );
+  // What an id names first, as the app described it (who a draft goes to, its subject), then the arguments.
+  const details = [
+    ...approvalDetails(approvalItemOf(action.target)),
+    ...approvalDetails(action.args),
+  ].filter(
+    (detail, index, all) =>
+      all.findIndex((other) => other.label === detail.label) === index,
+  );
   if (details.length === 0) return null;
   return (
     <dl
@@ -182,6 +228,23 @@ function ApprovalDetails({
 }
 
 /**
+ * What every control that answers an approval carries: the answer it sends, as `data-decision`, so
+ * what it does is read from the same value it sends and never from its words, which change (#3426
+ * renamed "Always allow here"). The approval card's rows carry the same value as their radio's
+ * `value` (DecisionCard).
+ */
+function answerProps(
+  pending: boolean,
+  decide: (choice: ApprovalDecision) => void,
+) {
+  return (choice: ApprovalDecision) => ({
+    "data-decision": choice,
+    disabled: pending,
+    onClick: () => decide(choice),
+  });
+}
+
+/**
  * An action waiting on a decision, decided on the row's own footer line, in from the edge by the
  * icon and its gap so the buttons line up with the text, as a task's and an item's do beside it.
  */
@@ -193,9 +256,17 @@ function RequestRow({
   botName: string;
 }) {
   const decision = useMutation(decideApprovalMutationOptions(queryClient));
-  const words = approvalWords(request.action);
+  const answerWith = answerProps(decision.isPending, (choice) =>
+    decision.mutate({ id: request.id, choice }),
+  );
+  const titleOf = useAppTitleOf((lookup) =>
+    approvalPhrase(request.action, undefined, lookup),
+  );
+  const words = approvalWords(request.action, titleOf);
   // A share says who it goes to in its title, as its card does: "wants to hand this to Ledger Bot".
   const share = shareOf(request.action) !== null;
+  // Exactly the answers the server takes on it (`offeredChoices`).
+  const offered = offeredChoices(request);
   return (
     <Item size="sm">
       <ItemMedia variant="icon">
@@ -204,7 +275,9 @@ function RequestRow({
       <ItemContent className="min-w-0">
         <ItemTitle className="line-clamp-none">
           {botName} wants to{" "}
-          {share ? approvalPhrase(request.action) : words.action}
+          {share
+            ? approvalPhrase(request.action, undefined, titleOf)
+            : words.action}
         </ItemTitle>
         {share ? null : (
           <ItemDescription className="line-clamp-none break-all">
@@ -223,81 +296,38 @@ function RequestRow({
       </ItemContent>
       {request.action.policy?.behaviour === "hand_off" ? (
         <ItemFooter className="flex-wrap justify-start pl-11">
-          <Button
-            disabled={decision.isPending}
-            onClick={() =>
-              decision.mutate({ id: request.id, choice: "handled" })
-            }
-            size="sm"
-          >
+          <Button {...answerWith("handled")} size="sm">
             I did it myself
           </Button>
-          <Button
-            disabled={decision.isPending}
-            onClick={() => decision.mutate({ id: request.id, choice: "deny" })}
-            size="sm"
-            variant="outline"
-          >
+          <Button {...answerWith("deny")} size="sm" variant="outline">
             Don't do it
           </Button>
         </ItemFooter>
       ) : (
         <ItemFooter className="flex-wrap justify-start pl-11">
-          <Button
-            disabled={decision.isPending}
-            onClick={() =>
-              decision.mutate({
-                id: request.id,
-                choice: "allow_once",
-              })
-            }
-            size="sm"
-          >
-            Allow once
-          </Button>
-          {offersStandingRule(request.action) ? (
-            <>
-              <Button
-                disabled={decision.isPending}
-                onClick={() =>
-                  decision.mutate({
-                    id: request.id,
-                    choice: "allow_conversation",
-                  })
-                }
-                size="sm"
-                variant="outline"
-              >
-                Allow for this conversation
-              </Button>
-              <Button
-                disabled={decision.isPending}
-                onClick={() =>
-                  decision.mutate({
-                    id: request.id,
-                    choice: "allow_always",
-                  })
-                }
-                size="sm"
-                variant="outline"
-              >
-                Always allow here
-              </Button>
-            </>
+          {offered.includes("allow_once") ? (
+            <Button {...answerWith("allow_once")} size="sm">
+              {APPROVAL_CHOICES.allow_once.label}
+            </Button>
           ) : null}
-          <Button
-            disabled={decision.isPending}
-            onClick={() => decision.mutate({ id: request.id, choice: "deny" })}
-            size="sm"
-            variant="outline"
-          >
+          {standingOf(offered).map((choice) => (
+            <Button
+              key={choice}
+              {...answerWith(choice)}
+              size="sm"
+              variant="outline"
+            >
+              {choiceWords(choice, request.action.policy?.site).label}
+            </Button>
+          ))}
+          <Button {...answerWith("deny")} size="sm" variant="outline">
             Deny
           </Button>
         </ItemFooter>
       )}
       {decision.error ? (
         <p role="alert" className="basis-full pl-11 text-sm text-destructive">
-          {decision.error.message}
+          {failureSaid(decision.error)}
         </p>
       ) : null}
     </Item>
@@ -393,7 +423,7 @@ function QuestionBoardRow({ question }: { question: WaitingQuestion }) {
         meta={[
           dismiss.error ? (
             <span className="text-destructive" key="error" role="alert">
-              {dismiss.error.message}
+              {failureSaid(dismiss.error)}
             </span>
           ) : null,
         ]}
@@ -420,7 +450,7 @@ const MAC =
  * heading with the Bot's reason under it, and one box to answer in with Send in its corner. ⌘↵ or
  * Ctrl↵ sends; Escape or the close button puts it away with nothing sent.
  */
-function AnswerDialog({
+export function AnswerDialog({
   question,
   open,
   onOpenChange,
@@ -449,15 +479,16 @@ function AnswerDialog({
         <DialogHeader className="gap-3">
           <div className="flex items-center gap-2 text-muted-foreground text-xs">
             <BotOrb name={name} seed={bot?.avatarSeed || asker} size={20} />
-            <span className="font-medium text-foreground">{name}</span>
-            <span aria-hidden>·</span>
-            <span>asked {relativeTime(question.createdAt)}</span>
+            <MetaLine className="flex-1">
+              <span className="font-medium text-foreground">{name}</span>
+              <span>asked {relativeTime(question.createdAt)}</span>
+            </MetaLine>
           </div>
-          <DialogTitle className="whitespace-pre-wrap font-medium text-base leading-snug">
+          <DialogTitle className="whitespace-pre-wrap text-pretty font-medium text-base leading-normal [overflow-wrap:anywhere]">
             {question.question}
           </DialogTitle>
           {question.why ? (
-            <DialogDescription className="whitespace-pre-wrap">
+            <DialogDescription className="whitespace-pre-wrap [overflow-wrap:anywhere]">
               {question.why}
             </DialogDescription>
           ) : (
@@ -484,14 +515,14 @@ function AnswerDialog({
           <InputGroupAddon align="block-end">
             {answer.error ? (
               <InputGroupText className="text-destructive text-xs" role="alert">
-                {answer.error.message}
+                {failureSaid(answer.error)}
               </InputGroupText>
             ) : (
               <InputGroupText className="gap-1 font-normal text-xs">
                 {/* Keys drawn as the Settings shortcuts are, so the glyphs sit centred on the row. */}
                 {[MAC ? "⌘" : "Ctrl", "↵"].map((key) => (
                   <kbd
-                    className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border bg-muted px-1 font-sans text-[11px] text-muted-foreground leading-none"
+                    className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border bg-muted px-1 font-sans text-xs text-muted-foreground leading-none"
                     key={key}
                   >
                     {key}
@@ -518,7 +549,7 @@ function AnswerDialog({
 
 /**
  * The answers to an action waiting on the person, as a board row offers them: Deny and Allow, with
- * Allow for this conversation and Always allow here in the menu; for a hand-off, Don't do it and I
+ * Allow for this conversation and Always allow for this Bot in the menu; for a hand-off, Don't do it and I
  * did it myself. The action's own row and the row of a task waiting on it both answer with these.
  */
 function RequestAnswers({
@@ -530,53 +561,44 @@ function RequestAnswers({
   more?: ReactNode;
 }) {
   const decision = useMutation(decideApprovalMutationOptions(queryClient));
-  const words = approvalWords(request.action);
+  const words = approvalWords(
+    request.action,
+    useAppTitleOf((lookup) => approvalWords(request.action, lookup)),
+  );
   const handOff = request.action.policy?.behaviour === "hand_off";
-  const decide = (choice: ApprovalDecision) =>
-    decision.mutate({ id: request.id, choice });
+  const answerWith = answerProps(decision.isPending, (choice) =>
+    decision.mutate({ id: request.id, choice }),
+  );
+  // Exactly the answers the server takes on it (`offeredChoices`): the menu holds its standing ones.
+  const offered = offeredChoices(request);
+  const standing = standingOf(offered);
   return (
     <>
       {decision.error ? (
         <span className="text-destructive text-xs" role="alert">
-          {decision.error.message}
+          {failureSaid(decision.error)}
         </span>
       ) : null}
       {handOff ? (
         <>
-          <Button
-            disabled={decision.isPending}
-            onClick={() => decide("deny")}
-            size="sm"
-            variant="outline"
-          >
+          <Button {...answerWith("deny")} size="sm" variant="outline">
             Don't do it
           </Button>
-          <Button
-            disabled={decision.isPending}
-            onClick={() => decide("handled")}
-            size="sm"
-          >
+          <Button {...answerWith("handled")} size="sm">
             I did it myself
           </Button>
         </>
       ) : (
         <>
-          <Button
-            disabled={decision.isPending}
-            onClick={() => decide("deny")}
-            size="sm"
-            variant="outline"
-          >
+          <Button {...answerWith("deny")} size="sm" variant="outline">
             Deny
           </Button>
-          <Button
-            disabled={decision.isPending}
-            onClick={() => decide("allow_once")}
-            size="sm"
-          >
-            Allow
-          </Button>
-          {offersStandingRule(request.action) ? (
+          {offered.includes("allow_once") ? (
+            <Button {...answerWith("allow_once")} size="sm">
+              Allow
+            </Button>
+          ) : null}
+          {standing.length > 0 ? (
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -590,18 +612,11 @@ function RequestAnswers({
                 <IconDots />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className={ROW_MENU_WIDTH}>
-                <DropdownMenuItem
-                  disabled={decision.isPending}
-                  onClick={() => decide("allow_conversation")}
-                >
-                  Allow for this conversation
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={decision.isPending}
-                  onClick={() => decide("allow_always")}
-                >
-                  Always allow here
-                </DropdownMenuItem>
+                {standing.map((choice) => (
+                  <DropdownMenuItem key={choice} {...answerWith(choice)}>
+                    {choiceWords(choice, request.action.policy?.site).label}
+                  </DropdownMenuItem>
+                ))}
                 {more ? (
                   <>
                     <DropdownMenuSeparator />
@@ -640,13 +655,18 @@ function requestReason(request: WaitingRequest): ReactNode {
  * allows something they were not shown.
  */
 function RequestBoardRow({ request }: { request: WaitingRequest }) {
-  const words = approvalWords(request.action);
+  const titleOf = useAppTitleOf((lookup) =>
+    approvalPhrase(request.action, undefined, lookup),
+  );
+  const words = approvalWords(request.action, titleOf);
   /*
    * A share is titled as its card is, who it goes to included: "Hand this to Ledger Bot". Split as
    * an action and its place, it read "Hand this to" over "Ledger Bot".
    */
   const share = shareOf(request.action) !== null;
-  const said = share ? approvalPhrase(request.action) : words.action;
+  const said = share
+    ? approvalPhrase(request.action, undefined, titleOf)
+    : words.action;
   const action = said.charAt(0).toUpperCase() + said.slice(1);
   return (
     <BoardRow
@@ -683,7 +703,7 @@ function QuestionAnswers({
     <>
       {dismiss.error ? (
         <span className="text-destructive text-xs" role="alert">
-          {dismiss.error.message}
+          {failureSaid(dismiss.error)}
         </span>
       ) : null}
       <Button onClick={() => setAnswering(true)} size="sm">
@@ -818,7 +838,7 @@ export function WaitingForYou({
     <>
       {error ? (
         <p role="alert" className="mt-4 text-sm text-destructive">
-          {error.message}
+          {failureSaid(error)}
         </p>
       ) : null}
       {rows.length > 0 ? (

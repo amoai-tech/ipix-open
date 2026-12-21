@@ -1,4 +1,7 @@
+// ci-reads: shared/marks/*.svg, .github/published-images.json
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   DEFAULT_BOT_ENGINE,
   declaredHarness,
@@ -22,12 +25,57 @@ test("carries every row the desktop picker offers, in its order", () => {
     "pydantic-ai",
     "microsoft-agent-framework",
     "claude-agent-sdk",
+    "openai-agents-sdk",
     "strands",
+    "strands-harness",
     "ag2",
     "langroid",
     "mastra",
     "byo-url",
   ]);
+});
+
+/*
+ * OpenBot runs no OpenAI Agents SDK image of its own any more: a ChatGPT plan is a way to reach the
+ * model, and its Bots run on OpenBot's own engine. The row stays because the API spec, which
+ * released apps read, still accepts `openai-agents-sdk` as the declared framework of an agent
+ * somebody runs themselves, and the server checks a declared framework against this file
+ * (`declaredHarness`). So it names no image an installer could run or a release could publish, and
+ * nothing offers it.
+ */
+test("keeps the OpenAI Agents SDK as a declared framework only: no image, offered nowhere", () => {
+  const sdk = HARNESSES.find((h) => h.id === "openai-agents-sdk");
+  expect(sdk).toMatchObject({
+    name: "OpenAI Agents SDK",
+    image: null,
+    port: null,
+    healthPath: null,
+    credential: "their-endpoint",
+    webCreate: false,
+  });
+  expect(declaredHarness("openai-agents-sdk")).toBe(sdk);
+  expect(WEB_HARNESSES.map((h) => h.id)).not.toContain("openai-agents-sdk");
+  // An image reference by the retired engine's name is not one OpenBot publishes.
+  expect(
+    harnessForImage("ghcr.io/copilotkit/openbot-agent-openai-agents@sha256:0f"),
+  ).toBeUndefined();
+});
+
+/*
+ * A row that names an image is one an installer runs and a release must publish, so the two lists
+ * are the same list. A row left naming an image the tree no longer builds (as the OpenAI Agents SDK
+ * row would have when its engine was retired) would send the Desktop installer after an image no
+ * release has; an image published with no row is one nothing can pick.
+ */
+test("names exactly the images a release publishes", () => {
+  const published = JSON.parse(
+    readFileSync(
+      join(import.meta.dir, "..", ".github", "published-images.json"),
+      "utf8",
+    ),
+  ) as string[];
+  const named = HARNESSES.flatMap(({ image }) => (image ? [image] : []));
+  expect([...named].sort()).toEqual([...published].sort());
 });
 
 test("leads the web list with the partners people look for, keeping the rest in order", () => {
@@ -43,6 +91,7 @@ test("leads the web list with the partners people look for, keeping the rest in 
     "pydantic-ai",
     "microsoft-agent-framework",
     "strands",
+    "strands-harness",
     "ag2",
     "langroid",
     "mastra",
@@ -64,7 +113,8 @@ test("the brands with no usable mark carry none", () => {
  */
 test("offers Mastra on the web, reached through Mastra's own API", () => {
   const notOfferable = HARNESSES.filter((h) => !h.webCreate).map((h) => h.id);
-  expect(notOfferable).toEqual([]);
+  // Only the OpenAI Agents SDK, which is kept as a declared framework and names no image.
+  expect(notOfferable).toEqual(["openai-agents-sdk"]);
   expect(
     HARNESSES.filter((h) => reachedThroughMastra(h.id)).map((h) => h.id),
   ).toEqual(["mastra"]);
@@ -201,38 +251,4 @@ test("reads a subtitle OpenBot wrote under earlier names the way it writes it no
   ]) {
     expect(withCurrentFrameworkNames(title)).toBe(title);
   }
-});
-
-test("retired framework labels remain available for external agents only", () => {
-  const local = HARNESSES.filter(
-    (h) => h.image && h.localInstall !== false,
-  ).map((h) => h.image);
-  expect(local.sort()).toEqual([
-    "agent-claude-sdk",
-    "agent-langgraph-agui",
-    "agent-langgraph-ts",
-    "agent-mastra",
-  ]);
-  for (const id of ["crewai", "google-adk", "pydantic-ai"]) {
-    const harness = declaredHarness(id);
-    expect(harness?.localInstall).toBe(false);
-    expect(harness?.mark).toBeTruthy();
-    expect(WEB_HARNESSES).toContain(harness!);
-    expect(
-      withCurrentFrameworkNames(`Everyday life. Powered by ${harness!.name}.`),
-    ).toBe(starterSubtitle(harness!.name));
-  }
-});
-test("local installable images match the release manifest and source", async () => {
-  const published = await Bun.file(
-    `${import.meta.dir}/../.github/published-images.json`,
-  ).json();
-  const local = HARNESSES.filter(
-    (h) => h.image && h.localInstall !== false,
-  ).map((h) => h.image);
-  expect([...local].sort()).toEqual([...published].sort());
-  for (const image of local)
-    expect(
-      await Bun.file(`${import.meta.dir}/../${image}/Dockerfile`).exists(),
-    ).toBe(true);
 });

@@ -1,3 +1,5 @@
+import { useMutation } from "@tanstack/react-query";
+import { Fragment, useId, useState } from "react";
 import {
   IconBellRinging,
   IconBrandGithub,
@@ -7,9 +9,7 @@ import {
   IconMail,
   IconPlus,
   IconWebhook,
-} from "@tabler/icons-react";
-import { useMutation } from "@tanstack/react-query";
-import { Fragment, useId, useState } from "react";
+} from "@/components/icons";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
 import { Button } from "@/components/ui/button";
@@ -47,6 +47,9 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
+import { useFeatureGate } from "@/lib/feature-gates/use-feature-gate";
+import { failureSaid } from "@/lib/load-failure";
+import { addressForOutside, usePublicAppAddress } from "@/lib/public-address";
 import {
   createTriggerMutationOptions,
   type ResponsibilityRecord,
@@ -70,7 +73,7 @@ export const KIND_LABEL: Record<TriggerKind, string> = {
   email: "Email",
   slack: "Slack",
 };
-const KIND_ICON: Record<TriggerKind, typeof IconWebhook> = {
+export const KIND_ICON: Record<TriggerKind, typeof IconWebhook> = {
   webhook: IconWebhook,
   github: IconBrandGithub,
   linear: IconListCheck,
@@ -213,7 +216,7 @@ export function Triggers({ goal }: { goal: ResponsibilityRecord }) {
       )}
       {triggers.error && (
         <p role="alert" className="mt-4 text-destructive text-sm">
-          {triggers.error.message}
+          {failureSaid(triggers.error)}
         </p>
       )}
       {triggers.data?.length === 0 && (
@@ -282,6 +285,11 @@ function TriggerRow({
   const rotate = useMutation(setTriggerSecretMutationOptions(queryClient));
   const remove = useMutation(removeTriggerMutationOptions(queryClient));
   const toggle = useMutation(setTriggerEnabledMutationOptions(queryClient));
+  const publicAddress = usePublicAppAddress();
+  // Why an email trigger has no address, by the one rule for a missing feature (shared/feature-gates.ts).
+  const email = useFeatureGate("email", {
+    before: trigger.kind !== "email" || Boolean(trigger.address),
+  });
   const rotateSecret = () =>
     rotate.mutate(
       {
@@ -296,7 +304,12 @@ function TriggerRow({
         },
       },
     );
-  const url = trigger.path ? `${window.location.origin}${trigger.path}` : null;
+  // The server's whole address for it, on the address it gives programs: a sender posting to the
+  // one the app is open at can be stopped by a bot check there. A server from before `url` is
+  // reached on its own web address, never OpenBot Desktop's on this computer.
+  const url =
+    trigger.url ??
+    (trigger.path ? addressForOutside(trigger.path, publicAddress) : null);
   const generated = trigger.kind === "webhook" || trigger.kind === "github";
   const Icon = KIND_ICON[trigger.kind];
   return (
@@ -351,9 +364,12 @@ function TriggerRow({
         )}
       </ItemActions>
       <ItemFooter className="flex-col items-stretch">
-        <p className="text-muted-foreground text-xs">
-          {KIND_HELP[trigger.kind]}
-        </p>
+        {/* An email trigger with no address has none to send to: its note below says why instead. */}
+        {(trigger.kind !== "email" || trigger.address) && (
+          <p className="text-muted-foreground text-xs">
+            {KIND_HELP[trigger.kind]}
+          </p>
+        )}
         {url && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs">POST to</span>
@@ -368,9 +384,11 @@ function TriggerRow({
               <CopyButton value={trigger.address} label="Copy address" />
             </div>
           ) : (
-            <p className="text-amber-600 text-xs dark:text-amber-500">
-              Email isn't set up on OpenBot yet, so this address can't receive
-              mail. An admin has to turn it on.
+            <p className="text-warning text-xs">
+              {!email.pending && email.notice
+                ? email.notice.text
+                : "Email isn't available on this OpenBot yet."}{" "}
+              This trigger has no address to receive mail at.
             </p>
           ))}
         {generated && (
@@ -419,11 +437,7 @@ function TriggerRow({
             }}
           >
             <span
-              className={
-                trigger.hasSecret
-                  ? "text-xs"
-                  : "text-amber-600 text-xs dark:text-amber-500"
-              }
+              className={trigger.hasSecret ? "text-xs" : "text-warning text-xs"}
             >
               {trigger.hasSecret
                 ? "Signing secret saved"
@@ -451,10 +465,9 @@ function TriggerRow({
         )}
         {(reveal.error || rotate.error || remove.error || toggle.error) && (
           <p role="alert" className="text-destructive text-xs">
-            {reveal.error?.message ??
-              rotate.error?.message ??
-              remove.error?.message ??
-              toggle.error?.message}
+            {failureSaid(
+              reveal.error ?? rotate.error ?? remove.error ?? toggle.error,
+            )}
           </p>
         )}
       </ItemFooter>
@@ -737,7 +750,7 @@ function NewTriggerDialog({
           <SharedAppNotice botId={botId} reason="trigger" />
           {create.error && (
             <p role="alert" className="text-destructive text-sm">
-              {create.error.message}
+              {failureSaid(create.error)}
             </p>
           )}
         </DialogBody>

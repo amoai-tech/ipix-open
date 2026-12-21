@@ -218,6 +218,7 @@ export async function integrateUpstream(
 
   git(
     dirname(output),
+    // not a download: a clone of this checkout, on this runner
     "clone",
     "--no-hardlinks",
     "--no-checkout",
@@ -226,13 +227,22 @@ export async function integrateUpstream(
     output,
   );
   git(output, "checkout", "-b", options.branch, originalCommit);
-  git(
-    output,
-    "fetch",
-    "--no-tags",
-    "--",
-    options.upstreamRepository,
-    options.upstreamRef,
+  // The upstream tag over the network, through scripts/retry.sh: one stalled connection must not
+  // cost the integration.
+  execFileSync(
+    "bash",
+    [
+      resolve(import.meta.dir, "retry.sh"),
+      "git",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "fetch",
+      "--no-tags",
+      "--",
+      options.upstreamRepository,
+      options.upstreamRef,
+    ],
+    { cwd: output, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
   );
   const fetched = git(output, "rev-parse", "FETCH_HEAD^{commit}");
   if (fetched !== options.upstreamCommit)
@@ -441,6 +451,7 @@ export function verifyCandidateBundle(
     throw new Error(`Bundle must carry exactly ${head}`);
   git(
     root,
+    // not a download: a bundle file on this runner
     "fetch",
     "--no-tags",
     "--no-write-fetch-head",
@@ -473,8 +484,10 @@ export function verifyCandidateBundle(
       ],
       { cwd: root },
     ).status === 0;
-  if (!ancestor(startCommit, base))
-    throw new Error(`Candidate does not start from ${options.baseRef}`);
+  if (startCommit !== base)
+    throw new Error(
+      `Candidate is stale: integrate again from ${options.baseRef}`,
+    );
   if (
     !ancestor(options.baselineCommit, startCommit) ||
     !ancestor(options.baselineCommit, mergedUpstream)
@@ -531,6 +544,10 @@ export function verifyCandidateBundle(
     ).trim()
   )
     throw new Error(`${UPSTREAM_RECORD} does not record this integration`);
+  if (
+    git(root, "diff", "--name-only", startCommit, commit, "--", "config/ipix")
+  )
+    throw new Error("Candidate changes config/ipix; review manually");
   const lines = (output: string) => [
     ...new Set(output.split("\n").filter(Boolean)),
   ];
@@ -569,6 +586,29 @@ export function publishCandidateBundle(
   if (!options.remote || options.remote.startsWith("-"))
     throw new Error("Invalid remote");
   const verified = verifyCandidateBundle(options);
+  // Over the network, through scripts/retry.sh, like the upstream fetch above.
+  const remoteMain = execFileSync(
+    "bash",
+    [
+      resolve(import.meta.dir, "retry.sh"),
+      "git",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "ls-remote",
+      "--exit-code",
+      options.remote,
+      "refs/heads/main",
+    ],
+    {
+      cwd: resolve(options.repositoryRoot),
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  )
+    .trim()
+    .split(/\s+/)[0];
+  if (remoteMain !== verified.startCommit)
+    throw new Error("Candidate is stale: main advanced before publishing");
   git(
     resolve(options.repositoryRoot),
     "push",

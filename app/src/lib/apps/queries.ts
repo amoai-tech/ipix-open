@@ -1,13 +1,15 @@
-import { queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { everyPage } from "@/lib/api/every-page";
 import {
   getAppSetup,
   listAppDirectory,
   listApps,
+  listAppTools,
 } from "@/lib/api/generated/apps/apps";
 import type {
   App,
   AppSetup,
+  AppTool,
   CatalogueAppEntry,
   DirectoryAppEntry,
 } from "@/lib/api/generated/model";
@@ -27,7 +29,53 @@ export const appKeys = {
   catalogue: () => ["plugins", "apps", "catalogue"] as const,
   directory: (search: string) =>
     ["plugins", "apps", "directory", { search }] as const,
+  /** The same directory a page at a time: its own key, since what it caches is pages, not a list. */
+  directoryPages: (search: string) =>
+    ["plugins", "apps", "directory-pages", { search }] as const,
+  /** One app's actions a page at a time, for one search. */
+  tools: (appId: string, search: string) =>
+    ["plugins", "apps", "tools", appId, { search }] as const,
 };
+
+/** One page of an app's actions, where the next starts, and how many match across every page. */
+export type AppToolsPage = {
+  tools: AppTool[];
+  nextCursor: string | null;
+  total: number;
+};
+
+/** How many of an app's actions its page shows at a time. */
+export const TOOLS_PAGE = 50;
+
+/**
+ * One app's actions, a page at a time, by name, with the Bots that may use each: listAppTools, read
+ * from the database a page at a time. With a search, only the actions whose name or description holds
+ * it: the server's search, so an action past the first page is found.
+ */
+export function appToolsQueryOptions(appId: string, search = "") {
+  return infiniteQueryOptions({
+    queryKey: appKeys.tools(appId, search),
+    initialPageParam: "",
+    queryFn: async ({ pageParam, signal }): Promise<AppToolsPage> => {
+      const page = await listAppTools(
+        organizationId(),
+        appId,
+        {
+          limit: TOOLS_PAGE,
+          ...(search ? { search } : {}),
+          ...(pageParam ? { cursor: pageParam as string } : {}),
+        },
+        { signal, fallback: "Couldn't load this app's tools." },
+      );
+      return {
+        tools: page.tools,
+        nextCursor: page.nextCursor,
+        total: page.total,
+      };
+    },
+    getNextPageParam: (page: AppToolsPage) => page.nextCursor ?? undefined,
+  });
+}
 
 /** The most a page holds, so a whole list takes as few requests as it can. */
 const PAGE = 100;
@@ -149,6 +197,79 @@ export function directoryAppsQueryOptions(search: string) {
         (entry): entry is DirectoryAppEntry => entry.source === "directory",
       );
     },
+  });
+}
+
+/** One page of the wider directory, as Browse apps reads it. */
+export type DirectoryAppPage = {
+  apps: DirectoryApp[];
+  nextCursor: string | null;
+  /** How many apps the whole list holds for this search, or null where the server doesn't say. */
+  total: number | null;
+};
+
+/** How many apps a page of Browse apps holds: enough to fill the screen, few enough to come at once. */
+const DIRECTORY_PAGE = 50;
+
+async function directoryPage(
+  search: string,
+  cursor: string,
+  signal: AbortSignal,
+): Promise<DirectoryAppPage> {
+  const page = await listAppDirectory(
+    organizationId(),
+    {
+      source: "directory",
+      limit: DIRECTORY_PAGE,
+      /*
+       * And the apps this OpenBot can't connect, last, each saying why (`cannotConnect`), so a person
+       * who looks for one finds it marked not available here, as ChatGPT and Claude mark theirs,
+       * instead of finding nothing or a Connect that can't work.
+       */
+      unavailable: true,
+      ...(search ? { search } : {}),
+      ...(cursor ? { cursor } : {}),
+    },
+    {
+      signal,
+      fallback:
+        "Couldn't load the apps you can connect. Try again in a moment.",
+    },
+  );
+  return {
+    apps: page.entries.filter(
+      (entry): entry is DirectoryAppEntry => entry.source === "directory",
+    ),
+    nextCursor: page.nextCursor,
+    total: page.total ?? null,
+  };
+}
+
+/** Popular picks need only the first page of an exact-name lookup. */
+export function popularAppQueryOptions(name: string) {
+  return queryOptions({
+    queryKey: [...appKeys.all, "popular", name],
+    queryFn: ({ signal }) => directoryPage(name, "", signal),
+    staleTime: 5 * 60_000,
+  });
+}
+
+/**
+ * The wider directory, searched by name or description, a page at a time: the first page as soon
+ * as it comes, and each next one when the screen asks for it.
+ *
+ * The directory holds about two thousand apps, and Browse apps once read every page of them before
+ * it showed one: eighteen requests in a row, and a quarter of a minute on its placeholders. The
+ * server answers the pages in the order the screen draws them (apps you sign in to first, then
+ * apps that take a key, each by title), so each page is drawn as it arrives and nothing moves.
+ */
+export function directoryAppPagesQueryOptions(search: string) {
+  return infiniteQueryOptions({
+    queryKey: appKeys.directoryPages(search),
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) =>
+      directoryPage(search, pageParam, signal),
+    getNextPageParam: (page: DirectoryAppPage) => page.nextCursor ?? undefined,
   });
 }
 

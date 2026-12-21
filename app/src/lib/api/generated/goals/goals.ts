@@ -53,11 +53,13 @@ import type {
   ListGoalsParams,
   OrganizationNotFoundResponse,
   PauseGoalHeaders,
+  PlanRequiredResponse,
   ReplaceGoalTriggerSecretHeaders,
   ReplaceGoalTriggerSecretRequest,
   ResumeGoalHeaders,
   RunGoalHeaders,
   ServerErrorResponse,
+  TooManyRequestsResponse,
   UnauthenticatedResponse,
   UnexpectedErrorResponse,
   UpdateGoalHeaders,
@@ -68,11 +70,45 @@ import type {
 
 import { apiRequest } from "../../request";
 
-type AwaitedInput<T> = PromiseLike<T> | T;
-
-type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
-
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+const getHeaders = (
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<
+        string,
+        string | number | boolean | bigint | readonly string[] | undefined
+      >
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<
+              string | number | boolean | bigint | readonly string[] | undefined
+            >(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === "object" ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit["headers"],
+    Record<string, unknown>
+  >;
+};
 
 const withQueryKey = <T extends object, K>(
   query: T,
@@ -130,10 +166,21 @@ export const getListGoalsQueryKey = (
   organizationId: string,
   params?: ListGoalsParams,
 ) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/goals`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listGoals>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getListGoalsQueryOptions = <
@@ -143,6 +190,7 @@ export const getListGoalsQueryOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -170,7 +218,7 @@ export const getListGoalsQueryOptions = <
     enabled: organizationId !== null && organizationId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof listGoals>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listGoals>>, TError>;
   };
 };
 
@@ -182,9 +230,14 @@ export type ListGoalsQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | OrganizationNotFoundResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return one page of the caller's own goals, newest first. A missing cursor starts at the first page and nextCursor null ends the list.
+ * @summary List goals
+ */
 export function useListGoals<
   TData = Awaited<ReturnType<typeof listGoals>>,
   TError =
@@ -192,6 +245,7 @@ export function useListGoals<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -213,8 +267,12 @@ export function useListGoals<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listGoals>>, TError>;
 };
+/**
+ * Return one page of the caller's own goals, newest first. A missing cursor starts at the first page and nextCursor null ends the list.
+ * @summary List goals
+ */
 export function useListGoals<
   TData = Awaited<ReturnType<typeof listGoals>>,
   TError =
@@ -222,6 +280,7 @@ export function useListGoals<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -243,34 +302,12 @@ export function useListGoals<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListGoals<
-  TData = Awaited<ReturnType<typeof listGoals>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | OrganizationNotFoundResponse
-    | ServerErrorResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  params?: ListGoalsParams,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof listGoals>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listGoals>>, TError>;
 };
 /**
+ * Return one page of the caller's own goals, newest first. A missing cursor starts at the first page and nextCursor null ends the list.
  * @summary List goals
  */
-
 export function useListGoals<
   TData = Awaited<ReturnType<typeof listGoals>>,
   TError =
@@ -278,6 +315,7 @@ export function useListGoals<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -291,7 +329,34 @@ export function useListGoals<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listGoals>>, TError>;
+};
+/**
+ * Return one page of the caller's own goals, newest first. A missing cursor starts at the first page and nextCursor null ends the list.
+ * @summary List goals
+ */
+export function useListGoals<
+  TData = Awaited<ReturnType<typeof listGoals>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  params?: ListGoalsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listGoals>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listGoals>>, TError>;
 } {
   const queryOptions = getListGoalsQueryOptions(
     organizationId,
@@ -302,7 +367,9 @@ export function useListGoals<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listGoals>>, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -321,35 +388,14 @@ export const createGoal = async (
   headers: CreateGoalHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<GoalResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<GoalResponse>(getCreateGoalUrl(organizationId), {
     ...options,
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-      ...getHeaders(options?.headers),
-    },
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      headers,
+      options?.headers,
+    ),
     body: JSON.stringify(createGoalRequest),
   });
 };
@@ -363,6 +409,7 @@ export const getCreateGoalMutationOptions = <
     | ForbiddenResponse
     | OrganizationNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -411,6 +458,7 @@ export type CreateGoalMutationError =
   | ForbiddenResponse
   | OrganizationNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type CreateGoalMutationVariables = {
@@ -420,6 +468,7 @@ export type CreateGoalMutationVariables = {
 };
 
 /**
+ * Create a goal owned by the caller, for a Bot to work toward in a conversation they share. A goal cannot both repeat and end when it is met, and one that ends when met needs success criteria. When the goal makes a shared app reachable in a new way, the answer says which apps an administrator approved or still has to. A repeated request with the same Idempotency-Key and body returns the first result.
  * @summary Create a goal
  */
 export const useCreateGoal = <
@@ -429,6 +478,7 @@ export const useCreateGoal = <
     | ForbiddenResponse
     | OrganizationNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -466,35 +516,14 @@ export const updateGoal = async (
   headers: UpdateGoalHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<GoalResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<GoalResponse>(getUpdateGoalUrl(organizationId, goalId), {
     ...options,
     method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-      ...getHeaders(options?.headers),
-    },
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      headers,
+      options?.headers,
+    ),
     body: JSON.stringify(updateGoalRequest),
   });
 };
@@ -508,6 +537,7 @@ export const getUpdateGoalMutationOptions = <
     | ForbiddenResponse
     | GoalNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -556,6 +586,7 @@ export type UpdateGoalMutationError =
   | ForbiddenResponse
   | GoalNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type UpdateGoalMutationVariables = {
@@ -566,6 +597,7 @@ export type UpdateGoalMutationVariables = {
 };
 
 /**
+ * Change one of the caller's goals. Only the fields sent change, and at least one must be sent.
  * @summary Change a goal
  */
 export const useUpdateGoal = <
@@ -575,6 +607,7 @@ export const useUpdateGoal = <
     | ForbiddenResponse
     | GoalNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -611,31 +644,10 @@ export const deleteGoal = async (
   headers: DeleteGoalHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<void> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<void>(getDeleteGoalUrl(organizationId, goalId), {
     ...options,
     method: "DELETE",
-    headers: { ...headers, ...getHeaders(options?.headers) },
+    headers: getHeaders(headers, options?.headers),
   });
 };
 
@@ -648,6 +660,7 @@ export const getDeleteGoalMutationOptions = <
     | ForbiddenResponse
     | GoalNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -696,6 +709,7 @@ export type DeleteGoalMutationError =
   | ForbiddenResponse
   | GoalNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type DeleteGoalMutationVariables = {
@@ -705,6 +719,7 @@ export type DeleteGoalMutationVariables = {
 };
 
 /**
+ * Delete one of the caller's goals, with its triggers and the routines that run it.
  * @summary Delete a goal
  */
 export const useDeleteGoal = <
@@ -714,6 +729,7 @@ export const useDeleteGoal = <
     | ForbiddenResponse
     | GoalNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -750,31 +766,10 @@ export const pauseGoal = async (
   headers: PauseGoalHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<GoalResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<GoalResponse>(getPauseGoalUrl(organizationId, goalId), {
     ...options,
     method: "POST",
-    headers: { ...headers, ...getHeaders(options?.headers) },
+    headers: getHeaders(headers, options?.headers),
   });
 };
 
@@ -787,6 +782,7 @@ export const getPauseGoalMutationOptions = <
     | ForbiddenResponse
     | GoalNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -835,6 +831,7 @@ export type PauseGoalMutationError =
   | ForbiddenResponse
   | GoalNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type PauseGoalMutationVariables = {
@@ -844,6 +841,7 @@ export type PauseGoalMutationVariables = {
 };
 
 /**
+ * Pause one of the caller's goals. A paused goal never runs, whatever asks it to, until it is resumed.
  * @summary Pause a goal
  */
 export const usePauseGoal = <
@@ -853,6 +851,7 @@ export const usePauseGoal = <
     | ForbiddenResponse
     | GoalNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -889,31 +888,10 @@ export const resumeGoal = async (
   headers: ResumeGoalHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<GoalResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<GoalResponse>(getResumeGoalUrl(organizationId, goalId), {
     ...options,
     method: "POST",
-    headers: { ...headers, ...getHeaders(options?.headers) },
+    headers: getHeaders(headers, options?.headers),
   });
 };
 
@@ -926,6 +904,7 @@ export const getResumeGoalMutationOptions = <
     | ForbiddenResponse
     | GoalNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -974,6 +953,7 @@ export type ResumeGoalMutationError =
   | ForbiddenResponse
   | GoalNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type ResumeGoalMutationVariables = {
@@ -983,6 +963,7 @@ export type ResumeGoalMutationVariables = {
 };
 
 /**
+ * Make one of the caller's goals active again.
  * @summary Resume a goal
  */
 export const useResumeGoal = <
@@ -992,6 +973,7 @@ export const useResumeGoal = <
     | ForbiddenResponse
     | GoalNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -1028,31 +1010,10 @@ export const completeGoal = async (
   headers: CompleteGoalHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<GoalResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<GoalResponse>(getCompleteGoalUrl(organizationId, goalId), {
     ...options,
     method: "POST",
-    headers: { ...headers, ...getHeaders(options?.headers) },
+    headers: getHeaders(headers, options?.headers),
   });
 };
 
@@ -1065,6 +1026,7 @@ export const getCompleteGoalMutationOptions = <
     | ForbiddenResponse
     | GoalNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -1113,6 +1075,7 @@ export type CompleteGoalMutationError =
   | ForbiddenResponse
   | GoalNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type CompleteGoalMutationVariables = {
@@ -1122,6 +1085,7 @@ export type CompleteGoalMutationVariables = {
 };
 
 /**
+ * Mark one of the caller's goals complete. A completed goal never runs again, and the routines that run it are switched off.
  * @summary Complete a goal
  */
 export const useCompleteGoal = <
@@ -1131,6 +1095,7 @@ export const useCompleteGoal = <
     | ForbiddenResponse
     | GoalNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -1167,31 +1132,10 @@ export const runGoal = async (
   headers: RunGoalHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<GoalRunAccepted> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<GoalRunAccepted>(getRunGoalUrl(organizationId, goalId), {
     ...options,
     method: "POST",
-    headers: { ...headers, ...getHeaders(options?.headers) },
+    headers: getHeaders(headers, options?.headers),
   });
 };
 
@@ -1201,9 +1145,11 @@ export const getRunGoalMutationOptions = <
   TError =
     | InvalidGoalResponse
     | UnauthenticatedResponse
+    | PlanRequiredResponse
     | ForbiddenResponse
     | GoalNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -1249,9 +1195,11 @@ export type RunGoalMutationResult = NonNullable<
 export type RunGoalMutationError =
   | InvalidGoalResponse
   | UnauthenticatedResponse
+  | PlanRequiredResponse
   | ForbiddenResponse
   | GoalNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type RunGoalMutationVariables = {
@@ -1261,15 +1209,18 @@ export type RunGoalMutationVariables = {
 };
 
 /**
+ * Start one run of the goal now. It does real work. Accepted, not finished: the run appears in the goal's runs with what the Bot said. A paused or completed goal is refused.
  * @summary Run a goal now
  */
 export const useRunGoal = <
   TError =
     | InvalidGoalResponse
     | UnauthenticatedResponse
+    | PlanRequiredResponse
     | ForbiddenResponse
     | GoalNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -1313,7 +1264,7 @@ export const getListGoalRunsUrl = (
 };
 
 /**
- * Return one page of the goal's newest runs, newest first, each with how it ended and what the Bot said. A missing cursor starts at the first page and nextCursor null ends the list.
+ * Return one page of the goal's runs, newest first, every run it ever had a page at a time, each with how it ended and what the Bot said. A missing cursor starts at the first page and nextCursor null ends the list.
  * @summary List a goal's runs
  */
 export const listGoalRuns = async (
@@ -1336,10 +1287,21 @@ export const getListGoalRunsQueryKey = (
   goalId: string,
   params?: ListGoalRunsParams,
 ) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/goals/${goalId}/runs`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listGoalRuns>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | GoalNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getListGoalRunsQueryOptions = <
@@ -1349,6 +1311,7 @@ export const getListGoalRunsQueryOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | GoalNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1386,7 +1349,13 @@ export const getListGoalRunsQueryOptions = <
     Awaited<ReturnType<typeof listGoalRuns>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listGoalRuns>>,
+      TError
+    >;
+  };
 };
 
 export type ListGoalRunsQueryResult = NonNullable<
@@ -1397,9 +1366,14 @@ export type ListGoalRunsQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | GoalNotFoundResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return one page of the goal's runs, newest first, every run it ever had a page at a time, each with how it ended and what the Bot said. A missing cursor starts at the first page and nextCursor null ends the list.
+ * @summary List a goal's runs
+ */
 export function useListGoalRuns<
   TData = Awaited<ReturnType<typeof listGoalRuns>>,
   TError =
@@ -1407,6 +1381,7 @@ export function useListGoalRuns<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | GoalNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1429,8 +1404,12 @@ export function useListGoalRuns<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listGoalRuns>>, TError>;
 };
+/**
+ * Return one page of the goal's runs, newest first, every run it ever had a page at a time, each with how it ended and what the Bot said. A missing cursor starts at the first page and nextCursor null ends the list.
+ * @summary List a goal's runs
+ */
 export function useListGoalRuns<
   TData = Awaited<ReturnType<typeof listGoalRuns>>,
   TError =
@@ -1438,6 +1417,7 @@ export function useListGoalRuns<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | GoalNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1460,35 +1440,12 @@ export function useListGoalRuns<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListGoalRuns<
-  TData = Awaited<ReturnType<typeof listGoalRuns>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | GoalNotFoundResponse
-    | ServerErrorResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  goalId: string,
-  params?: ListGoalRunsParams,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof listGoalRuns>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listGoalRuns>>, TError>;
 };
 /**
+ * Return one page of the goal's runs, newest first, every run it ever had a page at a time, each with how it ended and what the Bot said. A missing cursor starts at the first page and nextCursor null ends the list.
  * @summary List a goal's runs
  */
-
 export function useListGoalRuns<
   TData = Awaited<ReturnType<typeof listGoalRuns>>,
   TError =
@@ -1496,6 +1453,7 @@ export function useListGoalRuns<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | GoalNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1510,7 +1468,35 @@ export function useListGoalRuns<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listGoalRuns>>, TError>;
+};
+/**
+ * Return one page of the goal's runs, newest first, every run it ever had a page at a time, each with how it ended and what the Bot said. A missing cursor starts at the first page and nextCursor null ends the list.
+ * @summary List a goal's runs
+ */
+export function useListGoalRuns<
+  TData = Awaited<ReturnType<typeof listGoalRuns>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | GoalNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  goalId: string,
+  params?: ListGoalRunsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listGoalRuns>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listGoalRuns>>, TError>;
 } {
   const queryOptions = getListGoalRunsQueryOptions(
     organizationId,
@@ -1522,7 +1508,13 @@ export function useListGoalRuns<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listGoalRuns>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1571,10 +1563,21 @@ export const getListGoalTriggersQueryKey = (
   goalId: string,
   params?: ListGoalTriggersParams,
 ) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/goals/${goalId}/triggers`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listGoalTriggers>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | GoalNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getListGoalTriggersQueryOptions = <
@@ -1584,6 +1587,7 @@ export const getListGoalTriggersQueryOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | GoalNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1628,7 +1632,13 @@ export const getListGoalTriggersQueryOptions = <
     Awaited<ReturnType<typeof listGoalTriggers>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listGoalTriggers>>,
+      TError
+    >;
+  };
 };
 
 export type ListGoalTriggersQueryResult = NonNullable<
@@ -1639,9 +1649,14 @@ export type ListGoalTriggersQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | GoalNotFoundResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return one page of the goal's triggers, oldest first: the registered ways an outside event starts a run of it. Never a trigger's secret. A missing cursor starts at the first page and nextCursor null ends the list.
+ * @summary List a goal's triggers
+ */
 export function useListGoalTriggers<
   TData = Awaited<ReturnType<typeof listGoalTriggers>>,
   TError =
@@ -1649,6 +1664,7 @@ export function useListGoalTriggers<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | GoalNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1675,8 +1691,16 @@ export function useListGoalTriggers<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listGoalTriggers>>,
+    TError
+  >;
 };
+/**
+ * Return one page of the goal's triggers, oldest first: the registered ways an outside event starts a run of it. Never a trigger's secret. A missing cursor starts at the first page and nextCursor null ends the list.
+ * @summary List a goal's triggers
+ */
 export function useListGoalTriggers<
   TData = Awaited<ReturnType<typeof listGoalTriggers>>,
   TError =
@@ -1684,6 +1708,7 @@ export function useListGoalTriggers<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | GoalNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1710,39 +1735,16 @@ export function useListGoalTriggers<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListGoalTriggers<
-  TData = Awaited<ReturnType<typeof listGoalTriggers>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | GoalNotFoundResponse
-    | ServerErrorResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  goalId: string,
-  params?: ListGoalTriggersParams,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof listGoalTriggers>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listGoalTriggers>>,
+    TError
+  >;
 };
 /**
+ * Return one page of the goal's triggers, oldest first: the registered ways an outside event starts a run of it. Never a trigger's secret. A missing cursor starts at the first page and nextCursor null ends the list.
  * @summary List a goal's triggers
  */
-
 export function useListGoalTriggers<
   TData = Awaited<ReturnType<typeof listGoalTriggers>>,
   TError =
@@ -1750,6 +1752,7 @@ export function useListGoalTriggers<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | GoalNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -1768,7 +1771,47 @@ export function useListGoalTriggers<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listGoalTriggers>>,
+    TError
+  >;
+};
+/**
+ * Return one page of the goal's triggers, oldest first: the registered ways an outside event starts a run of it. Never a trigger's secret. A missing cursor starts at the first page and nextCursor null ends the list.
+ * @summary List a goal's triggers
+ */
+export function useListGoalTriggers<
+  TData = Awaited<ReturnType<typeof listGoalTriggers>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | GoalNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  goalId: string,
+  params?: ListGoalTriggersParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGoalTriggers>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listGoalTriggers>>,
+    TError
+  >;
 } {
   const queryOptions = getListGoalTriggersQueryOptions(
     organizationId,
@@ -1780,7 +1823,13 @@ export function useListGoalTriggers<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listGoalTriggers>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1803,37 +1852,16 @@ export const createGoalTrigger = async (
   headers: CreateGoalTriggerHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<GoalTriggerWithSecret> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<GoalTriggerWithSecret>(
     getCreateGoalTriggerUrl(organizationId, goalId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(createGoalTriggerRequest),
     },
   );
@@ -1849,6 +1877,7 @@ export const getCreateGoalTriggerMutationOptions = <
     | ForbiddenResponse
     | GoalNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -1903,6 +1932,7 @@ export type CreateGoalTriggerMutationError =
   | ForbiddenResponse
   | GoalNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type CreateGoalTriggerMutationVariables = {
@@ -1913,6 +1943,7 @@ export type CreateGoalTriggerMutationVariables = {
 };
 
 /**
+ * Register a way for an outside event to start a run of the goal: a webhook, a GitHub, Linear, Sentry or PagerDuty delivery, an email, or a Slack message. For a webhook or GitHub trigger OpenBot makes the secret and answers it once, here; for the other providers the secret is the one pasted from the provider. When the trigger makes a shared app reachable in a new way, the answer says which apps an administrator approved or still has to.
  * @summary Add a trigger to a goal
  */
 export const useCreateGoalTrigger = <
@@ -1922,6 +1953,7 @@ export const useCreateGoalTrigger = <
     | ForbiddenResponse
     | GoalNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -1964,37 +1996,16 @@ export const updateGoalTrigger = async (
   headers: UpdateGoalTriggerHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<GoalTriggerResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<GoalTriggerResponse>(
     getUpdateGoalTriggerUrl(organizationId, goalId, goalTriggerId),
     {
       ...options,
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(updateGoalTriggerRequest),
     },
   );
@@ -2010,6 +2021,7 @@ export const getUpdateGoalTriggerMutationOptions = <
     | ForbiddenResponse
     | GoalTriggerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -2066,6 +2078,7 @@ export type UpdateGoalTriggerMutationError =
   | ForbiddenResponse
   | GoalTriggerNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type UpdateGoalTriggerMutationVariables = {
@@ -2077,6 +2090,7 @@ export type UpdateGoalTriggerMutationVariables = {
 };
 
 /**
+ * Replace a trigger's configuration: which events fire it. Its kind cannot change. When the change makes a shared app reachable in a new way, the answer says which apps an administrator approved or still has to.
  * @summary Change a trigger
  */
 export const useUpdateGoalTrigger = <
@@ -2086,6 +2100,7 @@ export const useUpdateGoalTrigger = <
     | ForbiddenResponse
     | GoalTriggerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -2127,33 +2142,12 @@ export const deleteGoalTrigger = async (
   headers: DeleteGoalTriggerHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<void> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<void>(
     getDeleteGoalTriggerUrl(organizationId, goalId, goalTriggerId),
     {
       ...options,
       method: "DELETE",
-      headers: { ...headers, ...getHeaders(options?.headers) },
+      headers: getHeaders(headers, options?.headers),
     },
   );
 };
@@ -2168,6 +2162,7 @@ export const getDeleteGoalTriggerMutationOptions = <
     | ForbiddenResponse
     | GoalTriggerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -2222,6 +2217,7 @@ export type DeleteGoalTriggerMutationError =
   | ForbiddenResponse
   | GoalTriggerNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type DeleteGoalTriggerMutationVariables = {
@@ -2232,6 +2228,7 @@ export type DeleteGoalTriggerMutationVariables = {
 };
 
 /**
+ * Remove a trigger. Deliveries to its address are refused from then on.
  * @summary Remove a trigger
  */
 export const useDeleteGoalTrigger = <
@@ -2241,6 +2238,7 @@ export const useDeleteGoalTrigger = <
     | ForbiddenResponse
     | GoalTriggerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -2282,33 +2280,12 @@ export const enableGoalTrigger = async (
   headers: EnableGoalTriggerHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<GoalTriggerResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<GoalTriggerResponse>(
     getEnableGoalTriggerUrl(organizationId, goalId, goalTriggerId),
     {
       ...options,
       method: "POST",
-      headers: { ...headers, ...getHeaders(options?.headers) },
+      headers: getHeaders(headers, options?.headers),
     },
   );
 };
@@ -2323,6 +2300,7 @@ export const getEnableGoalTriggerMutationOptions = <
     | ForbiddenResponse
     | GoalTriggerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -2377,6 +2355,7 @@ export type EnableGoalTriggerMutationError =
   | ForbiddenResponse
   | GoalTriggerNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type EnableGoalTriggerMutationVariables = {
@@ -2387,6 +2366,7 @@ export type EnableGoalTriggerMutationVariables = {
 };
 
 /**
+ * Switch a trigger on, so its deliveries start runs again.
  * @summary Switch a trigger on
  */
 export const useEnableGoalTrigger = <
@@ -2396,6 +2376,7 @@ export const useEnableGoalTrigger = <
     | ForbiddenResponse
     | GoalTriggerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -2437,33 +2418,12 @@ export const disableGoalTrigger = async (
   headers: DisableGoalTriggerHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<GoalTriggerResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<GoalTriggerResponse>(
     getDisableGoalTriggerUrl(organizationId, goalId, goalTriggerId),
     {
       ...options,
       method: "POST",
-      headers: { ...headers, ...getHeaders(options?.headers) },
+      headers: getHeaders(headers, options?.headers),
     },
   );
 };
@@ -2478,6 +2438,7 @@ export const getDisableGoalTriggerMutationOptions = <
     | ForbiddenResponse
     | GoalTriggerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -2532,6 +2493,7 @@ export type DisableGoalTriggerMutationError =
   | ForbiddenResponse
   | GoalTriggerNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type DisableGoalTriggerMutationVariables = {
@@ -2542,6 +2504,7 @@ export type DisableGoalTriggerMutationVariables = {
 };
 
 /**
+ * Switch a trigger off. It still acknowledges deliveries and never starts a run.
  * @summary Switch a trigger off
  */
 export const useDisableGoalTrigger = <
@@ -2551,6 +2514,7 @@ export const useDisableGoalTrigger = <
     | ForbiddenResponse
     | GoalTriggerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -2608,9 +2572,20 @@ export const getGetGoalTriggerSecretQueryKey = (
   goalId: string,
   goalTriggerId: string,
 ) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/goals/${goalId}/triggers/${goalTriggerId}/secret`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getGoalTriggerSecret>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | GoalTriggerNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getGetGoalTriggerSecretQueryOptions = <
@@ -2620,6 +2595,7 @@ export const getGetGoalTriggerSecretQueryOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | GoalTriggerNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -2666,7 +2642,13 @@ export const getGetGoalTriggerSecretQueryOptions = <
     Awaited<ReturnType<typeof getGoalTriggerSecret>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getGoalTriggerSecret>>,
+      TError
+    >;
+  };
 };
 
 export type GetGoalTriggerSecretQueryResult = NonNullable<
@@ -2677,9 +2659,14 @@ export type GetGoalTriggerSecretQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | GoalTriggerNotFoundResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return the secret a trigger's sender signs with, for its owner to copy into the sending service. Null for a kind that has none. Read on request and never cached.
+ * @summary Read a trigger's secret
+ */
 export function useGetGoalTriggerSecret<
   TData = Awaited<ReturnType<typeof getGoalTriggerSecret>>,
   TError =
@@ -2687,6 +2674,7 @@ export function useGetGoalTriggerSecret<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | GoalTriggerNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -2713,8 +2701,16 @@ export function useGetGoalTriggerSecret<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getGoalTriggerSecret>>,
+    TError
+  >;
 };
+/**
+ * Return the secret a trigger's sender signs with, for its owner to copy into the sending service. Null for a kind that has none. Read on request and never cached.
+ * @summary Read a trigger's secret
+ */
 export function useGetGoalTriggerSecret<
   TData = Awaited<ReturnType<typeof getGoalTriggerSecret>>,
   TError =
@@ -2722,6 +2718,7 @@ export function useGetGoalTriggerSecret<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | GoalTriggerNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -2748,39 +2745,16 @@ export function useGetGoalTriggerSecret<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetGoalTriggerSecret<
-  TData = Awaited<ReturnType<typeof getGoalTriggerSecret>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | GoalTriggerNotFoundResponse
-    | ServerErrorResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  goalId: string,
-  goalTriggerId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof getGoalTriggerSecret>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getGoalTriggerSecret>>,
+    TError
+  >;
 };
 /**
+ * Return the secret a trigger's sender signs with, for its owner to copy into the sending service. Null for a kind that has none. Read on request and never cached.
  * @summary Read a trigger's secret
  */
-
 export function useGetGoalTriggerSecret<
   TData = Awaited<ReturnType<typeof getGoalTriggerSecret>>,
   TError =
@@ -2788,6 +2762,7 @@ export function useGetGoalTriggerSecret<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | GoalTriggerNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -2806,7 +2781,47 @@ export function useGetGoalTriggerSecret<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getGoalTriggerSecret>>,
+    TError
+  >;
+};
+/**
+ * Return the secret a trigger's sender signs with, for its owner to copy into the sending service. Null for a kind that has none. Read on request and never cached.
+ * @summary Read a trigger's secret
+ */
+export function useGetGoalTriggerSecret<
+  TData = Awaited<ReturnType<typeof getGoalTriggerSecret>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | GoalTriggerNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  goalId: string,
+  goalTriggerId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getGoalTriggerSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getGoalTriggerSecret>>,
+    TError
+  >;
 } {
   const queryOptions = getGetGoalTriggerSecretQueryOptions(
     organizationId,
@@ -2818,7 +2833,13 @@ export function useGetGoalTriggerSecret<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getGoalTriggerSecret>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -2843,37 +2864,16 @@ export const replaceGoalTriggerSecret = async (
   replaceGoalTriggerSecretRequest?: ReplaceGoalTriggerSecretRequest,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<GoalTriggerWithSecret> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<GoalTriggerWithSecret>(
     getReplaceGoalTriggerSecretUrl(organizationId, goalId, goalTriggerId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(replaceGoalTriggerSecretRequest),
     },
   );
@@ -2889,6 +2889,7 @@ export const getReplaceGoalTriggerSecretMutationOptions = <
     | ForbiddenResponse
     | GoalTriggerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -2947,6 +2948,7 @@ export type ReplaceGoalTriggerSecretMutationError =
   | ForbiddenResponse
   | GoalTriggerNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type ReplaceGoalTriggerSecretMutationVariables = {
@@ -2958,6 +2960,7 @@ export type ReplaceGoalTriggerSecretMutationVariables = {
 };
 
 /**
+ * Replace a trigger's secret. With no secret sent, OpenBot makes a new one for a webhook or GitHub trigger and answers it once; with one, it stores the secret pasted from the provider. The old secret stops working at once.
  * @summary Replace a trigger's secret
  */
 export const useReplaceGoalTriggerSecret = <
@@ -2967,6 +2970,7 @@ export const useReplaceGoalTriggerSecret = <
     | ForbiddenResponse
     | GoalTriggerNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -3033,10 +3037,21 @@ export const getListGithubEventSourcesQueryKey = (
   organizationId: string,
   params?: ListGithubEventSourcesParams,
 ) => {
-  return [
+  const queryKey = [
     `/api/v2/organizations/${organizationId}/github-event-sources`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listGithubEventSources>>,
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse
+  >;
 };
 
 export const getListGithubEventSourcesQueryOptions = <
@@ -3046,6 +3061,7 @@ export const getListGithubEventSourcesQueryOptions = <
     | UnauthenticatedResponse
     | ForbiddenResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -3085,7 +3101,13 @@ export const getListGithubEventSourcesQueryOptions = <
     Awaited<ReturnType<typeof listGithubEventSources>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listGithubEventSources>>,
+      TError
+    >;
+  };
 };
 
 export type ListGithubEventSourcesQueryResult = NonNullable<
@@ -3096,9 +3118,14 @@ export type ListGithubEventSourcesQueryError =
   | UnauthenticatedResponse
   | ForbiddenResponse
   | OrganizationNotFoundResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 
+/**
+ * Return one page of the GitHub repositories whose events reach the caller's goals, oldest first. Never a webhook secret. A missing cursor starts at the first page and nextCursor null ends the list.
+ * @summary List GitHub event sources
+ */
 export function useListGithubEventSources<
   TData = Awaited<ReturnType<typeof listGithubEventSources>>,
   TError =
@@ -3106,6 +3133,7 @@ export function useListGithubEventSources<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -3131,8 +3159,16 @@ export function useListGithubEventSources<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listGithubEventSources>>,
+    TError
+  >;
 };
+/**
+ * Return one page of the GitHub repositories whose events reach the caller's goals, oldest first. Never a webhook secret. A missing cursor starts at the first page and nextCursor null ends the list.
+ * @summary List GitHub event sources
+ */
 export function useListGithubEventSources<
   TData = Awaited<ReturnType<typeof listGithubEventSources>>,
   TError =
@@ -3140,6 +3176,7 @@ export function useListGithubEventSources<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -3165,38 +3202,16 @@ export function useListGithubEventSources<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListGithubEventSources<
-  TData = Awaited<ReturnType<typeof listGithubEventSources>>,
-  TError =
-    | InvalidRequestResponse
-    | UnauthenticatedResponse
-    | ForbiddenResponse
-    | OrganizationNotFoundResponse
-    | ServerErrorResponse
-    | UnexpectedErrorResponse,
->(
-  organizationId: string,
-  params?: ListGithubEventSourcesParams,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof listGithubEventSources>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof apiRequest>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listGithubEventSources>>,
+    TError
+  >;
 };
 /**
+ * Return one page of the GitHub repositories whose events reach the caller's goals, oldest first. Never a webhook secret. A missing cursor starts at the first page and nextCursor null ends the list.
  * @summary List GitHub event sources
  */
-
 export function useListGithubEventSources<
   TData = Awaited<ReturnType<typeof listGithubEventSources>>,
   TError =
@@ -3204,6 +3219,7 @@ export function useListGithubEventSources<
     | UnauthenticatedResponse
     | ForbiddenResponse
     | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
 >(
@@ -3221,7 +3237,46 @@ export function useListGithubEventSources<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listGithubEventSources>>,
+    TError
+  >;
+};
+/**
+ * Return one page of the GitHub repositories whose events reach the caller's goals, oldest first. Never a webhook secret. A missing cursor starts at the first page and nextCursor null ends the list.
+ * @summary List GitHub event sources
+ */
+export function useListGithubEventSources<
+  TData = Awaited<ReturnType<typeof listGithubEventSources>>,
+  TError =
+    | InvalidRequestResponse
+    | UnauthenticatedResponse
+    | ForbiddenResponse
+    | OrganizationNotFoundResponse
+    | TooManyRequestsResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+>(
+  organizationId: string,
+  params?: ListGithubEventSourcesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGithubEventSources>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listGithubEventSources>>,
+    TError
+  >;
 } {
   const queryOptions = getListGithubEventSourcesQueryOptions(
     organizationId,
@@ -3232,7 +3287,13 @@ export function useListGithubEventSources<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listGithubEventSources>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -3251,37 +3312,16 @@ export const createGithubEventSource = async (
   headers: CreateGithubEventSourceHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<GithubEventSourceResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<GithubEventSourceResponse>(
     getCreateGithubEventSourceUrl(organizationId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-        ...getHeaders(options?.headers),
-      },
+      headers: getHeaders(
+        { "Content-Type": "application/json" },
+        headers,
+        options?.headers,
+      ),
       body: JSON.stringify(createGithubEventSourceRequest),
     },
   );
@@ -3297,6 +3337,7 @@ export const getCreateGithubEventSourceMutationOptions = <
     | ForbiddenResponse
     | OrganizationNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -3351,6 +3392,7 @@ export type CreateGithubEventSourceMutationError =
   | ForbiddenResponse
   | OrganizationNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type CreateGithubEventSourceMutationVariables = {
@@ -3360,6 +3402,7 @@ export type CreateGithubEventSourceMutationVariables = {
 };
 
 /**
+ * Connect a GitHub repository's webhook to the caller's goals. The secret is the one set on the repository's webhook: it is stored encrypted and never returned. The answer names the address to give GitHub.
  * @summary Connect a GitHub repository's events
  */
 export const useCreateGithubEventSource = <
@@ -3369,6 +3412,7 @@ export const useCreateGithubEventSource = <
     | ForbiddenResponse
     | OrganizationNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -3411,33 +3455,12 @@ export const deleteGithubEventSource = async (
   headers: DeleteGithubEventSourceHeaders,
   options?: Parameters<typeof apiRequest>[1],
 ): Promise<void> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return apiRequest<void>(
     getDeleteGithubEventSourceUrl(organizationId, githubEventSourceId),
     {
       ...options,
       method: "DELETE",
-      headers: { ...headers, ...getHeaders(options?.headers) },
+      headers: getHeaders(headers, options?.headers),
     },
   );
 };
@@ -3452,6 +3475,7 @@ export const getDeleteGithubEventSourceMutationOptions = <
     | ForbiddenResponse
     | GithubEventSourceNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,
@@ -3505,6 +3529,7 @@ export type DeleteGithubEventSourceMutationError =
   | ForbiddenResponse
   | GithubEventSourceNotFoundResponse
   | IdempotencyConflictResponse
+  | TooManyRequestsResponse
   | ServerErrorResponse
   | UnexpectedErrorResponse;
 export type DeleteGithubEventSourceMutationVariables = {
@@ -3514,6 +3539,7 @@ export type DeleteGithubEventSourceMutationVariables = {
 };
 
 /**
+ * Disconnect a GitHub repository's events and revoke its stored webhook secret.
  * @summary Disconnect a GitHub repository's events
  */
 export const useDeleteGithubEventSource = <
@@ -3523,6 +3549,7 @@ export const useDeleteGithubEventSource = <
     | ForbiddenResponse
     | GithubEventSourceNotFoundResponse
     | IdempotencyConflictResponse
+    | TooManyRequestsResponse
     | ServerErrorResponse
     | UnexpectedErrorResponse,
   TContext = unknown,

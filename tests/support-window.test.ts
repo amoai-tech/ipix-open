@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test, setDefaultTimeout } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
@@ -13,6 +13,9 @@ import {
   windowReleases,
 } from "../scripts/support-window";
 import published from "./fixtures/support-window/releases-2026-11-17.json";
+
+// It starts real processes (scripts/test-timeouts.ts): 5x its slowest test (277 ms on a laptop), at least 15 s, not bun's default 5 s.
+setDefaultTimeout(15_000);
 
 // The 12-month support window (scripts/support-window.ts), against OpenBot's real published
 // releases as GitHub listed them on 2026-11-17 and its real spec.
@@ -95,6 +98,34 @@ describe("the window", () => {
       "v1.1.0",
     ]);
   });
+
+  test("counts whole days from each release's UTC publish date, whatever the hour", () => {
+    const tags = (now: string) =>
+      windowReleases(releases, new Date(now)).map((release) => release.tagName);
+    // v0.3.4 was published at 22:36 UTC on 2026-11-08. It is served through the whole of its
+    // 365th day, 2027-11-08 UTC, late that evening included, and leaves the window at midnight.
+    expect(tags("2027-11-08T23:00:00Z")).toContain("v0.3.4");
+    expect(tags("2027-11-08T23:59:59Z")).toContain("v0.3.4");
+    expect(tags("2027-11-09T00:00:00Z")).not.toContain("v0.3.4");
+    // v0.3.0 was published at 00:44 UTC on 2026-11-06: the same day counts, not the hour.
+    expect(tags("2027-11-06T00:30:00Z")).toContain("v0.3.0");
+    expect(tags("2027-11-06T23:00:00Z")).toContain("v0.3.0");
+    expect(tags("2027-11-07T00:00:01Z")).not.toContain("v0.3.0");
+  });
+
+  test("ends on the same day as a deprecation whose sunset is 365 days after the release", () => {
+    // v1.1.0 was published at 09:57 UTC on 2026-11-17; a sunset of 2027-11-17 is its shortest
+    // allowed one, and its apps are served through that day too.
+    const served = new Map([["/x", new Date("2026-11-17T09:57:15Z")]]);
+    expect(
+      sunsetViolations([{ where: "/x", sunset: "2027-11-17" }], served),
+    ).toEqual([]);
+    expect(
+      windowReleases(releases, new Date("2027-11-17T18:00:00Z")).map(
+        (release) => release.tagName,
+      ),
+    ).toEqual(["v1.1.0"]);
+  });
 });
 
 describe("a minimum app version", () => {
@@ -131,7 +162,7 @@ describe("a minimum app version", () => {
   });
 
   // Each app's first release that calls /api/v2: 1.1.0 for all four. v1.0.3's web app, Desktop,
-  // phone app and Recorder call none of it, and the addresses they did call were retired in 1.1.0.
+  // OpenBot Mobile and Recorder call none of it, and the addresses they did call were retired in 1.1.0.
   const FIRST_ONE_API_RELEASES = {
     web: "1.1.0",
     desktop: "1.1.0",
@@ -180,14 +211,23 @@ describe("a deprecation's sunset", () => {
     return copy;
   };
 
-  test("today's spec deprecates nothing, so nothing is held", () => {
-    expect(deprecations(spec)).toEqual([]);
+  test("is found on each element today's spec marks, a request body's property included, each with a sunset date", () => {
+    const today = deprecations(spec);
+    expect(today.map((found) => found.where)).toContain(
+      "/components/schemas/UpdatePersonRequest/properties/role",
+    );
+    for (const { sunset } of today)
+      expect(String(sunset)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   test("is found on the operation that names it", () => {
-    expect(deprecations(deprecated("2027-12-01"))).toEqual([
-      { where, sunset: "2027-12-01" },
-    ]);
+    expect(deprecations(spec)).not.toContainEqual(
+      expect.objectContaining({ where }),
+    );
+    expect(deprecations(deprecated("2027-12-01"))).toContainEqual({
+      where,
+      sunset: "2027-12-01",
+    });
   });
 
   test("is required, and must be a date", () => {
@@ -263,7 +303,19 @@ test("this tree holds the window", () => {
       ),
     ],
     {
-      env: { ...process.env, SUPPORT_WINDOW_NOW: RELEASE_DAY.toISOString() },
+      env: {
+        ...process.env,
+        SUPPORT_WINDOW_NOW: RELEASE_DAY.toISOString(),
+        // The releases' specs are read from the fixtures, never fetched: a deprecation in this
+        // tree's spec makes the check look each release's spec up, and a test never reaches the
+        // network. No release spec is kept there, so a deprecation is served from the release
+        // being prepared.
+        SUPPORT_WINDOW_RELEASE_SPECS: join(
+          import.meta.dir,
+          "fixtures",
+          "support-window",
+        ),
+      },
       stdout: "pipe",
       stderr: "pipe",
     },

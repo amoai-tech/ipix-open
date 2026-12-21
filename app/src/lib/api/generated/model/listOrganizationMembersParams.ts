@@ -3,8 +3,21 @@
  */
 import type { CursorParameter } from "./cursorParameter";
 import type { LimitParameter } from "./limitParameter";
+import type { PersonRole } from "./personRole";
 
 export type ListOrganizationMembersParams = {
+  /**
+   * The start of a name, a first or last name, or an address, or a part of one, matched without regard to case. Leading and trailing spaces are ignored; empty lists everybody.
+   * @maxLength 200
+   * @pattern ^[^\x00]*$
+   */
+  search?: string;
+  /**
+   * Only the members with any of these roles, separated by commas, such as owner,admin. Leaving it out lists every member, as before.
+   * @minItems 1
+   * @maxItems 3
+   */
+  role?: PersonRole[];
   /**
    * Most items in one page.
    * @minimum 1

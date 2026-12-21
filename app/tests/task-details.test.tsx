@@ -12,6 +12,7 @@ import {
 } from "@/components/tasks/thread-work";
 import { REFUSAL_MARKER } from "@/lib/plugins/tool-result";
 import type { BotTask } from "@/lib/tasks/queries";
+import { BROWSER_TEARDOWN_MS } from "./browser-teardown";
 import { settleReactWork } from "./settle-react-work";
 
 /**
@@ -177,7 +178,7 @@ afterAll(async () => {
   server.close();
   await settleReactWork();
   GlobalRegistrator.unregister();
-});
+}, BROWSER_TEARDOWN_MS);
 
 test("what a task read and made, read from its thread: pages and apps it read, and what it changed with the link the app gave", () => {
   const work = threadWorkOf(thread);
@@ -207,8 +208,9 @@ test("the Details pane says who ran it and on which model, and lists what it mad
   );
   const ranBy = view.getByRole("region", { name: "Ran by" });
   await waitFor(() => expect(ranBy.textContent).toContain("General Assistant"));
-  expect(ranBy.textContent).toContain("Built in");
   await waitFor(() => expect(ranBy.textContent).toContain("gpt-5.1"));
+  // A Bot that runs inside OpenBot says nothing about what runs it.
+  expect(ranBy.textContent).not.toContain("Built in");
   // How long it worked, as listTaskTurns adds it up: a subagent it started worked inside that turn.
   expect(ranBy.textContent).toContain("Worked for 52s");
 

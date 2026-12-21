@@ -1,0 +1,33 @@
+name: Verify live iPix public smoke
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Railway environment to verify (read-only)
+        type: choice
+        options:
+          - production
+          - staging
+        default: production
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify public health and anonymous access (not release identity)
+        env:
+          IPIX_VERIFY_ENV: ${{ inputs.environment }}
+        run: bash scripts/verify-ipix-live.sh --environment "$IPIX_VERIFY_ENV" --public-only

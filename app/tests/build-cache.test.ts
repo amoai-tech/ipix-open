@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test, setDefaultTimeout } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +9,9 @@ import {
   readBuildCacheManifest,
   writeBuildCacheManifest,
 } from "../scripts/build-cache";
+
+// It starts real processes (scripts/test-timeouts.ts): 5x its slowest test (187 ms on a laptop), at least 15 s, not bun's default 5 s.
+setDefaultTimeout(15_000);
 
 const serveOrBuildScript = new URL(
   "../scripts/serve-or-build.ts",
@@ -24,6 +27,7 @@ async function withProject(
   try {
     await mkdir(join(appDir, "src/lib/generated"), { recursive: true });
     await mkdir(join(appDir, "dist"), { recursive: true });
+    await mkdir(join(appDir, "public"), { recursive: true });
     await mkdir(join(rootDir, "examples/brand"), { recursive: true });
     await mkdir(join(rootDir, "shared"), { recursive: true });
     await writeFile(join(rootDir, "package.json"), '{"version":"1.2.3"}\n');
@@ -41,6 +45,7 @@ async function withProject(
       join(rootDir, "shared/attachments.ts"),
       "export const MAX_ATTACHMENTS_PER_MESSAGE = 8;\n",
     );
+    await writeFile(join(appDir, "public/favicon.ico"), "icon-a");
     await writeFile(join(appDir, "dist/index.html"), "<html></html>\n");
     await callback({ rootDir, appDir });
   } finally {
@@ -86,6 +91,7 @@ describe("production build cache", () => {
       "shared/attachments.ts",
       "export const MAX_ATTACHMENTS_PER_MESSAGE = 10;\n",
     ],
+    ["an icon the build copies as it is", "app/public/favicon.ico", "icon-b"],
   ] as const)(
     "rejects a build when %s changes",
     async (_name, path, contents) => {

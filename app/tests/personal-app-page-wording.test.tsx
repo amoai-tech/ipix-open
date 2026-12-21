@@ -236,7 +236,7 @@ test("the connect card in personal with apps not set up points to Setup, not an 
     }),
   );
   expect(text).toContain(
-    "Connecting apps isn't set up yet, so you can't connect or disconnect this account here. Set it up in Settings under Setup.",
+    "Connecting apps isn't available on this OpenBot yet. You can't connect or disconnect this account here until it is. Set it up in Settings under Setup.",
   );
   expect(text).not.toMatch(TEAM_WORDS);
   expect(text).not.toMatch(/composio|grant/i);
@@ -305,7 +305,7 @@ test("the Browse apps tile and the directory it opens speak to you in personal, 
     );
   }
   expect(directoryDescriptions()).toEqual({
-    page: "Add an app to make its tools available to Bots. Each person still connects their own account before a Bot reads anything.",
+    page: "Connect an app to make its tools available to Bots. Each person still connects their own account before a Bot reads anything.",
     search: "Search by name. Nobody here has reviewed these apps.",
   });
 });
@@ -348,7 +348,7 @@ test("an app's empty tools in personal point to Connect, and never show the mark
   expect(text).not.toMatch(TEAM_WORDS);
 });
 
-test("an app's empty tools in team keep the refusal's sentence, without the marker", async () => {
+test("an app's empty tools in team say it lists them once someone connects, without the marker", async () => {
   const text = await pageText(
     draw({
       edition: "team",
@@ -357,8 +357,9 @@ test("an app's empty tools in team keep the refusal's sentence, without the mark
     }),
   );
   expect(text).toContain(
-    "You have not connected your Notion account. Connect it and ask again.",
+    "Notion lists its tools once someone connects their account.",
   );
+  expect(text).not.toContain("You have not connected your Notion account.");
   expect(text).not.toContain(CONNECT_APP_MARKER);
   expect(text).not.toContain("serverId");
 });

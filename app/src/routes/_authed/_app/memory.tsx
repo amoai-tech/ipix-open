@@ -1,7 +1,22 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { IconChevronRight } from "@/components/icons";
+import { PageRows, PageSection } from "@/components/layout/page-parts";
 import { PageShell } from "@/components/layout/page-shell";
 import { MemoryList, RememberFact } from "@/components/memory/memories";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+} from "@/components/ui/item";
+import { agentListQueryOptions } from "@/lib/agents/queries";
 import { deploymentOffersMemory } from "@/lib/deployment/queries";
+import {
+  memoryPagesQueryOptions,
+  memorySourcesQueryOptions,
+} from "@/lib/memory";
+import { loadFirstScreen } from "@/lib/route-data";
 
 /**
  * Memory: what your Bots remember about you, and facts you add for all of them. The every-Bot page
@@ -16,17 +31,51 @@ export const Route = createFileRoute("/_authed/_app/memory")({
       throw redirect({ to: "/bots", replace: true });
     }
   },
+  loader: ({ context }) =>
+    // The list's first page, not all of it: the rest is read as the person scrolls.
+    loadFirstScreen(context.queryClient, [
+      memoryPagesQueryOptions(),
+      agentListQueryOptions(),
+      memorySourcesQueryOptions(),
+    ]),
   component: MemoryPage,
 });
 
 function MemoryPage() {
   return (
     <PageShell
+      action={<RememberFact />}
       className="@container"
-      description="Manage what your Bots remember about you. Facts you add are shared with all Bots; learned facts stay with the Bot that learned them."
+      description="Your Bots remember facts about you and use them in every conversation."
+      learnMore="Facts you add, or ask a Bot to remember, reach all your Bots. A fact a Bot notices by itself stays with that Bot, and you can confirm or forget it here."
       title="Memory"
     >
-      <MemoryList action={<RememberFact />} />
+      <BringFromAnotherAssistant />
+      <MemoryList />
     </PageShell>
+  );
+}
+
+/**
+ * The way to another assistant's memory, brought here by asking it, as Claude's and Gemini's own
+ * imports do: a row that opens a screen of its own.
+ */
+function BringFromAnotherAssistant() {
+  return (
+    <PageSection>
+      <PageRows>
+        <Item render={<Link to="/memory/import" />} size="sm">
+          <ItemContent>
+            <ItemTitle>Bring memory from another assistant</ItemTitle>
+            <ItemDescription>
+              Ask ChatGPT, Claude, Gemini or Grok what it knows about you.
+            </ItemDescription>
+          </ItemContent>
+          <ItemActions>
+            <IconChevronRight className="size-4 text-muted-foreground" />
+          </ItemActions>
+        </Item>
+      </PageRows>
+    </PageSection>
   );
 }

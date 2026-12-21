@@ -2,9 +2,10 @@
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { IconLayoutSidebar } from "@tabler/icons-react";
+import { IconLayoutSidebar } from "@/components/icons";
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
+import * as ReactDOM from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
@@ -22,14 +23,16 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { keyOf } from "@/lib/hotkeys/hotkeys";
-import { clampSidebarWidth, SIDEBAR_MIN_WIDTH } from "@/lib/sidebar";
+import { getHotkey, keyOf } from "@/lib/hotkeys/hotkeys";
+import { isUnmodifiedClick } from "@/lib/link-clicks";
+import { clampSidebarWidth, sidebarCeiling, sidebarFloor } from "@/lib/sidebar";
 import { cn } from "@/lib/utils";
 
 const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_MOBILE = "18rem";
-const SIDEBAR_WIDTH_ICON = "3rem";
-const SIDEBAR_KEYBOARD_SHORTCUT = "b";
+const SIDEBAR_WIDTH_ICON = "3.5rem";
+// The key Settings lists for it (lib/hotkeys/hotkeys.ts), so the list says what the key does.
+const SIDEBAR_KEYBOARD_SHORTCUT = getHotkey("toggle-sidebar").combo.key;
 
 type SidebarContextProps = {
   state: "expanded" | "collapsed";
@@ -69,15 +72,7 @@ function useOptionalSidebar() {
  * tab, opens the page somewhere else and leaves the person where they are.
  */
 function followsLinkHere(event: React.MouseEvent): boolean {
-  if (
-    event.button !== 0 ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.shiftKey ||
-    event.altKey
-  ) {
-    return false;
-  }
+  if (!isUnmodifiedClick(event)) return false;
   const link =
     event.target instanceof Element ? event.target.closest("a[href]") : null;
   return link !== null && link.getAttribute("target") !== "_blank";
@@ -129,6 +124,22 @@ function SidebarProvider({
     return isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open);
   }, [isMobile, setOpen]);
 
+  // A toggle from the keyboard lands at once: a shortcut is pressed many times a day, and an
+  // animation on it reads as the app being slow. `data-instant` switches the transitions off for the
+  // frame the width changes in, then goes, so a click on the trigger still eases.
+  const [instant, setInstant] = React.useState(false);
+  React.useEffect(() => {
+    if (!instant) return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setInstant(false));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [instant]);
+
   // Adds a keyboard shortcut to toggle the sidebar.
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -139,6 +150,7 @@ function SidebarProvider({
         (event.metaKey || event.ctrlKey)
       ) {
         event.preventDefault();
+        setInstant(true);
         toggleSidebar();
       }
     };
@@ -168,6 +180,7 @@ function SidebarProvider({
     <SidebarContext.Provider value={contextValue}>
       <div
         data-slot="sidebar-wrapper"
+        data-instant={instant ? "" : undefined}
         style={
           {
             "--sidebar-width": SIDEBAR_WIDTH,
@@ -237,6 +250,13 @@ function Sidebar({
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
+              /*
+               * The sheet is drawn outside the wrapper that sets the strip's width, so it sets it too.
+               * Without it the strip in a phone's sheet was as wide as its widest name: 70px while
+               * "Chief of Staff" was on it, 48px once it wasn't, and the version under the avatar
+               * wrapped to four lines in Safari.
+               */
+              "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
             } as React.CSSProperties
           }
           side={side}
@@ -264,7 +284,7 @@ function Sidebar({
       <div
         data-slot="sidebar-gap"
         className={cn(
-          "relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear",
+          "relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-[cubic-bezier(0.77,0,0.175,1)]",
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
           variant === "floating" || variant === "inset"
@@ -276,7 +296,7 @@ function Sidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
+          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-[cubic-bezier(0.77,0,0.175,1)] data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
@@ -288,7 +308,7 @@ function Sidebar({
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className="flex size-full flex-col bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
+          className="flex size-full flex-col bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-lg group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
         >
           {children}
         </div>
@@ -338,57 +358,29 @@ const SidebarResizeContext = React.createContext<SidebarResize | null>(null);
 const SidebarResizeProvider = SidebarResizeContext.Provider;
 
 /**
- * The narrowest the sidebar can be and still show its footer whole: its widest footer button's own
- * content, plus the paddings around it. Measured from what is drawn, never from a rem constant, and
- * never under `SIDEBAR_MIN_WIDTH`. A sidebar with no footer has only that floor.
+ * The narrowest the sidebar can be: `SIDEBAR_MIN_WIDTH`, plus the strip's width beside a strip
+ * (`data-slot="strip"`), measured from what is drawn, never from a rem constant.
  */
-function footerWidth(panel: HTMLElement): number {
-  const footer = panel.querySelector<HTMLElement>(
-    '[data-slot="sidebar-footer"]',
-  );
-  if (!footer) return SIDEBAR_MIN_WIDTH;
-  const around =
-    panel.getBoundingClientRect().width - footer.getBoundingClientRect().width;
-  const footerStyle = getComputedStyle(footer);
-  const footerPadding =
-    Number.parseFloat(footerStyle.paddingLeft) +
-    Number.parseFloat(footerStyle.paddingRight);
-  let widest = 0;
-  for (const button of footer.querySelectorAll<HTMLElement>(
-    '[data-sidebar="menu-button"]',
-  )) {
-    const style = getComputedStyle(button);
-    const gap = Number.parseFloat(style.columnGap) || 0;
-    const children = Array.from(button.children) as HTMLElement[];
-    // `scrollWidth`, not the drawn width: a truncated label still reports what it needs.
-    const content =
-      children.reduce((sum, child) => sum + child.scrollWidth, 0) +
-      gap * Math.max(0, children.length - 1);
-    widest = Math.max(
-      widest,
-      content +
-        Number.parseFloat(style.paddingLeft) +
-        Number.parseFloat(style.paddingRight),
-    );
-  }
-  return Math.max(
-    SIDEBAR_MIN_WIDTH,
-    Math.ceil(widest + footerPadding + around),
-  );
+function narrowest(panel: HTMLElement): number {
+  const strip = panel.querySelector<HTMLElement>('[data-slot="strip"]');
+  return sidebarFloor(strip ? strip.getBoundingClientRect().width : 0);
 }
 
 /**
- * The sidebar's edge. Dragged, it resizes the sidebar between what its footer needs and the shell's
- * maximum; clicked without moving, it hides or shows the sidebar as it always did. A press counts as
- * a drag once it has moved 3px, so a click with a slight wobble still toggles.
+ * The sidebar's edge. Dragged, it resizes the sidebar between its floor (`sidebarFloor`) and the
+ * shell's maximum, which a narrow or zoomed-in window lowers (`sidebarCeiling`); clicked without moving, it
+ * hides or shows the sidebar as it always did. A press counts as a drag once it has moved 3px, so a
+ * click with a slight wobble still toggles.
  */
 function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
   const { toggleSidebar, state, isMobile } = useSidebar();
   const resize = React.useContext(SidebarResizeContext);
   const drag = React.useRef<{
+    panel: HTMLElement;
     startX: number;
     startWidth: number;
     min: number;
+    max: number;
     width: number;
     moved: boolean;
   } | null>(null);
@@ -410,10 +402,14 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
         const startWidth = panel.getBoundingClientRect().width;
+        const min = narrowest(panel);
         drag.current = {
+          panel,
           startX: event.clientX,
           startWidth,
-          min: footerWidth(panel),
+          min,
+          // The window's own width in the page's pixels, which zooming in makes fewer of.
+          max: sidebarCeiling(window.innerWidth, min),
           width: startWidth,
           moved: false,
         };
@@ -428,6 +424,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
         current.width = clampSidebarWidth(
           current.startWidth + moved,
           current.min,
+          current.max,
         );
         resize.setWidth(current.width);
       }}
@@ -436,6 +433,16 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
         drag.current = null;
         if (!current?.moved || !resize) return;
         dragged.current = true;
+        /*
+         * Drawn at the released width before the sidebar eases again. The last move's width may not
+         * be drawn yet (a busy window, or a browser handing over a held-back move just ahead of the
+         * release), and drawn together with the easing coming back, the sidebar eased the last few
+         * pixels after the pointer instead of being where it was let go. Reading the panel's box makes
+         * the browser lay it out at that width now, while it does not ease, so turning the easing back
+         * on leaves nothing to ease.
+         */
+        ReactDOM.flushSync(() => resize.setWidth(current.width));
+        current.panel.getBoundingClientRect();
         resize.setResizing(false);
         resize.commitWidth(current.width);
       }}
@@ -453,7 +460,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       }}
       title="Drag to resize, click to hide"
       className={cn(
-        "absolute inset-y-0 z-20 hidden w-4 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
+        "absolute inset-y-0 z-20 hidden w-4 group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
         "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",
@@ -471,7 +478,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
     <main
       data-slot="sidebar-inset"
       className={cn(
-        "relative flex w-full flex-1 flex-col bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:border md:peer-data-[variant=inset]:border-sidebar-border md:peer-data-[variant=inset]:shadow-xs md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
+        "relative flex w-full flex-1 flex-col bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-lg md:peer-data-[variant=inset]:border md:peer-data-[variant=inset]:border-sidebar-border md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
         className,
       )}
       {...props}
@@ -564,7 +571,7 @@ function SidebarGroupLabel({
     props: mergeProps<"div">(
       {
         className: cn(
-          "flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium text-sidebar-foreground/70 ring-sidebar-ring outline-hidden transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
+          "flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium text-sidebar-foreground/70 ring-sidebar-ring outline-hidden transition-[margin,opacity] duration-200 ease-[cubic-bezier(0.77,0,0.175,1)] group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
           className,
         ),
       },
@@ -645,12 +652,18 @@ const sidebarMenuButtonVariants = cva(
       variant: {
         default: "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
         outline:
-          "bg-background shadow-[0_0_0_1px_var(--sidebar-border)] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_var(--sidebar-accent)]",
+          "bg-background ring-1 ring-sidebar-border hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:ring-sidebar-accent",
       },
       size: {
         default: "h-8 text-sm",
         sm: "h-7 text-xs",
         lg: "h-12 text-sm group-data-[collapsible=icon]:p-0!",
+        /*
+         * Ours, beside shadcn's three: a page's own menu, where each row opens a page (Settings,
+         * Admin). One step taller than `default`, 36px, with its text and padding: a list read row
+         * by row. The app's main sidebar keeps `default`.
+         */
+        page: "h-9 text-sm",
       },
     },
     defaultVariants: {
@@ -728,7 +741,7 @@ function SidebarMenuAction({
     props: mergeProps<"button">(
       {
         className: cn(
-          "absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-sidebar-foreground ring-sidebar-ring outline-hidden transition-transform group-data-[collapsible=icon]:hidden peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 after:absolute after:-inset-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 md:after:hidden [&>svg]:size-4 [&>svg]:shrink-0",
+          "absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-sidebar-foreground ring-sidebar-ring outline-hidden transition-transform group-data-[collapsible=icon]:hidden peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=page]/menu-button:top-2 peer-data-[size=sm]/menu-button:top-1 after:absolute after:-inset-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 md:after:hidden [&>svg]:size-4 [&>svg]:shrink-0",
           showOnHover &&
             "group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 md:opacity-0",
           className,
@@ -753,7 +766,7 @@ function SidebarMenuBadge({
       data-slot="sidebar-menu-badge"
       data-sidebar="menu-badge"
       className={cn(
-        "pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-medium text-sidebar-foreground tabular-nums select-none group-data-[collapsible=icon]:hidden peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-active/menu-button:text-sidebar-accent-foreground",
+        "pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-medium text-sidebar-foreground tabular-nums select-none group-data-[collapsible=icon]:hidden peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=page]/menu-button:top-2 peer-data-[size=sm]/menu-button:top-1 peer-data-active/menu-button:text-sidebar-accent-foreground",
         className,
       )}
       {...props}
