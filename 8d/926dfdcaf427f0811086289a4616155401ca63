@@ -1,0 +1,40 @@
+agent-mastra/src/mastra/ipix/planner.test.ts
+  s_fb75f960787bba::t_31ec75b839331a 1-77
+  s_fb75f960787bba::t_9c1fc5d5a9a906 78-133
+agent-mastra/src/mastra/ipix/planner.ts
+  s_fb75f960787bba::t_f35807e91d0948 1-452
+  s_fb75f960787bba::t_7305e67be91938 453-457
+agent-mastra/src/mastra/index.ts
+  s_fb75f960787bba::t_99166bb4079764 345-352,357,396-399,401,414
+  s_fb75f960787bba::t_1eba42e17f9ca0 33
+agent-mastra/src/mastra/ipix/compose-shoot-plan.test.ts
+  s_fb75f960787bba::t_5e0d27600e0ac8 1-1105
+agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
+  s_fb75f960787bba::t_b2fa5bc0a9dd55 1-494
+agent-mastra/src/mastra/ipix/plan-schema.ts
+  s_fb75f960787bba::t_ce426ea0cc7aaf 1-355
+agent-mastra/src/mastra/ipix/planning-types.ts
+  s_fb75f960787bba::t_1d3f051203dcb7 1-96
+agent-mastra/src/mastra/ipix/planning.ts
+  s_fb75f960787bba::t_1e7d0ae9052748 1-761
+agent-mastra/src/mastra/ipix/product-ref.ts
+  s_fb75f960787bba::t_1f65f1e4ab5db8 1-43
+agent-mastra/src/mastra/ipix/shot-list-from-references.ts
+  s_fb75f960787bba::t_83595d7020d828 1-298
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8d926dfdcaf427f0811086289a4616155401ca63",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
