@@ -1,0 +1,19 @@
+examples/business-intelligence/eval/ipix-shoot.test.ts
+  s_fb75f960787bba::t_b7fe93ed12576d 1-207
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8f7ce2867e27b2d5b72092e818dec7aa242c9877",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
