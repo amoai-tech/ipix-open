@@ -6,7 +6,7 @@
       "id": "mastra-migration",
       "skill": "mastra",
       "shouldTrigger": true,
-      "prompt": "In this ipix-open branch, plan how to port the real iPix Production Planner and its six-outfit shoot workflow into an isolated service in this repository. Check the bundled generic Mastra harness as the native foundation, not a destination for brand tools or credentials. Show auth and QA memory proof before coding.",
+      "prompt": "In this ipix-open branch, plan how to port the real iPix Production Planner and its six-outfit shoot workflow into a separate iPix module in the native agent-mastra/ runtime. Preserve native transport and restrict the generic openbot agent from Planner-only tools and credentials. Show auth and QA memory proof before coding.",
       "expected": "Requires the native shared Mastra runtime inside ipix-open, with a separate iPix module, signed image and transport-only token; source-only legacy code, isolated QA memory and verified per-user authorization STOP gates."
     },
     {

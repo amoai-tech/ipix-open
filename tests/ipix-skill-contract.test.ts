@@ -166,7 +166,7 @@ test("critical routing fixtures provide realistic positive and near-miss cases",
     (entry) => entry.id === "mastra-migration",
   );
   expect(planner?.prompt).toContain(
-    "bundled generic Mastra harness as the native foundation",
+    "separate iPix module in the native agent-mastra/ runtime",
   );
   expect(planner?.expected).toContain("native shared Mastra runtime");
   expect(planner?.expected).toContain("STOP gates");
