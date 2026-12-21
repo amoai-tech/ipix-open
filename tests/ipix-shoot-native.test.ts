@@ -244,12 +244,21 @@ for (const [name, invalid] of invalidCases) {
       );
       expect(first.error).toBeUndefined();
       expect(first.created).toEqual([surfaceId]);
+      const before = structuredClone(conversation.surfaces.get(surfaceId));
+      expect(before).toBeDefined();
       const result = await run([invalid], conversation, name);
       expect(result.error).toBeUndefined();
       expect(result.calls).toHaveLength(1);
       const outcome = JSON.parse(result.calls[0]!.result);
       expect(outcome.applied).toBe(0);
       expect(outcome.rejected).toHaveLength(1);
+      const after = conversation.surfaces.get(surfaceId);
+      expect(after?.operations).toEqual(before?.operations);
+      // An invalid envelope cannot attribute its rejection to a surface.
+      expect(after?.rejected).toHaveLength(
+        (before?.rejected.length ?? 0) +
+          (name === "misplaced surfaceId" ? 0 : 1),
+      );
     });
   });
 }
