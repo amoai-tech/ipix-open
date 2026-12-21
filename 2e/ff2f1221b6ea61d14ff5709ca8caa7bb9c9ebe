@@ -1,0 +1,19 @@
+scripts/ipix-mastra-docker-smoke.sh
+  s_fb75f960787bba::t_48fff86b6366c5 13,24,52,61,66,69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2eff2f1221b6ea61d14ff5709ca8caa7bb9c9ebe",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
