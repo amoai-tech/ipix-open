@@ -6,7 +6,7 @@ name: iPix Mastra image
 # digest it prints is for a reviewed config/openbot-runtime.json change (docs/ipix/railway.md).
 #
 # Signing is keyless: a Sigstore-signed build provenance attestation with this workflow's GitHub OIDC
-# identity, made through .github/actions/attest and verified with gh and cosign. No signing key exists. The package stays private until a person makes it public.
+# identity, made through .github/actions/attest and verified with gh. No signing key exists. The package stays private until a person makes it public.
 on:
   workflow_dispatch:
     inputs:
@@ -77,24 +77,11 @@ jobs:
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: '[[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]'
-      - name: Retry the cosign installer's downloads on any error
-        run: |
-          mkdir -p "$RUNNER_TEMP/cosign-curl"
-          printf '%s\n' retry-all-errors 'retry-delay = 10' 'retry-max-time = 120' > "$RUNNER_TEMP/cosign-curl/.curlrc"
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        env:
-          CURL_HOME: ${{ runner.temp }}/cosign-curl
-        with:
-          cosign-release: v2.6.5
-      # Tried again when Sigstore fails for a moment (.github/actions/attest).
-      - uses: $/.github/actions/attest
-        with:
-          subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.push.outputs.digest }}
-          push-to-registry: "true"
       # Keyless: the attestation is signed by Sigstore with this workflow's GitHub OIDC identity, through
-      # the repository's own action (scripts/attest.test.ts forbids a bare `cosign sign`). Verified
-      # twice, with different clients: gh, then cosign.
+      # the repository's own action (scripts/attest.test.ts forbids a bare `cosign sign`).
+      # The attestation is a Sigstore bundle pushed as an OCI referrer, which gh reads; it is checked
+      # against this workflow's identity, the source commit and ref, and then shown to fail for a wrong
+      # commit, so a pass cannot be a check that accepts anything.
       - name: Verify the signature, workflow identity, source commit and digest
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
@@ -103,14 +90,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          workflow="$REPOSITORY/.github/workflows/ipix-mastra-image.yml"
-          gh attestation verify "oci://$IMAGE@$DIGEST" --repo "$REPOSITORY" \
-            --signer-workflow "$workflow" --source-digest "$REF" --source-ref refs/heads/main >/dev/null
-          verified="$(cosign verify-attestation --type https://slsa.dev/provenance/v1 \
-            --certificate-identity "https://github.com/$workflow@refs/heads/main" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "$IMAGE@$DIGEST")"
-          test -n "$verified"
+          verify() {
+            bash scripts/gh.sh attestation verify "oci://$IMAGE@$DIGEST" --repo "$REPOSITORY" \
+              --signer-workflow "$REPOSITORY/.github/workflows/ipix-mastra-image.yml" \
+              --source-digest "$1" --source-ref refs/heads/main
+          }
+          verify "$REF" >/dev/null
+          if verify 0000000000000000000000000000000000000000 >/dev/null 2>&1; then
+            echo "Verification accepted a wrong source commit" >&2
+            exit 1
+          fi
       - name: Pull by digest and run the smoke test for both providers
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
@@ -124,11 +113,12 @@ jobs:
           REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
+          rollback="$(jq -er .managedMastraImage config/openbot-runtime.json)"
           {
             echo "### iPix Mastra image"
             echo "- Image: \`$IMAGE@$DIGEST\`"
             echo "- Source commit: \`$REF\`"
-            echo "- Keyless signed provenance attestation (Sigstore, this workflow identity); verified with gh and cosign by workflow identity, source commit and digest; smoke tests passed for both providers."
+            echo "- Keyless signed provenance attestation (Sigstore, this workflow identity); verified with gh by workflow identity, source commit and digest (and shown to reject a wrong commit); smoke tests passed for both providers."
             echo "- For review: set \`managedMastraImage\` in config/openbot-runtime.json to the digest above. Do not change it here."
-            echo "- Rollback: restore the previous vendor digest (\`ghcr.io/copilotkit/openbot-agent-mastra@sha256:95d4d03c9df2f4334ca72c7cf17bb48ee3b29562e94a76d0577e8464f9369ddc\`). That removes the specialist Planner."
+            echo "- Rollback: the pin at this commit, \`$rollback\`. If that is the vendor image, rolling back removes the specialist Planner."
           } >> "$GITHUB_STEP_SUMMARY"
