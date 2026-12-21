@@ -1,0 +1,14 @@
+extension/tests/launcher.test.ts
+  h_d6ab5cbf015cfa 151-169,172-193
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de74cb9ae9f708530d2d0c6e8c6cced3e4a0b136",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
