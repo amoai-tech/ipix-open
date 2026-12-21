@@ -94,7 +94,12 @@ test("shared ownership contract explicitly distinguishes proposal and implementa
   expect(mastra).toContain("agent-mastra/src/mastra/index.ts");
   expect(mastra).toContain("packaged server's Copilot endpoint");
   expect(mastra).toContain("verify against the shipped interface");
-  expect(mastra).toContain("isolated iPix Planner service");
+  expect(mastra).toContain("canonical shared iPix Mastra runtime");
+  expect(mastra).toContain("temporary rollback");
+  const adr = read("docs/ipix/adr/001-migrate-ipix-into-openbot.md");
+  for (const gate of ["managedMastraImage", "immutable digest", "MANAGED_AGENT_TOKEN", "transport only", "Org A/B isolation", "STOP and keep Planner disabled"]) {
+    expect(adr).toContain(gate);
+  }
   expect(mastra).toContain("nonproduction Supabase");
   const copilot = read(".claude/skills/copilotkit/SKILL.md");
   expect(copilot).toContain("@copilotkit/react-core/v2");
@@ -154,10 +159,10 @@ test("critical routing fixtures provide realistic positive and near-miss cases",
     (entry) => entry.id === "mastra-migration",
   );
   expect(planner?.prompt).toContain(
-    "bundled generic Mastra harness as a reference",
+    "bundled generic Mastra harness as the native foundation",
   );
-  expect(planner?.expected).toContain("isolated iPix Planner service");
-  expect(planner?.expected).toContain("REFERENCE ONLY");
+  expect(planner?.expected).toContain("native shared Mastra runtime");
+  expect(planner?.expected).toContain("STOP gates");
   expect(bySkill.size).toBe(7);
   for (const flags of bySkill.values())
     expect([...flags].sort()).toEqual([false, true]);
