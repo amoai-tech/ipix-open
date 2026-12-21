@@ -26,7 +26,7 @@ New iPix planning documents use a stable two-digit prefix and a descriptive keba
 | 15 | [AI-native dashboards](15-dashboards.md) | Proposed — shared dashboard foundation and fourteen module plans; IPI-1509/1508; [PR #57](https://github.com/amoai-tech/ipix-open/pull/57), source snapshot 2026-12-16. |
 | 17 | [OpenBot v1.3.0 upgrade](17-openbot-v1.3.0-upgrade.md) | Release candidate — folder-by-folder reconciliation, held upstream workflows, evidence, blockers and rollback ([IPI-1548](https://linear.app/amo100/issue/IPI-1548)). |
 
-The owner accepted the dedicated Planner destination `services/ipix-planner/` on 2026-12-07 (IPI-1489). The ADR, engineering rules and Mastra skill record the same decision; implementation, independent review, identity, memory and tool isolation remain separate gates. Keep config/ipix/ canonical and upstream examples unchanged. OpenBot owns its operational database; Supabase owns business records and membership. No approved schema, customer-data transfer or hosted migration is implied by a merged plan.
+The 2026-12-21 owner correction supersedes the 2026-12-07 dedicated Planner destination: follow [ADR 001](adr/001-migrate-ipix-into-openbot.md) and [engineering rules](engineering-rules.md) for the gated native shared Mastra target. The old service is migration and rollback source only. Keep config/ipix/ canonical and upstream examples unchanged. OpenBot owns operational data; Supabase owns business records and membership. No implementation, customer-data transfer, runtime pin change or hosted migration is authorized by this plan.
 
 ## 2. Quick path by role
 
