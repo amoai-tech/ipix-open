@@ -613,7 +613,7 @@ export const ALLOWED: Allowed[] = [
   },
   {
     file: "scripts/ipix-mastra-docker-smoke.sh",
-    what: /^(\/health|\/api\/agents)$/,
+    what: /^(\/health|\/api\/agents|\/api\/agents\/production-planner\/stream)$/,
     rule: "third-party",
     why: "the disposable no-network Mastra container's native HTTP endpoints, never OpenBot's server",
   },
