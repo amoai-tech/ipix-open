@@ -1,0 +1,23 @@
+docs/ipix/upstream-patches/ipi-1556-approval-card-changed-value.md
+  s_fb75f960787bba::t_d5bd9009192529 1-12
+docs/ipix/upstream-patches/ipi-1556-approval-card-changed-value.patch
+  s_fb75f960787bba::t_e79de737da08ea 1-43
+docs/ipix/upstream-patches/ipi-1556-approval-card-changed-value.test.tsx.txt
+  s_fb75f960787bba::t_145768d304a6b5 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "768103e134f7ab6f7d6b6855c3eadc6552b28401",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
