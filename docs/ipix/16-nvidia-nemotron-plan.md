@@ -12,7 +12,9 @@
 
 ## Current execution checkpoint — December 21
 
-This checkpoint supersedes conflicting historical statements below. [IPI-1557](https://linear.app/amo100/issue/IPI-1557) is the first live gate: resolve historical HTTP 403/404 and verify exact catalogue identifiers before inference. Preserve OpenAI defaults. PR #48 owns optional configuration; PR #65 is the existing routing workstream, not a reason to build another gateway. Reuse native model passes in `agent-mastra/`. [IPI-1558](https://linear.app/amo100/issue/IPI-1558) requires two individually certified models, actual routing, streaming, Stop, refresh, renewal, mobile and tenant isolation. MDE SAN-1895 is reference only.
+This checkpoint supersedes conflicting historical statements below. [IPI-1557](https://linear.app/amo100/issue/IPI-1557) is the first live gate: resolve historical HTTP 403/404 and verify exact catalogue identifiers before inference. Preserve the OpenAI defaults (`provider: openai`, `default_model` in `config/ipix/model.yaml`); NVIDIA is added, not swapped in. PR #48 owns optional configuration; PR #65 is the existing routing workstream, not a reason to build another gateway. Reuse native model passes in `agent-mastra/`. [IPI-1558](https://linear.app/amo100/issue/IPI-1558) requires two individually certified models, actual routing, streaming, Stop, refresh, renewal, mobile and tenant isolation. MDE SAN-1895 is reference only.
+
+Superseded below, kept for history: the temperature fix in T2 step 1 and §11 step 1 (done in PR #62); PR #48 as fully "deferred" in §1 and §7 (it now owns optional configuration); and any live run in T0/T2 that starts before IPI-1557 passes.
 
 PR #62 at `4f47927d8` passed 11 focused tests (18 assertions), with three review threads resolved. Codacy failed and reviewer reapproval remains outstanding. The current inspected profile uses temperature 1 and top_p 0.95; temperature zero below is historical. No live inference was performed. Retain the shared 15-request / 300-second limit and separate authorization. The single live run certifies the code that the owner names when authorizing it. Per the flowchart, that is the private Mastra runtime unless the owner names the PR #62 QA script instead. Update the T2 recipe path to match before the run, and spend the budget on one target only.
 
@@ -64,7 +66,7 @@ Think of it like a new kitchen supplier. We have tasted the ingredients in the t
 
 ### Unnecessary complexity to avoid
 
-- PR #48 (personal NVIDIA keys, provider picker) — **deferred**. It is about chat for every Bot, not the Planner.
+- PR #48 (personal NVIDIA keys, provider picker) — **deferred** for provider switching; it owns optional configuration (see checkpoint). It is about chat for every Bot, not the Planner.
 - No new SDK by default: retain `@ai-sdk/openai` `.chat()` where scoped routing requires it. Evaluate the official compatible provider only for a demonstrated gap; no dependency change without evidence.
 - No new gateway, database, memory store or second Planner. The one private Mastra service per environment comes from ADR 001 (IPI-1542), not from this plan.
 - No self-hosted NIM. Hosted API parameters are not assumed to match NIM.
@@ -194,13 +196,13 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
 - **Files:** `services/ipix-planner/src/mastra/{nvidia-live.qa.ts,qa-nvidia.ts,qa-nvidia.test.ts}`.
 - **Reference:** [NVIDIA API reference](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference) (REFERENCE); OpenBot `agent-frameworks.md#errors-and-retries` @ `e0fd8e72` (REFERENCE).
 - **Do (ADAPT):**
-  1. Change the non-thinking profile to a positive temperature (for example 0.6) or omit it; add a unit test that rejects 0.
+  1. *(Done in PR #62 at `4f47927d8`; see checkpoint.)* Change the non-thinking profile to a positive temperature (for example 0.6) or omit it; add a unit test that rejects 0.
   2. Report deadline expiry as "Deadline exceeded" (thread at line 380) and surface the request-budget breach as its own label (thread at line 96).
   3. Read the actual Codacy findings and fix the valid ones.
   3a. Lower the script's request cap (`calls.length < 15` in `nvidia-live.qa.ts`) to the T2 share of 12.
   4. After T1 merges, retarget PR #62 to `main` and check the diff is still the three files.
 - **Don't:** use this relay in production, load a project `.env`, print the key or run it in CI.
-- **Live run (once, owner-authorized, synthetic data, ≤12 requests as the T2 share of the 15-request budget, within the shared 300 s deadline):**
+- **Live run (only after IPI-1557 passes; once, owner-authorized, synthetic data, ≤12 requests as the T2 share of the 15-request budget, within the shared 300 s deadline):**
   ```bash
   cd <authorized-ipi-1514-checkout> || exit 1   # operator verifies the authorized revision first
   # QA_DEADLINE was set once, before T0: QA_DEADLINE=$(( $(date +%s) + 300 ))
@@ -367,7 +369,7 @@ Order: deterministic tests → one bounded live NVIDIA run → authenticated sta
 
 ## 11. Recommended next action
 
-1. **Today:** T0 native registry/transport baseline and fix PR #62 — positive temperature, the two Autosana threads, valid Codacy findings (T2). Small, local, no live cost.
+1. **Today:** T0 native registry/transport baseline and fix PR #62 — the temperature fix is done (see checkpoint); remaining: the two Autosana threads, valid Codacy findings (T2). Small, local, no live cost.
 2. **In parallel:** let PR #61 finish browser CI and ask for approval of its exact head (T1).
 3. **Then:** one separately authorized shared-budget native/Planner NVIDIA certification on the fixed #62 head and record the result in IPI-1514.
 4. **Next PR:** model gateway + retry processor in the Planner's module in the shared `agent-mastra/` Mastra instance (T4, per the 2026-12-21 ADR correction), while identity (T5) continues in its own tasks.
