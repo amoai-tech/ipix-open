@@ -1,0 +1,21 @@
+agent-mastra/package.json
+  s_fb75f960787bba::t_6280362dae608f 9-10,16-17
+agent-mastra/bun.lock
+  s_fb75f960787bba::t_483f0f4efb9ccf 12,19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e219d6621dac8e42c41820b4e858e9a947b7c469",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
