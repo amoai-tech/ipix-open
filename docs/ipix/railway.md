@@ -21,3 +21,11 @@ Obtain explicit approval before using the existing `ipix-open-staging` service i
 ### Recovery gate
 
 Use Railway native volume backups (https://docs.railway.com/volumes/backups). Record the backup timestamp and retain matching encryption and authentication keys securely in the existing secret store. Restore only to a separate service; remove inherited production integrations and verify isolation before starting a compatible database-only runtime. Check migration history, database integrity and aggregate counts. Reuse `scripts/ipix-native-recovery.sh` for synthetic migration rehearsal; it does not certify a production snapshot. Never restore in place without separate authorization. Record recovery evidence and the potential loss of writes after the backup.
+
+### Native Mastra Bot connection (IPI-1552)
+
+In staging, open Bots, choose New Bot, Bring your own agent, then Mastra. Use the private Mastra base address and keep the Bot private. The Key field sends an Authorization header; its format is `Bearer <approved connection credential>`. The existing managed header remains supported. Never paste a Railway variable reference as the actual Key or expose credentials in screenshots, logs or PRs.
+
+**Security release gate:** The current implementation accepts the managed transport token as a Bearer credential, and that token is also used for model-route renewal. Before entering it in connected-Bot settings, obtain explicit security approval of the expanded credential scope, including storage, access and renewal privileges, or implement a separately scoped connection credential. Do not rotate existing tokens or enable trusted ingress as a workaround. Neither credential authorizes customer data access; the Planner identity gate remains mandatory. Keep customer access disabled until IPI-1504 isolation tests pass.
+
+Verify missing, malformed, invalid and conflicting headers are rejected, then verify native agent discovery and authenticated streaming using isolated staging data. Reference: https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md#mastra.

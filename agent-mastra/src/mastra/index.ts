@@ -399,7 +399,7 @@ function carriesTheServerToken(request: Request): boolean {
   return (
     (managed !== null || authorization !== null) &&
     (managed === null || matches(managed.trim())) &&
-    (authorization === null || (bearer !== undefined && matches(bearer)))
+    (authorization === null || (bearer !== undefined && matches(bearer.trim())))
   );
 }
 

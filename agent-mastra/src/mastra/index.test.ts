@@ -258,6 +258,8 @@ test("the bundled Mastra Bot declares and applies run guidance through its nativ
           "assert.equal(declaration.status, 200);",
           'const bearer = { authorization: "Bearer " + process.env.MANAGED_AGENT_TOKEN };',
           "assert.equal((await app.request(path, { headers: bearer })).status, 200);",
+          'assert.equal((await app.request(path, { headers: { authorization: "Bearer  " + process.env.MANAGED_AGENT_TOKEN } })).status, 401);',
+          'assert.equal((await app.request(path, { headers: { authorization: "Bearer " + process.env.MANAGED_AGENT_TOKEN + ",other" } })).status, 401);',
           'assert.equal((await app.request("/api/agents/openbot", { headers: bearer })).status, 200);',
           'assert.equal((await app.request(path, { headers: { authorization: "Bearer fake-managed-token" } })).status, 401);',
           'assert.equal((await app.request(path, { headers: { authorization: "Basic test-managed-token" } })).status, 401);',
