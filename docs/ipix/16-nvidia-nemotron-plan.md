@@ -121,7 +121,7 @@ Source: hosted [API reference](https://build.nvidia.com/nvidia/nemotron-3.5-ligh
 | Endpoint | `POST https://integrate.api.nvidia.com/v1/chat/completions` | QA: `ENDPOINT` in `nvidia-live.qa.ts`. Product: OpenBot shared provider, never the Planner | Verified (docs + QA runs) |
 | Auth | `Authorization: Bearer $NVIDIA_API_KEY` (`nvapi-` prefix) | QA: `NVIDIA_API_KEY` from 1Password, one process only. Product: OpenBot's Railway variable | Verified |
 | Model | `nvidia/nemotron-3.5-lightning-30b-a3b` | QA: `model` constant. Product: OpenBot model choice → `openbotModel.model` | Verified |
-| `temperature` | default 1, range (0, 1] | Recommended 1.0 with thinking; for tool calls try 0.6 (assumption, measure in §6 T3) | **Gap:** PR #62 sends 0 |
+| `temperature` | default 1, range (0, 1] | Recommended 1.0 with thinking; for tool calls try 0.6 (assumption, measure in §5 T3) | Was a gap (PR #62 sent 0); fixed in PR #62 at `4f47927d8` (temperature 1, top_p 0.95) |
 | `top_p` | default 0.95, range (0, 1] | Keep 0.95; NVIDIA advises not to change both | Verified docs |
 | `max_tokens` | default 16384, 1–32768 | 4096 non-thinking, 8192 thinking (PR #62) | Verified docs |
 | Thinking on/off | `chat_template_kwargs.enable_thinking` (true/false) | QA profile only for now | Verified docs; product path **NOT VERIFIED** (does the gateway pass it?) |
@@ -340,7 +340,7 @@ Order: deterministic tests → one bounded live NVIDIA run → authenticated sta
 | Planner tests with #61 + #62 | **PASS** | 64/64 this review |
 | PR #61 required CI | **PASS** | merged to `main` as `1c40ce29b` on Dec 21 |
 | PR #62 Codacy and review | **FAIL** | Codacy action required; 2 open threads |
-| QA profile parameters | **FAIL** | temperature 0 outside (0, 1] |
+| QA profile parameters | **DONE in PR #62 (LOCAL, code read); PR #62 not merged** | was FAIL on Dec 19 (temperature 0 outside (0, 1]); `4f47927d8` uses temperature 1 and top_p 0.95 |
 | NVIDIA hosted inference + streaming | **PASS** (earlier) | IPI-1514 live runs |
 | Live tool call + continuation | **PASS** (earlier), latest **FAIL** | IPI-1514 phases A–C; later phase C/D failures |
 | Stop during active model stream | **FAIL** (latest) | IPI-1514 phase D |
