@@ -382,10 +382,10 @@ const openbot = new Agent({
 
 /** Accept managed and documented connected-Bot credentials without bypassing the Planner gate. */
 function carriesTheServerToken(request: Request): boolean {
-  const expected = (process.env.MANAGED_AGENT_TOKEN ?? "").trim();
-  if (!expected) return false;
-  const matches = (offered: string): boolean => {
-    if (offered.length !== expected.length) return false;
+  const engine = (process.env.MANAGED_AGENT_TOKEN ?? "").trim();
+  const connected = (process.env.CONNECTED_BOT_TOKEN ?? "").trim();
+  const matches = (offered: string, expected: string): boolean => {
+    if (!expected || offered.length !== expected.length) return false;
     let difference = 0;
     for (let index = 0; index < offered.length; index += 1) {
       difference |= offered.charCodeAt(index) ^ expected.charCodeAt(index);
@@ -398,8 +398,11 @@ function carriesTheServerToken(request: Request): boolean {
   // If both credentials are supplied, both must be valid. Never ignore a conflicting header.
   return (
     (managed !== null || authorization !== null) &&
-    (managed === null || matches(managed.trim())) &&
-    (authorization === null || (bearer !== undefined && matches(bearer.trim())))
+    (managed === null || matches(managed.trim(), engine)) &&
+    (authorization === null ||
+      (bearer !== undefined &&
+        connected !== engine &&
+        matches(bearer.trim(), connected)))
   );
 }
 
