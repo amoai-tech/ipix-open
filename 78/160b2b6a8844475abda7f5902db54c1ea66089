@@ -1,0 +1,18 @@
+agent-mastra/src/mastra/index.test.ts
+  h_d6ab5cbf015cfa 261-262
+agent-mastra/src/mastra/index.ts
+  h_d6ab5cbf015cfa 402
+docs/ipix/railway.md
+  h_d6ab5cbf015cfa 24-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "78160b2b6a8844475abda7f5902db54c1ea66089",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
