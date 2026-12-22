@@ -380,17 +380,27 @@ const openbot = new Agent({
   maxRetries: 0,
 });
 
-/** The one header OpenBot's server sends, compared without leaking length through timing. */
+/** Accept managed and documented connected-Bot credentials without bypassing the Planner gate. */
 function carriesTheServerToken(request: Request): boolean {
   const expected = (process.env.MANAGED_AGENT_TOKEN ?? "").trim();
-  const offered = (request.headers.get("x-openbot-agent-token") ?? "").trim();
-  // Unset means unconfigured, not open.
-  if (!expected || offered.length !== expected.length) return false;
-  let difference = 0;
-  for (let index = 0; index < offered.length; index += 1) {
-    difference |= offered.charCodeAt(index) ^ expected.charCodeAt(index);
-  }
-  return difference === 0;
+  if (!expected) return false;
+  const matches = (offered: string): boolean => {
+    if (offered.length !== expected.length) return false;
+    let difference = 0;
+    for (let index = 0; index < offered.length; index += 1) {
+      difference |= offered.charCodeAt(index) ^ expected.charCodeAt(index);
+    }
+    return difference === 0;
+  };
+  const managed = request.headers.get("x-openbot-agent-token");
+  const authorization = request.headers.get("authorization");
+  const bearer = authorization?.match(/^Bearer ([^\s,]+)$/i)?.[1];
+  // If both credentials are supplied, both must be valid. Never ignore a conflicting header.
+  return (
+    (managed !== null || authorization !== null) &&
+    (managed === null || matches(managed.trim())) &&
+    (authorization === null || (bearer !== undefined && matches(bearer)))
+  );
 }
 
 // IPI-1552: the Production Planner shares this server. Customer runs stay refused until a trusted
