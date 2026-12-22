@@ -30,6 +30,7 @@ import {
 } from "../../../shared/model-providers";
 import { reasoningTagsFetch } from "../../../shared/reasoning-tags";
 import { signingFetch } from "./gemini-signatures";
+import { createProductionPlanner, plannerId } from "./ipix/planner";
 import { withPromptCache } from "./prompt-cache";
 import {
   routeAt,
@@ -341,15 +342,19 @@ function runPassFrom(
 // Built at start, so a provider this Bot cannot drive is refused before it serves anything.
 const deploymentModel = await buildModel();
 
+// A run that brought its own gateway token answers on a model that calls with it.
+const runModel = async ({
+  requestContext,
+}: OpenBotInstructionArgs): Promise<Awaited<ReturnType<typeof buildModel>>> => {
+  const pass = runPassFrom(requestContext);
+  return pass ? buildModel(pass) : deploymentModel;
+};
+
 const openbot = new Agent({
   id: "openbot",
   name: "openbot",
   instructions: buildOpenBotInstructions,
-  // A run that brought its own gateway token answers on a model that calls with it.
-  model: async ({ requestContext }) => {
-    const pass = runPassFrom(requestContext);
-    return pass ? buildModel(pass) : deploymentModel;
-  },
+  model: runModel,
   /*
    * Mastra keeps its own stability error processors alongside this one, except its stream retry,
    * which this one takes the place of (the same id).
@@ -388,8 +393,12 @@ function carriesTheServerToken(request: Request): boolean {
   return difference === 0;
 }
 
+// IPI-1552: the Production Planner shares this server. Customer runs stay refused until a trusted
+// identity authorizer replaces the default (IPI-1504).
+const planner = createProductionPlanner(runModel);
+
 export const mastra = new Mastra({
-  agents: { openbot },
+  agents: { openbot, [plannerId]: planner.agent },
   server: {
     port: port.port,
     host: "0.0.0.0",
@@ -402,6 +411,7 @@ export const mastra = new Mastra({
         }
         return next();
       },
+      planner.gate,
     ],
     apiRoutes: [
       registerApiRoute("/health", {
