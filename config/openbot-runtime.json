@@ -23,5 +23,9 @@
   "managedMastraCli": "1.38.0",
   "managedMastraBun": "1.4.5",
   "previousRuntimeVersion": "v1.2.25",
-  "releaseIdentityMode": "manifest"
+  "releaseIdentityMode": "manifest",
+  "ipixMastraImage": "ghcr.io/amoai-tech/ipix-mastra@sha256:19eab06a14834c6306155625265c9bc97cfdec7e961064ee260c8f1984936996",
+  "ipixMastraSourceCommit": "e91c1e7dd70218f4fd39b1c3ef1676994ebf92d8",
+  "ipixMastraCore": "1.89.0",
+  "ipixMastraCli": "1.43.0"
 }
