@@ -260,11 +260,11 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
 ### T6 — Staging certification (IPI-1542 / IPI-1497) — synthetic gate depends on T2, T4; authenticated acceptance depends on T5 (T7 for save)
 
 - **Independent synthetic gate:** use isolated fixtures, memory and nonproduction storage; verify transport/health without granting customer access. Never bypass the default-deny authorizer. Authenticated customer acceptance requires T5; full save journey requires T7.
-- **Do:** deploy the shared private Mastra service (from `agent-mastra/`, per ADR 001 and IPI-1542) only through the existing Railway GitHub flow with Wait for CI; admin turns on **Use this OpenBot's models** for the Planner Bot in staging (approval needed).
+- **Do:** deploy the shared private Mastra service (from `agent-mastra/`, per ADR 001 and IPI-1542) as an image, not a Git build. Run `.github/workflows/ipix-mastra-image.yml` by hand for a full merged SHA on `main` (added by PR #92). It builds, publishes and attests `ghcr.io/amoai-tech/ipix-mastra` and prints the digest. Then deploy that immutable digest only through a reviewed `config/openbot-runtime.json` pin change, following `docs/ipix/railway.md`. Registry access and any service source change need separate approval; admin turns on **Use this OpenBot's models** for the Planner Bot in staging (approval needed).
 - **Before T5 (synthetic gate):** run only the health and transport checks in **Check** below. The default-deny authorizer stays on, so browser runs would return 403 by design; do not run F1–F8 yet and do not add a bypass.
 - **After T5 (authenticated acceptance):** run §6 F1–F8 in the browser with the two QA accounts; F9 and F10 follow their own gates (T5 and T7).
-- **Check:** Railway deployment SHA equals merged SHA; `GET /health` 200; anonymous `/api/agents` 401; sanitized logs show model id, latency and status only.
-- **Rollback:** Railway rollback to the last good deployment; turn the admin switch off.
+- **Check:** the attestation verifies for the recorded source SHA, and the deployed registry digest equals the digest that the workflow printed. A Railway Git deployment SHA does not apply to an image-sourced service. If Railway does not show the digest, record that as a limitation; missing or mismatched digest evidence blocks certification; `GET /health` 200; anonymous `/api/agents` 401; sanitized logs show model id, latency and status only.
+- **Rollback:** a reviewed pin change back to the last good digest (or Railway rollback to the last good deployment); turn the admin switch off.
 
 ### T7 — Approval and save (IPI-1495 / IPI-1551) — depends on T5
 
