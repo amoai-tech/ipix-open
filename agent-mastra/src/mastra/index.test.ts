@@ -583,12 +583,12 @@ describe("OpenBot Mastra agent roster", () => {
     return JSON.parse(line ?? "{}").agents as string[];
   }
 
-  test("serves one agent by default, so OpenBot's New Bot form can connect", async () => {
-    expect(await roster(undefined)).toEqual(["openbot"]);
-    expect(await roster("")).toEqual(["openbot"]);
-    expect(await roster("false")).toEqual(["openbot"]);
-    expect(await roster("1")).toEqual(["openbot"]);
-  });
+  // One probe per value, so each test keeps its own 15 s and a slow runner fails one case, not four.
+  for (const value of [undefined, "", "false", "1"]) {
+    test(`serves one agent when IPIX_PLANNER_ENABLED is ${JSON.stringify(value)}, so OpenBot's New Bot form can connect`, async () => {
+      expect(await roster(value)).toEqual(["openbot"]);
+    });
+  }
 
   test("registers the Production Planner only when IPIX_PLANNER_ENABLED is true", async () => {
     expect(await roster("true")).toEqual(["openbot", "production-planner"]);

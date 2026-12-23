@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { createOpenAI } from "@ai-sdk/openai";
 import { Mastra } from "@mastra/core/mastra";
 import { createHonoServer } from "@mastra/deployer/server";
-import { mastra } from "../index";
 import {
   createProductionPlanner,
   PLANNER_PATH,
@@ -50,10 +49,6 @@ const call = async (
   );
   return { passed, status };
 };
-
-test("the Planner stays off the native Mastra server's roster until IPIX_PLANNER_ENABLED is true", () => {
-  expect(Object.keys(mastra.listAgents())).toEqual(["openbot"]);
-});
 
 test("by default a customer run is refused and never reaches the agent", async () => {
   const { gate } = createProductionPlanner("openai/gpt-4o-mini");

@@ -40,10 +40,18 @@ index 9819841c2..94901bfcb 100644
    "packageManager": "bun@1.4.5"
  }
 diff --git a/agent-mastra/src/mastra/index.ts b/agent-mastra/src/mastra/index.ts
-index e8ab775e6..c5cf68c8f 100644
+index cab9519..c8f824b 100644
 --- a/agent-mastra/src/mastra/index.ts
 +++ b/agent-mastra/src/mastra/index.ts
-@@ -30,6 +30,7 @@ import {
+@@ -12,6 +12,7 @@
+  * translation belongs on OpenBot's side, in one place, where every remote Bot is governed the same
+  * way — not in each harness.
+  */
++import "./provider-env";
+ import { Agent } from "@mastra/core/agent";
+ import { Mastra } from "@mastra/core/mastra";
+ import {
+@@ -29,6 +30,7 @@ import {
  } from "../../../shared/model-providers";
  import { reasoningTagsFetch } from "../../../shared/reasoning-tags";
  import { signingFetch } from "./gemini-signatures";
@@ -51,7 +59,7 @@ index e8ab775e6..c5cf68c8f 100644
  import { withPromptCache } from "./prompt-cache";
  import {
    routeAt,
-@@ -341,15 +342,19 @@ function runPassFrom(
+@@ -340,15 +342,19 @@ function runPassFrom(
  // Built at start, so a provider this Bot cannot drive is refused before it serves anything.
  const deploymentModel = await buildModel();
  
@@ -76,21 +84,62 @@ index e8ab775e6..c5cf68c8f 100644
    /*
     * Mastra keeps its own stability error processors alongside this one, except its stream retry,
     * which this one takes the place of (the same id).
-@@ -388,8 +393,12 @@ function carriesTheServerToken(request: Request): boolean {
-   return difference === 0;
+@@ -374,21 +380,43 @@ const openbot = new Agent({
+   maxRetries: 0,
+ });
+ 
+-/** The one header OpenBot's server sends, compared without leaking length through timing. */
++/** Accept managed and documented connected-Bot credentials without bypassing the Planner gate. */
+ function carriesTheServerToken(request: Request): boolean {
+-  const expected = (process.env.MANAGED_AGENT_TOKEN ?? "").trim();
+-  const offered = (request.headers.get("x-openbot-agent-token") ?? "").trim();
+-  // Unset means unconfigured, not open.
+-  if (!expected || offered.length !== expected.length) return false;
+-  let difference = 0;
+-  for (let index = 0; index < offered.length; index += 1) {
+-    difference |= offered.charCodeAt(index) ^ expected.charCodeAt(index);
+-  }
+-  return difference === 0;
++  const engine = (process.env.MANAGED_AGENT_TOKEN ?? "").trim();
++  const connected = (process.env.CONNECTED_BOT_TOKEN ?? "").trim();
++  const matches = (offered: string, expected: string): boolean => {
++    if (!expected || offered.length !== expected.length) return false;
++    let difference = 0;
++    for (let index = 0; index < offered.length; index += 1) {
++      difference |= offered.charCodeAt(index) ^ expected.charCodeAt(index);
++    }
++    return difference === 0;
++  };
++  const managed = request.headers.get("x-openbot-agent-token");
++  const authorization = request.headers.get("authorization");
++  const bearer = authorization?.match(/^Bearer ([^\s,]+)$/i)?.[1];
++  // If both credentials are supplied, both must be valid. Never ignore a conflicting header.
++  return (
++    (managed !== null || authorization !== null) &&
++    (managed === null || matches(managed.trim(), engine)) &&
++    (authorization === null ||
++      (bearer !== undefined &&
++        connected !== engine &&
++        matches(bearer.trim(), connected)))
++  );
  }
  
 +// IPI-1552: the Production Planner shares this server. Customer runs stay refused until a trusted
-+// identity authorizer replaces the default (IPI-1504).
++// identity authorizer replaces the default (IPI-1504). OpenBot's New Bot form connects to a Mastra
++// server that runs one agent, so the Planner is registered only when IPIX_PLANNER_ENABLED is "true".
 +const planner = createProductionPlanner(runModel);
++const plannerRegistered = process.env.IPIX_PLANNER_ENABLED?.trim() === "true";
 +
  export const mastra = new Mastra({
 -  agents: { openbot },
-+  agents: { openbot, [plannerId]: planner.agent },
++  agents: {
++    openbot,
++    ...(plannerRegistered ? { [plannerId]: planner.agent } : {}),
++  },
    server: {
      port: port.port,
      host: "0.0.0.0",
-@@ -402,6 +411,7 @@ export const mastra = new Mastra({
+@@ -401,6 +429,7 @@ export const mastra = new Mastra({
          }
          return next();
        },
