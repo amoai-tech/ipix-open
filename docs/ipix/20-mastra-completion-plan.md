@@ -1,6 +1,6 @@
 # iPix Mastra completion plan (what is missing, and in what order)
 
-Status: proposal for review. Evidence date 2026-12-23. Nothing here changes code, data, credentials or deployments.
+Status: proposal for review. Evidence snapshot 2026-12-22; historical runtime probes are not current release certification. Nothing here changes code, data, credentials or deployments.
 Builds on [18-mastra-master-plan.md](18-mastra-master-plan.md), [19-openbot-copilotkit-plan.md](19-openbot-copilotkit-plan.md) and
 [adr/001-migrate-ipix-into-openbot.md](adr/001-migrate-ipix-into-openbot.md). Where they disagree with this file, they win until reconciled.
 
@@ -18,7 +18,7 @@ the server's roster (`config/ipix/README.md`).
 | --- | --- |
 | One Mastra runtime, Core 1.89.0, CLI 1.43.0, Bun 1.4.5; AG-UI Mastra 2.1.1 (dev only) | `agent-mastra/package.json` |
 | No `@mastra/pg`, `@mastra/memory`, `@mastra/observability` dependency | same file |
-| Planner business modules are byte copies of the legacy ones; gate fails closed without a server grant | PR #91, `planner.test.ts` |
+| Planner reuses migrated business modules; gate fails closed without a server grant | PR #91, `planner.test.ts` |
 | Signed image built from main and smoke-tested for both providers | image workflow run 51140518728 |
 | Staging Mastra service runs that image; private-network checks pass: health 200, no or wrong token 401, agents `openbot` and `production-planner` | read-only probe 2026-12-22 |
 | `/openbot/capabilities` declares only `openbot.runGuidance`; the Planner declares none | same probe |
@@ -68,7 +68,7 @@ flowchart LR
   W -->|save once, idempotent| S
 ```
 
-Rules: one runtime per environment; conversations stay in OpenBot; only the approved revision reaches Supabase; totals and permission
+Rules: one runtime per environment; conversations stay in OpenBot; drafts may be persisted separately; only the approved revision becomes an approved business record; totals and permission
 checks are ordinary code, never the model; crawled web text is data, not instructions.
 
 ## 5. Phases (each ends with evidence; stop conditions stop the next phase)
@@ -80,7 +80,7 @@ A valid connection credential never authorizes customer data.
 1. Review PR #94; after merge, build, sign and verify a new image from main and redeploy staging to that digest (the running image predates it).
    Verify valid Bearer and managed credentials accepted, missing, wrong, cross-used and identical-token cases refused, over the private network.
 2. Register and test only the general `openbot` agent using the native Mastra connection and separate Bearer credential after step 1 passes. Verify private reachability, discovery, streaming and tool continuation with synthetic data; keep business tools disabled.
-3. Optional model route: add the `openbot.modelGateway` v1 declaration to the `openbot` agent only after checking it against the deployed OpenBot version,
+3. Model route (required for user-selectable model acceptance): add the `openbot.modelGateway` v1 declaration to the `openbot` agent only after checking it against the deployed OpenBot version,
    then have an admin enable "Use this OpenBot's models" for the Bot. Evidence: select Nemotron Lightning, then Super VL; runtime logs show the
    chosen model handled each request.
 4. Trusted identity (IPI-1504): resolve user and organization on the server from the signed run identity, never from browser-sent ids. Define,
@@ -105,7 +105,7 @@ or excess grants. Adapt only the configuration ideas from the legacy `pg-store.t
 ### Phase 4 (P1): Planner journey with approval
 Adapt the legacy `shoot-plan-review` workflow onto native suspend and resume plus OpenBot's approval card (PR #86, PR #89). Evidence:
 Maaji six-look plan at USD 5,000 (fixture total 4,590); revise to 3,500 (stays `needs_input`, over-ceiling message); approve saves the exact
-revision once, in one database transaction with a unique idempotency constraint and a server-validated approval receipt bound to the revision; reject saves nothing; a retried approval does not duplicate; refresh and restart keep state.
+revision once, in one database transaction with a unique idempotency constraint and a server-validated approval receipt bound to the revision; reject creates no approved record; a retried approval does not duplicate; refresh and restart keep state.
 
 Identity and permissions are checked again when a suspended workflow resumes. Retries are bounded, with timeouts, cancellation and visible error states.
 
@@ -154,6 +154,41 @@ image public to avoid registry credentials.
 | Release | `.github/workflows/ipix-mastra-image.yml`; REUSE | Verify signature, provenance, digest, staging health and rollback; no production deployment without separate approval |
 
 Reconcile these work items against live Linear before implementation. Pin upstream examples to the deployed version and inspect installed symbols before copying; the moving links below are research references, not compatibility proof.
+
+## 8a. Native capability and migration map
+
+All destination paths below are proposed unless already present. Keep existing modules in place; no empty scaffolding. Inspect the installed exports, lockfile and dependency closure before adding a package. The legacy links pin the inspected source; upstream documentation is a research reference until matched to the installed release.
+
+| Outcome | Source / symbol and reuse decision | Destination and acceptance |
+| --- | --- | --- |
+| Brand research | [Legacy tools](https://github.com/amoai-tech/ipixai/blob/13bf2af385ebbe68a78c652daf5cffa3db95df24/src/mastra/tools/brand-intelligence.ts), startBrandAnalysis and schemas — ADAPT; never expose approveDraft as model-authorized approval | ipix/tools/brand-intelligence.ts; bounded public crawl, validated sources and authorized draft |
+| Research workflow | [Legacy workflow](https://github.com/amoai-tech/ipixai/blob/13bf2af385ebbe68a78c652daf5cffa3db95df24/src/mastra/workflows/brand-intelligence.ts), validateBrand, startCrawl, waitForCrawl, extractProfile, saveDraftAndWait, commitOrReject — ADAPT | ipix/workflows/brand-intelligence.ts; replace Next.js and privileged clients, verify membership on start and resume |
+| Shoot approval | [Legacy review](https://github.com/amoai-tech/ipixai/blob/13bf2af385ebbe68a78c652daf5cffa3db95df24/src/mastra/workflows/shoot-plan-review.ts), stageRevision, awaitDecision — ADAPT | ipix/workflows/shoot-plan-review.ts only if native approval state is insufficient; exact revision receipt, replay and concurrent approval tests |
+| Trusted context | [Legacy workspace context](https://github.com/amoai-tech/ipixai/blob/13bf2af385ebbe68a78c652daf5cffa3db95df24/src/mastra/agents/active-workspace-context.ts), formatActiveWorkspaceContext — ADAPT presentation only | existing trusted identity boundary; never accept context text as authorization |
+| Runtime storage | [Legacy pg-store](https://github.com/amoai-tech/ipixai/blob/13bf2af385ebbe68a78c652daf5cffa3db95df24/src/mastra/pg-store.ts), createMastraStorage — MODEL only | conditional ipix/storage/postgres.ts; no legacy project, role or certificate; inspect initialization and migration privileges before connecting |
+| Brand Knowledge | existing config/ipix/agents.yaml knowledge role — REUSE first | add ipix/agents/brand-knowledge.ts only if existing role cannot deliver required tools; approved facts and tenant isolation |
+| Chief of Staff | existing general assistant and explicit workflow — REUSE first | conditional ipix/agents/chief-of-staff.ts; one brand-to-shoot journey without duplicate execution |
+| Memory and Stop | [Legacy thread persistence](https://github.com/amoai-tech/ipixai/blob/13bf2af385ebbe68a78c652daf5cffa3db95df24/src/mastra/thread-persistence.ts) — REFERENCE ONLY | prove native OpenBot refresh, cancellation and continuation before adding storage |
+| Quality | existing ipix/planner-eval.test.ts and index.test.ts — EXTEND | deterministic budget, tool continuation, auth, recovery; native traces before Sentry |
+
+### Native APIs and release checks
+
+- [Mastra registry](https://mastra.ai/reference/core/mastra-class), [workflows](https://mastra.ai/docs/workflows/overview) and [suspend/resume](https://mastra.ai/docs/workflows/suspend-and-resume): verify createWorkflow, createStep, registration, resume authorization and state persistence in installed versions. Do not treat a resume payload as an approval receipt.
+- [Storage](https://mastra.ai/docs/storage) and [composite storage](https://mastra.ai/reference/storage/composite): evaluate compatible PostgresStore and workflow-only storage. Separate migration and runtime privileges where supported; test initialization on disposable staging first. DATABASE_URL alone does not configure Mastra storage.
+- [AG-UI pinned integration](https://github.com/ag-ui-protocol/ag-ui/tree/96caee88f5e441d4901d626b5d199a3e9de7c667/integrations/mastra/typescript): inspect native guidance exports; replace rather than stack processors; prove role/tool guidance exactly once on continuation.
+- [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) and [API security](https://supabase.com/docs/guides/api/securing-your-api): inspect actual grants, RLS and RPCs read-only; prove membership and user-scoped access, including revoked membership on resume.
+- [Firecrawl](https://docs.firecrawl.dev/): validate redirects and resolved addresses, block private and metadata targets, bound retries and cost, preserve source provenance.
+- [Railway private networking](https://docs.railway.com/guides/private-networking) and [healthchecks](https://docs.railway.com/guides/healthchecks): production service exists but the read-only service inspection found no deployment, configured source or healthcheck. Keep inactive. Verify staging digest, private reachability, health, rollback, database target and credential scope first. Check production auto-deploy controls before merging runtime changes.
+
+### Delivery order and example
+
+1. Certify connection and identity; use synthetic data until isolation passes.
+2. Deliver the existing Planner with authorized products, exact-revision approval and readback. A six-look shoot costing USD 4,590 fits USD 5,000 but exceeds USD 3,500 by USD 1,090.
+3. Adapt brand research and approved profile retrieval. Research a brand, review sourced findings, then use its approved guidelines in a shoot.
+4. Coordinate the existing roles; add specialist agents only when a distinct tool or permission boundary justifies them.
+5. Add observability and evaluations incrementally with each slice, not only at release. Defer vector search and extra memory until a measured gap exists.
+
+Linear owns scope and dependencies. Reconcile IPI-1504, IPI-1492/1493, IPI-1494/1495, IPI-1552 and IPI-1548 before marking any work Ready; do not create duplicate tasks. No production changes are authorized by this plan.
 
 ## 9. References
 
