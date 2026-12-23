@@ -1,0 +1,19 @@
+docs/ipix/20-mastra-completion-plan.md
+  s_fb75f960787bba::t_fd7a95b9d70cdc 28-30,47,75-88,97-102,105,107,110-111,119-125,138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0ddb89b3e6e23b7339cdb664553d17894aefb969",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
