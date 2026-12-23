@@ -1,0 +1,25 @@
+scripts/ipix-mastra-docker-smoke.sh
+  s_fb75f960787bba::t_80238cf6618218 39
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.md
+  s_fb75f960787bba::t_577f0962513373 7
+  s_fb75f960787bba::t_cb5056bb66a15a 8
+  s_fb75f960787bba::t_01dac046e762fe 9
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.patch
+  s_fb75f960787bba::t_028c5aa53e5748 2,5-16,28-1075,1077,1080-1090,1099,1102-1103,1213-1236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb6c96657362f3442b14b5cfdfaf7faf85c17ee7",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
