@@ -1,0 +1,22 @@
+.claude/skills/mastra/SKILL.md
+  h_d6ab5cbf015cfa 101-103
+.claude/skills/mastra/references/migration-guide.md
+  h_d6ab5cbf015cfa 44-48,76-77
+.claude/skills/mastra/references/model-selection.md
+  h_d6ab5cbf015cfa 11
+.claude/skills/mastra/references/platform.md
+  h_d6ab5cbf015cfa 113
+.claude/skills/mastra/scripts/provider-registry.test.mjs
+  h_d6ab5cbf015cfa 243
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "93b0fb22725eeb78047cfaf711dcfac2795e9d7a",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
