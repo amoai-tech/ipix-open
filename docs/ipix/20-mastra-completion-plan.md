@@ -23,8 +23,8 @@ the server's roster (`config/ipix/README.md`).
 | Staging Mastra service runs that image; private-network checks pass: health 200, no or wrong token 401, agents `openbot` and `production-planner` | read-only probe 2026-12-22 |
 | `/openbot/capabilities` declares only `openbot.runGuidance`; the Planner declares none | same probe |
 | `config/ipix` keeps the Planner out of the active roster and says not to register it by hand until IPI-1492 and IPI-1493 prove identity, isolation and discovery | `config/ipix/README.md` |
-| Image package `ghcr.io/amoai-tech/ipix-mastra` is **public** (anonymous pull works) | anonymous manifest request returned 200 |
-| A production-environment Railway service `ipix-mastra` exists with no deployment, a different builder, and variables that include a database URL, Cloudinary, Composio and Firecrawl keys (names only inspected) | read-only service description |
+| Registry access requires owner review before the next release | read-only registry access audit; recheck current visibility and authorized pulls |
+| Production Mastra release configuration is not certified | read-only service audit; recheck source, health and credential scope before release |
 | PR #94 (open, clean) adds Bearer authentication for a connected Bot using a **separate** `CONNECTED_BOT_TOKEN`; `MANAGED_AGENT_TOKEN` stays on `x-openbot-agent-token`; each fails on the other's path | PR #94 diff |
 | The image deployed to staging predates PR #94, so it does not accept Bearer authentication | digest of image workflow run 51140518728 vs PR #94 |
 | OpenBot routes a connected Bot's models only if the Bot declares `custom["openbot.modelGateway"] = {version: 1}` **and** an admin turns on "Use this OpenBot's models" for the Bot | `docs/agent-frameworks.md` |
@@ -53,14 +53,16 @@ Legacy source: `ipixai` `src/mastra` (read-only reference; do not copy its runti
 ```mermaid
 flowchart LR
   U[Brand user] --> OB[OpenBot: chat, models, approvals, UI]
-  OB -->|signed run identity, managed token, private network| M[One Mastra runtime]
+  OB -->|Connected Bot: Authorization Bearer, separate token| M[One Mastra runtime]
+  OB -->|Managed runtime: x-openbot-agent-token| M
+  M --> I[Verify signed run identity and membership]
+  I --> T[Authorized business tools]
   M --> A1[openbot]
   M --> A2[production-planner]
   M -.later.-> A3[brand-knowledge]
   M -.later.-> A4[chief-of-staff]
-  M --> T[Authorized business tools]
   T --> S[(Supabase: RLS and grants)]
-  M --> W[Workflows: brand research, shoot-plan review]
+  I --> W[Workflows: brand research, shoot-plan review]
   W -->|suspend| OB
   OB -->|human approves exact revision| W
   W -->|save once, idempotent| S
@@ -77,16 +79,17 @@ Credentials are four different things and must never stand in for each other: `M
 A valid connection credential never authorizes customer data.
 1. Review PR #94; after merge, build, sign and verify a new image from main and redeploy staging to that digest (the running image predates it).
    Verify valid Bearer and managed credentials accepted, missing, wrong, cross-used and identical-token cases refused, over the private network.
-2. Model route: add the `openbot.modelGateway` v1 declaration to the `openbot` agent only after checking it against the deployed OpenBot version,
+2. Register and test only the general `openbot` agent using the native Mastra connection and separate Bearer credential after step 1 passes. Verify private reachability, discovery, streaming and tool continuation with synthetic data; keep business tools disabled.
+3. Optional model route: add the `openbot.modelGateway` v1 declaration to the `openbot` agent only after checking it against the deployed OpenBot version,
    then have an admin enable "Use this OpenBot's models" for the Bot. Evidence: select Nemotron Lightning, then Super VL; runtime logs show the
    chosen model handled each request.
-3. Trusted identity (IPI-1504): resolve user and organization on the server from the signed run identity, never from browser-sent ids. Define,
+4. Trusted identity (IPI-1504): resolve user and organization on the server from the signed run identity, never from browser-sent ids. Define,
    and get approved, how a verified OpenBot user becomes an authorized Supabase user (database role, membership check, least privilege). A
    publishable key does not identify a customer; a secret or service-role key bypasses RLS and is never used for customer reads.
-4. Tenant isolation (IPI-1492): two real organizations, both directions; expired identity, removed member and forged organization reference refused.
-5. Make the image package private and give Railway a pull credential, or switch the deploy to a private source build (owner action), and verify
+5. Tenant isolation (IPI-1492): two real organizations, both directions; expired identity, removed member and forged organization reference refused.
+6. Make the image package private and give Railway a pull credential (owner action); any alternative source build must satisfy the same signed-image policy and separate release approval. Verify
    the previous signed image can be redeployed (rollback test). Verify, without writing, which database each Railway service actually targets.
-- Register in OpenBot only the `openbot` agent until step 3 and 4 pass; do not register `production-planner` by hand (`config/ipix/README.md`).
+- Planner registration gate: IPI-1492 and IPI-1493 must prove per-user identity, tenant isolation and exact agent discovery before a reviewed code change registers the Planner. Never manually register it or reuse a pilot roster with real data. Verify and remove stale Planner grants through a separately approved cleanup before user access (see [tenant package rules](../../config/ipix/README.md)).
 - Stop: any failure keeps Planner and business tools disabled.
 
 ### Phase 2 (P1): business tools on Supabase
@@ -118,6 +121,8 @@ redact credentials and personal data from traces. Memory and knowledge retrieval
 
 ## 5a. Release thresholds (proposed, not yet met)
 
+Record the exact revision, model, test fixture, numerator, denominator and failures per scenario. Report skipped or blocked cases separately; never count them as passes. Require all mandatory security cases to execute and pass. Agree the sample size before certification; no runtime success rate is established by this document.
+
 100%: valid and invalid credential cases, cross-organization and expired-identity rejection, unauthorized approval rejection, duplicate prevention,
 budget arithmetic, exact approved revision persistence, restart recovery, model routing, critical security regressions. At least 98% valid
 structured output and streaming completion; at least 95% correct tool choice and brand-fact accuracy. Repeat across both NVIDIA models and
@@ -125,7 +130,7 @@ two organizations; one demonstration is not evidence.
 
 ## 6. Do not
 
-Add a second Mastra server or one service per agent; copy the whole legacy app; upgrade Mastra during these phases; use the managed agent token
+Add a second Mastra server or one service per agent; copy the whole legacy app; perform unrelated Mastra upgrades during these phases (review necessary security and compatibility updates through [the managed upgrade runbook](mastra-upgrades.md), with pinned dependencies, focused CI and separate release approval); use the managed agent token
 as user authorization; let the model compute totals; run migrations or point a store at a production database without review; make the
 image public to avoid registry credentials.
 
@@ -134,12 +139,23 @@ image public to avoid registry credentials.
 | Item | Needed from | Status |
 | --- | --- | --- |
 | Make image package private; Railway plan and pull credential | Owner | Open |
-| Production-environment `ipix-mastra` service (undeployed, holds production-grade variable names): keep, or remove | Owner | Open; not touched |
+| Production Mastra configuration and release readiness: review before activation; any removal requires separate approval | Owner | Open; not touched |
 | PR #94 review and merge, then a new signed image and staging redeploy | Owner | Open |
 | Sign in to staging and add the Mastra Bot (`openbot` agent only) | Owner | Open |
 | Identity design approval (IPI-1504) | Owner | Open |
 
-## 8. References
+## 8. Implementation handoff
+
+| Outcome | Destination / reuse | PASS evidence and stop condition |
+| --- | --- | --- |
+| Secure connection | `agent-mastra/src/mastra/index.ts`, PR #94; ADAPT native connection contract | Exact signed image, separate credential matrix and private Bot connection; stop on any unauthorized success |
+| Identity and discovery | `agent-mastra/src/mastra/ipix/planner.ts`, `config/ipix/agents.yaml`; ADAPT existing gate, IPI-1504/1492/1493 | Two-organization isolation and reviewed exact discovery; stop before registration on failure |
+| Business tools and approval | Existing Planner modules, schema plan and native approval contract; ADAPT, IPI-1494/1495 | Authorized reads, exact approved revision saved once; stop on RLS or receipt failure |
+| Release | `.github/workflows/ipix-mastra-image.yml`; REUSE | Verify signature, provenance, digest, staging health and rollback; no production deployment without separate approval |
+
+Reconcile these work items against live Linear before implementation. Pin upstream examples to the deployed version and inspect installed symbols before copying; the moving links below are research references, not compatibility proof.
+
+## 9. References
 
 - Mastra: [docs](https://mastra.ai/docs), [workflows](https://mastra.ai/docs/workflows/overview), [suspend and resume](https://mastra.ai/docs/workflows/suspend-and-resume), [storage](https://mastra.ai/docs/storage), [memory](https://mastra.ai/docs/memory/overview), [evals](https://mastra.ai/docs/evals/overview), [observability](https://mastra.ai/docs/observability/overview), [repository](https://github.com/mastra-ai/mastra)
 - OpenBot: [agent frameworks](https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md), [agent-mastra](https://github.com/CopilotKit/OpenBot/tree/main/agent-mastra), [business-intelligence example](https://github.com/CopilotKit/OpenBot/tree/main/examples/business-intelligence)
