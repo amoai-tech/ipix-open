@@ -553,6 +553,48 @@ describe("OpenBot Mastra provider configuration", () => {
   });
 });
 
+describe("OpenBot Mastra agent roster", () => {
+  async function roster(planner: string | undefined) {
+    const env: Record<string, string> = {
+      PATH: process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin",
+      MASTRA_TELEMETRY_DISABLED: "true",
+      DO_NOT_TRACK: "1",
+      NODE_ENV: "test",
+    };
+    if (planner !== undefined) env.IPIX_PLANNER_ENABLED = planner;
+    const { stdout, exitCode, stderr } = await runProbe(
+      [
+        Bun.argv[0],
+        "--no-env-file",
+        "-e",
+        [
+          'const { mastra } = await import("./agent-mastra/src/mastra/index.ts");',
+          "console.log(JSON.stringify({ agents: Object.keys(mastra.listAgents()).sort() }));",
+        ].join("\n"),
+      ],
+      env,
+    );
+    expect(exitCode, stderr).toBe(0);
+    const line = stdout
+      .trim()
+      .split("\n")
+      .reverse()
+      .find((l: string) => l.startsWith("{"));
+    return JSON.parse(line ?? "{}").agents as string[];
+  }
+
+  // One probe per value, so each test keeps its own 15 s and a slow runner fails one case, not four.
+  for (const value of [undefined, "", "false", "1"]) {
+    test(`serves one agent when IPIX_PLANNER_ENABLED is ${JSON.stringify(value)}, so OpenBot's New Bot form can connect`, async () => {
+      expect(await roster(value)).toEqual(["openbot"]);
+    });
+  }
+
+  test("registers the Production Planner only when IPIX_PLANNER_ENABLED is true", async () => {
+    expect(await roster("true")).toEqual(["openbot", "production-planner"]);
+  });
+});
+
 describe("OpenBot Mastra listen port configuration", () => {
   const validPortCases: PortCase[] = [
     { name: "absent", expected: 4213 },

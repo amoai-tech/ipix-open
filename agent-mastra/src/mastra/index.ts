@@ -407,11 +407,16 @@ function carriesTheServerToken(request: Request): boolean {
 }
 
 // IPI-1552: the Production Planner shares this server. Customer runs stay refused until a trusted
-// identity authorizer replaces the default (IPI-1504).
+// identity authorizer replaces the default (IPI-1504). OpenBot's New Bot form connects to a Mastra
+// server that runs one agent, so the Planner is registered only when IPIX_PLANNER_ENABLED is "true".
 const planner = createProductionPlanner(runModel);
+const plannerRegistered = process.env.IPIX_PLANNER_ENABLED?.trim() === "true";
 
 export const mastra = new Mastra({
-  agents: { openbot, [plannerId]: planner.agent },
+  agents: {
+    openbot,
+    ...(plannerRegistered ? { [plannerId]: planner.agent } : {}),
+  },
   server: {
     port: port.port,
     host: "0.0.0.0",
