@@ -32,6 +32,7 @@ import { reasoningTagsFetch } from "../../../shared/reasoning-tags";
 import { signingFetch } from "./gemini-signatures";
 import { createProductionPlanner, plannerId } from "./ipix/planner";
 import { withPromptCache } from "./prompt-cache";
+import { requestOptionsFromEnv, withRequestOptions } from "./request-options";
 import {
   routeAt,
   withStatelessReasoning,
@@ -133,8 +134,11 @@ async function buildModel(runPass?: RunPass) {
     // innermost, so a call sent again after a renewal is the signed one.
     ...(compatible && !responsesApi
       ? {
-          fetch: withDefaultToolCallIndexes(
-            reasoningTagsFetch(signingFetch(passing)),
+          fetch: withRequestOptions(
+            requestOptionsFromEnv(),
+            withDefaultToolCallIndexes(
+              reasoningTagsFetch(signingFetch(passing)),
+            ),
           ),
         }
       : passing
