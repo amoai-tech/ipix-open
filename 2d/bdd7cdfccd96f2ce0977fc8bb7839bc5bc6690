@@ -1,0 +1,46 @@
+.claude/skills/mastra/LICENSE
+  h_d6ab5cbf015cfa 1-15
+.claude/skills/mastra/SKILL.md
+  h_d6ab5cbf015cfa 3-8,11,13,15,17,19-22,24,26,28,30,32,34-199
+.claude/skills/mastra/references/common-errors.md
+  h_d6ab5cbf015cfa 1-557
+.claude/skills/mastra/references/core-concepts.md
+  h_d6ab5cbf015cfa 1-21
+.claude/skills/mastra/references/create-mastra.md
+  h_d6ab5cbf015cfa 1-233
+.claude/skills/mastra/references/embedded-docs.md
+  h_d6ab5cbf015cfa 1-103
+.claude/skills/mastra/references/feedback.md
+  h_d6ab5cbf015cfa 1-71
+.claude/skills/mastra/references/gateway.md
+  h_d6ab5cbf015cfa 1-66
+.claude/skills/mastra/references/ipix-planner-guide.md
+  h_d6ab5cbf015cfa 1-28
+.claude/skills/mastra/references/mastra-api.md
+  h_d6ab5cbf015cfa 1-291
+.claude/skills/mastra/references/migration-guide.md
+  h_d6ab5cbf015cfa 1-185
+.claude/skills/mastra/references/model-selection.md
+  h_d6ab5cbf015cfa 1-41
+.claude/skills/mastra/references/platform.md
+  h_d6ab5cbf015cfa 1-164
+.claude/skills/mastra/references/remote-docs.md
+  h_d6ab5cbf015cfa 1-193
+.claude/skills/mastra/references/trace-query.md
+  h_d6ab5cbf015cfa 1-173
+.claude/skills/mastra/scripts/provider-registry.mjs
+  h_d6ab5cbf015cfa 1-297
+.claude/skills/mastra/scripts/provider-registry.test.mjs
+  h_d6ab5cbf015cfa 1-205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2dbdd7cdfccd96f2ce0977fc8bb7839bc5bc6690",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
