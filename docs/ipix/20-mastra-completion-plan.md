@@ -25,7 +25,9 @@ the server's roster (`config/ipix/README.md`).
 | `config/ipix` keeps the Planner out of the active roster and says not to register it by hand until IPI-1492 and IPI-1493 prove identity, isolation and discovery | `config/ipix/README.md` |
 | Image package `ghcr.io/amoai-tech/ipix-mastra` is **public** (anonymous pull works) | anonymous manifest request returned 200 |
 | A production-environment Railway service `ipix-mastra` exists with no deployment, a different builder, and variables that include a database URL, Cloudinary, Composio and Firecrawl keys (names only inspected) | read-only service description |
-| PR #94 (open) connects OpenBot to Mastra with the existing token | GitHub |
+| PR #94 (open, clean) adds Bearer authentication for a connected Bot using a **separate** `CONNECTED_BOT_TOKEN`; `MANAGED_AGENT_TOKEN` stays on `x-openbot-agent-token`; each fails on the other's path | PR #94 diff |
+| The image deployed to staging predates PR #94, so it does not accept Bearer authentication | digest of image workflow run 51140518728 vs PR #94 |
+| OpenBot routes a connected Bot's models only if the Bot declares `custom["openbot.modelGateway"] = {version: 1}` **and** an admin turns on "Use this OpenBot's models" for the Bot | `docs/agent-frameworks.md` |
 
 Not verified: PR #94's deployed behaviour, Supabase schema and RLS for these tools, any authenticated run, Linear task reconciliation.
 
@@ -42,7 +44,7 @@ Legacy source: `ipixai` `src/mastra` (read-only reference; do not copy its runti
 | Workspace context, workflow identity | yes | different architecture | Adapt onto verified OpenBot identity only |
 | Thread persistence, run control | yes | OpenBot owns conversations and Stop | Reuse OpenBot; do not port |
 | Postgres store (`pg-store.ts`) | yes | missing | Evaluate (only if workflows must survive restart) |
-| Server authentication | yes | token on every route but `/health` | Keep new; PR #94 for the Bot connection |
+| Server authentication | yes | token on every route but `/health` | Keep new; PR #94 adds the connected-Bot credential |
 | Sentry | yes | missing | Evaluate after native tracing |
 | Planner evals | no | yes | Expand |
 
@@ -70,13 +72,20 @@ checks are ordinary code, never the model; crawled web text is data, not instruc
 ## 5. Phases (each ends with evidence; stop conditions stop the next phase)
 
 ### Phase 1 (P0): secure foundation
-1. Merge or supersede PR #94 after review; verify valid token accepted, missing or wrong token refused, from OpenBot over the private network.
-2. Decide the model route: confirm what the OpenBot server needs from a Mastra Bot to route model selection (the server source is not in this
-   repository; read [agent-frameworks.md](https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md) and the pinned release
-   notes first). Add nothing until the requirement is confirmed.
-3. Trusted identity (IPI-1504): resolve user and organization on the server from the signed run identity, never from browser-sent ids.
-4. Tenant isolation (IPI-1492): two real organizations, both directions, expired and removed members refused.
-5. Make the image package private and give Railway a pull credential, or switch the deploy to a private source build. Owner action.
+Credentials are four different things and must never stand in for each other: `MANAGED_AGENT_TOKEN` (managed runtime), `CONNECTED_BOT_TOKEN`
+(connected Bot, Bearer), the signed run identity (who the user and organization are), and Supabase user authorization (what data they may touch).
+A valid connection credential never authorizes customer data.
+1. Review PR #94; after merge, build, sign and verify a new image from main and redeploy staging to that digest (the running image predates it).
+   Verify valid Bearer and managed credentials accepted, missing, wrong, cross-used and identical-token cases refused, over the private network.
+2. Model route: add the `openbot.modelGateway` v1 declaration to the `openbot` agent only after checking it against the deployed OpenBot version,
+   then have an admin enable "Use this OpenBot's models" for the Bot. Evidence: select Nemotron Lightning, then Super VL; runtime logs show the
+   chosen model handled each request.
+3. Trusted identity (IPI-1504): resolve user and organization on the server from the signed run identity, never from browser-sent ids. Define,
+   and get approved, how a verified OpenBot user becomes an authorized Supabase user (database role, membership check, least privilege). A
+   publishable key does not identify a customer; a secret or service-role key bypasses RLS and is never used for customer reads.
+4. Tenant isolation (IPI-1492): two real organizations, both directions; expired identity, removed member and forged organization reference refused.
+5. Make the image package private and give Railway a pull credential, or switch the deploy to a private source build (owner action), and verify
+   the previous signed image can be redeployed (rollback test). Verify, without writing, which database each Railway service actually targets.
 - Register in OpenBot only the `openbot` agent until step 3 and 4 pass; do not register `production-planner` by hand (`config/ipix/README.md`).
 - Stop: any failure keeps Planner and business tools disabled.
 
@@ -85,24 +94,34 @@ Structured tools first: brand profile, products, guidelines. User-scoped credent
 [supa/03-Supabase-business-schema-plan.md](supa/03-Supabase-business-schema-plan.md) and the `ipix-supabase` rules. Evidence: a user reads their
 own brand; the same call for another organization is refused.
 
-### Phase 3 (P1): Planner journey with approval
-Adapt the legacy `shoot-plan-review` workflow onto native suspend and resume plus OpenBot's approval card (PR #86, PR #89). Evidence:
-Maaji six-look plan at USD 5,000 (fixture total 4,590); revise to 3,500 (stays `needs_input`, over-ceiling message); approve saves the exact
-revision once; reject saves nothing; a retried approval does not duplicate; refresh and restart keep state.
-
-### Phase 4 (P1): durable workflow state (only if Phase 3 needs it)
-Evaluate `@mastra/pg` `PostgresStore` on an isolated staging database and dedicated schema. Pin versions compatible with Core 1.89.0 and check the
+### Phase 3 (P1): durable approval state, verified before the approval workflow
+First check whether OpenBot already keeps enough approval state; if not, evaluate `@mastra/pg` `PostgresStore` on an isolated staging database and dedicated schema. Pin versions compatible with Core 1.89.0 and check the
 installed types before use. Evidence: suspend, restart Mastra, resume the same authorized run. Stop on wrong database, unexpected schema changes
 or excess grants. Adapt only the configuration ideas from the legacy `pg-store.ts`.
 
+### Phase 4 (P1): Planner journey with approval
+Adapt the legacy `shoot-plan-review` workflow onto native suspend and resume plus OpenBot's approval card (PR #86, PR #89). Evidence:
+Maaji six-look plan at USD 5,000 (fixture total 4,590); revise to 3,500 (stays `needs_input`, over-ceiling message); approve saves the exact
+revision once, in one database transaction with a unique idempotency constraint and a server-validated approval receipt bound to the revision; reject saves nothing; a retried approval does not duplicate; refresh and restart keep state.
+
+Identity and permissions are checked again when a suspended workflow resumes. Retries are bounded, with timeouts, cancellation and visible error states.
+
 ### Phase 5 (P1): Brand Intelligence, Brand Knowledge, Chief of Staff
-Adapt the legacy research tools and workflow (Firecrawl, structured profile, sources kept, human review before save). Then register
+Adapt the legacy research tools and workflow (Firecrawl, structured profile, sources kept, human review before save). Fetches are restricted
+to the brand's own public http(s) URLs (block private and metadata addresses: SSRF), with size and time limits; page text is untrusted data. Then register
 `brand-knowledge` and `chief-of-staff` in the same runtime; start with an explicit workflow (brand context, then Planner), and evaluate native
 delegation only afterwards.
 
 ### Phase 6 (P1/P2): quality
 Evals for budget, brand facts, tool choice, security (Brand A cannot read Brand B), approval and recovery; native tracing before Sentry;
 redact credentials and personal data from traces. Memory and knowledge retrieval only when OpenBot's own context is shown to be insufficient.
+
+## 5a. Release thresholds (proposed, not yet met)
+
+100%: valid and invalid credential cases, cross-organization and expired-identity rejection, unauthorized approval rejection, duplicate prevention,
+budget arithmetic, exact approved revision persistence, restart recovery, model routing, critical security regressions. At least 98% valid
+structured output and streaming completion; at least 95% correct tool choice and brand-fact accuracy. Repeat across both NVIDIA models and
+two organizations; one demonstration is not evidence.
 
 ## 6. Do not
 
@@ -116,7 +135,7 @@ image public to avoid registry credentials.
 | --- | --- | --- |
 | Make image package private; Railway plan and pull credential | Owner | Open |
 | Production-environment `ipix-mastra` service (undeployed, holds production-grade variable names): keep, or remove | Owner | Open; not touched |
-| PR #94 review and merge | Owner | Open |
+| PR #94 review and merge, then a new signed image and staging redeploy | Owner | Open |
 | Sign in to staging and add the Mastra Bot (`openbot` agent only) | Owner | Open |
 | Identity design approval (IPI-1504) | Owner | Open |
 
