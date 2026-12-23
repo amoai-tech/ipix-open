@@ -98,7 +98,9 @@ Use [`references/core-concepts.md`](references/core-concepts.md) when choosing b
 
 Studio is the interactive UI for building, testing, and managing agents, workflows, and tools. Use it to show a human user agents, traces, and other state visually. To inspect state yourself, use the `mastra api` CLI instead.
 
-Inside a Mastra project, run:
+For iPix, the native `agent-mastra` package has no `dev` script and is not a Studio scaffold. Use the existing authenticated OpenBot staging channel for runtime acceptance and the Bun validation commands in [migration guide](references/migration-guide.md). The following Studio command applies only to generic scaffolded projects with a dev script.
+
+Inside such a Mastra project, run:
 
 ```bash
 npm run dev

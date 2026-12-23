@@ -110,7 +110,7 @@ Projects created before workspaces were on by default may have `workspacesEnable
 | Headless, token in env | Export `MASTRA_API_TOKEN`, `MASTRA_ORG_ID`, `MASTRA_PROJECT_ID`, then `mastra deploy --yes` |
 | Directory already linked | `mastra deploy --yes` (reads `.mastra-project.json`) |
 
-`--project <value>` deploys into an existing project whose ID, slug, or name matches, replacing whatever is running there; it creates a project only when nothing matches. When the directory is not linked yet, check for an existing project with that name first (`GET /v1/projects` with a token; otherwise ask the user). If one exists and you did not create it in this session, ask the user whether to deploy into it or pick a different name.
+In the installed Mastra CLI 1.43.0, `MASTRA_PROJECT_ID` takes precedence over `--project`, which takes precedence over linked configuration. Before any separately approved deployment, verify the effective organization, project ID and environment against the approved target; stop on a mismatch. Without the environment override, `--project <value>` deploys into an existing project whose ID, slug, or name matches, replacing whatever is running there; it creates a project only when nothing matches. When the directory is not linked yet, check for an existing project with that name first (`GET /v1/projects` with a token; otherwise ask the user). If one exists and you did not create it in this session, ask the user whether to deploy into it or pick a different name.
 
 In headless mode the project must already exist and `MASTRA_PROJECT_ID` must be its ID. For a new app, create it first with `POST /v1/studio/projects`, read `project.id`, and export it. Headless mode auto-accepts prompts.
 

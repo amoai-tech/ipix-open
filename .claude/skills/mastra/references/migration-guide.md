@@ -41,7 +41,11 @@ If packages aren't updated yet, check what APIs will look like: `https://mastra.
 
 See [`remote-docs.md`](remote-docs.md) for detailed lookup instructions.
 
-## Quick migration workflow
+## iPix migration workflow
+
+For the existing `agent-mastra/` application, use Bun 1.4.5, not npm. After approval of exact compatible package versions, update the manifest and regenerate `agent-mastra/bun.lock` with `bun install` from `agent-mastra/`; review both files and verify `bun install --frozen-lockfile`. Run `bun test src/mastra/index.test.ts src/mastra/ipix/planner.test.ts` from that directory with isolated test configuration. The native harness is not a Studio scaffold; use the existing OpenBot staging channel for runtime acceptance. Do not start Studio against production credentials.
+
+## Quick migration workflow (generic npm projects only)
 
 ```bash
 # 1. Check current version
@@ -68,6 +72,8 @@ cat node_modules/@mastra/core/dist/docs/assets/SOURCE_MAP.json
 npm test
 npm run dev
 ```
+
+The generic npm commands above and below do not apply to iPix.
 
 ## Common migration patterns
 

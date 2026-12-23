@@ -240,7 +240,7 @@ for (const status of [401, 403, 500]) {
   test(`Gateway HTTP ${status} exits 1`, t => {
     const r = gateway(t, {status});
     assert.equal(r.status, 1);
-    assert.match(r.stderr, new RegExp(`HTTP ${status}`));
+    assert.ok(r.stderr.includes(`HTTP ${status}`));
     assert.equal(r.stderr.includes('Check MASTRA_GATEWAY_API_KEY'), status !== 500);
   });
 }

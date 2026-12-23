@@ -8,7 +8,7 @@ Always use `"provider/model-name"` when defining models with Mastra's model rout
 
 ## Verify provider keys and model names
 
-Keep the selected application as the working directory. From the repository root, the script is `.claude/skills/mastra/scripts/provider-registry.mjs`; for iPix use the application-specific commands below. For another application, pass the absolute script path without changing its working directory.
+Start the example below from the repository root, then enter `agent-mastra` and keep that application as the working directory. The script is located at `.claude/skills/mastra/scripts/provider-registry.mjs` relative to the repository root. If already in `agent-mastra`, skip the `cd` command. For another application, run from its directory and pass the absolute script path.
 
 ```bash
 cd agent-mastra
