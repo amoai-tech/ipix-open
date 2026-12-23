@@ -51,11 +51,8 @@ const call = async (
   return { passed, status };
 };
 
-test("the Planner is registered on the native Mastra server beside the openbot agent", () => {
-  expect(Object.keys(mastra.listAgents()).sort()).toEqual([
-    "openbot",
-    "production-planner",
-  ]);
+test("the Planner stays off the native Mastra server's roster until IPIX_PLANNER_ENABLED is true", () => {
+  expect(Object.keys(mastra.listAgents())).toEqual(["openbot"]);
 });
 
 test("by default a customer run is refused and never reaches the agent", async () => {

@@ -10,7 +10,7 @@ expected="$(jq -er '.dependencies["@mastra/core"]' agent-mastra/package.json)"
 cli="$(jq -er '.dependencies.mastra' agent-mastra/package.json)"
 # The vendor runtime is a separate immutable artifact; never relax local harness version checks.
 # The local harness image is agent-mastra/Dockerfile: its pinned Bun (1.4.5 since OpenBot v1.3.0).
-agents="openbot,production-planner" # this tree's harness image; the vendor image serves openbot alone
+agents="openbot" # the roster by default: the Planner is registered only when IPIX_PLANNER_ENABLED=true (IPI-1552)
 expected_bun="$(sed -nE 's#^FROM oven/bun[:]([0-9.]+)-alpine@sha256:[0-9a-f]{64}$#\1#p' agent-mastra/Dockerfile)"
 [[ "$expected_bun" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 case "${2:-}" in
@@ -33,7 +33,10 @@ for provider in openai anthropic; do
   else
     model=(-e BOT_PROVIDER=anthropic -e BOT_MODEL=claude-sonnet-5-5 -e OPENAI_BASE_URL= -e ANTHROPIC_BASE_URL=http://127.0.0.1:9 -e ANTHROPIC_API_KEY=fixture-only)
   fi
-  docker run -d --pull=never --name "$name" "${common[@]}" "${model[@]}" "$image" >/dev/null
+  # One provider also proves the switched-on roster, so the Planner's refusal without a grant stays covered.
+  run_agents="$agents"; planner=()
+  if [[ "$provider" = anthropic && -z "${2:-}" ]]; then run_agents="openbot,production-planner"; planner=(-e IPIX_PLANNER_ENABLED=true); fi
+  docker run -d --pull=never --name "$name" "${common[@]}" "${model[@]}" "${planner[@]}" "$image" >/dev/null
   ready=false
   for _ in $(seq 1 30); do
     if [[ "$(docker inspect -f '{{.State.Running}}' "$name")" = false ]]; then
@@ -49,7 +52,7 @@ for provider in openai anthropic; do
     docker logs "$name" || true
     exit 1
   fi
-  docker exec -e EXPECTED_AGENTS="$agents" -e EXPECTED_CORE="$expected" -e EXPECTED_CLI="$cli" -e EXPECTED_BUN="$expected_bun" "$name" bun -e '
+  docker exec -e EXPECTED_AGENTS="$run_agents" -e EXPECTED_CORE="$expected" -e EXPECTED_CLI="$cli" -e EXPECTED_BUN="$expected_bun" "$name" bun -e '
     const base="http://127.0.0.1:4213";
     const token=process.env.MANAGED_AGENT_TOKEN;
     for(const path of ["/api/agents","/openbot/capabilities"]){
