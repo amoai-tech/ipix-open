@@ -36,7 +36,7 @@ for provider in openai anthropic; do
   # One provider also proves the switched-on roster, so the Planner's refusal without a grant stays covered.
   run_agents="$agents"; planner=()
   if [[ "$provider" = anthropic && -z "${2:-}" ]]; then run_agents="openbot,production-planner"; planner=(-e IPIX_PLANNER_ENABLED=true); fi
-  docker run -d --pull=never --name "$name" "${common[@]}" "${model[@]}" "${planner[@]}" "$image" >/dev/null
+  docker run -d --pull=never --name "$name" "${common[@]}" "${model[@]}" ${planner[@]+"${planner[@]}"} "$image" >/dev/null
   ready=false
   for _ in $(seq 1 30); do
     if [[ "$(docker inspect -f '{{.State.Running}}' "$name")" = false ]]; then
