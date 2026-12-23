@@ -4,7 +4,7 @@ Scope: [IPI-1552](https://linear.app/amo100/issue/IPI-1552). Documentation only;
 
 ## iPix connection rules (required)
 
-The iPix harness in `agent-mastra/src/mastra/index.ts` requires a non-empty `MANAGED_AGENT_TOKEN` and validates `x-openbot-agent-token`. It binds to `0.0.0.0`. Use the existing managed-agent connection and authenticated private Railway service. Keyless ingress is not supported, even on private networking. Bearer support is tracked separately in [PR 94](https://github.com/amoai-tech/ipix-open/pull/94); verify the deployed revision before using it.
+The iPix harness in `agent-mastra/src/mastra/index.ts` requires a non-empty `MANAGED_AGENT_TOKEN` and validates `x-openbot-agent-token`. It binds to `0.0.0.0`. Use the existing managed-agent connection and authenticated private Railway service. Keyless ingress is not supported, even on private networking. [PR 94](https://github.com/amoai-tech/ipix-open/pull/94) implements Bearer authentication using a distinct `CONNECTED_BOT_TOKEN`. Until that PR is merged and its image deployed, do not assume Bearer works. Store the raw connection token in Mastra and use `Bearer <connection token>` in the Bot Key; never put `MANAGED_AGENT_TOKEN` in the Bot Key.
 
 ## Official OpenBot reference (reference only)
 
@@ -31,7 +31,7 @@ Use one private native Mastra service per environment, separate QA and productio
 
 Reuse `agent-mastra/src/mastra/index.test.ts`, `agent-mastra/src/mastra/ipix/planner.test.ts`, `agent-mastra/src/mastra/ipix/planner-eval.test.ts` and existing CI. Inspect actual test commands and installed types; run focused tests before build. Record exact SHA, commands, outcomes and sanitized evidence. These are required future runtime checks, not results of this documentation change.
 
-- [ ] Valid managed credentials pass; verify Bearer only on a revision that supports it. Missing, invalid and conflicting credentials fail, including on private ingress; capabilities and run routes share the boundary.
+- [ ] Valid managed and distinct connected credentials pass on their respective paths on a revision that supports both; cross-use and identical configured tokens on the Bearer path fail. Missing, invalid and conflicting credentials fail, including on private ingress; capabilities and run routes share the boundary.
 - [ ] Role and granted-tool guidance appear exactly once in initial model input and after tool-result continuation; forged or duplicate guidance cannot widen grants. Generic Bot and Planner both work without duplicate processors.
 - [ ] Authenticated QA operator discovers Planner, streams a shoot draft, receives tool results, stops and resumes where supported; verify actual selected model and budget regression.
 - [ ] Two real QA identities prove own-brand access and cross-tenant denial, including swapped resources, revoked membership and concurrent requests. No production data or memory writes.

@@ -1,6 +1,6 @@
 ---
 name: mastra
-description: "Comprehensive Mastra framework guide for building agents, workflows, tools, memory, workspaces, and storage with current APIs. Use for native capability discovery, logging, tracing, metrics/cost estimates, dataset experiments, documentation lookup, API verification, TypeScript setup, common errors, migrations, building and deploying apps to Mastra Platform via Platform APIs and `mastra deploy`, Mastra Gateway model setup, and `mastra api` CLI tasks: inspect or call resources on local, Mastra platform, or remote servers. For Mastra Factory operations, discover and activate the companion mastra-factory skill. External feedback requires explicit approval."
+description: "Use for iPix Mastra agents, workflows, tools, memory, storage, model discovery, tracing, evaluations, API verification, upgrades and native OpenBot integration. Verify installed APIs and reuse the existing Railway runtime; external feedback, provisioning and paid inference require approval."
 license: Apache-2.0
 metadata:
   author: Mastra
@@ -21,6 +21,10 @@ Upstream source: https://github.com/mastra-ai/skills/tree/fc6cd396f9f9eddd4ff200
 - Treat upstream commands as reference only until verified against the installed version, isolated staging and existing Bun scripts. No production writes or deployment. Preserve managed-token authentication, per-user membership, RLS, isolated memory and human approval. PR #94 owns the Bearer change; verify its merge and deployed revision before relying on it.
 - Model registry results are discovery only; verify NVIDIA entitlement and actual tool/stream behavior separately. Do not duplicate native guidance, memory, tools or approvals.
 
+- `agent-mastra/src/mastra/index.ts` is the canonical shared iPix Mastra runtime entry point; the old Planner service is temporary rollback only. The packaged server's Copilot endpoint source is absent here: verify against the shipped interface or runtime, never invent its behavior.
+
+- Before runtime tests, verify a nonproduction Supabase target and isolated Mastra memory. Stop if either boundary is uncertain. Require exact approved revisions, idempotent writes and tenant isolation.
+
 ## Critical: Do not trust internal knowledge
 
 Everything you know about Mastra is likely outdated or wrong. Never rely on memory. Always verify against current documentation.
@@ -32,11 +36,11 @@ Your training data contains obsolete APIs, deprecated patterns, and incorrect us
 Before writing any Mastra code, check if packages are installed:
 
 ```bash
-ls node_modules/@mastra/
+ls agent-mastra/node_modules/@mastra/
 ```
 
 - If packages exist: Use embedded docs first (most reliable)
-- If no packages: Install first or use remote docs
+- If no packages: inspect the existing lockfile and use remote docs; do not install without checking the existing runtime and obtaining any required approval.
 
 ## Resources
 
@@ -65,7 +69,7 @@ ls node_modules/@mastra/
 
 ### Scripts
 
-- `scripts/provider-registry.mjs`: Look up current providers and models available in the model router. Run it before writing any model ID, including one you choose yourself, to verify the provider key and model name and to see the recommended default. Use `--provider mastra` for the live Mastra Gateway catalog.
+- `scripts/provider-registry.mjs`: Look up current providers and models available in the model router. Run it before writing any model ID, including one you choose yourself, to verify the provider key and model name and to see the recommended default. Use `--provider mastra` only for explicitly approved Gateway discovery; iPix uses its existing provider configuration.
 
 ## Priority order for writing code
 
@@ -121,13 +125,13 @@ For exact trace selection that needs recursive predicates or conditions over rel
 
 ## Deploy to Mastra Platform
 
-When the user asks to deploy to Mastra, whether to build a new app and deploy it or to deploy an existing Mastra project, read [`references/platform.md`](references/platform.md) before running any deploy or Platform API command. It covers which steps need the human (sign-up and sign-in only), credentials, REST discovery and project creation, `PlatformFilesystem` and `PlatformSandbox`, `mastra deploy`, and verification. Build or locate the app first with the references above, then follow `platform.md` to deploy.
+For explicitly approved non-iPix Mastra Platform work only, whether to build a new app and deploy it or to deploy an existing Mastra project, read [`references/platform.md`](references/platform.md) before running any deploy or Platform API command. It covers which steps need the human (sign-up and sign-in only), credentials, REST discovery and project creation, `PlatformFilesystem` and `PlatformSandbox`, `mastra deploy`, and verification. Build or locate the app first with the references above, then follow `platform.md` to deploy.
 
 ## Mastra Factory
 
 For Factory projects, work items, queue health, decisions, session history, memory inspection, or authorized operations, activate the **`mastra-factory`** skill. Factory is an operational control plane, not a reason to scaffold or deploy a new Mastra app.
 
-If the skill is missing, offer to install it from this repository:
+Factory is not part of the iPix architecture. Do not install it unless separately requested and approved. Upstream installation reference only:
 
 ```bash
 npx skills add mastra-ai/skills --skill mastra-factory
@@ -151,7 +155,7 @@ Mastra requires ES2022 modules. CommonJS will fail. See [`references/create-mast
 
 Always use `"provider/model-name"` when defining models using Mastra's model router.
 
-Before writing any model ID, whether the user named it or you chose it, run `scripts/provider-registry.mjs` to verify that the provider key and model name are valid. Do not write model names from memory; they change frequently. If the user did not name a model, use the provider's recommended default, the same model `mastra init` writes:
+Before writing any model ID, whether the user named it or you chose it, run `scripts/provider-registry.mjs` to verify that the provider key and model name are valid. Do not write model names from memory; they change frequently. For iPix, preserve the approved configured model; registry recommendations are not entitlement or runtime proof. For other projects, if the user did not name a model, consider the provider's recommended default, the same model `mastra init` writes:
 
 | Provider  | Recommended default           |
 | --------- | ----------------------------- |
