@@ -73,6 +73,8 @@ checks are ordinary code, never the model; crawled web text is data, not instruc
 
 ## 5. Phases (each ends with evidence; stop conditions stop the next phase)
 
+Section 8a governs reuse decisions: extend existing native capabilities first; introduce new agents, workflows or storage only for demonstrated gaps.
+
 ### Phase 1 (P0): secure foundation
 Credentials are four different things and must never stand in for each other: `MANAGED_AGENT_TOKEN` (managed runtime), `CONNECTED_BOT_TOKEN`
 (connected Bot, Bearer), the signed run identity (who the user and organization are), and Supabase user authorization (what data they may touch).
@@ -85,7 +87,7 @@ A valid connection credential never authorizes customer data.
    chosen model handled each request.
 4. Trusted identity (IPI-1504): resolve user and organization on the server from the signed run identity, never from browser-sent ids. Define,
    and get approved, how a verified OpenBot user becomes an authorized Supabase user (database role, membership check, least privilege). A
-   publishable key does not identify a customer; a secret or service-role key bypasses RLS and is never used for customer reads.
+   publishable key does not identify a customer; elevated credentials must never be used as customer authorization. Verify both least-privilege grants and RLS under the actual authenticated database role.
 5. Tenant isolation (IPI-1492): two real organizations, both directions; expired identity, removed member and forged organization reference refused.
 6. Make the image package private and give Railway a pull credential (owner action); any alternative source build must satisfy the same signed-image policy and separate release approval. Verify
    the previous signed image can be redeployed (rollback test). Verify, without writing, which database each Railway service actually targets.
@@ -103,7 +105,7 @@ installed types before use. Evidence: suspend, restart Mastra, resume the same a
 or excess grants. Adapt only the configuration ideas from the legacy `pg-store.ts`.
 
 ### Phase 4 (P1): Planner journey with approval
-Adapt the legacy `shoot-plan-review` workflow onto native suspend and resume plus OpenBot's approval card (PR #86, PR #89). Evidence:
+Reuse OpenBot approval and the existing Planner first (PR #86, PR #89). If native approval state cannot meet the recovery and revision requirements, adapt the legacy `shoot-plan-review` workflow using native suspend and resume with durable snapshots. Evidence:
 Maaji six-look plan at USD 5,000 (fixture total 4,590); revise to 3,500 (stays `needs_input`, over-ceiling message); approve saves the exact
 revision once, in one database transaction with a unique idempotency constraint and a server-validated approval receipt bound to the revision; reject creates no approved record; a retried approval does not duplicate; refresh and restart keep state.
 
@@ -111,9 +113,7 @@ Identity and permissions are checked again when a suspended workflow resumes. Re
 
 ### Phase 5 (P1): Brand Intelligence, Brand Knowledge, Chief of Staff
 Adapt the legacy research tools and workflow (Firecrawl, structured profile, sources kept, human review before save). Fetches are restricted
-to the brand's own public http(s) URLs (block private and metadata addresses: SSRF), with size and time limits; page text is untrusted data. Then register
-`brand-knowledge` and `chief-of-staff` in the same runtime; start with an explicit workflow (brand context, then Planner), and evaluate native
-delegation only afterwards.
+to the brand's own public http(s) URLs (block private and metadata addresses: SSRF), with size and time limits; page text is untrusted data. Extend the existing knowledge and general-assistant roles first. Register separate Mastra agents only if a demonstrated capability or permission gap requires them; start with an explicit workflow (brand context, then Planner), and evaluate native delegation only afterwards.
 
 ### Phase 6 (P1/P2): quality
 Evals for budget, brand facts, tool choice, security (Brand A cannot read Brand B), approval and recovery; native tracing before Sentry;
@@ -178,7 +178,7 @@ All destination paths below are proposed unless already present. Keep existing m
 - [AG-UI pinned integration](https://github.com/ag-ui-protocol/ag-ui/tree/96caee88f5e441d4901d626b5d199a3e9de7c667/integrations/mastra/typescript): inspect native guidance exports; replace rather than stack processors; prove role/tool guidance exactly once on continuation.
 - [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) and [API security](https://supabase.com/docs/guides/api/securing-your-api): inspect actual grants, RLS and RPCs read-only; prove membership and user-scoped access, including revoked membership on resume.
 - [Firecrawl](https://docs.firecrawl.dev/): validate redirects and resolved addresses, block private and metadata targets, bound retries and cost, preserve source provenance.
-- [Railway private networking](https://docs.railway.com/guides/private-networking) and [healthchecks](https://docs.railway.com/guides/healthchecks): production service exists but the read-only service inspection found no deployment, configured source or healthcheck. Keep inactive. Verify staging digest, private reachability, health, rollback, database target and credential scope first. Check production auto-deploy controls before merging runtime changes.
+- [Railway private networking](https://docs.railway.com/guides/private-networking) and [healthchecks](https://docs.railway.com/guides/healthchecks): production release configuration is not certified. Keep inactive pending owner-approved release verification. Verify staging digest, private reachability, health, rollback, database target and credential scope first. Check production auto-deploy controls before merging runtime changes.
 
 ### Delivery order and example
 
@@ -189,6 +189,82 @@ All destination paths below are proposed unless already present. Keep existing m
 5. Add observability and evaluations incrementally with each slice, not only at release. Defer vector search and extra memory until a measured gap exists.
 
 Linear owns scope and dependencies. Reconcile IPI-1504, IPI-1492/1493, IPI-1494/1495, IPI-1552 and IPI-1548 before marking any work Ready; do not create duplicate tasks. No production changes are authorized by this plan.
+
+## 8b. Execution diagrams (target behavior, not deployed proof)
+
+### Identity and tool access
+
+```mermaid
+flowchart TD
+  A[Authenticated OpenBot run] --> B{Connection credential valid}
+  B -->|No| X[Deny]
+  B -->|Yes| C{Trusted run identity valid}
+  C -->|No| X
+  C -->|Yes| D{Current membership and tool permission}
+  D -->|No| X
+  D -->|Yes| E[Execute scoped tool]
+  E --> F[(Supabase grants and RLS)]
+  F --> G[Validated result]
+```
+
+### Shoot approval and retry
+
+```mermaid
+sequenceDiagram
+  actor U as Brand user
+  participant O as OpenBot
+  participant M as Mastra
+  participant D as Supabase
+  U->>O: Request shoot
+  O->>M: Authorized run
+  M->>O: Validated draft revision
+  O->>U: Review exact revision
+  alt User approves
+    U->>O: Approve revision
+    O->>M: Server-verified approval reference
+    M->>M: Recheck membership and revision
+    M->>D: Atomic idempotent commit
+    D-->>M: Durable receipt or existing result
+    M-->>O: Confirm saved revision
+  else User rejects
+    U->>O: Reject
+    O->>M: Record rejection
+    M-->>O: No approved record created
+  end
+```
+
+### Brand Intelligence
+
+```mermaid
+flowchart TD
+  A[Authorized brand request] --> B[Validate public URLs]
+  B --> C[Bounded crawl]
+  C --> D[Extract structured facts and sources]
+  D --> E[Validate draft]
+  E --> F{Human review}
+  F -->|Reject or edit| G[Retain draft or revise]
+  G --> E
+  F -->|Approve| H[Recheck identity and exact revision]
+  H --> I[Commit approved profile once]
+  I --> J[Use approved context in Planner]
+```
+
+### Staging release gates
+
+```mermaid
+flowchart TD
+  A[Reviewed runtime PR] --> B{Merge approval and release controls}
+  B -->|Pass| C[Build sign and verify immutable image]
+  C --> D[Deploy staging only]
+  D --> E{Health auth streaming and isolation pass}
+  E -->|No| F[Stop and investigate or approved rollback]
+  E -->|Yes| G[Record acceptance evidence]
+  G --> H{Separate production approval}
+  H -->|Not approved| I[Keep production unchanged]
+  H -->|Approved| J[Follow production release runbook]
+```
+
+Use [GitHub Mermaid guidance](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams) and verify rendered diagrams during review. These diagrams describe desired behavior, not implemented or certified functionality.
 
 ## 9. References
 
