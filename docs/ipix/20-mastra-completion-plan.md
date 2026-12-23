@@ -223,9 +223,17 @@ sequenceDiagram
     U->>O: Approve revision
     O->>M: Server-verified approval reference
     M->>M: Recheck membership and revision
-    M->>D: Atomic idempotent commit
-    D-->>M: Durable receipt or existing result
-    M-->>O: Confirm saved revision
+    alt Recheck fails
+      M-->>O: Refused, no approved record created
+    else Recheck passes
+      M->>D: Atomic idempotent commit
+      alt First valid approval
+        D-->>M: Durable receipt
+      else Duplicate valid approval
+        D-->>M: Existing result, no duplicate write
+      end
+      M-->>O: Confirm saved revision
+    end
   else User rejects
     U->>O: Reject
     O->>M: Record rejection
@@ -242,11 +250,18 @@ flowchart TD
   C --> D[Extract structured facts and sources]
   D --> E[Validate draft]
   E --> F{Human review}
-  F -->|Reject or edit| G[Retain draft or revise]
+  F -->|Reject| K[Close without approved record]
+  F -->|Edit| G[Revise draft]
   G --> E
   F -->|Approve| H[Recheck identity and exact revision]
-  H --> I[Commit approved profile once]
-  I --> J[Use approved context in Planner]
+  H --> L{Recheck passes}
+  L -->|No| N[Refuse without approved write]
+  L -->|Yes| I[Atomic idempotent commit]
+  I --> P{Duplicate valid approval}
+  P -->|Yes| Q[Return existing result]
+  P -->|No| R[Return durable receipt]
+  Q --> J[Use approved context in Planner]
+  R --> J
 ```
 
 ### Staging release gates
