@@ -1,0 +1,26 @@
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.md
+  s_fb75f960787bba::t_e9386bf24e0a2d 8
+  s_fb75f960787bba::t_1107e2213721d7 17
+agent-mastra/src/mastra/index.test.ts
+  s_fb75f960787bba::t_55907b8e9ddec5 586-591
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.patch
+  s_fb75f960787bba::t_2d27f8563c83c6 135-138
+  s_fb75f960787bba::t_e227caf59fe49a 128-129,131
+  s_fb75f960787bba::t_b33c466c998441 43,46-54,62,87-124,142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7555f6c3198e16ddec021e088537287354d077a1",
+  "prompts": {},
+  "sessions": {
+    "s_fb75f960787bba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3d55eaf-f1cd-455a-b291-58d7fa69f043",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
