@@ -1,0 +1,16 @@
+.claude/skills/mastra/SKILL.md
+  h_d6ab5cbf015cfa 142
+.claude/skills/mastra/references/feedback.md
+  h_d6ab5cbf015cfa 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e9a04fc9e16116c2ea14391f0f970efb6a0bc16d",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
