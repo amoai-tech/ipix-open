@@ -27,15 +27,17 @@ case "${2:-}" in
 esac
 
 common=(--network none -e MANAGED_AGENT_TOKEN=qa-fixture-only -e DO_NOT_TRACK=1 -e MASTRA_TELEMETRY_DISABLED=true)
-for provider in openai anthropic; do
+# Each provider runs with the flag unset (the roster OpenBot's New Bot form needs); one more run switches the Planner on.
+for run in openai anthropic anthropic+planner; do
+  provider="${run%%+*}"
+  [[ "$run" != *+planner || -z "${2:-}" ]] || continue # the vendor image has no Planner
   if [[ "$provider" = openai ]]; then
     model=(-e BOT_PROVIDER=openai -e BOT_MODEL=gpt-4o-mini -e ANTHROPIC_BASE_URL= -e OPENAI_BASE_URL=http://127.0.0.1:9/v1 -e OPENAI_API_KEY=fixture-only)
   else
     model=(-e BOT_PROVIDER=anthropic -e BOT_MODEL=claude-sonnet-5-5 -e OPENAI_BASE_URL= -e ANTHROPIC_BASE_URL=http://127.0.0.1:9 -e ANTHROPIC_API_KEY=fixture-only)
   fi
-  # One provider also proves the switched-on roster, so the Planner's refusal without a grant stays covered.
   run_agents="$agents"; planner=()
-  if [[ "$provider" = anthropic && -z "${2:-}" ]]; then run_agents="openbot,production-planner"; planner=(-e IPIX_PLANNER_ENABLED=true); fi
+  if [[ "$run" = *+planner ]]; then run_agents="openbot,production-planner"; planner=(-e IPIX_PLANNER_ENABLED=true); fi
   docker run -d --pull=never --name "$name" "${common[@]}" "${model[@]}" ${planner[@]+"${planner[@]}"} "$image" >/dev/null
   ready=false
   for _ in $(seq 1 30); do
