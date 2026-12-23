@@ -128,7 +128,7 @@ The local server returns traces only if the project records them. A new project,
 
    ```bash
    npx mastra api agent run my-agent '{"messages":"Hello"}'
-   npx mastra api trace list '{"page":0,"perPage":10}'
+   npx mastra api --url http://localhost:4111 trace list '{"page":0,"perPage":10}'
    ```
 
    The exporter writes spans in batches, so a trace can take a few seconds to appear. Failed runs are recorded too.

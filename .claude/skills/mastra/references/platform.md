@@ -141,7 +141,7 @@ The database's connection variables are injected into deploys automatically.
 
 ## Verify
 
-1. `mastra deploy` exits non-zero on failure and prints the Server URL on success. The CLI waits until the deploy status is `running` (success), `failed`, or `stopped`; any other status is still in progress.
+1. `mastra deploy` exits non-zero on failure and prints the Server URL on success. The CLI waits until the deploy status is `running` or `sleeping` (success), or `failed`, `stopped`, `crashed`, or `cancelled` (failure). Stop polling at any of these terminal states.
 2. For machine-readable status, read the newest entry from `GET /v1/projects/{projectId}/environment-deploys`, or poll `GET /v1/projects/{projectId}/environments/{environmentId}/deploys/{deployId}`.
 3. On failure, run `mastra env diagnosis <deploy-id>` for fix suggestions.
 4. Call the deployed server with `mastra api --url <server-url> agent list` (see [`mastra-api.md`](mastra-api.md)), then exercise one agent, including a workspace tool if the app uses one.

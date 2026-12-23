@@ -1,5 +1,7 @@
 # Embedded Docs Reference
 
+From the iPix repository root, enter `agent-mastra/` first (`cd agent-mastra`). All package paths below are relative to that application.
+
 Look up API signatures from embedded docs in `node_modules/@mastra/*/dist/docs/` - these match the installed version.
 
 **Use this FIRST** when Mastra packages are installed locally. Embedded docs are always accurate for the installed version.

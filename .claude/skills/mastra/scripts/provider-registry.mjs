@@ -211,14 +211,25 @@ async function listGatewayModels() {
   const base = raw.slice(0, end).replace(/\/v1$/, "");
   const key = process.env.MASTRA_GATEWAY_API_KEY;
 
+  let destination;
+  try {
+    destination = new URL(`${base}/v1/models`);
+    if (!["http:", "https:"].includes(destination.protocol) || destination.username || destination.password || destination.search || destination.hash) throw new Error();
+    if (key && destination.href !== "https://gateway-api.mastra.ai/v1/models") throw new Error();
+  } catch {
+    console.error("Error: Invalid Gateway destination; credentials require the official HTTPS catalog endpoint.");
+    process.exit(1);
+  }
+
   let response;
   try {
-    response = await fetch(`${base}/v1/models`, {
+    response = await fetch(destination.href, {
+      redirect: "error",
       headers: key ? { Authorization: `Bearer ${key}` } : {},
       signal: AbortSignal.timeout(10000),
     });
   } catch (e) {
-    console.error(`Error: Could not reach Mastra Gateway at ${base}: ${e.message}`);
+    console.error(`Error: Could not reach Mastra Gateway at ${destination.origin}: ${e.message}`);
     process.exit(1);
   }
   if (!response.ok) {

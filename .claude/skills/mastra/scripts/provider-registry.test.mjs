@@ -203,3 +203,56 @@ test("does not recommend a default that is missing or deprecated", (t) => {
     assert.doesNotMatch(result.stdout, /Recommended/);
   }
 });
+
+// Stub fetch in a child process: no network or real credentials are used.
+function gateway(t, { url = 'https://gateway-api.mastra.ai', key = '', status = 200, body = '{"data":[{"id":"test/chat","endpoints":["chat"]},{"id":"test/embed","endpoints":["embeddings"]}]}', unreachable = false } = {}) {
+  const { project } = createProject(t);
+  const stub = join(project, 'fetch.mjs');
+  writeFileSync(stub, `globalThis.fetch = async (url, options) => {
+    console.log(JSON.stringify({url, headers: options.headers, redirect: options.redirect}));
+    if (${unreachable}) throw new Error('unreachable');
+    return new Response(${JSON.stringify(body)}, {status: ${status}});
+  };`);
+  return spawnSync(process.execPath, ['--import', stub, script, '--provider', 'mastra'], {cwd: project, encoding: 'utf8', env: {...process.env, MASTRA_GATEWAY_URL: url, MASTRA_GATEWAY_API_KEY: key}});
+}
+
+test('Gateway anonymous HTTP discovery returns chat models only', t => {
+  const r = gateway(t, {url: 'http://localhost:4111'});
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /mastra\/test\/chat/);
+  assert.doesNotMatch(r.stdout, /mastra\/test\/embed|Authorization/);
+});
+test('Gateway sends bearer only to official HTTPS endpoint and disables redirects', t => {
+  const r = gateway(t, {key: 'fixture-key'});
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /"Authorization":"Bearer fixture-key"/);
+  assert.match(r.stdout, /"redirect":"error"/);
+});
+for (const url of ['http://localhost:4111', 'https://other.example', 'https://gateway-api.mastra.ai/other', 'https://gateway-api.mastra.ai@other.example']) {
+  test(`Gateway rejects credential destination ${url}`, t => {
+    const r = gateway(t, {url, key: 'fixture-key'});
+    assert.equal(r.status, 1);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /official HTTPS/);
+  });
+}
+for (const status of [401, 403, 500]) {
+  test(`Gateway HTTP ${status} exits 1`, t => {
+    const r = gateway(t, {status});
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, new RegExp(`HTTP ${status}`));
+    assert.equal(r.stderr.includes('Check MASTRA_GATEWAY_API_KEY'), status !== 500);
+  });
+}
+test('Gateway unreachable exits 1', t => {
+  const r = gateway(t, {unreachable: true});
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Could not reach/);
+});
+for (const body of ['not JSON', '{}']) {
+  test(`Gateway rejects invalid response ${body}`, t => {
+    const r = gateway(t, {body});
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /invalid response/);
+  });
+}
