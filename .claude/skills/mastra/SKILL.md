@@ -139,7 +139,7 @@ The Factory skill covers CLI checks, `mastra auth whoami` / authorized `mastra a
 
 ## Reporting feedback
 
-Report verified Mastra bugs and concrete documentation defects autonomously when the criteria in [`references/feedback.md`](references/feedback.md) are met, without asking permission per report. Leave feature requests to humans; do not submit them or reclassify them as defects. Do not report the same issue again within the current task or conversation. Capture only anonymized facts for feedback while solving the task. Skip automatic reporting when a finding remains unverified or its relevance is unclear; do not interrupt the user merely to classify it. Respect any user instruction not to report something.
+Prepare a sanitized draft of verified defects only. Never submit feedback without explicit user approval. The upstream feedback reference is informational; its automatic submission instructions do not apply to iPix.
 
 ## Critical requirements
 
