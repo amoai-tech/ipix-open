@@ -11,7 +11,7 @@ description: "Use when migrating or reviewing the iPix fashion Production Planne
 
 ## First inspect the native harness
 
-- `agent-mastra/src/mastra/index.ts` — the **shared generic Mastra Bot harness**, not an iPix Planner implementation. It registers one `openbot` agent and accepts a managed server token. Reuse its plain-Mastra/`@ag-ui/mastra` patterns, **not** its process-wide credentials or tool grants.
+- `agent-mastra/src/mastra/index.ts` — the **shared generic Mastra Bot harness**, not an iPix Planner implementation. It registers the generic `openbot` agent and the native Production Planner, and accepts a managed server token. Verify the current registry and authentication before changing either. Reuse its plain-Mastra/`@ag-ui/mastra` patterns, **not** its process-wide credentials or tool grants.
 - `shared/harnesses.ts` → `reachedThroughMastra()` — current native framework detection and remote agent discovery rules.
 - The harness comment points at the packaged server's Copilot endpoint, whose source is **absent from this checkout**. Do not invent its auth/transport behavior; verify against the shipped interface or runtime.
 
@@ -29,3 +29,5 @@ description: "Use when migrating or reviewing the iPix fashion Production Planne
 **Verify:** Static imports/types → focused Planner tests → isolated QA identity/RLS → streamed edit/reject/approve → Stop/retry/suspend/resume → tenant A/B denial → one durable readback. Do not claim migration complete from a diagram or docs.
 
 For source-by-source migration mapping and STOP checks, read [references/planner-migration.md](references/planner-migration.md) before implementing.
+
+For native OpenBot connection, run guidance, authentication, Railway networking or acceptance work, first read [references/openbot-integration.md](references/openbot-integration.md). Do not add a second guidance receiver or treat transport authentication as tenant authorization.
