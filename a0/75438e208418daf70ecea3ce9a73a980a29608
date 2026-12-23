@@ -1,0 +1,26 @@
+.claude/skills/mastra/references/embedded-docs.md
+  h_d6ab5cbf015cfa 3-4
+.claude/skills/mastra/references/gateway.md
+  h_d6ab5cbf015cfa 46
+.claude/skills/mastra/references/mastra-api.md
+  h_d6ab5cbf015cfa 131
+.claude/skills/mastra/references/model-selection.md
+  h_d6ab5cbf015cfa 11,14-18
+.claude/skills/mastra/references/platform.md
+  h_d6ab5cbf015cfa 144
+.claude/skills/mastra/scripts/provider-registry.mjs
+  h_d6ab5cbf015cfa 214-223,226-227,232
+.claude/skills/mastra/scripts/provider-registry.test.mjs
+  h_d6ab5cbf015cfa 206-258
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a075438e208418daf70ecea3ce9a73a980a29608",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
