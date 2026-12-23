@@ -76,6 +76,7 @@ checks are ordinary code, never the model; crawled web text is data, not instruc
 Section 8a governs reuse decisions: extend existing native capabilities first; introduce new agents, workflows or storage only for demonstrated gaps.
 
 ### Phase 1 (P0): secure foundation
+
 Credentials are four different things and must never stand in for each other: `MANAGED_AGENT_TOKEN` (managed runtime), `CONNECTED_BOT_TOKEN`
 (connected Bot, Bearer), the signed run identity (who the user and organization are), and Supabase user authorization (what data they may touch).
 A valid connection credential never authorizes customer data.
@@ -83,8 +84,7 @@ A valid connection credential never authorizes customer data.
    Verify valid Bearer and managed credentials accepted, missing, wrong, cross-used and identical-token cases refused, over the private network.
 2. Register and test only the general `openbot` agent using the native Mastra connection and separate Bearer credential after step 1 passes. Verify private reachability, discovery, streaming and tool continuation with synthetic data; keep business tools disabled.
 3. Model route (required for user-selectable model acceptance): add the `openbot.modelGateway` v1 declaration to the `openbot` agent only after checking it against the deployed OpenBot version,
-   then have an admin enable "Use this OpenBot's models" for the Bot. Evidence: select Nemotron Lightning, then Super VL; runtime logs show the
-   chosen model handled each request.
+   then have an admin enable "Use this OpenBot's models" for the Bot. In `agent-mastra/src/mastra/index.ts`, verify and adapt the existing `runRouteFrom`, `runModel` and `buildModel` path to consume the trusted per-run `openbotModel` and `openbotModelRoute` contract (see [native gateway contract](../agent-frameworks.md#run-on-this-openbots-models)). Validate provider, model and gateway destination against server policy; preserve scoped token renewal and reject invalid routes without silent fallback or credential forwarding to untrusted hosts. Evidence: select Nemotron Lightning, then Super VL; sanitized provider-call evidence proves each selected model handled its request, including tool continuation. Test invalid routes and concurrent runs with different selections. Reconcile IPI-1558 before implementation.
 4. Trusted identity (IPI-1504): resolve user and organization on the server from the signed run identity, never from browser-sent ids. Define,
    and get approved, how a verified OpenBot user becomes an authorized Supabase user (database role, membership check, least privilege). A
    publishable key does not identify a customer; elevated credentials must never be used as customer authorization. Verify both least-privilege grants and RLS under the actual authenticated database role.
@@ -95,16 +95,19 @@ A valid connection credential never authorizes customer data.
 - Stop: any failure keeps Planner and business tools disabled.
 
 ### Phase 2 (P1): business tools on Supabase
+
 Structured tools first: brand profile, products, guidelines. User-scoped credentials plus RLS; never a service-role key. Reuse the schema plan in
 [supa/03-Supabase-business-schema-plan.md](supa/03-Supabase-business-schema-plan.md) and the `ipix-supabase` rules. Evidence: a user reads their
 own brand; the same call for another organization is refused.
 
 ### Phase 3 (P1): durable approval state, verified before the approval workflow
+
 First check whether OpenBot already keeps enough approval state; if not, evaluate `@mastra/pg` `PostgresStore` on an isolated staging database and dedicated schema. Pin versions compatible with Core 1.89.0 and check the
 installed types before use. Evidence: suspend, restart Mastra, resume the same authorized run. Stop on wrong database, unexpected schema changes
 or excess grants. Adapt only the configuration ideas from the legacy `pg-store.ts`.
 
 ### Phase 4 (P1): Planner journey with approval
+
 Reuse OpenBot approval and the existing Planner first (PR #86, PR #89). If native approval state cannot meet the recovery and revision requirements, adapt the legacy `shoot-plan-review` workflow using native suspend and resume with durable snapshots. Evidence:
 Maaji six-look plan at USD 5,000 (fixture total 4,590); revise to 3,500 (stays `needs_input`, over-ceiling message); approve saves the exact
 revision once, in one database transaction with a unique idempotency constraint and a server-validated approval receipt bound to the revision; reject creates no approved record; a retried approval does not duplicate; refresh and restart keep state.
@@ -112,10 +115,12 @@ revision once, in one database transaction with a unique idempotency constraint 
 Identity and permissions are checked again when a suspended workflow resumes. Retries are bounded, with timeouts, cancellation and visible error states.
 
 ### Phase 5 (P1): Brand Intelligence, Brand Knowledge, Chief of Staff
+
 Adapt the legacy research tools and workflow (Firecrawl, structured profile, sources kept, human review before save). Fetches are restricted
-to the brand's own public http(s) URLs (block private and metadata addresses: SSRF), with size and time limits; page text is untrusted data. Extend the existing knowledge and general-assistant roles first. Register separate Mastra agents only if a demonstrated capability or permission gap requires them; start with an explicit workflow (brand context, then Planner), and evaluate native delegation only afterwards.
+to the brand's own public http(s) URLs (block private and metadata addresses: SSRF), with size and time limits; page text is untrusted data. Extend the existing knowledge and general-assistant roles first. Register separate Mastra agents only if a demonstrated capability or permission gap requires them; start with an explicit workflow (brand context, then Planner), and evaluate native delegation only afterward.
 
 ### Phase 6 (P1/P2): quality
+
 Evals for budget, brand facts, tool choice, security (Brand A cannot read Brand B), approval and recovery; native tracing before Sentry;
 redact credentials and personal data from traces. Memory and knowledge retrieval only when OpenBot's own context is shown to be insufficient.
 
