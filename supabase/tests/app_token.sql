@@ -58,8 +58,21 @@ begin
   update public.brands set name='person edit' where org_id=o;
   get diagnostics n = row_count;
   if n = 0 then raise exception 'Person cannot edit own brand'; end if;
-  if public.save_approved_shoot(missing)->>'code' is distinct from 'NOT_FOUND' then
-    raise exception 'Person cannot reach save';
+  update public.organizations set name='person edit' where id=o;
+  get diagnostics n = row_count;
+  if n = 0 then raise exception 'Person cannot edit own organization'; end if;
+  update public.profiles set full_name='person edit' where id=a;
+  get diagnostics n = row_count;
+  if n = 0 then raise exception 'Person cannot edit own profile'; end if;
+  update public.org_members set role='viewer' where org_id=o and role<>'owner';
+  get diagnostics n = row_count;
+  if n = 0 then raise exception 'Person cannot change a member'; end if;
+  delete from public.org_members where org_id=o and role<>'owner';
+  get diagnostics n = row_count;
+  if n = 0 then raise exception 'Person cannot remove a member'; end if;
+  if public.decide_shoot_plan_revision(missing,1,'h','approved','k')->>'code' is distinct from 'NOT_FOUND'
+    or public.save_approved_shoot(missing)->>'code' is distinct from 'NOT_FOUND' then
+    raise exception 'Person cannot reach approval or save';
   end if;
 end $$;
 rollback;
