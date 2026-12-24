@@ -163,6 +163,7 @@ describe("OpenBot Mastra request options", () => {
       { BOT_MODEL_TIMEOUT_MS: "1.5" },
       { BOT_MODEL_TIMEOUT_MS: "soon" },
       { BOT_MODEL_TIMEOUT_MS: "9007199254740992" },
+      { BOT_MODEL_TIMEOUT_MS: "2147483648" },
     ]) {
       expect(() => requestOptionsFromEnv(env)).toThrow();
     }

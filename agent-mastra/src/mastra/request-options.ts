@@ -37,9 +37,13 @@ export function requestOptionsFromEnv(env: Env = process.env): RequestOptions {
   const raw = (env.BOT_MODEL_TIMEOUT_MS ?? "").trim();
   if (raw === "") return { thinking: thinking === "off" ? "off" : "default" };
   const timeoutMs = Number(raw);
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
+  if (
+    !Number.isSafeInteger(timeoutMs) ||
+    timeoutMs <= 0 ||
+    timeoutMs > 2_147_483_647
+  ) {
     throw new Error(
-      `BOT_MODEL_TIMEOUT_MS=${raw} is not a safe whole number of milliseconds above zero.`,
+      `BOT_MODEL_TIMEOUT_MS=${raw} must be a whole number of milliseconds from 1 to 2147483647.`,
     );
   }
   return { thinking: thinking === "off" ? "off" : "default", timeoutMs };
