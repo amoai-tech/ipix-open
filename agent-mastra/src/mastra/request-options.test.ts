@@ -82,6 +82,35 @@ describe("OpenBot Mastra request options", () => {
     expect(Date.now() - started).toBeLessThan(2_000);
   });
 
+  test("deadline aborts a real response body after the first chunk", async () => {
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch() {
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode("data: first\n\n"));
+            },
+          }),
+          { headers: { "Content-Type": "text/event-stream" } },
+        );
+      },
+    });
+    try {
+      const response = await withRequestOptions({
+        thinking: "default",
+        timeoutMs: 500,
+      })(server.url);
+      const reader = response.body!.getReader();
+      const first = await reader.read();
+      expect(new TextDecoder().decode(first.value)).toContain("data: first");
+      await expect(reader.read()).rejects.toThrow();
+    } finally {
+      server.stop(true);
+    }
+  });
+
   test("still stops when the caller aborts first", async () => {
     const caller = new AbortController();
     let signal: AbortSignal | undefined;
