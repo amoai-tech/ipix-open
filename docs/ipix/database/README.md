@@ -5,6 +5,7 @@ This directory consolidates business schema planning and historical migration ev
 | Source | Responsibility |
 | --- | --- |
 | [Business schema plan](03-Supabase-business-schema-plan.md) | Domain scope and historical decisions |
+| [Legacy table matrix](legacy-table-matrix.md) | Proposed keep, adapt, defer and exclude decision per legacy table |
 | [Migration manifest](migration-manifest.md) and [catalog snapshot](migration-manifest.json) | Legacy provenance; never replay the legacy ledger |
 | [Object map](object-map.json) | Historical dependencies and adaptation evidence |
 | [Sample data manifest](sample-data-manifest.md) | Reviewed reference import scope |
