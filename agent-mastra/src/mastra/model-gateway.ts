@@ -120,6 +120,7 @@ export function scopedGatewayFetch(
       const headers = new Headers(request.headers);
       headers.delete("x-openbot-agent-token");
       headers.delete("cookie");
+      if (init?.body instanceof FormData) headers.delete("content-type");
       headers.delete("proxy-authorization");
       headers.set("authorization", `Bearer ${key}`);
       return base(url, {
