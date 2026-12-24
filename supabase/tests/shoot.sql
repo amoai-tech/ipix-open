@@ -128,6 +128,27 @@ begin
   perform set_config('ipix.test_saved',saved::text,true);
 end $$;
 reset role;
+-- IPI-1551: another editor of the same organization must not replay someone else's save.
+insert into auth.users (id,email) values ('15510000-0000-4000-8000-000000000001','ipi1551-editor@example.com');
+insert into auth.sessions (id,user_id,created_at,updated_at) values ('15510000-0000-4000-8000-000000000002','15510000-0000-4000-8000-000000000001',now(),now());
+insert into public.org_members (org_id,user_id,role)
+select org_id, '15510000-0000-4000-8000-000000000001', 'editor' from public.brands where id=current_setting('ipix.test_ba')::uuid;
+set local role authenticated;
+do $$
+declare
+  aid uuid := (current_setting('ipix.test_approval')::jsonb->>'approvalId')::uuid;
+  r jsonb;
+begin
+  perform set_config('request.jwt.claims','{"sub":"15510000-0000-4000-8000-000000000001","session_id":"15510000-0000-4000-8000-000000000002","is_anonymous":false}',true);
+  r := public.save_approved_shoot(aid);
+  if r->>'code' is distinct from 'FORBIDDEN' or r ? 'shootId' then raise exception 'Another actor replayed the save: %',r; end if;
+  perform set_config('request.jwt.claims',current_setting('ipix.test_claim_a'),true);
+  if public.save_approved_shoot(aid)->>'shootId' is distinct from current_setting('ipix.test_saved')::jsonb->>'shootId' then
+    raise exception 'Original actor lost replay';
+  end if;
+end $$;
+reset role;
+delete from auth.users where id='15510000-0000-4000-8000-000000000001';
 set local role service_role;
 do $$
 declare
