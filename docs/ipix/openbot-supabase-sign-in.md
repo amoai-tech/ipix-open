@@ -49,6 +49,20 @@ OpenBot, per company:
 A company whose people use a shared mail service (such as `gmail.com`) cannot be locked by domain.
 Do not onboard one this way.
 
+## Who can join a company
+
+OpenBot has no invitation-only setting for one-company deployments: everybody who signs in is a member
+of it ([configuration](../configuration.md), `OPENBOT_ORGANIZATION_AUTHORITY`). The email domain list
+is the only OpenBot gate. To admit only people you invited, turn off public sign-up in Supabase and
+create each account yourself (needs approval; not done).
+
+## On the consent page
+
+- **Sign out** forgets the sign-in in that tab. Supabase ties each request to the first account that
+  opens it, so to use another account, start again from OpenBot.
+- If the reply to Allow or Deny is lost, the page asks Supabase whether the request is still open
+  before offering the choice again.
+
 ## Removing an employee
 
 1. Remove them in OpenBot (Admin, People). Their session ends at once.
@@ -68,6 +82,9 @@ Supabase ban. No setting to shorten it was found.
 | Deny, wrong password, sign out, signed-out API call (401) | PASS |
 | Remove in OpenBot, then restore | PASS: session ends, sign-in refused, then allowed again |
 | Banned in Supabase | New sign-in refused. **Existing session keeps working** |
+| Unregistered callback address (other path, extra query, other site) | PASS: Supabase refuses all |
+| Sign out, then sign in as a second person | PASS |
+| Reply to Allow lost in transit | PASS: not offered again |
 
 Not tested: chat, AI memory and file separation between members of one company, HTTPS, Safari.
 
