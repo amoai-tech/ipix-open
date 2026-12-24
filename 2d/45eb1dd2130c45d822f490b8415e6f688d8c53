@@ -1,0 +1,23 @@
+docker-compose.yml
+  s_e5939c5a747104::t_00c90ebdb61f21 830-832
+shared/model-pass.test.ts
+  s_e5939c5a747104::t_5dbfb764f223ad 1-50
+shared/model-pass.ts
+  s_e5939c5a747104::t_3f8e521e0985d6 175-197,223-228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2d45eb1dd2130c45d822f490b8415e6f688d8c53",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
