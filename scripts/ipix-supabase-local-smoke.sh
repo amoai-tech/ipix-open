@@ -14,6 +14,7 @@ migration_checksums="$(cat <<'CHECKSUMS'
 ebead4a6b0711850495a99de530a58c8197fa8b3ca8de87a724d764abaa53353  20261207135600_core_schema_quality.sql
 040ae4bd6b4c5635d41be839d94b0cf9a67ce1baa9e48069d1cb2ec29f99bb46  20261207165000_seed_shot_type_references.sql
 70aa71ff7de55ff761178de6b38b5ccd51ddddcda945fb014534c60b1fed6ebb  20261207180045_core_reference_media.sql
+bf499e9ca97ebd557d35e2b3b37ee15f842697ef3c16842bf989dbe0529aa6d8  20261224170000_revoke_rls_auto_enable_execute.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -213,6 +214,12 @@ echo "PASS: 49 reference rows, repeat stable, both independent negative cases ro
   cat "$root/supabase/tests/reference_media_acl_assert.sql"
 } | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f -
 echo "PASS: migration removes permissive default table and function grants."
+{
+  cat "$root/supabase/tests/rls_auto_enable_setup.sql"
+  cat "$root/supabase/migrations/20261224170000_revoke_rls_auto_enable_execute.sql"
+  cat "$root/supabase/tests/rls_auto_enable_assert.sql"
+} | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f -
+echo "PASS: rls_auto_enable is not executable by API roles and still enables RLS."
 python3 -I "$root/supabase/tests/reference_media_import_test.py"
 # Use the same offline import renderer with synthetic metadata in CI.
 [[ "$(local_psql 'select count(*) from shoot.shot_type_reference_media;')" == 0 ]]
