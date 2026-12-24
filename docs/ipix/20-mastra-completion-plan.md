@@ -40,7 +40,7 @@ Evidence label for every PASS in this table: reported, LIVE staging/provider QA,
 | F: budget draft | FAIL (reported, IPI-1552): default thinking 2/3 exhausted token cap; thinking off 1/3 incorrect total; no writes | 15.9 s | about 47 s |
 | Two-organization isolation | BLOCKED; two authorized sign-ins needed | — | — |
 
-Earlier Maaji web research was exploratory. The subsequent formal Test C, E and F results above are reported in [IPI-1552](https://linear.app/amo100/issue/IPI-1552); they were not independently replayed. C used two native OpenBot web reads (one blocked); E recalled Ocean Bloom, USD 5,000, Cartagena and six looks; F had correct arithmetic and missing-information warnings. None proves Planner execution or Mastra durable memory. Direct campaign runs reported 474–667 hidden reasoning tokens. The provider returned private/nvidia/nemotron-3.5-super-120b-a12b while configuration names nvidia/nemotron-3.5-super-vl-120b-a12b; alias equivalence is unverified. No overall success rate is established. The following direct-provider comparison is not an end-to-end OpenBot benchmark.
+Earlier Maaji web research was exploratory. The subsequent formal Test C, E and F results above are reported in [IPI-1552](https://linear.app/amo100/issue/IPI-1552); they were not independently replayed. C used two native OpenBot web reads (one blocked); E recalled Ocean Bloom, USD 5,000, Cartagena and six looks; One earlier default-thinking F draft had correct arithmetic and missing-information warnings; the timings in row F describe that earlier run only. The later repeated tests failed certification: 2/3 default-thinking runs exhausted the token cap and 1/3 thinking-off runs produced an incorrect total. None proves Planner execution or Mastra durable memory. Direct campaign runs reported 474–667 hidden reasoning tokens. The provider returned private/nvidia/nemotron-3.5-super-120b-a12b while configuration names nvidia/nemotron-3.5-super-vl-120b-a12b; alias equivalence is unverified. No overall success rate is established. The following direct-provider comparison is not an end-to-end OpenBot benchmark.
 
 | NVIDIA setting (3 runs each) | First text (seconds) | Total (seconds) | Reasoning tokens |
 | --- | --- | --- | --- |
@@ -119,7 +119,7 @@ flowchart LR
   W -->|save once, idempotent| S
 ```
 
-Rules: one native Mastra runtime per environment; conversations stay in OpenBot; drafts may be persisted separately; only the approved revision becomes an approved business record; totals and permission
+Rules: one runtime per environment (the proposed additional native engine in section 2d requires explicit owner approval before this rule changes); conversations stay in OpenBot; drafts may be persisted separately; only the approved revision becomes an approved business record; totals and permission
 checks are ordinary code, never the model; crawled web text is data, not instructions.
 
 ## 5. Phases (each ends with evidence; stop conditions stop the next phase)
