@@ -9,6 +9,12 @@ begin
   select id into strict a from auth.users where email='ipi1516-owner-a@example.com';
   select id into sa from auth.sessions where user_id=a order by created_at desc limit 1;
   if sa is null then raise exception 'Missing real Auth session'; end if;
+  -- A colleague to change and remove, so a refusal below is not an empty match.
+  insert into auth.users(id,aud,role,email,is_anonymous)
+  values (gen_random_uuid(),'authenticated','authenticated','app-token-colleague@example.com',false);
+  insert into public.org_members(org_id,user_id,role)
+  select b.org_id,u.id,'editor' from public.brands b, auth.users u
+  where b.user_id=a and u.email='app-token-colleague@example.com' limit 1;
   perform set_config('ipix.test_a',a::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object(
     'sub',a,'session_id',sa,'is_anonymous',false,'client_id',gen_random_uuid())::text,true);
