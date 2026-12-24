@@ -9,7 +9,9 @@
 **Baseline:** [iPix Open main 0107b56b](https://github.com/amoai-tech/ipix-open/commit/0107b56ba780017a18f3c8349eb3935f0f8b798c), [legacy 13bf2af3](https://github.com/amoai-tech/ipixai/commit/13bf2af385ebbe68a78c652daf5cffa3db95df24), [recorded OpenBot 843b8029](https://github.com/CopilotKit/OpenBot/commit/843b8029f210eee732b52f9458e4b23582111d44).
 **Planning inputs:** Owner-supplied database inventory and architectural requirements reconciled with current live metadata and pinned repository sources. This self-contained plan supersedes earlier Supabase planning drafts for implementation guidance once approved; unresolved decisions below remain gates. Existing [ADR](../adr/001-migrate-ipix-into-openbot.md), [engineering rules](../engineering-rules.md) and [API/migration rules](../../api-and-migrations.md) remain authoritative. Phase 2 [PR 30](https://github.com/amoai-tech/ipix-open/pull/30) is a separate architecture proposal; config/ipix remains canonical.
 
-## 1. Live evidence and recommendation
+**Current checkpoint (2026-12-24):** The empty-target observations below are historical. Five migrations and declarative schemas now exist in [supabase/](../../../supabase/README.md). The supplied audit reports four hosted migrations applied; fresh hosted verification is blocked by permissions. See [database index](README.md) for ownership and acceptance.
+
+## 1. Historical evidence and recommendation
 
 Build a clean business database, not a clone of the legacy application. Read-only Supabase MCP catalog queries on both projects, 2026-12-06, counted regular and partitioned tables (pg_class relkind r/p, excluding system/temp schemas).
 
@@ -143,8 +145,8 @@ Use existing task owners; no new epics or parallel schema writer. This PR docume
 
 | Step | Existing task | Destination and result | PASS / STOP |
 | --- | --- | --- | --- |
-| A — parallel | [IPI-1512](https://linear.app/amo100/issue/IPI-1512) | docs/ipix/data/migration-manifest.md/json; catalog-first per-object dependency/consumer map, approved seed inventory | PASS full closure; STOP on unresolved referenced object |
-| B — parallel | [IPI-1504](https://linear.app/amo100/issue/IPI-1504), [IPI-1492](https://linear.app/amo100/issue/IPI-1492) | docs/ipix/data/identity-contract.md, permission matrix; real actor forwarding proof using native runtime | PASS genuine identity and denials; STOP service token alone |
+| A — parallel | [IPI-1512](https://linear.app/amo100/issue/IPI-1512) | docs/ipix/database/migration-manifest.md/json; catalog-first per-object dependency/consumer map, approved seed inventory | PASS full closure; STOP on unresolved referenced object |
+| B — parallel | [IPI-1504](https://linear.app/amo100/issue/IPI-1504), [IPI-1492](https://linear.app/amo100/issue/IPI-1492) | docs/ipix/database/identity-contract.md, permission matrix; real actor forwarding proof using native runtime | PASS genuine identity and denials; STOP service token alone |
 | C — parallel | [IPI-1506](https://linear.app/amo100/issue/IPI-1506) | supabase/config.toml, target guards, existing CI selector/verify job and empty independent migration ledger; tooling-only smoke tests, no business DDL, seeds or domain tests | PASS empty local replay, tracked migration path and agreed single-writer handoff; STOP mixed legacy ledger, business SQL or ambiguous target |
 | D | [IPI-1513](https://linear.app/amo100/issue/IPI-1513) | sole business DDL owner after reviewed A/B/C handoff: schemas, versioned migrations, domain SQL/security tests, approved reference seeds, generated types | PASS manifest, actor contract and governance accepted before DDL; local tests; STOP missing grants, RLS or constraints |
 | E | [IPI-1505](https://linear.app/amo100/issue/IPI-1505), [PR 16](https://github.com/amoai-tech/ipix-open/pull/16) | reuse approved local QA harness, adapt fixtures and prove true sessions | PASS actual API allow/deny, not only SQL role simulation |

@@ -1,6 +1,6 @@
 # IPI-1512 — First-slice database migration manifest
 
-Status: inventory for review, not permission to execute DDL. The owner authorized this bounded handoff; general fleet rollout and hosted migration approval remain separate. Read [the business schema plan](../supa/03-Supabase-business-schema-plan.md) and [engineering rules](../engineering-rules.md).
+Status: inventory for review, not permission to execute DDL. The owner authorized this bounded handoff; general fleet rollout and hosted migration approval remain separate. Read [the business schema plan](03-Supabase-business-schema-plan.md) and [engineering rules](../engineering-rules.md).
 
 ## Evidence and provenance
 

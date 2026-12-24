@@ -121,7 +121,7 @@ Before implementation read live Linear, AGENTS.md, engineering rules, relevant s
 | https://mastra.ai/docs/memory/multi-user-threads | Isolate ownership |
 | https://mastra.ai/docs/storage | Reuse storage |
 | https://mastra.ai/docs/auth/agent-identity | Verify identity propagation |
-| https://mastra.ai/docs/auth/simple-auth | REFERENCE ONLY: static token for service-to-service ingress, never end-user or tenant authorization. Follow the [trusted identity and Supabase authorization contract](supa/03-Supabase-business-schema-plan.md) and [Phase 2 identity guidance](phase-2-upgradeable-architecture.md#step-3--p0-prove-identity-and-data-access-decide-profile-service); fail closed without verified actor and current membership. |
+| https://mastra.ai/docs/auth/simple-auth | REFERENCE ONLY: static token for service-to-service ingress, never end-user or tenant authorization. Follow the [trusted identity and Supabase authorization contract](database/03-Supabase-business-schema-plan.md) and [Phase 2 identity guidance](phase-2-upgradeable-architecture.md#step-3--p0-prove-identity-and-data-access-decide-profile-service); fail closed without verified actor and current membership. |
 | https://mastra.ai/docs/guides/authentication-identity | Trusted server identity |
 | https://mastra.ai/docs/guides/context-engineering | Relevant brand context |
 
