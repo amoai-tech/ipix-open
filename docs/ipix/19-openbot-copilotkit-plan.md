@@ -1,5 +1,8 @@
 # iPix OpenBot + CopilotKit master plan — Core, MVP, Advanced
 
+> UI integration reference. Use [dashboard master plan](15-dashboards.md) for module scope and delivery.
+
+
 Status: proposed documentation, 2026-12-20. No runtime certification. Linear remains the source of scope and dependencies. [GenUI epic IPI-1425](https://linear.app/amo100/issue/IPI-1425), [pilot IPI-1553](https://linear.app/amo100/issue/IPI-1553), [pilot PR #64](https://github.com/amoai-tech/ipix-open/pull/64), [Mastra companion PR #76](https://github.com/amoai-tech/ipix-open/pull/76). Keep one iPix OpenBot project; use existing workstream labels. Do not reopen legacy implementations or create a second pilot.
 
 ## Outcome and constraints

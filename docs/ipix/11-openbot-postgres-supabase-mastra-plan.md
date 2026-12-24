@@ -1,9 +1,21 @@
 # iPix Open — OpenBot, PostgreSQL, Supabase and Mastra integration plan
 
 **Status:** Proposed implementation guide under the accepted [ADR 001](adr/001-migrate-ipix-into-openbot.md); documentation only. Not a production deployment approval.
-**Updated:** 2026-12-21.
+**Updated:** 2026-12-24 (documentation reconciliation; no deployment approval).
 **Owner task:** [IPI-1489](https://linear.app/amo100/issue/IPI-1489). Existing implementation tasks retain their scope, dependencies and acceptance criteria.
 **Reviewed source:** [main 716a7bb0](https://github.com/amoai-tech/ipix-open/commit/716a7bb0e099e9e40d417ea6f553ed3879a85f4f); runtime v1.2.22, source baseline v1.2.7. Official release source [73e904ce](https://github.com/CopilotKit/OpenBot/commit/73e904cee35dc2b8fe6c3a24f1500d073848ba38). Deployment and schema observations below are dated prior audit evidence, not independently rerun in this documentation PR.
+
+## Current execution summary — 2026-12-24
+
+Source baseline: iPix main `cc8d03c0b`, configured OpenBot v1.3.1. Older release and catalog observations below are historical, not current runtime evidence. IPI-1560 owns the separate v1.3.3 upgrade.
+
+- Proposed under IPI-1561: native TypeScript LangGraph supports general Bots; one private native Mastra runtime supports specialist computation and workflows. OpenBot owns native tool routing, delegation and review. Reuse the same authorized business tools; do not give either engine administrative Supabase MCP or unrestricted database credentials.
+- Supabase Auth is the business identity authority. Native OpenBot sessions and platform PostgreSQL remain separate. The managed service token authenticates transport, not a customer. Verify current membership on each business operation and resume.
+- MVP membership supports many employees and brands per organization, one organization per user. Native invitation acceptance must be bound to verified Supabase identity and consent before enrollment. No email-only linking or direct browser membership insertion. Unrelated customers remain isolated deployments until separately certified.
+- The repository tracks five business migrations. All five were applied to the hosted project by December 24, 2026, and the 16 reference-media links imported, both checked read-only. IPI-1532 owns the hosted release.
+- First restrict broad administrative tools (IPI-1492) and fix misleading approval values (IPI-1556). Then prove authenticated read, invite/revoke, A/B denial, exact approval and single durable save using IPI-1504/1505/1494/1495/1552/1561. No public onboarding until the isolated pilot passes.
+
+See [database documentation](database/README.md) and [native framework guide](https://github.com/CopilotKit/OpenBot/blob/v1.3.1/docs/agent-frameworks.md). Current upstream documentation is research, not a reason to change pinned dependencies.
 
 ## 1. Outcome and decisions
 
@@ -26,6 +38,8 @@ flowchart LR
     E -->|"Signed embed assertion"| O["OpenBot / CopilotKit"]
     O --> P[("Native OpenBot PostgreSQL")]
     O --> I["CopilotKit Intelligence"]
+    O --> L["Native TypeScript LangGraph"]
+    L -->|"Tool requests via OpenBot"| O
     O -->|"Native AG-UI; private ingress"| M["Private native Mastra"]
     O --> T["Trusted iPix business tools"]
     T -->|"User JWT and membership"| S
@@ -73,7 +87,7 @@ Use the canonical [Phase 2 deployment and identity guidance](phase-2-upgradeable
 | Dec 15 database audit (prior evidence) | 4/5 hosted migrations, 49 text references, media pending, ten tables with RLS and zero anonymous SELECT grants. Three advisor warnings (two grants on same event-trigger function, leaked-password protection); review applicability, not proof of exploit. |
 | Open production acceptance | Response completion status preceded full visible text in one test; later readback complete. PR #53 WebKit failed; later PR #54 WebKit passed; cause not certified. Real customer identity, isolation, approved save and recovery remain open. |
 
-Untracked local working notes are not repository sources or release evidence. Use the tracked [03 database plan](supa/03-Supabase-business-schema-plan.md), [migration manifest](data/migration-manifest.md), [ADR 001](adr/001-migrate-ipix-into-openbot.md), [engineering rules](engineering-rules.md) and [development workflow](development.md) to verify the decisions below.
+Untracked local working notes are not repository sources or release evidence. Use the tracked [03 database plan](database/03-Supabase-business-schema-plan.md), [migration manifest](database/migration-manifest.md), [ADR 001](adr/001-migrate-ipix-into-openbot.md), [engineering rules](engineering-rules.md) and [development workflow](development.md) to verify the decisions below.
 
 - Retain the isolated single-customer pilot and native shared Mastra destination (ADR 001 and IPI-1489).
 - Do not require a token vault or beta Server SDK without a demonstrated integration gap; these are proposed implementation constraints in sections 5–7, not new accepted architecture decisions.
@@ -106,7 +120,7 @@ Untracked local working notes are not repository sources or release evidence. Us
 
 ### 0.3 — Reconcile business database (parallel; separate approval)
 
-[IPI-1532](https://linear.app/amo100/issue/IPI-1532) is the hosted migration owner; [IPI-1513](https://linear.app/amo100/issue/IPI-1513) owns coordinated business schema. Target project zjaybqqzobhyvknzfrph; never default to legacy. Verify environment assignment before using actual customer data. Read [API/migration rules](../api-and-migrations.md), [local Supabase](local-supabase.md), [03 database plan](supa/03-Supabase-business-schema-plan.md) and [sample data manifest](data/sample-data-manifest.md).
+[IPI-1532](https://linear.app/amo100/issue/IPI-1532) is the hosted migration owner; [IPI-1513](https://linear.app/amo100/issue/IPI-1513) owns coordinated business schema. Target project zjaybqqzobhyvknzfrph; never default to legacy. Verify environment assignment before using actual customer data. Read [API/migration rules](../api-and-migrations.md), [local Supabase](local-supabase.md), [03 database plan](database/03-Supabase-business-schema-plan.md) and [sample data manifest](database/sample-data-manifest.md).
 
 Compare hosted ledger with tracked migrations, schema, grants, policies and types. If reference media migration is pending, dry-run/replay it and verify reviewed 16-link import, repeatability and denial before separate authorized application. Do not edit a merged migration. Do not invent new tables for already implemented functionality. PR #47's sixth migration is a later separately approved release, not a prerequisite to the core shoot journey.
 
@@ -202,7 +216,7 @@ For shoot: `stage_shoot_plan_revision` trusted server-only; derive actor from ve
 
 For Brand Intelligence: PR #47 adds brand_intake_drafts, brand_profile_approvals and brand_scores, with approved truth in brands.ai_profile. Keep the schema-only PR. Stage via trusted backend; approve/reject through human-authenticated exact-draft contract; get snapshot/read approved state through scoped RPCs. Check required evidence/missing claim representation with IPI-1518/1093; never invent claims to satisfy a validator. Fresh exact-head CI/review required; merge does not authorize hosted DDL. Coordinate the sixth migration after reference media and reviewed release gates.
 
-**Source → use:** [03 schema plan](supa/03-Supabase-business-schema-plan.md) section 6; [native approvals](../approvals.md) (REFERENCE ONLY for review, not business authority); [PR #47](https://github.com/amoai-tech/ipix-open/pull/47) candidate database contract. Existing schema/functions/tests are the destination under their owning tasks. **PASS:** reject leaves approved state unchanged; stale/foreign/expired/direct-write denied; concurrent/repeated approval/save yields one canonical result; refresh/restart readback and audit. In isolated QA, commit the exact human-approved revision, drop the response, restart the caller and retry; verify the same durable record is returned, no second record is created, and the approval still matches the actor, revision and hash. Reauthenticate and check current membership and exact request binding before any replay; only then return a matching committed result before applying latest-revision validation to a new write. Deny revoked, foreign or mismatched replay without disclosing the stored result. **STOP:** model self-approval, stale hash accepted, duplicate writes or missing current membership.
+**Source → use:** [03 schema plan](database/03-Supabase-business-schema-plan.md) section 6; [native approvals](../approvals.md) (REFERENCE ONLY for review, not business authority); [PR #47](https://github.com/amoai-tech/ipix-open/pull/47) candidate database contract. Existing schema/functions/tests are the destination under their owning tasks. **PASS:** reject leaves approved state unchanged; stale/foreign/expired/direct-write denied; concurrent/repeated approval/save yields one canonical result; refresh/restart readback and audit. In isolated QA, commit the exact human-approved revision, drop the response, restart the caller and retry; verify the same durable record is returned, no second record is created, and the approval still matches the actor, revision and hash. Reauthenticate and check current membership and exact request binding before any replay; only then return a matching committed result before applying latest-revision validation to a new write. Deny revoked, foreign or mismatched replay without disclosing the stored result. **STOP:** model self-approval, stale hash accepted, duplicate writes or missing current membership.
 
 ## 9. Phase 5 — real journey and safe release
 
@@ -239,7 +253,7 @@ Evidence: use PASS / FAIL / BLOCKED / NOT VERIFIED / N/A with exact command/resu
 
 Version-pinned OpenBot sources govern this candidate. Moving documentation is discovery only: [main agent frameworks](https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md), [main architecture](https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md), [main configuration](https://github.com/CopilotKit/OpenBot/blob/main/docs/configuration.md). Compare them with the selected release before adopting features. The corresponding pinned sources and intended uses are in phases 0–4 above. Main docs are discovery only, including [deployment](https://github.com/CopilotKit/OpenBot/blob/main/docs/deployment.md). Context7 returned current Mastra documentation, not indexed 1.89.0; its OpenBot result was an unrelated project and was discarded. Verify installed exports and signed source before using any example. For Supabase/Mastra live documentation, match installed versions/exports and lockfiles before implementation; [Supabase changelog](https://supabase.com/changelog.md) is a preflight check, not authority to adopt alpha/beta features.
 
-Read [engineering rules](engineering-rules.md), [development workflow](development.md) and [ADR 001](adr/001-migrate-ipix-into-openbot.md) first. Existing [feature catalog](01-openbot-feature-catalog.md), [roadmap](02-openbot-implementation-roadmap.md) and [business schema plan](supa/03-Supabase-business-schema-plan.md) remain complementary; this integration guide does not replace their contracts. Update this guide only when an accepted architecture decision or verified integration changes, not for every status update. Linear remains the progress tracker. Report task completion separately from measured acceptance: passed applicable tests / executed applicable tests, with blocked and unexecuted tests explicitly listed. Do not treat merged documentation, task counts or public smoke results as production readiness. This architecture guide retains document number 11; reconcile the separate Chief of Staff plan numbering and index in PR #55 before merging that plan.
+Read [engineering rules](engineering-rules.md), [development workflow](development.md) and [ADR 001](adr/001-migrate-ipix-into-openbot.md) first. Existing [feature catalog](01-openbot-feature-catalog.md), [roadmap](02-openbot-implementation-roadmap.md) and [business schema plan](database/03-Supabase-business-schema-plan.md) remain complementary; this integration guide does not replace their contracts. Update this guide only when an accepted architecture decision or verified integration changes, not for every status update. Linear remains the progress tracker. Report task completion separately from measured acceptance: passed applicable tests / executed applicable tests, with blocked and unexecuted tests explicitly listed. Do not treat merged documentation, task counts or public smoke results as production readiness. This architecture guide retains document number 11; reconcile the separate Chief of Staff plan numbering and index in PR #55 before merging that plan.
 
 ## 11. Native features: practical fashion product design
 
