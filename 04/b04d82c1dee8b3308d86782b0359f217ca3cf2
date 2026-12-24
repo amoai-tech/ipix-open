@@ -1,0 +1,14 @@
+docs/ipix/21-langgraph-completion-plan.md
+  h_d6ab5cbf015cfa 7,61,83,96,98,101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "04b04d82c1dee8b3308d86782b0359f217ca3cf2",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
