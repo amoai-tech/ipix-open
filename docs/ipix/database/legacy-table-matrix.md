@@ -65,7 +65,7 @@ Only if a consumer needs them: `onboarding_sessions`, `lead_intake_drafts`, `sho
 
 Before each package is Ready, record the existing Linear issue, exact source and destination symbols, native capability evidence, schema and migration paths, focused tests and stop conditions. Core shoot acceptance is separate from later production scheduling. Require authenticated A/B isolation, stale-revision denial, rejection without a shoot, retry deduplication and persistence after refresh. These are release gates, not claims of completed tests.
 
-Unqualified table names below and above refer to the public schema. Compare qualified names against a read-only catalog of the four business schemas; reject missing, unknown or duplicate classifications. The historical migration manifest covers a narrower foundation scope and is not the full 115-table inventory.
+Unqualified table names below and above refer to the public schema, except in the Agent runtime and Supabase-managed rows, where `mastra`, `auth`, `storage`, `realtime`, `vault`, `cron` and `supabase_migrations` are schema names. Compare qualified names against a read-only catalog of the four business schemas; reject missing, unknown or duplicate classifications. The historical migration manifest covers a narrower foundation scope and is not the full 115-table inventory.
 
 Business table classification: public 85, shoot 10, planner 12, talent 8 (115 total). Managed and runtime schemas are outside this count.
 
