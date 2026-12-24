@@ -257,7 +257,11 @@ test("fetch preserves method, body and endpoint and rejects foreign destinations
   const seen: string[] = [];
   const mock = Object.assign(
     (input: RequestInfo | URL, init?: RequestInit) => {
-      seen.push(`${String(input)} ${init?.method} ${init?.body ?? ""}`);
+      const body = init?.body;
+      if (body != null && typeof body !== "string") {
+        throw new TypeError("Expected a string request body");
+      }
+      seen.push(`${String(input)} ${init?.method} ${body ?? ""}`);
       return Promise.resolve(new Response(null));
     },
     { preconnect: fetch.preconnect },
@@ -330,29 +334,34 @@ test("caller cancellation does not cancel shared renewal", async () => {
 test("installed OpenAI SDK sends selected model and prompt through scoped fetch", async () => {
   const { createOpenAI } = await import("@ai-sdk/openai");
   const mock = Object.assign(
-    async (input: RequestInfo | URL, init?: RequestInit) => {
+    (input: RequestInfo | URL, init?: RequestInit) => {
       expect(String(input)).toBe(`${root.href}/v1/chat/completions`);
       expect(init?.method).toBe("POST");
       expect(new Headers(init?.headers).get("authorization")).toBe(
         "Bearer fixture",
       );
-      const body = JSON.parse(String(init?.body));
+      if (typeof init?.body !== "string") {
+        throw new TypeError("Expected a JSON string request body");
+      }
+      const body = JSON.parse(init.body);
       expect(body.model).toBe("nvidia/nemotron-3.5-lightning-30b-a3b");
       expect(body.messages[0].content).toBe("Campaign ideas");
-      return Response.json({
-        id: "fixture",
-        object: "chat.completion",
-        created: 1,
-        model: body.model,
-        choices: [
-          {
-            index: 0,
-            message: { role: "assistant", content: "Summer campaign" },
-            finish_reason: "stop",
-          },
-        ],
-        usage: { prompt_tokens: 2, completion_tokens: 2, total_tokens: 4 },
-      });
+      return Promise.resolve(
+        Response.json({
+          id: "fixture",
+          object: "chat.completion",
+          created: 1,
+          model: body.model,
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "Summer campaign" },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 2, completion_tokens: 2, total_tokens: 4 },
+        }),
+      );
     },
     { preconnect: fetch.preconnect },
   );
