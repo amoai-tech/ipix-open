@@ -39,6 +39,7 @@ export interface OAuthClient {
   getUser(
     token: string,
   ): Promise<AuthResult<{ user: { email?: string | null } | null }>>;
+  signOut(token: string): Promise<void>;
   oauth: OAuthApi;
 }
 
@@ -164,6 +165,9 @@ export function createAuthClient(
         error: null,
       };
     },
+    async signOut(token) {
+      await request("/logout?scope=local", { method: "POST", token });
+    },
     oauth: {
       async getAuthorizationDetails(authorizationId, token) {
         const result = await request(
@@ -171,7 +175,13 @@ export function createAuthClient(
           { token },
         );
         if (!result.ok) {
-          return { data: null, error: { message: result.message } };
+          return {
+            data: null,
+            error: {
+              message: result.message,
+              status: result.response.status,
+            },
+          };
         }
         return {
           data: isRecord(result.body)

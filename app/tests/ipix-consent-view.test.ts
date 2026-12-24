@@ -31,6 +31,7 @@ function screen(overrides: Partial<OAuthClient> = {}) {
         approveAuthorization: failed,
         denyAuthorization: failed,
       },
+      signOut: async () => {},
       ...overrides,
     },
     getToken: () => "token",
@@ -38,6 +39,7 @@ function screen(overrides: Partial<OAuthClient> = {}) {
     navigate: () => {},
     currentUrl: () => "http://127.0.0.1:4175/oauth/consent?authorization_id=a",
     allowedRedirectOrigins: [],
+    clearToken: () => {},
   });
   controller.subscribe(
     consentView(root, controller, {
@@ -69,4 +71,15 @@ describe("consent screen", () => {
       expect(document.activeElement?.textContent).toBe(label);
     },
   );
+
+  test("offers another account and keeps one status region", async () => {
+    const { controller, root } = screen();
+    const region = root.querySelector('[role="status"]');
+    await controller.setAuthorization("a");
+    expect(root.querySelector('[role="status"]')).toBe(region);
+    expect(region?.textContent).toBe("Request ready.");
+    expect(
+      [...root.querySelectorAll("button")].map((b) => b.textContent),
+    ).toContain("Sign out");
+  });
 });

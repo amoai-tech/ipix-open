@@ -9,6 +9,7 @@ export interface ConsentState {
   error: string | null;
   isLoading: boolean;
   decision: ConsentDecision | null;
+  signInAgain: boolean;
 }
 
 export interface ConsentControllerDependencies {
@@ -18,6 +19,7 @@ export interface ConsentControllerDependencies {
   navigate: (url: string) => void;
   currentUrl: () => string;
   allowedRedirectOrigins: string[];
+  clearToken: () => void;
 }
 
 type Owner = {
@@ -41,6 +43,7 @@ export class OAuthConsentController {
     error: null,
     isLoading: true,
     decision: null,
+    signInAgain: false,
   };
 
   private owner: Owner | null = null;
@@ -95,7 +98,11 @@ export class OAuthConsentController {
       const target = new URL(url, this.deps.currentUrl());
       if (!this.deps.allowedRedirectOrigins.includes(target.origin)) {
         if (this.isCurrent(owner)) {
-          this.update({ error: fallbackError, isLoading: false });
+          this.update({
+            details: null,
+            error: fallbackError,
+            isLoading: false,
+          });
         }
         return false;
       }
@@ -106,7 +113,7 @@ export class OAuthConsentController {
         this.update(
           ownerState === "loading"
             ? { error: fallbackError, isLoading: false }
-            : { error: fallbackError },
+            : { details: null, error: fallbackError },
         );
       }
       return false;
@@ -126,6 +133,7 @@ export class OAuthConsentController {
       error: null,
       isLoading: true,
       decision: null,
+      signInAgain: false,
     });
     await this.load(owner, authorizationId, signInPath);
   }
@@ -160,6 +168,7 @@ export class OAuthConsentController {
         this.update({
           isLoading: false,
           error: "Unable to verify your session. Sign in again.",
+          signInAgain: true,
         });
         return;
       }
@@ -180,6 +189,7 @@ export class OAuthConsentController {
           isLoading: false,
           error:
             "Unable to load authorization. Start again from your OAuth client.",
+          signInAgain: true,
         });
         return;
       }
@@ -217,6 +227,46 @@ export class OAuthConsentController {
         });
       }
     }
+  }
+
+  // A failed or lost reply does not say whether the answer was recorded, so ask.
+  private async recheck(owner: Owner, authorizationId: string, token: string) {
+    const retry =
+      "Unable to submit authorization. Check your connection and try again.";
+    const check = await this.deps.client.oauth
+      .getAuthorizationDetails(authorizationId, token)
+      .catch(() => null);
+    if (!this.isCurrent(owner)) return;
+    const status = check?.error?.status;
+    if (status === 400 || status === 404) {
+      this.update({
+        details: null,
+        error:
+          "This request is no longer open. Your answer may already have been received. Start again from your OAuth client.",
+      });
+      return;
+    }
+    this.update({ error: retry });
+  }
+
+  // Supabase ties a request to the first account that opens it, so another
+  // account cannot finish this one: sign out and have them start again.
+  async signOut() {
+    const owner = this.owner;
+    if (!owner || owner.busy) return;
+    owner.busy = true;
+    const { token } = owner;
+    owner.token = undefined;
+    // Forget the token here even if Supabase cannot be reached.
+    this.deps.clearToken();
+    this.update({
+      details: null,
+      email: null,
+      error:
+        "You are signed out of this page. To use another account, go back to OpenBot and sign in again.",
+      signInAgain: false,
+    });
+    if (token) await this.deps.client.signOut(token).catch(() => {});
   }
 
   async decide(action: ConsentDecision) {
@@ -262,14 +312,12 @@ export class OAuthConsentController {
           this.redirectToLogin(owner, "/oauth/login");
           return;
         }
-        this.update({
-          error:
-            "Unable to submit authorization. Check your connection and try again.",
-        });
+        await this.recheck(owner, authorizationId, token);
         return;
       }
       if (!result.data?.redirect_url) {
         this.update({
+          details: null,
           error:
             "The server did not return a redirect. Start again from your OAuth client.",
         });
@@ -282,11 +330,8 @@ export class OAuthConsentController {
         "decision",
       );
     } catch {
-      if (this.isCurrent(owner)) {
-        this.update({
-          error:
-            "Unable to submit authorization. Check your connection and try again.",
-        });
+      if (this.isCurrent(owner) && owner.token) {
+        await this.recheck(owner, authorizationId, owner.token);
       }
     } finally {
       if (!redirecting && this.isCurrent(owner)) {
