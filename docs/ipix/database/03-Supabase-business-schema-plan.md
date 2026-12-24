@@ -9,7 +9,7 @@
 **Baseline:** [iPix Open main 0107b56b](https://github.com/amoai-tech/ipix-open/commit/0107b56ba780017a18f3c8349eb3935f0f8b798c), [legacy 13bf2af3](https://github.com/amoai-tech/ipixai/commit/13bf2af385ebbe68a78c652daf5cffa3db95df24), [recorded OpenBot 843b8029](https://github.com/CopilotKit/OpenBot/commit/843b8029f210eee732b52f9458e4b23582111d44).
 **Planning inputs:** Owner-supplied database inventory and architectural requirements reconciled with current live metadata and pinned repository sources. This self-contained plan supersedes earlier Supabase planning drafts for implementation guidance once approved; unresolved decisions below remain gates. Existing [ADR](../adr/001-migrate-ipix-into-openbot.md), [engineering rules](../engineering-rules.md) and [API/migration rules](../../api-and-migrations.md) remain authoritative. Phase 2 [PR 30](https://github.com/amoai-tech/ipix-open/pull/30) is a separate architecture proposal; config/ipix remains canonical.
 
-**Current checkpoint (2026-12-24):** The empty-target observations below are historical. Five migrations and declarative schemas now exist in [supabase/](../../../supabase/README.md). All five were applied to the hosted project by December 24, 2026, with the 16 reference-media links imported. See [database index](README.md) for ownership and acceptance.
+**Current checkpoint (2026-12-24):** The empty-target observations below are historical. Five migrations and declarative schemas now exist in [supabase/](../../../supabase/README.md). All five were applied to the hosted project by December 24, 2026, with the 16 reference-media links imported (approval and checks recorded on IPI-1532). See [database index](README.md) for ownership and acceptance.
 
 ## 1. Historical evidence and recommendation
 
