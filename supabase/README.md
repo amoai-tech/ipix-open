@@ -1,6 +1,6 @@
 # iPix business Supabase — Core declarative schema
 
-This configuration is local development only. Native OpenBot PostgreSQL and Intelligence remain separate. The repository tracks five reviewed migrations, including the initial migrations from PRs #40 and #41. Hosted application is tracked by IPI-1532: all five were applied by December 24, 2026, and the 16 reference-media links imported, both checked read-only on the hosted project. No legacy migrations are marked applied. IPI-1532 owns the controlled hosted release.
+This configuration is local development only. Native OpenBot PostgreSQL and Intelligence remain separate. The repository tracks five reviewed migrations, including the initial migrations from PRs #40 and #41. Hosted application is tracked by IPI-1532: all five were applied by December 24, 2026, and the 16 reference-media links imported, both checked read-only on the hosted project on December 24, 2026. The approval and checks are recorded on IPI-1532. No legacy migrations are marked applied. IPI-1532 owns the controlled hosted release.
 
 ## Run
 
