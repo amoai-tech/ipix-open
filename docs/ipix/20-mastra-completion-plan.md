@@ -14,12 +14,14 @@ One native Mastra runtime is reported working in staging (LIVE staging, IPI-1552
 | --- | --- |
 | Secure connected Bot | PR [#94](https://github.com/amoai-tech/ipix-open/pull/94) merged; QA reports separate Bearer and managed credentials accepted, missing/wrong/cross-used credentials refused; identical-token refusal NOT VERIFIED |
 | General assistant roster | PR [#99](https://github.com/amoai-tech/ipix-open/pull/99) merged; QA reports only openbot exposed with Planner flag unset; Planner stream refused |
-| Signed staging image | QA reports deployment of digest sha256:237e17046bf3bec3de015115017814907f8fbf30e8bdf9281b7584a26f35d133; [build evidence](https://github.com/amoai-tech/ipix-open/actions/runs/51264520111); health and credential checks repeated after restart |
+| Signed staging image | Reported, LIVE staging, IPI-1552, not replayed: deployment of digest sha256:237e17046bf3bec3de015115017814907f8fbf30e8bdf9281b7584a26f35d133; [build evidence](https://github.com/amoai-tech/ipix-open/actions/runs/51264520111); health and credential checks repeated after restart |
 | Database boundary | QA reports unused production Supabase variables removed and DATABASE_URL absent; no business data access authorized |
 | Authenticated chat and NVIDIA streaming | PASS (reported, LIVE staging, IPI-1552, not replayed) for basic chat and campaign generation; one stalled chat |
 | Model selector | BLOCKED; current index.ts declares runGuidance but not modelGateway; reconcile existing [PR #65](https://github.com/amoai-tech/ipix-open/pull/65) and IPI-1558 |
 | Memory | OpenBot owns conversation history; Mastra reports no memory configured; refresh recall PASS (reported, LIVE staging, IPI-1552, not replayed); restart and durable workflow recovery not verified |
 | Security | Connection authentication is not user authorization; two-organization isolation and signed identity acceptance remain blocked |
+| Supabase business schema, grants, RLS and RPCs | NOT VERIFIED under the authenticated runtime role; business tools disabled pending section 2c and IPI-1494 |
+| Linear and roadmap reconciliation | NOT VERIFIED for release readiness; reconcile current issues, PRs, CI and staging evidence per section 2c |
 | Release | Registry private pull and rollback not certified; production untouched and not certified |
 
 Staging QA evidence: [IPI-1552](https://linear.app/amo100/issue/IPI-1552). Core 1.89.0, CLI 1.43.0, AG-UI Mastra 2.1.1 and Bun 1.4.5 are the previous inspected baseline; recheck installed and deployed versions before runtime changes.
@@ -70,11 +72,12 @@ Use [AI SDK streamText](https://ai-sdk.dev/docs/reference/ai-sdk-core/stream-tex
 
 ### 2c. Next execution order
 
-1. Preserve reported C and E evidence and F failure evidence; independently verify source accuracy, refresh/restart boundaries and deterministic budget validation. F is a general-assistant draft, not Planner certification.
+1. Preserve reported C and E evidence and F failure evidence from [IPI-1552](https://linear.app/amo100/issue/IPI-1552); independently verify source accuracy, refresh/restart boundaries and deterministic budget validation. F is a general-assistant draft, not Planner certification.
 2. Arrange two authorized QA organization sessions; do not bypass Google sign-in or use shared credentials as user identity.
 3. Reuse draft PR #101 for opt-in timeout and thinking control; verify cancellation, visible errors, retry ownership, recovery and quality before enabling either setting. Reproduce stalls and lock failures separately; do not interrupt other users.
 4. Reconcile IPI-1558 and PR #65; verify model capability and reasoning controls, then compare authorized NVIDIA models using identical prompts and at least three runs per case.
-5. Record results in IPI-1552 and IPI-1553 (both In Review when checked); leave incomplete gates open. No production release.
+5. Before enabling any business tool, inspect the actual Supabase schema, constraints, grants, RLS policies and RPC permissions read-only against the [business schema plan](database/03-Supabase-business-schema-plan.md). Prove authenticated organization A/B access in both directions, revoked membership, forged organization references and denied writes using the actual runtime role. Keep tools disabled on any failure.
+6. Reconcile IPI-1504, IPI-1492/1493, IPI-1494/1495, IPI-1552, IPI-1553 and IPI-1558 against live Linear, current GitHub heads and CI, and staging evidence before marking work Ready or Done. Record exact evidence links and unresolved dependencies; leave incomplete gates open. No production release.
 
 ### 2d. Native engine coordination — proposed, owner approval pending
 
@@ -199,6 +202,8 @@ image public to avoid registry credentials.
 | PR #94 merge and signed staging redeploy | Owner | Merged; deployment PASS (reported, LIVE staging, IPI-1552, not replayed) |
 | Sign in to staging and add the Mastra Bot (`openbot` agent only) | Owner | PASS (reported, LIVE staging, IPI-1552, not replayed); remaining acceptance in section 2 |
 | Identity design approval (IPI-1504) | Owner | Open |
+| Actual Supabase schema, grants, RLS and RPC acceptance under authenticated runtime role | Engineering / authorized QA | NOT VERIFIED; business tools disabled until both-direction isolation and denied writes pass |
+| Linear and roadmap reconciliation against current PR, CI and runtime evidence | Engineering | Open; no readiness claim until evidence and dependencies agree |
 
 ## 8. Implementation handoff
 
