@@ -4,7 +4,7 @@ Date: 2026-12-24. Status: native health verified in staging and production; func
 
 ## Decision and Mastra impact
 
-Use native TypeScript LangGraph for configurable OpenBot assistants. Preserve Python compatibility and the existing private Mastra Production Planner. OpenBot owns conversation history, model selection, tool dispatch, delegation and approval UX; server identity and membership plus Supabase RLS own authorization. Mastra owns specialized production workflow logic, not a second general assistant platform. Preserve its existing staging assistant as a diagnostic until migration is approved. No duplicate router, memory, scheduler, approval store, or Planner. The existing engineering rules and Mastra plan must be reconciled by their owners; this proposal does not silently override them.
+Proposed, pending owner approval in [IPI-1561](https://linear.app/amo100/issue/IPI-1561): use native TypeScript LangGraph for configurable OpenBot assistants. Preserve Python compatibility and the existing private Mastra Production Planner. OpenBot owns conversation history, model selection, tool dispatch, delegation and approval UX; server identity and membership plus Supabase RLS own authorization. The proposed split would focus Mastra on specialized production workflow logic. Until approved, [engineering rules](engineering-rules.md) remain authoritative for agent ownership. Preserve its existing staging assistant as a diagnostic until migration is approved. No duplicate router, memory, scheduler, approval store, or Planner. The existing engineering rules and Mastra plan must be reconciled by their owners; this proposal does not silently override them.
 
 | Role | Proposed engine | Example | Existing task |
 | --- | --- | --- | --- |
@@ -58,7 +58,7 @@ Native contract: [configuration](https://github.com/CopilotKit/OpenBot/blob/78ce
 | PR #94/#99 and staging assistant evidence | Keep; no rewrite or deletion |
 | PR #101 timeout/thinking | Continue for Mastra; do not copy blindly into TS; inspect native retry and thinking-binding first |
 | PR #65 / IPI-1558 model gateway | Keep for connected Mastra if needed; native TS already has model routing; certify each independently |
-| Brand Knowledge, Campaign, Chief of Staff | Move general-purpose implementation ownership to native roles; retain existing task owners |
+| Brand Knowledge, Campaign, Chief of Staff | Pending owner decision in [IPI-1561](https://linear.app/amo100/issue/IPI-1561); no ownership transfer authorized; retain existing task owners |
 | Planner validation, durable workflow, approval | Keep Mastra specialist scope; no duplicate LangGraph Planner |
 | Trusted identity, tenant isolation, native UI | Shared platform gates; test both engines |
 
@@ -80,7 +80,7 @@ Known source risk: run.ts explicitly has no step budget; verify host cancellatio
 
 ## PR execution and verification
 
-Docs-only PR for IPI-1561 first. Implementation PR follows only for proven gaps. Worktree `/home/sk/ipix-open-wt/ipi-1561-langgraph-plan/`; read AGENTS.md, engineering rules, relevant skills and current Linear. Use Graphify only if fresh and covered (upstream harnesses may be excluded). For implementation in a complete clean worktree:
+Docs-only PR for IPI-1561 first. Implementation PR follows only for proven gaps. Worktree `../ipix-open-wt/ipi-1561-langgraph-plan/`; read AGENTS.md, engineering rules, relevant skills and current Linear. Use Graphify only if fresh and covered (upstream harnesses may be excluded). For implementation in a complete clean worktree:
 
 ```sh
 cd agent-langgraph-ts
@@ -93,9 +93,9 @@ Reuse existing CI and tests including server.test.ts, run-size.test.ts, shutdown
 
 ## December 24 follow-up evidence
 
-- Railway SSH read-only checks: loopback port 4215 `/health` returned `{"ok":true,"harness":"langgraph-ts"}` in both ipix-open-staging and ipix-open-pilot. No additional LangGraph service or activation is required.
+- Railway SSH read-only checks: loopback port 4215 `/health` returned `{"ok":true,"harness":"langgraph-ts"}` in both ipix-open-staging and ipix-open-pilot. No new service is needed for the observed health endpoint. Deployment provenance and activation evidence are NOT VERIFIED; verify source SHA, signed artifact, deployed digest and rollback target under [Railway release gates](railway.md).
 - Staging `/capabilities`: missing and wrong managed token returned 401; valid existing token returned toolsOff and clientExecutedTools version 1. Unauthenticated POST probes returned 401. This proves service authentication only, not tenant authorization.
-- Local locked npm install succeeded on Node 24.22.3. Typecheck command completed without diagnostics. Engine suite showed three failing heap/admission cases (413 oversized run, concurrent admission, 503 heap pressure); full suite result and root cause pending. Do not weaken tests or assume deployed failure.
+- LOCAL, non-pinned Node 24.22.3: locked npm install and typecheck passed; three heap/admission cases failed (413 oversized run, concurrent admission, 503 heap pressure). Exact cause remains unverified. Pinned Node 22.24.0 Docker base: all three focused tests passed, and the complete engine suite passed 232/232 (zero failures or skips, 36.7 seconds), using a read-only worktree mount and no network. This is local pinned-runtime evidence, not deployed-image certification. Do not weaken tests or infer deployed failure.
 - Authenticated native bot, NVIDIA selection, real tool continuation, refresh/restart, delegation and two-org isolation remain NOT VERIFIED in this follow-up. Prior Mastra QA is reported separately in PR #100.
 - Collaboration gate: use OpenBot native delegation only after verifying its actual contract and approved specialist discovery. Planner stays disabled; no direct harness-to-harness credential forwarding. Test synthetic six-look request, denied delegation, exact revision approval and cross-org denial before enabling.
-- No production changes. Next: isolate heap test failures on pinned container Node, then execute authenticated staging tests with authorized QA sessions.
+- No production changes. Next: verify deployed provenance and execute authenticated staging tests with authorized QA sessions. The pinned-runtime suite passed; investigate the non-pinned Node 24 discrepancy separately.
