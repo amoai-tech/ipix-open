@@ -152,13 +152,17 @@ async function configuredPort(port: string | undefined) {
  * The message is the result rather than an error to be thrown past the assertion, so the exit
  * status is returned the way the port probe returns it.
  */
-async function providerStartup(botProvider: string) {
+async function providerStartup(
+  botProvider: string,
+  overrides: Record<string, string> = {},
+) {
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin",
     MASTRA_TELEMETRY_DISABLED: "true",
     DO_NOT_TRACK: "1",
     NODE_ENV: "test",
     BOT_PROVIDER: botProvider,
+    ...overrides,
   };
 
   const { stderr, exitCode } = await runProbe(
@@ -538,6 +542,48 @@ describe("OpenBot Mastra model configuration", () => {
  * quietly answer with somebody else's model.
  */
 describe("OpenBot Mastra provider configuration", () => {
+  for (const route of [
+    {
+      name: "Anthropic",
+      provider: "anthropic",
+      base: "",
+      model: "claude-sonnet-4",
+    },
+    {
+      name: "native OpenAI",
+      provider: "openai",
+      base: "https://api.openai.com/v1",
+      model: "gpt-6-luna",
+    },
+    {
+      name: "gateway Responses",
+      provider: "openai",
+      base: "http://127.0.0.1:1/api/model-provider/v1",
+      model: "gpt-6-luna",
+    },
+    {
+      name: "compatible Chat",
+      provider: "openai",
+      base: "http://127.0.0.1:1/v1",
+      model: "fixture/chat",
+    },
+  ]) {
+    for (const [key, value] of [
+      ["BOT_THINKING", "of"],
+      ["BOT_MODEL_TIMEOUT_MS", "soon"],
+    ]) {
+      test(`refuses invalid ${key} for ${route.name}`, async () => {
+        const { exitCode, stderr } = await providerStartup(route.provider, {
+          OPENAI_BASE_URL: route.base,
+          BOT_MODEL: route.model,
+          [key]: value,
+        });
+        expect(exitCode).not.toBe(0);
+        expect(stderr).toContain(`${key}=${value}`);
+      });
+    }
+  }
+
   test("refuses a provider it loads no module for", async () => {
     const { exitCode, stderr } = await providerStartup("google");
 

@@ -15,9 +15,9 @@ async function sent(
   body: string,
 ) {
   let seen: RequestInit | undefined;
-  const inner = (async (_input: unknown, init?: RequestInit) => {
+  const inner = ((_input: unknown, init?: RequestInit) => {
     seen = init;
-    return new Response("{}");
+    return Promise.resolve(new Response("{}"));
   }) as typeof fetch;
   await withRequestOptions(options, inner)(
     "https://example.test/v1/chat/completions",
@@ -68,9 +68,10 @@ describe("OpenBot Mastra request options", () => {
   test("BOT_MODEL_TIMEOUT_MS ends a call the endpoint never answers", async () => {
     const hang = ((_input: unknown, init?: RequestInit) =>
       new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () =>
-          reject(init.signal?.reason),
-        );
+        init?.signal?.addEventListener("abort", () => {
+          const reason: unknown = init.signal?.reason;
+          reject(reason instanceof Error ? reason : new Error(String(reason)));
+        });
       })) as typeof fetch;
     const started = Date.now();
     await expect(
@@ -102,7 +103,8 @@ describe("OpenBot Mastra request options", () => {
         thinking: "default",
         timeoutMs: 500,
       })(server.url);
-      const reader = response.body!.getReader();
+      if (!response.body) throw new Error("Expected a streaming response body");
+      const reader = response.body.getReader();
       const first = await reader.read();
       expect(new TextDecoder().decode(first.value)).toContain("data: first");
       await expect(reader.read()).rejects.toThrow();
@@ -114,7 +116,7 @@ describe("OpenBot Mastra request options", () => {
   test("still stops when the caller aborts first", async () => {
     const caller = new AbortController();
     let signal: AbortSignal | undefined;
-    const inner = (async (_input: unknown, init?: RequestInit) => {
+    const inner = ((_input: unknown, init?: RequestInit) => {
       signal = init?.signal ?? undefined;
       return new Response("{}");
     }) as typeof fetch;
