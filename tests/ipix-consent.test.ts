@@ -591,3 +591,20 @@ test("signing out while the request is loading leaves it signed out", async () =
   await loading;
   expect(controller.state.details).toBeNull();
 });
+
+test("a recheck answering for another request is not offered again", async () => {
+  const client = baseClient();
+  let answered = false;
+  client.oauth.getAuthorizationDetails = async (id) => ({
+    data: detailsFor(answered ? "other" : id),
+    error: null,
+  });
+  client.oauth.approveAuthorization = async () => {
+    answered = true;
+    throw new Error("connection lost");
+  };
+  const { controller } = controllerFixture(client);
+  await controller.setAuthorization("a");
+  await controller.decide("approve");
+  expect(controller.state.details).toBeNull();
+});

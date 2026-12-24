@@ -260,7 +260,11 @@ export class OAuthConsentController {
       return this.redirect(owner, data.redirect_url, closed, "decision");
     }
     // Offer the choice again only when Supabase shows the request is still open.
-    const open = data && "authorization_id" in data;
+    const open =
+      data !== undefined &&
+      data !== null &&
+      "authorization_id" in data &&
+      data.authorization_id === authorizationId;
     this.update(open ? { error: retry } : { details: null, error: unknown });
     return false;
   }
