@@ -128,6 +128,7 @@ function renderConsentPage() {
     },
     currentUrl: () => window.location.href,
     allowedRedirectOrigins: config.allowedRedirectOrigins,
+    clearToken: () => window.sessionStorage.removeItem(SESSION_KEY),
   });
   controller.subscribe(consentView(rootElement(), controller, window.location));
   void controller.setAuthorization(authorizationId, "/oauth/login");

@@ -23,43 +23,66 @@ function detailRow(labelText: string, value: string) {
 
 export function consentView(
   root: HTMLElement,
-  controller: Pick<OAuthConsentController, "decide">,
+  controller: Pick<OAuthConsentController, "decide" | "signOut">,
   location: { pathname: string; search: string },
 ) {
   // Every update rebuilds the screen, so remember which button to give focus back to.
   let last: ConsentDecision | null = null;
 
+  // The status region stays in the page so screen readers hear it change.
+  const status = element("p");
+  status.setAttribute("role", "status");
+  // Kept in the page; after loading it is announced but not shown.
+  const showStatus = (visible: boolean) => {
+    Object.assign(status.style, {
+      position: visible ? "" : "absolute",
+      clipPath: visible ? "" : "inset(50%)",
+    });
+  };
+  const body = element("div");
+  root.replaceChildren(status, body);
+
+  const signOutButton = (disabled: boolean) => {
+    const node = element("button", "Sign out");
+    node.type = "button";
+    node.disabled = disabled;
+    node.addEventListener("click", () => void controller.signOut());
+    body.append(node);
+  };
+
   return (state: ConsentState) => {
     if (state.decision) last = state.decision;
-    root.replaceChildren();
-    root.append(element("h1", "iPix sign-in"));
+    status.textContent = state.isLoading
+      ? "Loading authorization request..."
+      : state.details
+        ? "Request ready."
+        : "";
+    showStatus(state.isLoading);
+    body.replaceChildren();
+    body.append(element("h1", "iPix sign-in"));
 
     if (state.isLoading || !state.details || !state.email) {
-      if (state.isLoading) {
-        const status = element("p", "Loading authorization request...");
-        status.setAttribute("role", "status");
-        root.append(status);
-        return;
-      }
+      if (state.isLoading) return;
       const alert = element(
         "p",
         state.error ??
           "Unable to load the authorization request. Start again from your OAuth client.",
       );
       alert.setAttribute("role", "alert");
-      root.append(alert);
-      if (new URLSearchParams(location.search).has("authorization_id")) {
+      body.append(alert);
+      if (state.signInAgain) {
         const link = element("a", "Sign in again");
         link.href = `/oauth/login?${new URLSearchParams({
           next: `${location.pathname}${location.search}`,
         })}`;
-        root.append(link);
+        body.append(link);
       }
+      if (state.signedIn) signOutButton(false);
       return;
     }
 
     const clientName = state.details.client?.name ?? "OAuth client";
-    root.append(element("h2", `Authorize ${clientName}`));
+    body.append(element("h2", `Authorize ${clientName}`));
     const details = element("dl");
     details.append(
       detailRow("Client", clientName),
@@ -68,8 +91,8 @@ export function consentView(
     );
     if (state.details.scope)
       details.append(detailRow("Scopes", state.details.scope));
-    root.append(details);
-    root.append(
+    body.append(details);
+    body.append(
       element(
         "p",
         "Allow access only if you recognize this application. It will see your name and email address.",
@@ -79,7 +102,7 @@ export function consentView(
     if (state.error) {
       const alert = element("p", state.error);
       alert.setAttribute("role", "alert");
-      root.append(alert);
+      body.append(alert);
     }
 
     const button = (action: ConsentDecision, label: string, busy: string) => {
@@ -87,13 +110,14 @@ export function consentView(
       node.type = "button";
       node.disabled = state.decision !== null;
       node.addEventListener("click", () => void controller.decide(action));
-      root.append(node);
+      body.append(node);
       return node;
     };
     const buttons = {
       deny: button("deny", "Deny", "Denying..."),
       approve: button("approve", "Allow access", "Allowing..."),
     };
+    signOutButton(state.decision !== null);
     if (state.error && !state.decision && last) buttons[last].focus();
   };
 }

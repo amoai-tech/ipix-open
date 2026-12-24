@@ -22,9 +22,13 @@ const page = `<!doctype html>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>iPix sign-in</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; max-width: 32rem; margin: 2rem auto; padding: 0 1rem; }
+      button { min-height: 2.5rem; margin: 0 0.5rem 0.5rem 0; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <main id="root"></main>
     <script>window.__IPIX_CONSENT__ = ${serialized};</script>
     <script type="module" src="/consent.js"></script>
   </body>
