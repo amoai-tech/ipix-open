@@ -22,7 +22,9 @@ function normalizedGatewayRoot(value: string): string | undefined {
 
 export function isNativeGatewayRoot(root: URL): boolean {
   return (
-    (root.protocol === "https:" || root.protocol === "http:") &&
+    (root.protocol === "https:" ||
+      (root.protocol === "http:" &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(root.hostname))) &&
     root.pathname.replace(/\/+$/, "").endsWith("/api/model-provider") &&
     !root.search &&
     !root.hash &&
@@ -60,7 +62,7 @@ export function scopedGatewayFetch(
   refresh: string | undefined,
   runSignal: AbortSignal,
   base: typeof fetch = fetch,
-) {
+): typeof fetch {
   if (
     !isNativeGatewayRoot(root) ||
     !initial ||
@@ -73,13 +75,13 @@ export function scopedGatewayFetch(
   let token = initial;
   let generation = 0;
   let renewing: Promise<string | undefined> | undefined;
-  async function renew(signal: AbortSignal) {
+  async function renew() {
     if (!refresh) return undefined;
     const response = await base(`${prefix}/pass`, {
       method: "POST",
       headers: { authorization: `Bearer ${refresh}` },
       redirect: "error",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+      signal: AbortSignal.any([runSignal, AbortSignal.timeout(20000)]),
     });
     if (response.status !== 200) {
       await response.body?.cancel();
@@ -95,19 +97,35 @@ export function scopedGatewayFetch(
       ? body.token
       : undefined;
   }
-  return async (init?: RequestInit) => {
-    const signal = init?.signal
-      ? AbortSignal.any([runSignal, init.signal])
-      : runSignal;
+  const scoped = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    const gateway = new URL(prefix);
+    if (
+      url.origin !== gateway.origin ||
+      !url.pathname.startsWith(`${gateway.pathname}/v1/`) ||
+      url.username ||
+      url.password ||
+      url.hash ||
+      /%2f|%5c|%25/i.test(url.pathname)
+    )
+      throw new Error("Invalid native gateway destination");
+    const replayable =
+      !(input instanceof Request && input.body) &&
+      !(init?.body instanceof ReadableStream);
+    const requestSignal = request.signal;
+    const signal = AbortSignal.any([runSignal, requestSignal]);
     const send = (key: string) => {
       signal.throwIfAborted();
-      const headers = new Headers(init?.headers);
+      const headers = new Headers(request.headers);
       headers.delete("x-openbot-agent-token");
       headers.delete("cookie");
       headers.delete("proxy-authorization");
       headers.set("authorization", `Bearer ${key}`);
-      return base(`${prefix}/v1/chat/completions`, {
+      return base(url, {
         ...init,
+        method: request.method,
+        body: replayable ? init?.body : request.body,
         headers,
         signal,
         redirect: "error",
@@ -120,12 +138,12 @@ export function scopedGatewayFetch(
       response.status !== 401 ||
       response.headers.get("x-openbot-pass") !== "expired" ||
       !refresh ||
-      init?.body instanceof ReadableStream
+      !replayable
     )
       return response;
     signal.throwIfAborted();
     if (generation === sentGeneration) {
-      renewing ??= renew(signal)
+      renewing ??= renew()
         .catch(() => undefined)
         .then((fresh) => {
           if (fresh) {
@@ -145,4 +163,5 @@ export function scopedGatewayFetch(
     await response.body?.cancel();
     return send(token);
   };
+  return Object.assign(scoped, { preconnect: fetch.preconnect });
 }

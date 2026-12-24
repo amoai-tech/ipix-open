@@ -52,7 +52,9 @@ for (const status of [401, 403, 502]) {
       new AbortController().signal,
       mock,
     );
-    expect((await send()).status).toBe(status);
+    expect((await send(`${root.href}/v1/chat/completions`)).status).toBe(
+      status,
+    );
     expect(calls).toBe(1);
   });
 }
@@ -83,8 +85,8 @@ test("expired pass renews once and carries new token to later calls", async () =
     new AbortController().signal,
     mock,
   );
-  expect((await send()).status).toBe(200);
-  expect((await send()).status).toBe(200);
+  expect((await send(`${root.href}/v1/chat/completions`)).status).toBe(200);
+  expect((await send(`${root.href}/v1/chat/completions`)).status).toBe(200);
   expect(calls).toEqual([
     `${root.href}/v1/chat/completions Bearer fixture`,
     `${root.href}/pass Bearer refresh-fixture`,
@@ -117,7 +119,7 @@ test("Stop during renewal prevents replay", async () => {
     controller.signal,
     mock,
   );
-  await expect(send()).rejects.toThrow();
+  await expect(send(`${root.href}/v1/chat/completions`)).rejects.toThrow();
   expect(calls).toBe(2);
 });
 
@@ -152,7 +154,7 @@ test("malformed renewal fails without replay", async () => {
     new AbortController().signal,
     mock,
   );
-  expect((await send()).status).toBe(401);
+  expect((await send(`${root.href}/v1/chat/completions`)).status).toBe(401);
   expect(calls).toBe(2);
 });
 test("separate runs retain separate credentials", async () => {
@@ -178,7 +180,11 @@ test("separate runs retain separate credentials", async () => {
     new AbortController().signal,
     mock,
   );
-  await Promise.all([a(), b(), a()]);
+  await Promise.all([
+    a(`${root.href}/v1/chat/completions`),
+    b(`${root.href}/v1/chat/completions`),
+    a(`${root.href}/v1/chat/completions`),
+  ]);
   expect(seen).toEqual([
     "Bearer fixture-a",
     "Bearer fixture-b",
@@ -224,7 +230,7 @@ test("does not forward managed credentials or cookies", async () => {
   );
   expect(
     (
-      await send({
+      await send(`${root.href}/v1/chat/completions`, {
         headers: {
           "x-openbot-agent-token": "managed-fixture",
           cookie: "fixture",
@@ -233,4 +239,143 @@ test("does not forward managed credentials or cookies", async () => {
       })
     ).status,
   ).toBe(200);
+});
+
+test("cleartext is restricted to loopback", () => {
+  for (const host of ["localhost", "127.0.0.1", "[::1]", "remote.invalid"]) {
+    const url = new URL(`http://${host}/api/model-provider`);
+    expect(
+      nativeRouteMatches(
+        { via: "openai", policy: "openai-compatible", url: url.href },
+        url,
+      ),
+    ).toBe(host !== "remote.invalid");
+  }
+});
+
+test("fetch preserves method, body and endpoint and rejects foreign destinations", async () => {
+  const seen: string[] = [];
+  const mock = Object.assign(
+    (input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(`${String(input)} ${init?.method} ${init?.body ?? ""}`);
+      return Promise.resolve(new Response(null));
+    },
+    { preconnect: fetch.preconnect },
+  );
+  const send = scopedGatewayFetch(
+    root,
+    "fixture",
+    undefined,
+    new AbortController().signal,
+    mock,
+  );
+  await send(`${root.href}/v1/responses`, { method: "POST", body: "{}" });
+  await send(`${root.href}/v1/models`);
+  await expect(send("https://foreign.invalid/v1/models")).rejects.toThrow();
+  await expect(send(`${root.href}/v1/../pass`)).rejects.toThrow();
+  expect(seen).toEqual([
+    `${root.href}/v1/responses POST {}`,
+    `${root.href}/v1/models GET `,
+  ]);
+});
+
+test("caller cancellation does not cancel shared renewal", async () => {
+  const caller = new AbortController();
+  let renewals = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const mock = Object.assign(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith("/pass")) {
+        renewals++;
+        started();
+        await gate;
+        init?.signal?.throwIfAborted();
+        return Response.json({ token: "fresh" });
+      }
+      return new Headers(init?.headers).get("authorization") === "Bearer fresh"
+        ? new Response(null)
+        : new Response(null, {
+            status: 401,
+            headers: { "x-openbot-pass": "expired" },
+          });
+    },
+    { preconnect: fetch.preconnect },
+  );
+  const send = scopedGatewayFetch(
+    root,
+    "fixture",
+    "refresh",
+    new AbortController().signal,
+    mock,
+  );
+  const first = send(`${root.href}/v1/models`, { signal: caller.signal }).catch(
+    () => undefined,
+  );
+  await ready;
+  const second = send(`${root.href}/v1/models`);
+  caller.abort();
+  release();
+  expect(await first).toBeUndefined();
+  expect((await second).status).toBe(200);
+  expect(renewals).toBe(1);
+});
+
+test("installed OpenAI SDK sends selected model and prompt through scoped fetch", async () => {
+  const { createOpenAI } = await import("@ai-sdk/openai");
+  const mock = Object.assign(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toBe(`${root.href}/v1/chat/completions`);
+      expect(init?.method).toBe("POST");
+      expect(new Headers(init?.headers).get("authorization")).toBe(
+        "Bearer fixture",
+      );
+      const body = JSON.parse(String(init?.body));
+      expect(body.model).toBe("nvidia/nemotron-3.5-lightning-30b-a3b");
+      expect(body.messages[0].content).toBe("Campaign ideas");
+      return Response.json({
+        id: "fixture",
+        object: "chat.completion",
+        created: 1,
+        model: body.model,
+        choices: [
+          {
+            index: 0,
+            message: { role: "assistant", content: "Summer campaign" },
+            finish_reason: "stop",
+          },
+        ],
+        usage: { prompt_tokens: 2, completion_tokens: 2, total_tokens: 4 },
+      });
+    },
+    { preconnect: fetch.preconnect },
+  );
+  const provider = createOpenAI({
+    baseURL: `${root.href}/v1`,
+    apiKey: "unused",
+    fetch: scopedGatewayFetch(
+      root,
+      "fixture",
+      undefined,
+      new AbortController().signal,
+      mock,
+    ),
+  });
+  const result = await provider
+    .chat("nvidia/nemotron-3.5-lightning-30b-a3b")
+    .doGenerate({
+      prompt: [
+        { role: "user", content: [{ type: "text", text: "Campaign ideas" }] },
+      ],
+    });
+  expect(result.content).toContainEqual({
+    type: "text",
+    text: "Summer campaign",
+  });
 });
