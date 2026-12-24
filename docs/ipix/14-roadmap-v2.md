@@ -1,6 +1,6 @@
 # iPix Open — Roadmap V2 and progress tracker
 
-> Historical progress evidence. For product direction use [implementation roadmap](02-openbot-implementation-roadmap.md); current progress belongs in Linear.
+> The current tracker is "Master progress tracker — 2026-12-21" below (IPI-1488); the December 15 sections are historical. For product direction use the [implementation roadmap](02-openbot-implementation-roadmap.md). Linear remains the task authority.
 
 
 Snapshot: 2026-12-15. Master delivery epic: [IPI-1488](https://linear.app/amo100/issue/IPI-1488). Linear remains the task authority. No new issues.

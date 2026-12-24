@@ -65,7 +65,7 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 
 | Document | Purpose / authority |
 | --- | --- |
-| [14-roadmap-v2](14-roadmap-v2.md) | Dated progress snapshot; Linear owns current status |
+| [14-roadmap-v2](14-roadmap-v2.md) | Master progress tracker (IPI-1488), plus dated historical sections; Linear owns current status |
 | [17-openbot-v1.3.0-upgrade](17-openbot-v1.3.0-upgrade.md) | Historical reconciliation; not current release instructions |
 | [upgrade-v1.2.7](upgrade-v1.2.7.md) | Historical release evidence |
 | [clean-v122-foundation](clean-v122-foundation.md) | Historical foundation |
@@ -77,7 +77,7 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 | --- | --- |
 | Product | 00 → 10 → live Linear |
 | AI engineer | 00 → 20 → 30 → 50 |
-| Database/security | 00 → 20 → 40 |
+| Database/security | 00 → [API and migration rules](../api-and-migrations.md) → 20 → 40 |
 | Release operator | 00 → 20 → 60 |
 
 ## 3. Native and engineering references
