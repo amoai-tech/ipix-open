@@ -1,0 +1,19 @@
+docs/ipix/openbot-supabase-sign-in.md
+  s_e5939c5a747104::t_edc0e4e0346584 100-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3277884dcdd0dd2fe74e5e845d4e8bcb48d5e70b",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
