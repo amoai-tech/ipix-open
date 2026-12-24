@@ -1,0 +1,30 @@
+supabase/schemas/03_identity_security.sql
+  s_e5939c5a747104::t_938b96d6a58f2f 26-42
+scripts/ipix-supabase-local-smoke.sh
+  s_e5939c5a747104::t_b1fa16dfba9afe 19
+  s_e5939c5a747104::t_5f2f578e8e1720 249
+docs/ipix/openbot-supabase-sign-in.md
+  s_e5939c5a747104::t_6aeff02a1d356d 52-57
+supabase/schemas/05_shoot_functions.sql
+  s_e5939c5a747104::t_9895b3802c98e3 136-139,408-411
+supabase/tests/app_token.sql
+  s_e5939c5a747104::t_c602a5357f1269 1-65
+supabase/migrations/20261224224545_block_app_token_writes.sql
+  s_e5939c5a747104::t_d1f730628acf74 1-416
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2a7defd9b925fb615840d7865c713cd902e73d1e",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
