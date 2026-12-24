@@ -570,7 +570,19 @@ export const RatesSchema = z.object({
     .optional(),
 });
 
+// Integer minor units avoid floating-point rounding in supplied expense totals.
+export const BudgetExpensesSchema = z
+  .array(
+    z.object({
+      label: z.string().trim().min(1).max(120),
+      amountMinor: z.number().int().nonnegative().max(100_000_000),
+    }),
+  )
+  .min(1)
+  .max(100);
+
 export const EstimateShootBudgetInputSchema = z.object({
+  expenses: BudgetExpensesSchema.optional(),
   crewCount: z.number().int().min(1).max(MAX_CREW_COUNT).optional(),
   studioType: z.enum(["rental", "owned", "location", "outdoor"]).optional(),
   shotCount: z.number().int().min(1).max(MAX_SHOT_COUNT).optional(),
@@ -583,16 +595,30 @@ export const EstimateShootBudgetInputSchema = z.object({
   currency: CurrencySchema.optional(),
   rates: RatesSchema.optional(),
 });
-export const EstimateShootBudgetOutputSchema = z.object({
-  ...planningResultFields,
-  crew: z.number().finite().nonnegative().optional(),
-  studio: z.number().finite().nonnegative().optional(),
-  equipment: z.number().finite().nonnegative().optional(),
-  post: z.number().finite().nonnegative().optional(),
-  total: z.number().finite().nonnegative().optional(),
-  currency: CurrencySchema.optional(),
-  disclaimer: z.string().max(MAX_TEXT_LENGTH).optional(),
-});
+export const EstimateShootBudgetOutputSchema = z
+  .object({
+    expenses: BudgetExpensesSchema.optional(),
+    ...planningResultFields,
+    crew: z.number().finite().nonnegative().optional(),
+    studio: z.number().finite().nonnegative().optional(),
+    equipment: z.number().finite().nonnegative().optional(),
+    post: z.number().finite().nonnegative().optional(),
+    total: z.number().finite().nonnegative().optional(),
+    currency: CurrencySchema.optional(),
+    disclaimer: z.string().max(MAX_TEXT_LENGTH).optional(),
+  })
+  .refine(
+    (result) =>
+      !result.expenses ||
+      (result.currency !== undefined &&
+        result.total ===
+          result.expenses.reduce(
+            (sum, expense) => sum + expense.amountMinor,
+            0,
+          ) /
+            100),
+    { message: "Itemized budget total must match its expenses" },
+  );
 export type EstimateShootBudgetOutput = z.infer<
   typeof EstimateShootBudgetOutputSchema
 >;
@@ -600,7 +626,7 @@ export type EstimateShootBudgetOutput = z.infer<
 export const estimateShootBudget = createTool({
   id: "estimateShootBudget",
   description:
-    "Calculate a transparent line-item budget estimate (crew/studio/equipment/post/total) from validated " +
+    "Calculate a transparent budget from itemized expenses (amountMinor in cents, include contingency, explicit currency) or crew/studio/equipment/post rates from validated " +
     "inputs. Returns needs_input when crewCount, studioType, or shotCount aren't decided yet. Any rate not " +
     "explicitly supplied is an ipix_default assumption, returned with provenance. Never presents the total " +
     "as confirmed production cost.",
@@ -616,6 +642,26 @@ export const estimateShootBudget = createTool({
       currency,
       rates,
     } = input;
+
+    if (input.expenses) {
+      if (!currency || rates) {
+        return emptyResult("needs_input", [
+          "Specify currency and use either itemized expenses or estimate rates",
+        ]);
+      }
+      return {
+        ...emptyResult("ok"),
+        expenses: input.expenses,
+        currency,
+        total:
+          input.expenses.reduce(
+            (sum, expense) => sum + expense.amountMinor,
+            0,
+          ) / 100,
+        disclaimer:
+          "Itemized draft estimate only; expense completeness and vendor quotes require human review.",
+      };
+    }
 
     const missingInputs: string[] = [];
     // Never relabel the USD starter rates as a foreign currency.

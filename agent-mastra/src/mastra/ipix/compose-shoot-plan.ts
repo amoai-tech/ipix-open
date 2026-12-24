@@ -11,6 +11,7 @@ import {
   ShootPlanSchema,
 } from "./plan-schema";
 import {
+  BudgetExpensesSchema,
   ChannelSchema,
   createPlanDeliverables,
   type EstimateShootBudgetOutput,
@@ -82,6 +83,7 @@ const ComposeShootPlanInputSchema = z
     shootDays: z.number().int().min(1).max(MAX_SHOOT_DAYS).optional(),
     currency: CurrencySchema.optional(),
     rates: RatesSchema.optional(),
+    expenses: BudgetExpensesSchema.optional(),
     budgetCeiling: z.number().finite().positive().optional(),
     location: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
     lighting: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
@@ -343,7 +345,9 @@ export async function composeShootPlan(
         currency: input.currency,
         // Model-supplied rates are suggestions, not supplied facts; only an
         // operator request may provide the explicit non-USD rate set.
-        rates: origin === "operator" ? input.rates : undefined,
+        rates:
+          origin === "operator" || input.expenses ? input.rates : undefined,
+        expenses: input.expenses,
       },
       NO_CONTEXT,
     ),
@@ -428,6 +432,9 @@ export async function composeShootPlan(
     ...(shotListResult?.missingInputs ?? []),
     ...referenceGapWarnings,
     ...budgetResult.missingInputs,
+    ...(input.expenses && origin === "model"
+      ? ["Review proposed itemized expenses with the operator"]
+      : []),
     ...localMissingInputs,
   ];
   if (

@@ -1107,3 +1107,49 @@ test("model-origin rates are not treated as operator-supplied facts", async () =
     ),
   ).toBe(true);
 });
+
+test("Ocean Bloom itemized budget totals and ceiling are deterministic", async () => {
+  const expenses = [1500, 1000, 500, 350, 300, 400, 300, 200, 200, 250].map(
+    (amount, index) => ({
+      label: `Expense ${index + 1}`,
+      amountMinor: amount * 100,
+    }),
+  );
+  const request = {
+    ...input,
+    shootName: "Ocean Bloom",
+    shootDays: 2,
+    budgetCeiling: 5000,
+    expenses,
+  };
+  const exact = await composeShootPlan(request, fixtureReaders, "model");
+  expect(exact.budgetResult.total).toBe(5000);
+  expect(exact.missingInputs).toContain(
+    "Review proposed itemized expenses with the operator",
+  );
+  const over = await composeShootPlan(
+    {
+      ...request,
+      expenses: [...expenses, { label: "Additional cost", amountMinor: 25000 }],
+    },
+    fixtureReaders,
+    "model",
+  );
+  expect(over.budgetResult.total).toBe(5250);
+  expect(over.status).toBe("needs_input");
+  expect(over.missingInputs).toContain(
+    "Revise estimate above ceiling of 5000 USD",
+  );
+  expect(
+    ShootPlanSchema.safeParse({
+      ...over,
+      budgetResult: { ...over.budgetResult, total: 5000 },
+    }).success,
+  ).toBe(false);
+  expect(
+    ComposeShootPlanInputSchema.safeParse({
+      ...request,
+      expenses: [{ label: "Invalid", amountMinor: -1 }],
+    }).success,
+  ).toBe(false);
+});
