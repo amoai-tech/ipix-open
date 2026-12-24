@@ -83,7 +83,7 @@ flowchart TD
     B --> C[Mastra draft proposal]
     C --> D[Human reviews exact revision]
     D -->|Approve| E[Authorized server operation]
-    D -->|Reject| F[No durable write]
+    D -->|Reject| F[Record decision, no shoot created]
     E --> G[Validate membership and approval]
     G --> H[Idempotent Supabase save]
     H --> I[Read back and verify]
