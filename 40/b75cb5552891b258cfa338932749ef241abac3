@@ -1,0 +1,18 @@
+agent-mastra/src/mastra/request-options.test.ts
+  h_d6ab5cbf015cfa 166
+agent-mastra/src/mastra/request-options.ts
+  h_d6ab5cbf015cfa 40-44,46
+docs/configuration.md
+  h_d6ab5cbf015cfa 156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "40b75cb5552891b258cfa338932749ef241abac3",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
