@@ -1,6 +1,7 @@
 import { createAuthClient } from "./client";
-import { type ConsentState, OAuthConsentController } from "./consent";
+import { OAuthConsentController } from "./consent";
 import { safeNextPath } from "./safe-next-path";
+import { consentView, element } from "./view";
 
 type PageConfig = {
   url: string;
@@ -29,15 +30,6 @@ function rootElement(): HTMLElement {
   const root = document.getElementById("root");
   if (!root) throw new Error("Missing page root");
   return root;
-}
-
-function element<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  return node;
 }
 
 function labelledInput(
@@ -121,81 +113,6 @@ function renderLogin() {
   root.append(form);
 }
 
-function detailRow(labelText: string, value: string) {
-  const row = element("div");
-  const term = element("dt", labelText);
-  const description = element("dd", value);
-  row.append(term, description);
-  return row;
-}
-
-function renderConsent(
-  state: ConsentState,
-  controller: OAuthConsentController,
-) {
-  const root = rootElement();
-  root.replaceChildren();
-  root.append(element("h1", "iPix sign-in"));
-
-  if (state.isLoading || !state.details || !state.email) {
-    if (state.isLoading) {
-      const status = element("p", "Loading authorization request...");
-      status.setAttribute("role", "status");
-      root.append(status);
-    } else {
-      const alert = element(
-        "p",
-        state.error ??
-          "Unable to load the authorization request. Start again from your OAuth client.",
-      );
-      alert.setAttribute("role", "alert");
-      root.append(alert);
-    }
-    return;
-  }
-
-  const clientName = state.details.client?.name ?? "OAuth client";
-  root.append(element("h2", `Authorize ${clientName}`));
-  const details = element("dl");
-  details.append(
-    detailRow("Client", clientName),
-    detailRow("Redirects to", state.details.redirect_uri ?? ""),
-    detailRow("Signed in as", state.email),
-  );
-  if (state.details.scope)
-    details.append(detailRow("Scopes", state.details.scope));
-  root.append(details);
-  root.append(
-    element(
-      "p",
-      "Allow access only if you recognize this application. It will see your name and email address.",
-    ),
-  );
-
-  if (state.error) {
-    const alert = element("p", state.error);
-    alert.setAttribute("role", "alert");
-    root.append(alert);
-  }
-
-  const deny = element(
-    "button",
-    state.decision === "deny" ? "Denying..." : "Deny",
-  );
-  deny.type = "button";
-  deny.disabled = state.decision !== null;
-  const approve = element(
-    "button",
-    state.decision === "approve" ? "Allowing..." : "Allow access",
-  );
-  approve.type = "button";
-  approve.disabled = state.decision !== null;
-  root.append(deny, approve);
-
-  deny.addEventListener("click", () => void controller.decide("deny"));
-  approve.addEventListener("click", () => void controller.decide("approve"));
-}
-
 function renderConsentPage() {
   const authorizationId = new URLSearchParams(window.location.search).get(
     "authorization_id",
@@ -212,9 +129,7 @@ function renderConsentPage() {
     currentUrl: () => window.location.href,
     allowedRedirectOrigins: config.allowedRedirectOrigins,
   });
-  controller.subscribe((state) => {
-    renderConsent(state, controller);
-  });
+  controller.subscribe(consentView(rootElement(), controller, window.location));
   void controller.setAuthorization(authorizationId, "/oauth/login");
 }
 

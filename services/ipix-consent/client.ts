@@ -1,6 +1,6 @@
 export type AuthConfig = { url: string; key: string };
 
-export type AuthError = { message: string };
+export type AuthError = { message: string; status?: number };
 
 export type AuthResult<T> = {
   data: T | null;
@@ -118,7 +118,12 @@ export function createAuthClient(
       `/oauth/authorizations/${encodeURIComponent(authorizationId)}/consent`,
       { method: "POST", token, body: { action } },
     );
-    if (!result.ok) return { data: null, error: { message: result.message } };
+    if (!result.ok) {
+      return {
+        data: null,
+        error: { message: result.message, status: result.response.status },
+      };
+    }
     return {
       data: isRecord(result.body)
         ? (result.body as { redirect_url?: string })

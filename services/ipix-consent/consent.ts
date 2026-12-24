@@ -256,6 +256,12 @@ export class OAuthConsentController {
             );
       if (!this.isCurrent(owner)) return;
       if (result.error) {
+        // The stored token has expired, so retrying with it can never succeed.
+        if (result.error.status === 401 || result.error.status === 403) {
+          redirecting = true;
+          this.redirectToLogin(owner, "/oauth/login");
+          return;
+        }
         this.update({
           error:
             "Unable to submit authorization. Check your connection and try again.",

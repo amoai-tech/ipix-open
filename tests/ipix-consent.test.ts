@@ -417,3 +417,30 @@ test("consent state emits loading, details, and terminal state", async () => {
   expect(states.at(-1)?.isLoading).toBe(false);
   expect(states.at(-1)?.details?.authorization_id).toBe("a");
 });
+
+test.each([401, 403])(
+  "an expired session (%i) returns to sign-in instead of retrying",
+  async (status) => {
+    const client = baseClient();
+    client.oauth.approveAuthorization = async () => ({
+      data: null,
+      error: { message: "expired", status },
+    });
+    const { controller, replaced } = controllerFixture(client);
+    await controller.setAuthorization("a");
+    await controller.decide("approve");
+    expect(replaced).toEqual([
+      "/oauth/login?next=%2Foauth%2Fconsent%3Fauthorization_id%3Da",
+    ]);
+    expect(controller.state.error).toBeNull();
+  },
+);
+
+test("the REST client reports why a consent submission failed", async () => {
+  const client = createAuthClient(
+    { url: "https://project.example.test", key: "sb_publishable_test" },
+    async () => new Response('{"msg":"expired"}', { status: 401 }),
+  );
+  const result = await client.oauth.approveAuthorization("a", "token");
+  expect(result.error).toEqual({ message: "expired", status: 401 });
+});
