@@ -42,6 +42,14 @@ export function consentView(
   const body = element("div");
   root.replaceChildren(status, body);
 
+  const signOutButton = (disabled: boolean) => {
+    const node = element("button", "Sign out");
+    node.type = "button";
+    node.disabled = disabled;
+    node.addEventListener("click", () => void controller.signOut());
+    body.append(node);
+  };
+
   return (state: ConsentState) => {
     if (state.decision) last = state.decision;
     status.textContent = state.isLoading
@@ -69,6 +77,7 @@ export function consentView(
         })}`;
         body.append(link);
       }
+      if (state.signedIn) signOutButton(false);
       return;
     }
 
@@ -108,11 +117,7 @@ export function consentView(
       deny: button("deny", "Deny", "Denying..."),
       approve: button("approve", "Allow access", "Allowing..."),
     };
-    const other = element("button", "Sign out");
-    other.type = "button";
-    other.disabled = state.decision !== null;
-    other.addEventListener("click", () => void controller.signOut());
-    body.append(other);
+    signOutButton(state.decision !== null);
     if (state.error && !state.decision && last) buttons[last].focus();
   };
 }

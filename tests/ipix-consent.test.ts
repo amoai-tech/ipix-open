@@ -508,3 +508,37 @@ test("an accepted answer with a refused callback is not offered again", async ()
   await controller.decide("approve");
   expect(controller.state.details).toBeNull();
 });
+
+test("a lost reply follows the callback when consent is already recorded", async () => {
+  const client = baseClient();
+  let answered = false;
+  client.oauth.getAuthorizationDetails = async (id) => ({
+    data: answered ? { redirect_url: callbackUrl } : detailsFor(id),
+    error: null,
+  });
+  client.oauth.approveAuthorization = async () => {
+    answered = true;
+    throw new Error("connection lost");
+  };
+  const { controller, navigated } = controllerFixture(client);
+  await controller.setAuthorization("a");
+  await controller.decide("approve");
+  expect(navigated).toEqual([callbackUrl]);
+});
+
+test("a session that expires before the recheck returns to sign-in", async () => {
+  const client = baseClient();
+  let answered = false;
+  client.oauth.getAuthorizationDetails = async (id) =>
+    answered
+      ? { data: null, error: { message: "expired", status: 401 } }
+      : { data: detailsFor(id), error: null };
+  client.oauth.approveAuthorization = async () => {
+    answered = true;
+    throw new Error("connection lost");
+  };
+  const { controller, replaced } = controllerFixture(client);
+  await controller.setAuthorization("a");
+  await controller.decide("approve");
+  expect(replaced).toHaveLength(1);
+});

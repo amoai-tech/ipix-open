@@ -82,4 +82,14 @@ describe("consent screen", () => {
       [...root.querySelectorAll("button")].map((b) => b.textContent),
     ).toContain("Sign out");
   });
+
+  test("an error screen still offers sign out", async () => {
+    const { controller, root } = screen({ getUser: failed });
+    await controller.setAuthorization("a");
+    root.querySelector("button")?.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(root.textContent).toContain("You are signed out");
+    expect(root.querySelector("button")).toBeNull();
+  });
 });

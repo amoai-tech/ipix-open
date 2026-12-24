@@ -10,6 +10,7 @@ export interface ConsentState {
   isLoading: boolean;
   decision: ConsentDecision | null;
   signInAgain: boolean;
+  signedIn: boolean;
 }
 
 export interface ConsentControllerDependencies {
@@ -44,6 +45,7 @@ export class OAuthConsentController {
     isLoading: true,
     decision: null,
     signInAgain: false,
+    signedIn: false,
   };
 
   private owner: Owner | null = null;
@@ -134,6 +136,7 @@ export class OAuthConsentController {
       isLoading: true,
       decision: null,
       signInAgain: false,
+      signedIn: false,
     });
     await this.load(owner, authorizationId, signInPath);
   }
@@ -161,6 +164,7 @@ export class OAuthConsentController {
         this.redirectToLogin(owner, signInPath);
         return;
       }
+      this.update({ signedIn: true });
 
       const user = await this.deps.client.getUser(token);
       if (!this.isCurrent(owner)) return;
@@ -233,20 +237,28 @@ export class OAuthConsentController {
   private async recheck(owner: Owner, authorizationId: string, token: string) {
     const retry =
       "Unable to submit authorization. Check your connection and try again.";
+    const closed =
+      "This request is no longer open. Your answer may already have been received. Start again from your OAuth client.";
     const check = await this.deps.client.oauth
       .getAuthorizationDetails(authorizationId, token)
       .catch(() => null);
-    if (!this.isCurrent(owner)) return;
+    if (!this.isCurrent(owner)) return false;
     const status = check?.error?.status;
+    if (status === 401 || status === 403) {
+      this.redirectToLogin(owner, "/oauth/login");
+      return true;
+    }
     if (status === 400 || status === 404) {
-      this.update({
-        details: null,
-        error:
-          "This request is no longer open. Your answer may already have been received. Start again from your OAuth client.",
-      });
-      return;
+      this.update({ details: null, error: closed });
+      return false;
+    }
+    // Already consented: Supabase answers with the callback instead of details.
+    const data = check?.data;
+    if (data?.redirect_url && !("authorization_id" in data)) {
+      return this.redirect(owner, data.redirect_url, closed, "decision");
     }
     this.update({ error: retry });
+    return false;
   }
 
   // Supabase ties a request to the first account that opens it, so another
@@ -255,7 +267,7 @@ export class OAuthConsentController {
     const owner = this.owner;
     if (!owner || owner.busy) return;
     owner.busy = true;
-    const { token } = owner;
+    const token = owner.token ?? (await this.deps.getToken());
     owner.token = undefined;
     // Forget the token here even if Supabase cannot be reached.
     this.deps.clearToken();
@@ -265,6 +277,7 @@ export class OAuthConsentController {
       error:
         "You are signed out of this page. To use another account, go back to OpenBot and sign in again.",
       signInAgain: false,
+      signedIn: false,
     });
     if (token) await this.deps.client.signOut(token).catch(() => {});
   }
@@ -312,7 +325,7 @@ export class OAuthConsentController {
           this.redirectToLogin(owner, "/oauth/login");
           return;
         }
-        await this.recheck(owner, authorizationId, token);
+        redirecting = await this.recheck(owner, authorizationId, token);
         return;
       }
       if (!result.data?.redirect_url) {
@@ -331,7 +344,7 @@ export class OAuthConsentController {
       );
     } catch {
       if (this.isCurrent(owner) && owner.token) {
-        await this.recheck(owner, authorizationId, owner.token);
+        redirecting = await this.recheck(owner, authorizationId, owner.token);
       }
     } finally {
       if (!redirecting && this.isCurrent(owner)) {
