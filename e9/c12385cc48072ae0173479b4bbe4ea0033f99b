@@ -1,0 +1,64 @@
+tests/ipix-consent.test.ts
+  s_e5939c5a747104::t_4f1accf2d2bd51 1-155,157-420
+  s_e5939c5a747104::t_c20a679a77e727 156
+services/ipix-consent/consent.ts
+  s_e5939c5a747104::t_1c44b54c3b3cbc 1-292
+services/ipix-consent/server.ts
+  s_e5939c5a747104::t_e76707953ff88a 1-59
+  s_e5939c5a747104::t_21a08ab995f2b1 60-62
+services/ipix-consent/client.ts
+  s_e5939c5a747104::t_83ad3663cb8434 2,4,6,8-9,11-18,20-22,24-26,28-30,32-33,35-40,43-58,63-115,117-172,174-184
+  s_e5939c5a747104::t_cc33df2ecfbe16 61
+  s_e5939c5a747104::t_d656ad7591c37b 1
+  s_e5939c5a747104::t_ff72e4a47224f1 3
+  s_e5939c5a747104::t_80686b0d040589 5
+  s_e5939c5a747104::t_4347d4c25f49ac 7
+  s_e5939c5a747104::t_b33df199ca8cbf 10
+  s_e5939c5a747104::t_6b8a4e07194f08 19
+  s_e5939c5a747104::t_a9f59d8521b571 23
+  s_e5939c5a747104::t_9022a0ff4a3e72 27
+  s_e5939c5a747104::t_945faf963e6919 31
+  s_e5939c5a747104::t_cddfac8f34ba80 34
+  s_e5939c5a747104::t_c3f5e1adaa4ab8 41-42
+  s_e5939c5a747104::t_50f32ec1ae3777 59-60
+  s_e5939c5a747104::t_0e5cb4fa3a2160 62
+  s_e5939c5a747104::t_3890747ef9fe67 116
+  s_e5939c5a747104::t_42de3e3be80518 173
+services/ipix-consent/config.ts
+  s_e5939c5a747104::t_7b05bacd34dd75 1-38
+  s_e5939c5a747104::t_b2a36d951db7c5 39
+services/ipix-consent/safe-next-path.ts
+  s_e5939c5a747104::t_1005a6587971af 1-22
+services/ipix-consent/browser.ts
+  s_e5939c5a747104::t_11eba4924c173c 19-25
+  s_e5939c5a747104::t_f8fddb6c4195d5 48
+  s_e5939c5a747104::t_701de59bb86db5 2-4,6-13,15-17,26,28-30,32-47,49-65,67,69-70,72-111,113-138,140-171,173-226
+  s_e5939c5a747104::t_436a1c02af4191 172
+  s_e5939c5a747104::t_e8c267893c245e 1
+  s_e5939c5a747104::t_eb0414d98c5a5d 5
+  s_e5939c5a747104::t_1e287227ad6a93 14
+  s_e5939c5a747104::t_0a4dd1535130bf 18
+  s_e5939c5a747104::t_b05e4dba0e4f30 27
+  s_e5939c5a747104::t_28c1bb5a6f5e21 31
+  s_e5939c5a747104::t_dd7cc6bb20c748 66
+  s_e5939c5a747104::t_873e42474aca29 68
+  s_e5939c5a747104::t_1d5ce1d1f6b059 71
+  s_e5939c5a747104::t_dc73b44bb4b899 112
+  s_e5939c5a747104::t_110f08a9da1ba4 139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e9c12385cc48072ae0173479b4bbe4ea0033f99b",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
