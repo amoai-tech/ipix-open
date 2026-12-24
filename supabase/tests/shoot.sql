@@ -148,6 +148,18 @@ begin
   end if;
 end $$;
 reset role;
+-- IPI-1551: an unknown saver (for example a deleted account) fails closed, even for the original actor.
+update shoot.shoots set created_by=null where id=(current_setting('ipix.test_saved')::jsonb->>'shootId')::uuid;
+set local role authenticated;
+do $$
+begin
+  perform set_config('request.jwt.claims',current_setting('ipix.test_claim_a'),true);
+  if public.save_approved_shoot((current_setting('ipix.test_approval')::jsonb->>'approvalId')::uuid)->>'code' is distinct from 'FORBIDDEN' then
+    raise exception 'Replay allowed with unknown saver';
+  end if;
+end $$;
+reset role;
+update shoot.shoots set created_by=current_setting('ipix.test_a')::uuid where id=(current_setting('ipix.test_saved')::jsonb->>'shootId')::uuid;
 delete from auth.users where id='15510000-0000-4000-8000-000000000001';
 set local role service_role;
 do $$
