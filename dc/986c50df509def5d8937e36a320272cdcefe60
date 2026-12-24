@@ -1,0 +1,25 @@
+agent-mastra/src/mastra/ipix/compose-shoot-plan.test.ts
+  s_e5939c5a747104::t_d39575270ed86e 1156-1204
+agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
+  s_e5939c5a747104::t_1706f9c80b9b8a 335,346-347,356-365,445
+agent-mastra/src/mastra/ipix/plan-schema.ts
+  s_e5939c5a747104::t_14c3bf1b13ee1f 337-342
+agent-mastra/src/mastra/ipix/planning.ts
+  s_e5939c5a747104::t_c24cf2006b6696 629,654-661
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dc986c50df509def5d8937e36a320272cdcefe60",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
