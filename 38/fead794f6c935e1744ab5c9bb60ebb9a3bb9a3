@@ -1,0 +1,16 @@
+agent-mastra/src/mastra/gateway-deadline.test.ts
+  h_d6ab5cbf015cfa 10-11
+agent-mastra/src/mastra/request-options.test.ts
+  h_d6ab5cbf015cfa 88-89,94-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "38fead794f6c935e1744ab5c9bb60ebb9a3bb9a3",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
