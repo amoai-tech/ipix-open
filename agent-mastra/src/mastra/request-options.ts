@@ -112,7 +112,10 @@ export function withRequestOptions(
         send(input, next),
         new Promise<never>((_, reject) => {
           abort = () => {
-            reject(signal.reason);
+            const reason: unknown = signal.reason;
+            reject(
+              reason instanceof Error ? reason : new Error(String(reason)),
+            );
           };
           signal.addEventListener("abort", abort, { once: true });
           if (signal.aborted) abort();

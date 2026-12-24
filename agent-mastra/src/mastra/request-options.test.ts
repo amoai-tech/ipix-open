@@ -83,6 +83,19 @@ describe("OpenBot Mastra request options", () => {
     expect(Date.now() - started).toBeLessThan(2_000);
   });
 
+  test("normalizes a non-Error cancellation while waiting for renewal", async () => {
+    const caller = new AbortController();
+    const hang = (() => new Promise<Response>(() => {})) as typeof fetch;
+    const pending = withRequestOptions(
+      { thinking: "default", timeoutMs: 60_000 },
+      hang,
+    )("https://example.test/", { signal: caller.signal });
+    caller.abort("cancelled by user");
+    const reason: unknown = await pending.catch((error: unknown) => error);
+    expect(reason).toBeInstanceOf(Error);
+    expect((reason as Error).message).toBe("cancelled by user");
+  });
+
   test("deadline aborts a real response body after the first chunk", async () => {
     const server = Bun.serve({
       hostname: "127.0.0.1",
