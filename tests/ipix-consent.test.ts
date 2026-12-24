@@ -83,6 +83,7 @@ function baseClient(overrides: Partial<OAuthClient> = {}): OAuthClient {
     async getUser() {
       return { data: { user: { email: "qa@example.test" } }, error: null };
     },
+    async signOut() {},
     oauth: {
       async getAuthorizationDetails(id: string) {
         return { data: detailsFor(id), error: null };
@@ -100,7 +101,11 @@ function baseClient(overrides: Partial<OAuthClient> = {}): OAuthClient {
 
 function controllerFixture(
   client: OAuthClient,
-  options: { token?: string | null; currentUrl?: string } = {},
+  options: {
+    token?: string | null;
+    currentUrl?: string;
+    clearToken?: () => void;
+  } = {},
 ) {
   const replaced: string[] = [];
   const navigated: string[] = [];
@@ -111,6 +116,7 @@ function controllerFixture(
     navigate: (url) => navigated.push(url),
     currentUrl: () => options.currentUrl ?? currentConsentUrl,
     allowedRedirectOrigins: ["http://127.0.0.1:4175"],
+    clearToken: options.clearToken ?? (() => {}),
   });
   return { controller, replaced, navigated };
 }
@@ -232,6 +238,7 @@ test("consent submission keeps the token verified for the displayed identity", a
     navigate: () => {},
     currentUrl: () => currentConsentUrl,
     allowedRedirectOrigins: ["http://127.0.0.1:4175"],
+    clearToken: () => {},
   });
   await controller.setAuthorization("a");
   storedToken = "different-user";
@@ -443,4 +450,161 @@ test("the REST client reports why a consent submission failed", async () => {
   );
   const result = await client.oauth.approveAuthorization("a", "token");
   expect(result.error).toEqual({ message: "expired", status: 401 });
+});
+
+test("signing out forgets the token and ends this request", async () => {
+  const calls: string[] = [];
+  const client = baseClient({
+    async signOut(token) {
+      calls.push(`signOut ${token}`);
+      throw new Error("offline");
+    },
+  });
+  const { controller } = controllerFixture(client, {
+    clearToken: () => calls.push("cleared"),
+  });
+  await controller.setAuthorization("a");
+  await controller.signOut();
+  await controller.decide("approve");
+  expect(calls).toEqual(["cleared", "signOut token"]);
+  expect(controller.state.details).toBeNull();
+  expect(controller.state.error).toContain("could not confirm it");
+});
+
+test.each([
+  ["already answered", { status: 400 }, false],
+  ["still open", null, true],
+] as const)(
+  "a lost reply on a request that is %s",
+  async (_, closed, offersAgain) => {
+    const client = baseClient();
+    let answered = false;
+    client.oauth.getAuthorizationDetails = async (id) =>
+      answered && closed
+        ? { data: null, error: { message: "closed", ...closed } }
+        : { data: detailsFor(id), error: null };
+    client.oauth.approveAuthorization = async () => {
+      answered = true;
+      throw new Error("connection lost");
+    };
+    const { controller } = controllerFixture(client);
+    await controller.setAuthorization("a");
+    await controller.decide("approve");
+    expect(controller.state.details !== null).toBe(offersAgain);
+    expect(controller.state.error).toContain(
+      offersAgain ? "try again" : "may already have been received",
+    );
+  },
+);
+
+test("an accepted answer with a refused callback is not offered again", async () => {
+  const client = baseClient();
+  client.oauth.approveAuthorization = async () => ({
+    data: { redirect_url: "https://external.example/callback" },
+    error: null,
+  });
+  const { controller } = controllerFixture(client);
+  await controller.setAuthorization("a");
+  await controller.decide("approve");
+  expect(controller.state.details).toBeNull();
+});
+
+test("a lost reply follows the callback when consent is already recorded", async () => {
+  const client = baseClient();
+  let answered = false;
+  client.oauth.getAuthorizationDetails = async (id) => ({
+    data: answered ? { redirect_url: callbackUrl } : detailsFor(id),
+    error: null,
+  });
+  client.oauth.approveAuthorization = async () => {
+    answered = true;
+    throw new Error("connection lost");
+  };
+  const { controller, navigated } = controllerFixture(client);
+  await controller.setAuthorization("a");
+  await controller.decide("approve");
+  expect(navigated).toEqual([callbackUrl]);
+});
+
+test("a session that expires before the recheck returns to sign-in", async () => {
+  const client = baseClient();
+  let answered = false;
+  client.oauth.getAuthorizationDetails = async (id) =>
+    answered
+      ? { data: null, error: { message: "expired", status: 401 } }
+      : { data: detailsFor(id), error: null };
+  client.oauth.approveAuthorization = async () => {
+    answered = true;
+    throw new Error("connection lost");
+  };
+  const { controller, replaced } = controllerFixture(client);
+  await controller.setAuthorization("a");
+  await controller.decide("approve");
+  expect(replaced).toHaveLength(1);
+});
+
+test("a lost reply that cannot be rechecked is not offered again", async () => {
+  const client = baseClient();
+  let offline = false;
+  client.oauth.getAuthorizationDetails = async (id) => {
+    if (offline) throw new Error("offline");
+    return { data: detailsFor(id), error: null };
+  };
+  client.oauth.approveAuthorization = async () => {
+    offline = true;
+    throw new Error("offline");
+  };
+  const { controller } = controllerFixture(client);
+  await controller.setAuthorization("a");
+  await controller.decide("approve");
+  expect(controller.state.details).toBeNull();
+  expect(controller.state.error).toContain("reload this page");
+});
+
+test.each([
+  [500, false],
+  [401, true],
+])("sign out answered with %i counts as done: %p", async (status, done) => {
+  const client = createAuthClient(
+    { url: "https://project.example.test", key: "sb_publishable_test" },
+    async () => new Response("{}", { status }),
+  );
+  const result = await client.signOut("token").then(
+    () => true,
+    () => false,
+  );
+  expect(result).toBe(done);
+});
+
+test("signing out while the request is loading leaves it signed out", async () => {
+  const client = baseClient();
+  let arrive = () => {};
+  client.oauth.getAuthorizationDetails = (id) =>
+    new Promise((resolve) => {
+      arrive = () => resolve({ data: detailsFor(id), error: null });
+    });
+  const { controller } = controllerFixture(client);
+  const loading = controller.setAuthorization("a");
+  await Bun.sleep(0);
+  await controller.signOut();
+  arrive();
+  await loading;
+  expect(controller.state.details).toBeNull();
+});
+
+test("a recheck answering for another request is not offered again", async () => {
+  const client = baseClient();
+  let answered = false;
+  client.oauth.getAuthorizationDetails = async (id) => ({
+    data: detailsFor(answered ? "other" : id),
+    error: null,
+  });
+  client.oauth.approveAuthorization = async () => {
+    answered = true;
+    throw new Error("connection lost");
+  };
+  const { controller } = controllerFixture(client);
+  await controller.setAuthorization("a");
+  await controller.decide("approve");
+  expect(controller.state.details).toBeNull();
 });
