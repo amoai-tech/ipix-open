@@ -1,0 +1,14 @@
+docs/ipix/20-mastra-completion-plan.md
+  h_d6ab5cbf015cfa 43,122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2d45949f1d518cab7b5ec695dab9c6f69a996dd0",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
