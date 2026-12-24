@@ -18,7 +18,7 @@ One native Mastra runtime is working in staging with the general `openbot` agent
 | Database boundary | QA reports unused production Supabase variables removed and DATABASE_URL absent; no business data access authorized |
 | Authenticated chat and NVIDIA streaming | PASS for basic chat and campaign generation in supplied QA report; one stalled chat |
 | Model selector | BLOCKED; current index.ts declares runGuidance but not modelGateway; reconcile existing [PR #65](https://github.com/amoai-tech/ipix-open/pull/65) and IPI-1558 |
-| Memory | OpenBot owns conversation history; Mastra reports no memory configured; refresh and durable workflow recovery not verified |
+| Memory | OpenBot owns conversation history; Mastra reports no memory configured; refresh recall reported PASS; restart and durable workflow recovery not verified |
 | Security | Connection authentication is not user authorization; two-organization isolation and signed identity acceptance remain blocked |
 | Release | Registry private pull and rollback not certified; production untouched and not certified |
 
@@ -28,13 +28,13 @@ Staging QA: [Bot](https://ipix-open-staging-staging.up.railway.app/bots/agent_38
 
 | Test | Status | First visible text | Total |
 | --- | --- | --- | --- |
-| A: OK via OpenBot | PASS with one stall | 2.8–4.9 s; median about 2.9 s, three clean runs | 2.8–4.9 s |
-| A: direct Mastra | PASS | 0.60–0.82 s; median 0.77 s, three runs | 0.60–0.82 s |
+| A: OK via OpenBot | PASS with one stall | 2.8–4.9 s; median about 2.9 s, three clean runs | not separately measured |
+| A: direct Mastra | PASS | 0.60–0.82 s; median 0.77 s, three runs | not separately measured |
 | B: campaign via OpenBot | PASS, slow | 21.7 s | about 24.5 s |
 | B: direct Mastra | PASS | 6.9, 12.0, 12.6 s | 9.1, 13.9, 15.8 s |
 | C: website tool and continuation | PASS for native OpenBot tool continuation; one read blocked, source accuracy unverified | not isolated | about 36 s |
 | D: model selection | BLOCKED | — | — |
-| E: refresh persistence | PASS: four facts recalled after reload via OpenBot history | about 3.5 s recall | not isolated |
+| E: refresh persistence | PASS: four facts recalled after reload via OpenBot history | not isolated | about 3.5 s recall |
 | F: budget draft | PASS for one default-thinking draft; no writes | 15.9 s | about 47 s |
 | Two-organization isolation | BLOCKED; two authorized sign-ins needed | — | — |
 
@@ -62,7 +62,7 @@ Median first text improved 97.2% (18.1 to 0.51 s); median total improved 76.4% (
 | P1 | Reported fixed prompt 29–43K tokens | Measure guidance, history, tools and skills separately; remove duplication only; preserve mandatory safety and tool guidance |
 | P1 | Missing model selector | Reuse native model gateway per Phase 1 and PR #65; verify admin toggle, selected provider/model and continuation; no silent fallback |
 | P1 | Batched logs and possible concurrent contention | Capture monotonic per-run timing, first event, first text, completion, tool duration and errors; redact secrets; repeat isolated baseline |
-| P2 | No Mastra memory/store | Verify OpenBot refresh first; add durable workflow storage only for demonstrated approval recovery needs |
+| P2 | No Mastra memory/store | Independently verify reported OpenBot refresh and restart first; add durable workflow storage only for demonstrated approval recovery needs |
 
 Use [AI SDK streamText](https://ai-sdk.dev/docs/reference/ai-sdk-core/stream-text), [NVIDIA model catalog](https://build.nvidia.com/), [Mastra docs](https://mastra.ai/docs) and [native gateway contract](../agent-frameworks.md#run-on-this-openbots-models) as research references, not verified installed API contracts. Inspect exact source and installed types before implementing fixes. Start with `agent-mastra/src/mastra/index.ts`; locate lock, timeout and prompt assembly symbols before assigning file-level fixes. No runtime changes authorized by this document.
 
@@ -336,3 +336,9 @@ Use [GitHub Mermaid guidance](https://docs.github.com/en/get-started/writing-on-
 - CopilotKit: [Mastra](https://docs.copilotkit.ai/mastra), [human in the loop](https://docs.copilotkit.ai/mastra/human-in-the-loop/index); AG-UI: [docs](https://docs.ag-ui.com/)
 - Supabase: [row level security](https://supabase.com/docs/guides/database/postgres/row-level-security); Railway: [private registries](https://docs.railway.com/guides/private-registries), [private networking](https://docs.railway.com/guides/private-networking)
 - Repository: [agent-mastra](https://github.com/amoai-tech/ipix-open/tree/main/agent-mastra), [config/ipix](https://github.com/amoai-tech/ipix-open/tree/main/config/ipix); legacy: [ipixai src/mastra](https://github.com/amoai-tech/ipixai/tree/main/src/mastra)
+
+## December 24 native engine coordination
+
+Read-only Railway SSH confirmed native TypeScript LangGraph health on port 4215 in staging and production. Staging capability authentication accepted the existing managed token and denied missing/wrong tokens. This is not user authorization. See [PR #102](https://github.com/amoai-tech/ipix-open/pull/102) and IPI-1561. Native general assistants are the proposed reuse-first path; preserve the existing Mastra diagnostic assistant and specialist Planner, without a second router or memory system. No role migration is approved by this document.
+
+Cross-engine delegation is NOT VERIFIED. Keep Planner disabled until trusted identity, exact discovery and tenant gates pass. Verify native OpenBot delegation using synthetic inputs, denied access, deterministic budget validation and exact revision approval. Do not forward shared harness credentials as user identity. Prior Mastra QA remains reported evidence; no new authenticated replay or production deployment was performed.
