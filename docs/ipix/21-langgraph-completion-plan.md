@@ -1,6 +1,6 @@
 # Native LangGraph completion plan — iPix
 
-Date: 2026-12-24. Status: source reviewed; staging NOT VERIFIED. Owner: IPI-1561. Baseline: `cc8d03c0b5ed63d38bcd6fc239190a1389b36864`; upstream v1.3.1 `78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5`. This is a documentation proposal, not authorization to deploy or change existing bots.
+Date: 2026-12-24. Status: native health verified in staging and production; functional certification incomplete. Owner: IPI-1561. Baseline: `cc8d03c0b5ed63d38bcd6fc239190a1389b36864`; upstream v1.3.1 `78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5`. This is a documentation proposal, not authorization to deploy or change existing bots.
 
 ## Decision and Mastra impact
 
@@ -76,7 +76,7 @@ PR #100 remains open and owns Mastra evidence. Reported direct NVIDIA median fir
 | Performance | same model, prompt, effort and tools for TS vs Mastra; three runs minimum, median TTFT/total, failures and quality; no paid inference without approval |
 | Approval | exact approved revision, deterministic budget, rejection no write, retry saves once; Planner remains disabled until its own gates pass |
 
-Known source risk: run.ts explicitly has no step budget; verify host cancellation and bounded delegation rather than add another loop. server.ts documents upstream OOM incidents and heap admission guards; verify container sizing and image-heavy fashion workloads. Model compatibility and actual Railway activation are NOT VERIFIED. No database credentials in harness by default; use authorized host tools. No production deploy, migration, secret change or merge without approval.
+Known source risk: run.ts explicitly has no step budget; verify host cancellation and bounded delegation rather than add another loop. server.ts documents upstream OOM incidents and heap admission guards; verify container sizing and image-heavy fashion workloads. Native health is verified in both environments; model compatibility and authenticated functional certification are NOT VERIFIED. No database credentials in harness by default; use authorized host tools. No production deploy, migration, secret change or merge without approval.
 
 ## PR execution and verification
 
@@ -89,4 +89,13 @@ npm test
 npm run typecheck
 ```
 
-Reuse existing CI and tests including server.test.ts, run-size.test.ts, shutdown.test.ts, model-route.test.ts, tools-off.test.ts. Verify installed versions after install. Run existing authenticated browser and Railway checks after explicit staging approval. Record PASS/FAIL/BLOCKED/NOT VERIFIED, exact SHA, CI, sanitized logs, screenshots and rollback. Stop on identity, provenance, compatibility or isolation failure. This review did not run engine tests, inspect installed dependencies, or certify Railway. No runtime changes.
+Reuse existing CI and tests including server.test.ts, run-size.test.ts, shutdown.test.ts, model-route.test.ts, tools-off.test.ts. Verify installed versions after install. Run existing authenticated browser and Railway checks after explicit staging approval. Record PASS/FAIL/BLOCKED/NOT VERIFIED, exact SHA, CI, sanitized logs, screenshots and rollback. Stop on identity, provenance, compatibility or isolation failure. Follow-up verification below supersedes the initial source-only review. No runtime changes.
+
+## December 24 follow-up evidence
+
+- Railway SSH read-only checks: loopback port 4215 `/health` returned `{"ok":true,"harness":"langgraph-ts"}` in both ipix-open-staging and ipix-open-pilot. No additional LangGraph service or activation is required.
+- Staging `/capabilities`: missing and wrong managed token returned 401; valid existing token returned toolsOff and clientExecutedTools version 1. Unauthenticated POST probes returned 401. This proves service authentication only, not tenant authorization.
+- Local locked npm install succeeded on Node 24.22.3. Typecheck command completed without diagnostics. Engine suite showed three failing heap/admission cases (413 oversized run, concurrent admission, 503 heap pressure); full suite result and root cause pending. Do not weaken tests or assume deployed failure.
+- Authenticated native bot, NVIDIA selection, real tool continuation, refresh/restart, delegation and two-org isolation remain NOT VERIFIED in this follow-up. Prior Mastra QA is reported separately in PR #100.
+- Collaboration gate: use OpenBot native delegation only after verifying its actual contract and approved specialist discovery. Planner stays disabled; no direct harness-to-harness credential forwarding. Test synthetic six-look request, denied delegation, exact revision approval and cross-org denial before enabling.
+- No production changes. Next: isolate heap test failures on pinned container Node, then execute authenticated staging tests with authorized QA sessions.
