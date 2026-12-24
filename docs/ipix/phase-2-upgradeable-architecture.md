@@ -1,5 +1,8 @@
 # Phase 2 — Make iPix an upgradeable OpenBot distribution
 
+> Supporting proposal. The accepted [ADR](adr/001-migrate-ipix-into-openbot.md) supersedes conflicting dedicated Planner instructions.
+
+
 **Status:** Proposed architecture and implementation plan; not an accepted migration, deployment or security certification.
 **Tracking:** [IPI-1489](https://linear.app/amo100/issue/IPI-1489), under [IPI-1488](https://linear.app/amo100/issue/IPI-1488).
 **Baseline inspected:** 2026-12-06, [iPix main 0107b56b](https://github.com/amoai-tech/ipix-open/commit/0107b56ba780017a18f3c8349eb3935f0f8b798c), recorded OpenBot [843b8029](https://github.com/CopilotKit/OpenBot/commit/843b8029f210eee732b52f9458e4b23582111d44), release policy v1.2.7; Mastra Core 1.87.0, CLI 1.41.0, Bun 1.4.3. Recheck all pins before implementation. MDE reference: [fcdee5f9](https://github.com/amoai-tech/Open-mde/commit/fcdee5f9430fbc2dcdc43be27a823645e7631385).

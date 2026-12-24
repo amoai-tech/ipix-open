@@ -1,7 +1,7 @@
 # 02 — iPix OpenBot implementation roadmap: Core → MVP → Advanced
 
 **Status:** Proposed product/reuse roadmap for review. Does not change ADR, Linear dependencies, task ownership, service topology or production authorization.
-**Owner:** [IPI-1489](https://linear.app/amo100/issue/IPI-1489); [IPI-1488 epic](https://linear.app/amo100/issue/IPI-1488). Read [01 feature catalog](01-openbot-feature-catalog.md), [Phase 2 plan](phase-2-upgradeable-architecture.md) and [03 Supabase schema plan](supa/03-Supabase-business-schema-plan.md). The first journey remains six-look shoot planning, not all dashboards.
+**Owner:** [IPI-1489](https://linear.app/amo100/issue/IPI-1489); [IPI-1488 epic](https://linear.app/amo100/issue/IPI-1488). Read [01 feature catalog](01-openbot-feature-catalog.md), [Phase 2 plan](phase-2-upgradeable-architecture.md) and [03 Supabase schema plan](database/03-Supabase-business-schema-plan.md). The first journey remains six-look shoot planning, not all dashboards.
 
 ## 1. Product outcome and faster approach
 

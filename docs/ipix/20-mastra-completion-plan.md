@@ -140,7 +140,7 @@ A valid connection credential never authorizes customer data.
 ### Phase 2 (P1): business tools on Supabase
 
 Structured tools first: brand profile, products, guidelines. User-scoped credentials plus RLS; never a service-role key. Reuse the schema plan in
-[supa/03-Supabase-business-schema-plan.md](supa/03-Supabase-business-schema-plan.md) and the `ipix-supabase` rules. Evidence: a user reads their
+[database/03-Supabase-business-schema-plan.md](database/03-Supabase-business-schema-plan.md) and the `ipix-supabase` rules. Evidence: a user reads their
 own brand; the same call for another organization is refused.
 
 ### Phase 3 (P1): durable approval state, verified before the approval workflow
