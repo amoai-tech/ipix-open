@@ -1,0 +1,19 @@
+docs/ipix/database/legacy-table-matrix.md
+  s_e5939c5a747104::t_bd8da82418176e 86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "196418d78966a0aea0ffd8e678981fc3849d95ba",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
