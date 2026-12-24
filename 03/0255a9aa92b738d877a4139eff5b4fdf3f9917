@@ -1,0 +1,26 @@
+tests/ipix-consent.test.ts
+  s_e5939c5a747104::t_b6b4b441388d3c 471,545-593
+services/ipix-consent/client.ts
+  s_e5939c5a747104::t_aa2f97b3ff2637 169-176
+services/ipix-consent/consent.ts
+  s_e5939c5a747104::t_e3c55b2bc80392 240-241
+  s_e5939c5a747104::t_e0148944b4023b 262-264
+  s_e5939c5a747104::t_838089d4effc8e 273-275
+  s_e5939c5a747104::t_3ab24349fce240 287-297
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "030255a9aa92b738d877a4139eff5b4fdf3f9917",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
