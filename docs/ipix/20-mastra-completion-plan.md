@@ -6,25 +6,27 @@ Builds on [18-mastra-master-plan.md](18-mastra-master-plan.md), [19-openbot-copi
 
 ## 1. Answer first
 
-One native Mastra runtime is working in staging with the general `openbot` agent, authenticated OpenBot chat and NVIDIA streaming. The Production Planner is deliberately disabled. Do not rebuild the integration. Finish acceptance and reliability work before enabling business tools, durable approvals or customer data.
+One native Mastra runtime is reported working in staging (LIVE staging, IPI-1552, not replayed) with the general `openbot` agent, authenticated OpenBot chat and NVIDIA streaming. The Production Planner is deliberately disabled. Do not rebuild the integration. Finish acceptance and reliability work before enabling business tools, durable approvals or customer data.
 
 ## 2. Evidence and remaining acceptance
 
 | Capability | Status and evidence |
 | --- | --- |
-| Secure connected Bot | PR [#94](https://github.com/amoai-tech/ipix-open/pull/94) merged; QA reports separate Bearer and managed credentials accepted, missing/wrong/cross-used credentials refused |
+| Secure connected Bot | PR [#94](https://github.com/amoai-tech/ipix-open/pull/94) merged; QA reports separate Bearer and managed credentials accepted, missing/wrong/cross-used credentials refused; identical-token refusal NOT VERIFIED |
 | General assistant roster | PR [#99](https://github.com/amoai-tech/ipix-open/pull/99) merged; QA reports only openbot exposed with Planner flag unset; Planner stream refused |
 | Signed staging image | QA reports deployment of digest sha256:237e17046bf3bec3de015115017814907f8fbf30e8bdf9281b7584a26f35d133; [build evidence](https://github.com/amoai-tech/ipix-open/actions/runs/51264520111); health and credential checks repeated after restart |
 | Database boundary | QA reports unused production Supabase variables removed and DATABASE_URL absent; no business data access authorized |
-| Authenticated chat and NVIDIA streaming | PASS for basic chat and campaign generation in supplied QA report; one stalled chat |
+| Authenticated chat and NVIDIA streaming | PASS (reported, LIVE staging, IPI-1552, not replayed) for basic chat and campaign generation; one stalled chat |
 | Model selector | BLOCKED; current index.ts declares runGuidance but not modelGateway; reconcile existing [PR #65](https://github.com/amoai-tech/ipix-open/pull/65) and IPI-1558 |
-| Memory | OpenBot owns conversation history; Mastra reports no memory configured; refresh recall reported PASS; restart and durable workflow recovery not verified |
+| Memory | OpenBot owns conversation history; Mastra reports no memory configured; refresh recall PASS (reported, LIVE staging, IPI-1552, not replayed); restart and durable workflow recovery not verified |
 | Security | Connection authentication is not user authorization; two-organization isolation and signed identity acceptance remain blocked |
 | Release | Registry private pull and rollback not certified; production untouched and not certified |
 
-Staging QA: [Bot](https://ipix-open-staging-staging.up.railway.app/bots/agent_389fdbd4-f6ed-4c59-a92d-6d51e0a8d3f9). Core 1.89.0, CLI 1.43.0, AG-UI Mastra 2.1.1 and Bun 1.4.5 are the previous inspected baseline; recheck installed and deployed versions before runtime changes.
+Staging QA evidence: [IPI-1552](https://linear.app/amo100/issue/IPI-1552). Core 1.89.0, CLI 1.43.0, AG-UI Mastra 2.1.1 and Bun 1.4.5 are the previous inspected baseline; recheck installed and deployed versions before runtime changes.
 
 ### 2a. Actual performance baseline (reported December 23)
+
+Evidence label for every PASS in this table: reported, LIVE staging/provider QA, [IPI-1552](https://linear.app/amo100/issue/IPI-1552), not independently replayed.
 
 | Test | Status | First visible text | Total |
 | --- | --- | --- | --- |
@@ -35,7 +37,7 @@ Staging QA: [Bot](https://ipix-open-staging-staging.up.railway.app/bots/agent_38
 | C: website tool and continuation | PASS for native OpenBot tool continuation; one read blocked, source accuracy unverified | not isolated | about 36 s |
 | D: model selection | BLOCKED | — | — |
 | E: refresh persistence | PASS: four facts recalled after reload via OpenBot history | not isolated | about 3.5 s recall |
-| F: budget draft | PASS for one default-thinking draft; no writes | 15.9 s | about 47 s |
+| F: budget draft | FAIL (reported, IPI-1552): default thinking 2/3 exhausted token cap; thinking off 1/3 incorrect total; no writes | 15.9 s | about 47 s |
 | Two-organization isolation | BLOCKED; two authorized sign-ins needed | — | — |
 
 Earlier Maaji web research was exploratory. The subsequent formal Test C, E and F results above are reported in [IPI-1552](https://linear.app/amo100/issue/IPI-1552); they were not independently replayed. C used two native OpenBot web reads (one blocked); E recalled Ocean Bloom, USD 5,000, Cartagena and six looks; F had correct arithmetic and missing-information warnings. None proves Planner execution or Mastra durable memory. Direct campaign runs reported 474–667 hidden reasoning tokens. The provider returned private/nvidia/nemotron-3.5-super-120b-a12b while configuration names nvidia/nemotron-3.5-super-vl-120b-a12b; alias equivalence is unverified. No overall success rate is established. The following direct-provider comparison is not an end-to-end OpenBot benchmark.
@@ -46,7 +48,7 @@ Earlier Maaji web research was exploratory. The subsequent formal Test C, E and 
 | Low effort | 14.8, 7.6, 36.5 | 17.5, 11.7, 39.8 | 958, 487, 985 |
 | Off | 0.34, 0.51, 6.25 | 4.6, 5.0, 12.3 | 0, 0, 0 |
 
-Median first text improved 97.2% (18.1 to 0.51 s); median total improved 76.4% (21.2 to 5.0 s). All nine calls completed within 45 seconds and produced tables. Full campaign quality was not scored. NVIDIA streamed reasoning from about 0.3 s, but Mastra did not surface it in the earlier QA. Provider queuing is a hypothesis, not a confirmed cause of variance.
+Latency-only comparison: median first text improved 97.2% (18.1 to 0.51 s); median total improved 76.4% (21.2 to 5.0 s), but thinking off failed budget arithmetic in 1/3 later runs. Do not enable it based on latency alone. All nine calls completed within 45 seconds and produced tables. Full campaign quality was not scored. NVIDIA streamed reasoning from about 0.3 s, but Mastra did not surface it in the earlier QA. Provider queuing is a hypothesis, not a confirmed cause of variance.
 
 **Critical quality red flag:** later direct budget tests in IPI-1552 found only 2/3 correct totals with thinking off: one claimed USD 4,835 for items totaling USD 5,235, exceeding the USD 5,000 ceiling. Default thinking exhausted a 3,000-token cap on reasoning alone in 2/3 budget runs. Never use model arithmetic for approval or budget enforcement. Keep provider default unchanged; use deterministic totals and ceiling validation. Draft [PR #101](https://github.com/amoai-tech/ipix-open/pull/101) proposes opt-in `BOT_THINKING=off` and `BOT_MODEL_TIMEOUT_MS`; seven new tests and 139 passing harness tests are reported in Linear, not independently rerun. No deployment or default change.
 
@@ -62,17 +64,23 @@ Median first text improved 97.2% (18.1 to 0.51 s); median total improved 76.4% (
 | P1 | Reported fixed prompt 29–43K tokens | Measure guidance, history, tools and skills separately; remove duplication only; preserve mandatory safety and tool guidance |
 | P1 | Missing model selector | Reuse native model gateway per Phase 1 and PR #65; verify admin toggle, selected provider/model and continuation; no silent fallback |
 | P1 | Batched logs and possible concurrent contention | Capture monotonic per-run timing, first event, first text, completion, tool duration and errors; redact secrets; repeat isolated baseline |
-| P2 | No Mastra memory/store | Independently verify reported OpenBot refresh and restart first; add durable workflow storage only for demonstrated approval recovery needs |
+| P2 | No Mastra memory/store | Independently replay refresh recall reported in IPI-1552; restart remains NOT VERIFIED; add durable workflow storage only for demonstrated approval recovery needs |
 
 Use [AI SDK streamText](https://ai-sdk.dev/docs/reference/ai-sdk-core/stream-text), [NVIDIA model catalog](https://build.nvidia.com/), [Mastra docs](https://mastra.ai/docs) and [native gateway contract](../agent-frameworks.md#run-on-this-openbots-models) as research references, not verified installed API contracts. Inspect exact source and installed types before implementing fixes. Start with `agent-mastra/src/mastra/index.ts`; locate lock, timeout and prompt assembly symbols before assigning file-level fixes. No runtime changes authorized by this document.
 
 ### 2c. Next execution order
 
-1. Preserve reported C, E and F evidence; independently verify source accuracy, refresh/restart boundaries and deterministic budget validation. F is a general-assistant draft, not Planner certification.
+1. Preserve reported C and E evidence and F failure evidence; independently verify source accuracy, refresh/restart boundaries and deterministic budget validation. F is a general-assistant draft, not Planner certification.
 2. Arrange two authorized QA organization sessions; do not bypass Google sign-in or use shared credentials as user identity.
 3. Reuse draft PR #101 for opt-in timeout and thinking control; verify cancellation, visible errors, retry ownership, recovery and quality before enabling either setting. Reproduce stalls and lock failures separately; do not interrupt other users.
 4. Reconcile IPI-1558 and PR #65; verify model capability and reasoning controls, then compare authorized NVIDIA models using identical prompts and at least three runs per case.
 5. Record results in IPI-1552 and IPI-1553 (both In Review when checked); leave incomplete gates open. No production release.
+
+### 2d. Native engine coordination — proposed, owner approval pending
+
+This proposal under IPI-1561 does not supersede sections 1–8 or authorize a role migration. Read-only Railway SSH confirmed native TypeScript LangGraph health on port 4215 in staging and production. Staging capability authentication accepted the existing managed token and denied missing/wrong tokens. This is not user authorization. See [PR #102](https://github.com/amoai-tech/ipix-open/pull/102) and IPI-1561. Native general assistants are the proposed reuse-first path; preserve the existing Mastra diagnostic assistant and specialist Planner, without a second router or memory system. No role migration is approved by this document.
+
+Cross-engine delegation is NOT VERIFIED. Keep Planner disabled until trusted identity, exact discovery and tenant gates pass. Verify native OpenBot delegation using synthetic inputs, denied access, deterministic budget validation and exact revision approval. Do not forward shared harness credentials as user identity. Prior Mastra QA remains reported evidence; no new authenticated replay or production deployment was performed.
 
 ## 3. Gap table: legacy iPix vs iPix Open
 
@@ -111,7 +119,7 @@ flowchart LR
   W -->|save once, idempotent| S
 ```
 
-Rules: one runtime per environment; conversations stay in OpenBot; drafts may be persisted separately; only the approved revision becomes an approved business record; totals and permission
+Rules: one native Mastra runtime per environment; conversations stay in OpenBot; drafts may be persisted separately; only the approved revision becomes an approved business record; totals and permission
 checks are ordinary code, never the model; crawled web text is data, not instructions.
 
 ## 5. Phases (each ends with evidence; stop conditions stop the next phase)
@@ -124,8 +132,8 @@ Credentials are four different things and must never stand in for each other: `M
 (connected Bot, Bearer), the signed run identity (who the user and organization are), and Supabase user authorization (what data they may touch).
 A valid connection credential never authorizes customer data.
 1. PR #94 merged and signed staging image deployment reported complete; retain exact image and credential evidence.
-   Verify valid Bearer and managed credentials accepted, missing, wrong, cross-used and identical-token cases refused, over the private network.
-2. General Bot registration and basic streaming reported PASS; finish tool continuation and persistence acceptance. Register and test only the general `openbot` agent using the native Mastra connection and separate Bearer credential after step 1 passes. Verify private reachability, discovery, streaming and tool continuation with synthetic data; keep business tools disabled.
+   Replay the credential matrix over the private network; identical-token refusal remains NOT VERIFIED.
+2. General Bot registration and basic streaming reported PASS; finish tool continuation and persistence acceptance. Reuse the existing general `openbot` registration; do not register a duplicate. Verify private reachability, discovery, streaming and tool continuation with synthetic data; keep business tools disabled.
 3. Model route (required for user-selectable model acceptance): add the `openbot.modelGateway` v1 declaration to the `openbot` agent only after checking it against the deployed OpenBot version,
    then have an admin enable "Use this OpenBot's models" for the Bot. In `agent-mastra/src/mastra/index.ts`, inspect the existing managed routing functions but keep managed and connected-Bot renewal separate. For the connected-Bot gateway, consume the authenticated run's `forwardedProps.openbotModel` and `forwardedProps.openbotModelRoute`, not the managed "OpenBot model route" context entry; verify the installed Mastra adapter's transport mapping before implementation (see [native gateway contract](../agent-frameworks.md#run-on-this-openbots-models)). Validate provider, model and gateway destination against server policy before any outbound request. Renew connected-Bot access with POST to the validated gateway's pass endpoint using only the route's refresh credential as the Authorization bearer. Never attach `MANAGED_AGENT_TOKEN`, `CONNECTED_BOT_TOKEN` or `x-openbot-agent-token` to connected-Bot gateway requests; do not reuse the managed `runPassFrom` / `RunPass` renewal path for connected Bots. Preserve managed renewal unchanged. Reject invalid routes without silent fallback or forwarding credentials to untrusted hosts. Evidence: select Nemotron Lightning, then Super VL; sanitized provider-call evidence proves each selected model handled its request, including tool continuation. Test expired-pass renewal with a captured outbound request proving the refresh bearer is used and the engine header and unrelated credentials are absent; also test invalid destinations, concurrent selections and managed renewal regression. Reconcile IPI-1558 before implementation.
 4. Trusted identity (IPI-1504): resolve user and organization on the server from the signed run identity, never from browser-sent ids. Define,
@@ -188,8 +196,8 @@ image public to avoid registry credentials.
 | --- | --- | --- |
 | Make image package private; Railway plan and pull credential | Owner | Open |
 | Production Mastra configuration and release readiness: review before activation; any removal requires separate approval | Owner | Open; not touched |
-| PR #94 merge and signed staging redeploy | Owner | Merged; deployment reported PASS |
-| Sign in to staging and add the Mastra Bot (`openbot` agent only) | Owner | Reported PASS; remaining acceptance in section 2 |
+| PR #94 merge and signed staging redeploy | Owner | Merged; deployment PASS (reported, LIVE staging, IPI-1552, not replayed) |
+| Sign in to staging and add the Mastra Bot (`openbot` agent only) | Owner | PASS (reported, LIVE staging, IPI-1552, not replayed); remaining acceptance in section 2 |
 | Identity design approval (IPI-1504) | Owner | Open |
 
 ## 8. Implementation handoff
@@ -336,9 +344,3 @@ Use [GitHub Mermaid guidance](https://docs.github.com/en/get-started/writing-on-
 - CopilotKit: [Mastra](https://docs.copilotkit.ai/mastra), [human in the loop](https://docs.copilotkit.ai/mastra/human-in-the-loop/index); AG-UI: [docs](https://docs.ag-ui.com/)
 - Supabase: [row level security](https://supabase.com/docs/guides/database/postgres/row-level-security); Railway: [private registries](https://docs.railway.com/guides/private-registries), [private networking](https://docs.railway.com/guides/private-networking)
 - Repository: [agent-mastra](https://github.com/amoai-tech/ipix-open/tree/main/agent-mastra), [config/ipix](https://github.com/amoai-tech/ipix-open/tree/main/config/ipix); legacy: [ipixai src/mastra](https://github.com/amoai-tech/ipixai/tree/main/src/mastra)
-
-## December 24 native engine coordination
-
-Read-only Railway SSH confirmed native TypeScript LangGraph health on port 4215 in staging and production. Staging capability authentication accepted the existing managed token and denied missing/wrong tokens. This is not user authorization. See [PR #102](https://github.com/amoai-tech/ipix-open/pull/102) and IPI-1561. Native general assistants are the proposed reuse-first path; preserve the existing Mastra diagnostic assistant and specialist Planner, without a second router or memory system. No role migration is approved by this document.
-
-Cross-engine delegation is NOT VERIFIED. Keep Planner disabled until trusted identity, exact discovery and tenant gates pass. Verify native OpenBot delegation using synthetic inputs, denied access, deterministic budget validation and exact revision approval. Do not forward shared harness credentials as user identity. Prior Mastra QA remains reported evidence; no new authenticated replay or production deployment was performed.
