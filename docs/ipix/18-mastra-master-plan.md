@@ -1,5 +1,8 @@
 # iPix OpenBot — Mastra Master Plan
 
+> Supporting planning reference. For current execution and gates use [Mastra completion plan](20-mastra-completion-plan.md); accepted ADR and engineering rules take precedence.
+
+
 Status: proposed roadmap, not production verification. Related: [IPI-1548](https://linear.app/amo100/issue/IPI-1548/epic-upgrade-ipix-openbot-and-mastra), [IPI-1489](https://linear.app/amo100/issue/IPI-1489). Linear remains the task source of truth.
 
 ## Summary

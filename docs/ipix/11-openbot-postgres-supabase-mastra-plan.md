@@ -9,7 +9,7 @@
 
 Source baseline: iPix main `cc8d03c0b`, configured OpenBot v1.3.1. Older release and catalog observations below are historical, not current runtime evidence. IPI-1560 owns the separate v1.3.3 upgrade.
 
-- Native TypeScript LangGraph supports general Bots; one private native Mastra runtime supports specialist computation and workflows. OpenBot owns native tool routing, delegation and review. Reuse the same authorized business tools; do not give either engine administrative Supabase MCP or unrestricted database credentials.
+- Proposed under IPI-1561: native TypeScript LangGraph supports general Bots; one private native Mastra runtime supports specialist computation and workflows. OpenBot owns native tool routing, delegation and review. Reuse the same authorized business tools; do not give either engine administrative Supabase MCP or unrestricted database credentials.
 - Supabase Auth is the business identity authority. Native OpenBot sessions and platform PostgreSQL remain separate. The managed service token authenticates transport, not a customer. Verify current membership on each business operation and resume.
 - MVP membership supports many employees and brands per organization, one organization per user. Native invitation acceptance must be bound to verified Supabase identity and consent before enrollment. No email-only linking or direct browser membership insertion. Unrelated customers remain isolated deployments until separately certified.
 - The repository tracks five business migrations. The supplied December 24 audit reports four applied and reference media pending; hosted access returned permission denied during this review, so this is not fresh ledger proof. IPI-1532 owns reconciliation and separately approved application.
