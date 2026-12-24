@@ -1,0 +1,36 @@
+app/tests/ipix-consent-view.test.ts
+  s_e5939c5a747104::t_51f23dcbaa2d4c 85-94
+tests/ipix-consent.test.ts
+  s_e5939c5a747104::t_21564a1eeda58f 511-544
+services/ipix-consent/consent.ts
+  s_e5939c5a747104::t_3e11dd192bbae7 270
+  s_e5939c5a747104::t_248e7bb9a492da 13
+  s_e5939c5a747104::t_2ef7a926f2cb58 48
+  s_e5939c5a747104::t_be780dafc28ff5 139
+  s_e5939c5a747104::t_604a9acbcf9ebd 245,247-250,252-258,261
+  s_e5939c5a747104::t_08a63b057bbfe7 167
+  s_e5939c5a747104::t_2b13e2a5f46023 280
+  s_e5939c5a747104::t_f8aca1e2b65c7f 328
+  s_e5939c5a747104::t_161e64eeeb0333 347
+  s_e5939c5a747104::t_037696acbcc416 240-241
+services/ipix-consent/view.ts
+  s_e5939c5a747104::t_739ea4614d6530 80
+  s_e5939c5a747104::t_5e0d1a9e49db5a 120
+  s_e5939c5a747104::t_daf5ebab879979 45-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7d5bb5402ce66453c8bb4cba4dd753d673da21cf",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
