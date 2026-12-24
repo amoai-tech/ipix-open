@@ -1,0 +1,26 @@
+scripts/ipix-supabase-local-smoke.sh
+  s_e5939c5a747104::t_66ee0a077d617e 217-222
+  s_e5939c5a747104::t_88a034ba3d318f 17
+supabase/tests/rls_auto_enable_assert.sql
+  s_e5939c5a747104::t_0f7be49c882498 1-17
+supabase/tests/rls_auto_enable_setup.sql
+  s_e5939c5a747104::t_f04148214831e3 1-14
+supabase/migrations/20261224170000_revoke_rls_auto_enable_execute.sql
+  s_e5939c5a747104::t_785587b5409f32 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8525b389e39e96a6f14f638fd43f5d15d9e6519c",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
