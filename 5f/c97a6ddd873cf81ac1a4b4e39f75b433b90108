@@ -1,0 +1,23 @@
+docs/ipix/11-openbot-postgres-supabase-mastra-plan.md
+  s_e5939c5a747104::t_ebfe9ea20a048a 15
+supabase/README.md
+  s_e5939c5a747104::t_176797ba37f343 3
+docs/ipix/database/03-Supabase-business-schema-plan.md
+  s_e5939c5a747104::t_2d8b142d182571 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5fc97a6ddd873cf81ac1a4b4e39f75b433b90108",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
