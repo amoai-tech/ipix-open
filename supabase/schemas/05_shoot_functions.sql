@@ -133,6 +133,10 @@ begin
   if ipix_private.has_current_shoot_session() is not true then
     return jsonb_build_object('ok', false, 'code', 'UNAUTHENTICATED');
   end if;
+  -- Approving and saving are the person's own acts, never an app's token.
+  if (auth.jwt()->>'client_id') is not null then
+    return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
+  end if;
   if p_approval_id is null or p_revision is null then
     return jsonb_build_object('ok', false, 'code', 'INVALID_INPUT', 'detail', 'approval and revision are required');
   end if;
@@ -400,6 +404,10 @@ declare
 begin
   if ipix_private.has_current_shoot_session() is not true then
     return jsonb_build_object('ok', false, 'code', 'UNAUTHENTICATED');
+  end if;
+  -- Approving and saving are the person's own acts, never an app's token.
+  if (auth.jwt()->>'client_id') is not null then
+    return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
   end if;
   if p_approval_id is null then
     return jsonb_build_object('ok', false, 'code', 'INVALID_INPUT');
