@@ -128,6 +128,24 @@ describe("OpenBot Mastra request options", () => {
     expect(signal?.aborted).toBe(true);
   });
 
+  test("preserves cancellation inherited from a Request", async () => {
+    const caller = new AbortController();
+    let signal: AbortSignal | null | undefined;
+    const inner = ((_input: unknown, init?: RequestInit) => {
+      signal = init?.signal;
+      return Promise.resolve(new Response("{}"));
+    }) as typeof fetch;
+    const request = new Request("https://example.test/", {
+      signal: caller.signal,
+    });
+    await withRequestOptions(
+      { thinking: "default", timeoutMs: 60_000 },
+      inner,
+    )(request);
+    caller.abort();
+    expect(signal?.aborted).toBe(true);
+  });
+
   test("reads the settings from the environment and refuses a value it does not know", () => {
     expect(
       requestOptionsFromEnv({
@@ -144,6 +162,7 @@ describe("OpenBot Mastra request options", () => {
       { BOT_MODEL_TIMEOUT_MS: "-5" },
       { BOT_MODEL_TIMEOUT_MS: "1.5" },
       { BOT_MODEL_TIMEOUT_MS: "soon" },
+      { BOT_MODEL_TIMEOUT_MS: "9007199254740992" },
     ]) {
       expect(() => requestOptionsFromEnv(env)).toThrow();
     }

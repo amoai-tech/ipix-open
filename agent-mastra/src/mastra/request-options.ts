@@ -37,9 +37,9 @@ export function requestOptionsFromEnv(env: Env = process.env): RequestOptions {
   const raw = (env.BOT_MODEL_TIMEOUT_MS ?? "").trim();
   if (raw === "") return { thinking: thinking === "off" ? "off" : "default" };
   const timeoutMs = Number(raw);
-  if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) {
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
     throw new Error(
-      `BOT_MODEL_TIMEOUT_MS=${raw} is not a whole number of milliseconds above zero.`,
+      `BOT_MODEL_TIMEOUT_MS=${raw} is not a safe whole number of milliseconds above zero.`,
     );
   }
   return { thinking: thinking === "off" ? "off" : "default", timeoutMs };
@@ -88,9 +88,13 @@ export function withRequestOptions(
       next.body = withThinkingOff(init?.body) as BodyInit | undefined;
     if (options.timeoutMs !== undefined) {
       const limit = AbortSignal.timeout(options.timeoutMs);
-      next.signal = init?.signal
-        ? AbortSignal.any([init.signal, limit])
-        : limit;
+      const caller =
+        init?.signal === undefined
+          ? input instanceof Request
+            ? input.signal
+            : undefined
+          : init.signal;
+      next.signal = caller ? AbortSignal.any([caller, limit]) : limit;
     }
     return (inner ?? globalThis.fetch)(input, next);
   }) as typeof fetch;
