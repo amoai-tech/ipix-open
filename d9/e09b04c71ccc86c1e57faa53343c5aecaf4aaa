@@ -1,0 +1,33 @@
+docs/ipix/11-openbot-postgres-supabase-mastra-plan.md
+  s_e5939c5a747104::t_0d7f74dc6a9871 12
+docs/ipix/14-roadmap-v2.md
+  s_e5939c5a747104::t_6f8a2bd7695c20 3-5
+docs/ipix/17-openbot-v1.3.0-upgrade.md
+  s_e5939c5a747104::t_58645975581b30 3-5
+docs/ipix/18-mastra-master-plan.md
+  s_e5939c5a747104::t_fa7bada67e05ff 3-5
+docs/ipix/19-openbot-copilotkit-plan.md
+  s_e5939c5a747104::t_d66134319207d9 3-5
+docs/ipix/README.md
+  s_e5939c5a747104::t_f8f3cea8dc9b8a 5-72,78-81,114,118-120
+docs/ipix/engineering-rules.md
+  s_e5939c5a747104::t_afbbaa9ea8d2e4 23
+docs/ipix/phase-2-upgradeable-architecture.md
+  s_e5939c5a747104::t_5854d77b5a4825 3-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d9e09b04c71ccc86c1e57faa53343c5aecaf4aaa",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
