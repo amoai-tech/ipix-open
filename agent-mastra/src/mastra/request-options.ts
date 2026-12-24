@@ -100,6 +100,26 @@ export function withRequestOptions(
           : init.signal;
       next.signal = caller ? AbortSignal.any([caller, limit]) : limit;
     }
-    return (inner ?? globalThis.fetch)(input, next);
+    const send = inner ?? globalThis.fetch;
+    const signal = next.signal;
+    if (!signal || options.timeoutMs === undefined) return send(input, next);
+    // The gateway may await shared pass renewal independently of this signal.
+    // Bound this caller's wait without cancelling renewal for other callers.
+    signal.throwIfAborted();
+    let abort: (() => void) | undefined;
+    try {
+      return await Promise.race([
+        send(input, next),
+        new Promise<never>((_, reject) => {
+          abort = () => {
+            reject(signal.reason);
+          };
+          signal.addEventListener("abort", abort, { once: true });
+          if (signal.aborted) abort();
+        }),
+      ]);
+    } finally {
+      if (abort) signal.removeEventListener("abort", abort);
+    }
   }) as typeof fetch;
 }
