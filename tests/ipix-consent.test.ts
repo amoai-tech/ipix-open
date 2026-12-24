@@ -468,7 +468,7 @@ test("signing out forgets the token and ends this request", async () => {
   await controller.decide("approve");
   expect(calls).toEqual(["cleared", "signOut token"]);
   expect(controller.state.details).toBeNull();
-  expect(controller.state.error).toContain("signed out");
+  expect(controller.state.error).toContain("could not confirm it");
 });
 
 test.each([
@@ -541,4 +541,53 @@ test("a session that expires before the recheck returns to sign-in", async () =>
   await controller.setAuthorization("a");
   await controller.decide("approve");
   expect(replaced).toHaveLength(1);
+});
+
+test("a lost reply that cannot be rechecked is not offered again", async () => {
+  const client = baseClient();
+  let offline = false;
+  client.oauth.getAuthorizationDetails = async (id) => {
+    if (offline) throw new Error("offline");
+    return { data: detailsFor(id), error: null };
+  };
+  client.oauth.approveAuthorization = async () => {
+    offline = true;
+    throw new Error("offline");
+  };
+  const { controller } = controllerFixture(client);
+  await controller.setAuthorization("a");
+  await controller.decide("approve");
+  expect(controller.state.details).toBeNull();
+  expect(controller.state.error).toContain("reload this page");
+});
+
+test.each([
+  [500, false],
+  [401, true],
+])("sign out answered with %i counts as done: %p", async (status, done) => {
+  const client = createAuthClient(
+    { url: "https://project.example.test", key: "sb_publishable_test" },
+    async () => new Response("{}", { status }),
+  );
+  const result = await client.signOut("token").then(
+    () => true,
+    () => false,
+  );
+  expect(result).toBe(done);
+});
+
+test("signing out while the request is loading leaves it signed out", async () => {
+  const client = baseClient();
+  let arrive = () => {};
+  client.oauth.getAuthorizationDetails = (id) =>
+    new Promise((resolve) => {
+      arrive = () => resolve({ data: detailsFor(id), error: null });
+    });
+  const { controller } = controllerFixture(client);
+  const loading = controller.setAuthorization("a");
+  await Bun.sleep(0);
+  await controller.signOut();
+  arrive();
+  await loading;
+  expect(controller.state.details).toBeNull();
 });

@@ -237,6 +237,8 @@ export class OAuthConsentController {
   private async recheck(owner: Owner, authorizationId: string, token: string) {
     const retry =
       "Unable to submit authorization. Check your connection and try again.";
+    const unknown =
+      "We could not confirm whether your answer was received. Check your connection, then reload this page.";
     const closed =
       "This request is no longer open. Your answer may already have been received. Start again from your OAuth client.";
     const check = await this.deps.client.oauth
@@ -257,7 +259,9 @@ export class OAuthConsentController {
     if (data?.redirect_url && !("authorization_id" in data)) {
       return this.redirect(owner, data.redirect_url, closed, "decision");
     }
-    this.update({ error: retry });
+    // Offer the choice again only when Supabase shows the request is still open.
+    const open = data && "authorization_id" in data;
+    this.update(open ? { error: retry } : { details: null, error: unknown });
     return false;
   }
 
@@ -266,9 +270,10 @@ export class OAuthConsentController {
   async signOut() {
     const owner = this.owner;
     if (!owner || owner.busy) return;
-    owner.busy = true;
+    // A new owner makes anything still loading for the old one stop updating.
+    const signedOut: Owner = { id: owner.id, busy: true };
+    this.owner = signedOut;
     const token = owner.token ?? (await this.deps.getToken());
-    owner.token = undefined;
     // Forget the token here even if Supabase cannot be reached.
     this.deps.clearToken();
     this.update({
@@ -279,7 +284,17 @@ export class OAuthConsentController {
       signInAgain: false,
       signedIn: false,
     });
-    if (token) await this.deps.client.signOut(token).catch(() => {});
+    if (!token) return;
+    try {
+      await this.deps.client.signOut(token);
+    } catch {
+      if (this.isCurrent(signedOut)) {
+        this.update({
+          error:
+            "This tab is signed out, but we could not confirm it with the server. Close the browser on a shared computer.",
+        });
+      }
+    }
   }
 
   async decide(action: ConsentDecision) {

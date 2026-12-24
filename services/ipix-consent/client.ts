@@ -166,7 +166,14 @@ export function createAuthClient(
       };
     },
     async signOut(token) {
-      await request("/logout?scope=local", { method: "POST", token });
+      const result = await request("/logout?scope=local", {
+        method: "POST",
+        token,
+      });
+      // 401, 403 and 404 mean the session is already gone.
+      if (!result.ok && ![401, 403, 404].includes(result.response.status)) {
+        throw new Error(result.message);
+      }
     },
     oauth: {
       async getAuthorizationDetails(authorizationId, token) {
