@@ -1153,3 +1153,52 @@ test("Ocean Bloom itemized budget totals and ceiling are deterministic", async (
     }).success,
   ).toBe(false);
 });
+
+test("itemized budget provenance and mixed modes", async () => {
+  const expenses = [
+    { label: "Photographer", amountMinor: 499999 },
+    { label: "Contingency", amountMinor: 1 },
+  ];
+  const request = {
+    ...completeRequest,
+    currency: "USD" as const,
+    rates: undefined,
+    expenses,
+    budgetCeiling: 5000,
+  };
+  const operator = await composeShootPlan(request, fixtureReaders, "operator");
+  expect(operator.budgetResult.total).toBe(5000);
+  expect(operator.budgetResult.expenses).toEqual(expenses);
+  expect(operator.budgetResult.assumptions).toEqual([]);
+  const model = await composeShootPlan(request, fixtureReaders, "model");
+  expect(model.budgetResult.assumptions).toContainEqual(
+    expect.objectContaining({
+      key: "expenses",
+      source: "model",
+      assumed: true,
+    }),
+  );
+  expect(model.status).toBe("needs_input");
+  const mixed = await composeShootPlan(
+    { ...request, rates: { crewDayRate: 100 } },
+    fixtureReaders,
+    "model",
+  );
+  expect(mixed.budgetResult.status).toBe("needs_input");
+  expect(mixed.budgetResult.total).toBeUndefined();
+  expect(mixed.missingInputs).not.toContain(
+    "Review proposed itemized expenses with the operator",
+  );
+  expect(
+    ComposeShootPlanInputSchema.safeParse({
+      ...request,
+      expenses: [{ label: "Missing" }],
+    }).success,
+  ).toBe(false);
+  expect(
+    ComposeShootPlanInputSchema.safeParse({
+      ...request,
+      expenses: [{ label: "Fraction", amountMinor: 1.5 }],
+    }).success,
+  ).toBe(false);
+});

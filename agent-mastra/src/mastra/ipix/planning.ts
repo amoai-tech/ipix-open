@@ -626,7 +626,7 @@ export type EstimateShootBudgetOutput = z.infer<
 export const estimateShootBudget = createTool({
   id: "estimateShootBudget",
   description:
-    "Calculate a transparent budget from itemized expenses (amountMinor in cents, include contingency, explicit currency) or crew/studio/equipment/post rates from validated " +
+    "Calculate a transparent budget from itemized expenses (amountMinor in cents, contingency only if supplied, explicit currency) or crew/studio/equipment/post rates from validated " +
     "inputs. Returns needs_input when crewCount, studioType, or shotCount aren't decided yet. Any rate not " +
     "explicitly supplied is an ipix_default assumption, returned with provenance. Never presents the total " +
     "as confirmed production cost.",
@@ -651,6 +651,14 @@ export const estimateShootBudget = createTool({
       }
       return {
         ...emptyResult("ok"),
+        assumptions: [
+          {
+            key: "expenses",
+            value: "Proposed itemized expenses; verify against operator inputs",
+            source: "model",
+            assumed: true as const,
+          },
+        ],
         expenses: input.expenses,
         currency,
         total:

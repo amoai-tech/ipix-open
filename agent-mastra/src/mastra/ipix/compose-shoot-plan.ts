@@ -332,7 +332,7 @@ export async function composeShootPlan(
     }
   }
 
-  const budgetResult = await run<EstimateShootBudgetOutput>(
+  const estimatedBudget = await run<EstimateShootBudgetOutput>(
     "estimateShootBudget",
     EstimateShootBudgetOutputSchema,
     estimateShootBudget.execute(
@@ -343,8 +343,8 @@ export async function composeShootPlan(
         totalAssets: positiveCount(deliverablesResult.totalAssets),
         shootDays: input.shootDays,
         currency: input.currency,
-        // Model-supplied rates are suggestions, not supplied facts; only an
-        // operator request may provide the explicit non-USD rate set.
+        // Model rates are forwarded with expenses only to reject mixed modes.
+        // Otherwise only operator rates are accepted.
         rates:
           origin === "operator" || input.expenses ? input.rates : undefined,
         expenses: input.expenses,
@@ -352,6 +352,16 @@ export async function composeShootPlan(
       NO_CONTEXT,
     ),
   );
+
+  const budgetResult =
+    origin === "operator" && estimatedBudget.expenses
+      ? {
+          ...estimatedBudget,
+          assumptions: estimatedBudget.assumptions.filter(
+            (assumption) => assumption.key !== "expenses",
+          ),
+        }
+      : estimatedBudget;
 
   function provided<T>(value: T) {
     return origin === "model"
@@ -432,7 +442,7 @@ export async function composeShootPlan(
     ...(shotListResult?.missingInputs ?? []),
     ...referenceGapWarnings,
     ...budgetResult.missingInputs,
-    ...(input.expenses && origin === "model"
+    ...(budgetResult.expenses && origin === "model"
       ? ["Review proposed itemized expenses with the operator"]
       : []),
     ...localMissingInputs,
