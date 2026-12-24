@@ -3,57 +3,98 @@
 IPI-1504. Proven on one workstation (LOCAL) on 24 Dec 2026 with OpenBot v1.3.1 and Supabase CLI 3.2.0.
 Nothing hosted was changed. Staging and production are NOT VERIFIED.
 
+**Decision (owner, 24 Dec 2026):** one OpenBot per paying customer company. A company with several
+brands keeps them in its one OpenBot. All deployments share the code, the Supabase project and the
+consent page. Members of one OpenBot can see each other's names and emails, so unrelated companies
+never share one.
+
 ## How it works
 
 Supabase acts as the login provider (OpenID Connect). OpenBot's `Okta` settings accept any such
-provider, so no OpenBot code changes.
+provider, so no OpenBot code changes. The one piece we run is the consent page in
+`services/ipix-consent`, which asks the person to allow access.
 
 ## Settings
 
-Supabase:
+Supabase, once:
 
 - Turn on the OAuth server, with an asymmetric signing key (ES256).
-- Site URL plus `/oauth/consent` must be a page that asks the person to allow access.
-- Register one client with `token_endpoint_auth_method: client_secret_post` and the redirect
-  `<BETTER_AUTH_URL>/api/auth/callback/okta`. With `client_secret_basic` every sign-in fails with
-  `invalid_code`.
+- Keep email confirmation required, so nobody can claim another company's email domain.
+- The consent page is Site URL plus `/oauth/consent`. A project has one Site URL, which its
+  confirmation emails also use, so check those before changing it.
 
-OpenBot:
+Supabase, per company: register one client with `token_endpoint_auth_method: client_secret_post` and
+the redirect `<BETTER_AUTH_URL>/api/auth/callback/okta`. With `client_secret_basic` every sign-in
+fails with `invalid_code`.
+
+Consent page, once (`bun services/ipix-consent/server.ts`):
 
 | Variable | Value |
 | --- | --- |
-| `OKTA_OAUTH_ISSUER` | `<Supabase URL>/auth/v1` |
-| `OKTA_OAUTH_CLIENT_ID`, `OKTA_OAUTH_CLIENT_SECRET` | from the registered client |
-| `TRUSTED_ORIGINS` | the app's address and the Supabase URL |
-| `INITIAL_ADMIN_EMAILS` | who is an administrator |
-| `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET` | required with any sign-in provider |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | the project. A secret key refuses to start |
+| `CONSENT_REDIRECT_ORIGINS` | every company's OpenBot address, comma-separated |
+| `HOST`, `PORT` | `0.0.0.0` when hosted; default `127.0.0.1:4175` |
 
-## Results
+OpenBot, per company:
+
+| Variable | Value |
+| --- | --- |
+| `SIGNIN_ALLOWED_EMAIL_DOMAINS` | **The company's email domains. Required.** Without it, any account in the shared project can sign in to this OpenBot |
+| `OKTA_OAUTH_ISSUER` | `<Supabase URL>/auth/v1` |
+| `OKTA_OAUTH_CLIENT_ID`, `OKTA_OAUTH_CLIENT_SECRET` | that company's client |
+| `TRUSTED_ORIGINS` | its address and the Supabase URL |
+| `INITIAL_ADMIN_EMAILS` | who is an administrator |
+| `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `KEY_ENCRYPTION_KEY` | its own values |
+
+A company whose people use a shared mail service (such as `gmail.com`) cannot be locked by domain.
+Do not onboard one this way.
+
+## Removing an employee
+
+1. Remove them in OpenBot (Admin, People). Their session ends at once.
+2. Delete their Supabase organization membership. Database rules check it on every request.
+3. Ban or delete their Supabase account.
+
+Step 1 cannot be skipped: an OpenBot session lasts 180 days, is renewed as it is used, and survives a
+Supabase ban. No setting to shorten it was found.
+
+## Results (LOCAL)
 
 | Check | Result |
 | --- | --- |
-| Administrator and two brand users sign in | PASS |
+| Administrator and brand user sign in through the consent page | PASS |
 | OpenBot account id equals the Supabase user id | PASS |
-| Person selects Deny | PASS: not signed in |
-| Wrong password | PASS: refused |
-| Sign out, then signed-out API call | PASS: no session, 401 |
-| Administrator removes a person in OpenBot | PASS: session ends at once, new sign-in refused |
-| Person banned in Supabase | New sign-in refused. **The existing OpenBot session keeps working** |
-| Brand B reads the member list | **B sees brand A's name and email** |
+| Email domain not on the allowed list | PASS: refused |
+| Deny, wrong password, sign out, signed-out API call (401) | PASS |
+| Remove in OpenBot, then restore | PASS: session ends, sign-in refused, then allowed again |
+| Banned in Supabase | New sign-in refused. **Existing session keeps working** |
 
-## Limits to settle before customers
+Not tested: chat, AI memory and file separation between members of one company, HTTPS, Safari.
 
-- To remove someone, remove them in OpenBot. Banning or deleting them in Supabase is not enough: the
-  session observed lasts 180 days.
-- One OpenBot with the default `OPENBOT_ORGANIZATION_AUTHORITY=local` is one shared workspace. Use it
-  for one company, or one deployment per brand.
-- The button reads "Continue with Okta".
-- Signing in does not give the assistant brand data. Each person still connects their own data
-  ([MCP by URL](../plugins/mcp-by-url.md)).
-- Not tested: session expiry, restoring access, chat and memory separation, Safari, HTTPS.
+## Each company's deployment
 
-## Consent page
+One Railway project per company: OpenBot with its database volume, and Mastra once it reads that
+company's data. Own secrets, sign-in client and CopilotKit Intelligence key.
 
-The test reused the local consent page from
-[PR #15](https://github.com/amoai-tech/ipix-open/pull/15) (`scripts/ipix-oauth-qa`), allowing the
-redirect back to OpenBot's address. It only runs locally. A hosted page is still to be built.
+Running cost, estimated from a single reading of memory in use on 24 Dec (not load-tested) at
+Railway's [published prices](https://docs.railway.com/pricing/plans) of USD 10 per GB of memory per
+month:
+
+| Part | Memory seen | Per month |
+| --- | --- | --- |
+| OpenBot | 0.8 to 2.0 GB | USD 8 to 20 |
+| Mastra | 0.33 GB | about USD 3 |
+
+So roughly USD 11 to 25 per company while idle. Excluded: AI model use, CopilotKit Intelligence,
+processor time under load, storage growth and the Railway plan fee.
+
+## Next, with success criteria
+
+| Step | Done when |
+| --- | --- |
+| Turn sign-in on in staging (needs approval) | Two test people sign in over HTTPS in Chrome and Safari |
+| Connect brand data ([MCP by URL](../plugins/mcp-by-url.md), IPI-1492) | Each person's assistant reads only their company's brands, and nothing after membership is removed |
+| Check separation inside one company | A member cannot open another's chats, memory or files |
+| Template the per-company deployment | A second company is set up from the list above with no code change |
+
+Known gap: the consent page signs in with email and password only, not Google.

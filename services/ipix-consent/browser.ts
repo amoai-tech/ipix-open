@@ -5,7 +5,6 @@ import { safeNextPath } from "./safe-next-path";
 type PageConfig = {
   url: string;
   key: string;
-  origin: string;
   allowedRedirectOrigins: string[];
 };
 
@@ -156,7 +155,7 @@ function renderConsent(
   }
 
   const clientName = state.details.client?.name ?? "OAuth client";
-  root.append(element("h1", `Authorize ${clientName}`));
+  root.append(element("h2", `Authorize ${clientName}`));
   const details = element("dl");
   details.append(
     detailRow("Client", clientName),

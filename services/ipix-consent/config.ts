@@ -2,7 +2,6 @@
 export type ConsentConfig = {
   url: string;
   key: string;
-  origin: string;
   allowedRedirectOrigins: string[];
 };
 
@@ -31,7 +30,6 @@ export function consentConfig(
   return {
     key,
     url: originOf("SUPABASE_URL", env.SUPABASE_URL?.trim()),
-    origin: originOf("CONSENT_ORIGIN", env.CONSENT_ORIGIN?.trim()),
     allowedRedirectOrigins: (env.CONSENT_REDIRECT_ORIGINS ?? "")
       .split(",")
       .map((value) => originOf("CONSENT_REDIRECT_ORIGINS", value.trim())),

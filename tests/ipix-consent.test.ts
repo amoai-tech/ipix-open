@@ -14,7 +14,6 @@ import { safeNextPath } from "../services/ipix-consent/safe-next-path";
 const settings = {
   SUPABASE_URL: "https://project.example.test",
   SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-  CONSENT_ORIGIN: "https://consent.example.test",
   CONSENT_REDIRECT_ORIGINS:
     "https://openbot.example.test, http://localhost:3001",
 };
@@ -30,7 +29,7 @@ describe("consent page settings", () => {
     { SUPABASE_PUBLISHABLE_KEY: "sb_secret_test" },
     { SUPABASE_PUBLISHABLE_KEY: undefined },
     { SUPABASE_URL: "http://project.example.test" },
-    { CONSENT_ORIGIN: "https://consent.example.test/path" },
+    { SUPABASE_URL: "https://project.example.test/path" },
     { CONSENT_REDIRECT_ORIGINS: "" },
     { CONSENT_REDIRECT_ORIGINS: "http://openbot.example.test" },
   ])("refuses to start on %o", (override) => {
