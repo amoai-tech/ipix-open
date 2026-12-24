@@ -1,0 +1,18 @@
+agent-mastra/src/mastra/ipix/compose-shoot-plan.test.ts
+  h_d6ab5cbf015cfa 1110-1155
+agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
+  h_d6ab5cbf015cfa 14,86,348-350,435-437
+agent-mastra/src/mastra/ipix/planning.ts
+  h_d6ab5cbf015cfa 573-583,585,598-621,629,646-665
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d8998ff865cff5dbff4074e2d3c10db9f4364213",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
