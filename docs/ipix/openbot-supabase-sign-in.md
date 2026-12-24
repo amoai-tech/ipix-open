@@ -97,4 +97,6 @@ processor time under load, storage growth and the Railway plan fee.
 | Check separation inside one company | A member cannot open another's chats, memory or files |
 | Template the per-company deployment | A second company is set up from the list above with no code change |
 
-Known gap: the consent page signs in with email and password only, not Google.
+Known gaps: the consent page signs in with email and password only, not Google. It has no password
+reset or email confirmation page, and answers 404 on any other path, so settle where those links land
+before changing the Site URL.
