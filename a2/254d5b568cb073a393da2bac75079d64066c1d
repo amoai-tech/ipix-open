@@ -1,0 +1,14 @@
+docs/ipix/database/legacy-table-matrix.md
+  h_d6ab5cbf015cfa 27-28,59-60,66-69,91-94,97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a2254d5b568cb073a393da2bac75079d64066c1d",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
