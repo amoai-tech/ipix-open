@@ -1,6 +1,6 @@
 # iPix Mastra completion plan (what is missing, and in what order)
 
-Status: staging integration partially accepted; production not certified. Evidence snapshot 2026-12-23. GitHub merge state and current source checked; runtime measurements below are from the supplied staging QA report, not a fresh replay. Nothing here changes code, data, credentials or deployments.
+Status: staging integration partially accepted; production not certified. Evidence snapshot 2026-12-24 (including December 23 QA recorded in Linear IPI-1552). GitHub merge state and current source checked; runtime measurements below are from the supplied staging QA report, not a fresh replay. Nothing here changes code, data, credentials or deployments.
 Builds on [18-mastra-master-plan.md](18-mastra-master-plan.md), [19-openbot-copilotkit-plan.md](19-openbot-copilotkit-plan.md) and
 [adr/001-migrate-ipix-into-openbot.md](adr/001-migrate-ipix-into-openbot.md). Where they disagree with this file, they win until reconciled.
 
@@ -32,13 +32,23 @@ Staging QA: [Bot](https://ipix-open-staging-staging.up.railway.app/bots/agent_38
 | A: direct Mastra | PASS | 0.60–0.82 s; median 0.77 s, three runs | 0.60–0.82 s |
 | B: campaign via OpenBot | PASS, slow | 21.7 s | about 24.5 s |
 | B: direct Mastra | PASS | 6.9, 12.0, 12.6 s | 9.1, 13.9, 15.8 s |
-| C: website tool and continuation | NOT RUN | — | — |
+| C: website tool and continuation | PASS for native OpenBot tool continuation; one read blocked, source accuracy unverified | not isolated | about 36 s |
 | D: model selection | BLOCKED | — | — |
-| E: refresh persistence | NOT RUN | — | — |
-| F: budget draft | NOT RUN | — | — |
+| E: refresh persistence | PASS: four facts recalled after reload via OpenBot history | about 3.5 s recall | not isolated |
+| F: budget draft | PASS for one default-thinking draft; no writes | 15.9 s | about 47 s |
 | Two-organization isolation | BLOCKED; two authorized sign-ins needed | — | — |
 
-Earlier Maaji web research is useful exploratory evidence, not formal Test C. Direct campaign runs reported 474–667 hidden reasoning tokens. The provider returned private/nvidia/nemotron-3.5-super-120b-a12b while configuration names nvidia/nemotron-3.5-super-vl-120b-a12b; alias equivalence is unverified. No overall success rate or controlled speedup is established.
+Earlier Maaji web research was exploratory. The subsequent formal Test C, E and F results above are reported in [IPI-1552](https://linear.app/amo100/issue/IPI-1552); they were not independently replayed. C used two native OpenBot web reads (one blocked); E recalled Ocean Bloom, USD 5,000, Cartagena and six looks; F had correct arithmetic and missing-information warnings. None proves Planner execution or Mastra durable memory. Direct campaign runs reported 474–667 hidden reasoning tokens. The provider returned private/nvidia/nemotron-3.5-super-120b-a12b while configuration names nvidia/nemotron-3.5-super-vl-120b-a12b; alias equivalence is unverified. No overall success rate is established. The following direct-provider comparison is not an end-to-end OpenBot benchmark.
+
+| NVIDIA setting (3 runs each) | First text (seconds) | Total (seconds) | Reasoning tokens |
+| --- | --- | --- | --- |
+| Default | 18.1, 16.2, 19.2 | 21.2, 19.0, 22.2 | 948, 850, 1344 |
+| Low effort | 14.8, 7.6, 36.5 | 17.5, 11.7, 39.8 | 958, 487, 985 |
+| Off | 0.34, 0.51, 6.25 | 4.6, 5.0, 12.3 | 0, 0, 0 |
+
+Median first text improved 97.2% (18.1 to 0.51 s); median total improved 76.4% (21.2 to 5.0 s). All nine calls completed within 45 seconds and produced tables. Full campaign quality was not scored. NVIDIA streamed reasoning from about 0.3 s, but Mastra did not surface it in the earlier QA. Provider queuing is a hypothesis, not a confirmed cause of variance.
+
+**Critical quality red flag:** later direct budget tests in IPI-1552 found only 2/3 correct totals with thinking off: one claimed USD 4,835 for items totaling USD 5,235, exceeding the USD 5,000 ceiling. Default thinking exhausted a 3,000-token cap on reasoning alone in 2/3 budget runs. Never use model arithmetic for approval or budget enforcement. Keep provider default unchanged; use deterministic totals and ceiling validation. Draft [PR #101](https://github.com/amoai-tech/ipix-open/pull/101) proposes opt-in `BOT_THINKING=off` and `BOT_MODEL_TIMEOUT_MS`; seven new tests and 139 passing harness tests are reported in Linear, not independently rerun. No deployment or default change.
 
 ### 2b. Errors, red flags and corrective work
 
@@ -46,9 +56,9 @@ Earlier Maaji web research is useful exploratory evidence, not formal Test C. Di
 | --- | --- | --- |
 | P0 | One chat stuck Thinking over a minute; direct NVIDIA probe without timeout hung over nine minutes | Inspect existing cancellation, provider timeout and retry paths; reproduce with bounded probes; prove timeout, visible error, Stop and subsequent successful request |
 | P0 | THREAD_LOCK_RENEWAL_FAILED (409) on another active thread | Locate lock renewal and ownership code; reproduce concurrent runs without interrupting users; prove safe release and no duplicate execution; causation not established |
-| P0 | APICallError and TypeError in earlier staging logs | Correlate sanitized error status, request, model and timestamps; reproduce before fixing; root cause unknown |
+| P0 | APICallError and TypeError in earlier staging logs | Correlate sanitized error status, request, model and timestamps; reproduce before fixing; earlier sanitized logs identify ECONNRESET on NVIDIA chat completions; underlying cause and retry ownership not proven |
 | P0 | No two-organization proof | Complete authorized QA sessions and signed identity tests; keep Planner and business tools disabled |
-| P1 | Hidden reasoning delays first text | Check installed provider adapter and official NVIDIA model-specific controls; benchmark supported settings only; no assumption that reasoning can be disabled |
+| P1 | Hidden reasoning delays first text | Check installed provider adapter and official NVIDIA model-specific controls; direct-provider off setting demonstrated; verify adapter mapping, full quality and end-to-end behavior before enabling PR #101 |
 | P1 | Reported fixed prompt 29–43K tokens | Measure guidance, history, tools and skills separately; remove duplication only; preserve mandatory safety and tool guidance |
 | P1 | Missing model selector | Reuse native model gateway per Phase 1 and PR #65; verify admin toggle, selected provider/model and continuation; no silent fallback |
 | P1 | Batched logs and possible concurrent contention | Capture monotonic per-run timing, first event, first text, completion, tool duration and errors; redact secrets; repeat isolated baseline |
@@ -58,9 +68,9 @@ Use [AI SDK streamText](https://ai-sdk.dev/docs/reference/ai-sdk-core/stream-tex
 
 ### 2c. Next execution order
 
-1. Complete C, E and F with synthetic data; capture sanitized evidence and timestamps. F is a general-assistant draft, not Planner certification.
+1. Preserve reported C, E and F evidence; independently verify source accuracy, refresh/restart boundaries and deterministic budget validation. F is a general-assistant draft, not Planner certification.
 2. Arrange two authorized QA organization sessions; do not bypass Google sign-in or use shared credentials as user identity.
-3. Reproduce stalls and lock failures; establish bounded cancellation and recovery before performance tuning.
+3. Reuse draft PR #101 for opt-in timeout and thinking control; verify cancellation, visible errors, retry ownership, recovery and quality before enabling either setting. Reproduce stalls and lock failures separately; do not interrupt other users.
 4. Reconcile IPI-1558 and PR #65; verify model capability and reasoning controls, then compare authorized NVIDIA models using identical prompts and at least three runs per case.
 5. Record results in IPI-1552 and IPI-1553 (both In Review when checked); leave incomplete gates open. No production release.
 
