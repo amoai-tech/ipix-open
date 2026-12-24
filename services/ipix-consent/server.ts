@@ -1,0 +1,62 @@
+import { join } from "node:path";
+import { consentConfig } from "./config";
+
+const config = consentConfig(process.env);
+
+const build = await Bun.build({
+  entrypoints: [join(import.meta.dir, "browser.ts")],
+  target: "browser",
+  format: "esm",
+});
+const script = await build.outputs[0]?.text();
+if (!build.success || !script) throw new Error("Unable to build the page");
+
+// "<" is written as an escape so no setting can close the script element.
+const serialized = JSON.stringify(config).replaceAll(
+  "<",
+  `${String.fromCharCode(92)}x3c`,
+);
+const page = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>iPix sign-in</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>window.__IPIX_CONSENT__ = ${serialized};</script>
+    <script type="module" src="/consent.js"></script>
+  </body>
+</html>`;
+
+const headers = {
+  "Cache-Control": "no-store",
+  "Content-Security-Policy": "frame-ancestors 'none'",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+};
+
+const server = Bun.serve({
+  hostname: process.env.HOST ?? "127.0.0.1",
+  port: Number(process.env.PORT ?? 4175),
+  fetch(request) {
+    const { pathname } = new URL(request.url);
+    if (pathname === "/consent.js") {
+      return new Response(script, {
+        headers: {
+          ...headers,
+          "Content-Type": "text/javascript; charset=utf-8",
+        },
+      });
+    }
+    if (pathname === "/oauth/login" || pathname === "/oauth/consent") {
+      return new Response(page, {
+        headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
+      });
+    }
+    return new Response("Not found", { status: 404 });
+  },
+});
+
+console.log(`iPix consent page listening on port ${server.port}`);
