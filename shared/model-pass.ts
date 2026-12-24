@@ -172,6 +172,29 @@ function carrying(headers: Headers, key: string): Headers {
   return next;
 }
 
+/** Wait for shared work without letting one caller cancel another caller's renewal. */
+async function waitForRenewal<T>(
+  work: Promise<T>,
+  signal?: AbortSignal | null,
+): Promise<T> {
+  if (!signal) return work;
+  let abort: (() => void) | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        abort = () => {
+          reject(signal.reason);
+        };
+        signal.addEventListener("abort", abort, { once: true });
+        if (signal.aborted) abort();
+      }),
+    ]);
+  } finally {
+    if (abort) signal.removeEventListener("abort", abort);
+  }
+}
+
 /**
  * A `fetch` that sends each call to the gateway on the run's pass, renews the pass once when the
  * gateway says it ran out, and sends the call again with the fresh one. Anything not on the
@@ -197,7 +220,12 @@ export function passFetch(pass: RunPass, base: Fetch = fetch): Fetch {
       headers: carrying(headers, sent),
     });
     if (!ranOut(response) || !replayable(init?.body)) return response;
-    const fresh = await pass.renewed(sent, url, base);
+    init?.signal?.throwIfAborted();
+    const fresh = await waitForRenewal(
+      pass.renewed(sent, url, base),
+      init?.signal,
+    );
+    init?.signal?.throwIfAborted();
     if (!fresh) return response;
     await response.body?.cancel().catch(() => undefined);
     return base(input, { ...init, headers: carrying(headers, fresh) });
