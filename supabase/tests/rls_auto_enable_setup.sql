@@ -11,4 +11,6 @@ begin
     execute format('alter table %s enable row level security', cmd.object_identity);
   end loop;
 end $$;
+-- Same grants as hosted, whatever the local image's defaults are.
+grant execute on function public.rls_auto_enable() to public, anon, authenticated, service_role;
 create event trigger ensure_rls on ddl_command_end execute function public.rls_auto_enable();
