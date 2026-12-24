@@ -256,6 +256,25 @@ test("the bundled Mastra Bot declares and applies run guidance through its nativ
           'assert.equal((await otherAgent.text()).includes("openbot.runGuidance"), false);',
           "const declaration = await app.request(path, { headers });",
           "assert.equal(declaration.status, 200);",
+          'const bearer = { authorization: "Bearer " + process.env.CONNECTED_BOT_TOKEN };',
+          "assert.equal((await app.request(path, { headers: bearer })).status, 200);",
+          'assert.equal((await app.request(path, { headers: { authorization: "Bearer  " + process.env.CONNECTED_BOT_TOKEN } })).status, 401);',
+          'assert.equal((await app.request(path, { headers: { authorization: "Bearer " + process.env.CONNECTED_BOT_TOKEN + ",other" } })).status, 401);',
+          'assert.equal((await app.request("/api/agents/openbot", { headers: bearer })).status, 200);',
+          'assert.equal((await app.request(path, { headers: { authorization: "Bearer fake-managed-token" } })).status, 401);',
+          'assert.equal((await app.request(path, { headers: { authorization: "Basic test-managed-token" } })).status, 401);',
+          'assert.equal((await app.request(path, { headers: { ...bearer, "x-openbot-agent-token": "wrong" } })).status, 401);',
+          'assert.equal((await app.request(path, { headers: { ...headers, authorization: "Bearer wrong" } })).status, 401);',
+          "assert.equal((await app.request(path, { headers: { ...headers, ...bearer } })).status, 200);",
+          'assert.equal((await app.request(path, { headers: { authorization: "Bearer " + process.env.MANAGED_AGENT_TOKEN } })).status, 401);',
+          'assert.equal((await app.request(path, { headers: { "x-openbot-agent-token": process.env.CONNECTED_BOT_TOKEN } })).status, 401);',
+          "const saved = process.env.CONNECTED_BOT_TOKEN;",
+          "process.env.CONNECTED_BOT_TOKEN = process.env.MANAGED_AGENT_TOKEN;",
+          'assert.equal((await app.request(path, { headers: { authorization: "Bearer " + process.env.MANAGED_AGENT_TOKEN } })).status, 401);',
+          "delete process.env.CONNECTED_BOT_TOKEN;",
+          "assert.equal((await app.request(path, { headers: bearer })).status, 401);",
+          "assert.equal((await app.request(path, { headers })).status, 200);",
+          "process.env.CONNECTED_BOT_TOKEN = saved;",
           'assert.deepEqual(await declaration.json(), { custom: { "openbot.runGuidance": { version: 1 } } });',
           `for (const context of ${JSON.stringify(contexts)}) {`,
           '  const response = await app.request("/api/agents/openbot/generate", {',
@@ -267,6 +286,9 @@ test("the bundled Mastra Bot declares and applies run guidance through its nativ
           '  assert.equal(body.text, "hello");',
           "}",
           "delete process.env.MANAGED_AGENT_TOKEN;",
+          "assert.equal((await app.request(path, { headers: bearer })).status, 200);",
+          "delete process.env.CONNECTED_BOT_TOKEN;",
+          "assert.equal((await app.request(path, { headers: bearer })).status, 401);",
           "assert.equal((await app.request(path, { headers })).status, 401);",
         ].join("\n"),
       ],
@@ -276,6 +298,7 @@ test("the bundled Mastra Bot declares and applies run guidance through its nativ
         DO_NOT_TRACK: "1",
         NODE_ENV: "test",
         MANAGED_AGENT_TOKEN: "test-managed-token",
+        CONNECTED_BOT_TOKEN: "test-connected-token",
         OPENAI_API_KEY: "test-openai-key",
         OPENAI_BASE_URL: new URL("/v1", provider.url).toString(),
       },
@@ -527,6 +550,48 @@ describe("OpenBot Mastra provider configuration", () => {
 
     expect(exitCode).not.toBe(0);
     expect(stderr).toContain("is not one this Bot knows");
+  });
+});
+
+describe("OpenBot Mastra agent roster", () => {
+  async function roster(planner: string | undefined) {
+    const env: Record<string, string> = {
+      PATH: process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin",
+      MASTRA_TELEMETRY_DISABLED: "true",
+      DO_NOT_TRACK: "1",
+      NODE_ENV: "test",
+    };
+    if (planner !== undefined) env.IPIX_PLANNER_ENABLED = planner;
+    const { stdout, exitCode, stderr } = await runProbe(
+      [
+        Bun.argv[0],
+        "--no-env-file",
+        "-e",
+        [
+          'const { mastra } = await import("./agent-mastra/src/mastra/index.ts");',
+          "console.log(JSON.stringify({ agents: Object.keys(mastra.listAgents()).sort() }));",
+        ].join("\n"),
+      ],
+      env,
+    );
+    expect(exitCode, stderr).toBe(0);
+    const line = stdout
+      .trim()
+      .split("\n")
+      .reverse()
+      .find((l: string) => l.startsWith("{"));
+    return JSON.parse(line ?? "{}").agents as string[];
+  }
+
+  // One probe per value, so each test keeps its own 15 s and a slow runner fails one case, not four.
+  for (const value of [undefined, "", "false", "1"]) {
+    test(`serves one agent when IPIX_PLANNER_ENABLED is ${JSON.stringify(value)}, so OpenBot's New Bot form can connect`, async () => {
+      expect(await roster(value)).toEqual(["openbot"]);
+    });
+  }
+
+  test("registers the Production Planner only when IPIX_PLANNER_ENABLED is true", async () => {
+    expect(await roster("true")).toEqual(["openbot", "production-planner"]);
   });
 });
 
