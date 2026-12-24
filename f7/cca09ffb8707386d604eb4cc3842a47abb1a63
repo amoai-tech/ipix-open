@@ -1,0 +1,36 @@
+docs/ipix/02-openbot-implementation-roadmap.md
+  h_d6ab5cbf015cfa 4
+docs/ipix/11-openbot-postgres-supabase-mastra-plan.md
+  h_d6ab5cbf015cfa 4,8-19,41-42,90,123,219,256
+docs/ipix/12-chief-of-staff-agent-plan.md
+  h_d6ab5cbf015cfa 6
+docs/ipix/18-mastra-master-plan.md
+  h_d6ab5cbf015cfa 124
+docs/ipix/20-mastra-completion-plan.md
+  h_d6ab5cbf015cfa 100
+docs/ipix/README.md
+  h_d6ab5cbf015cfa 14
+docs/ipix/adr/001-migrate-ipix-into-openbot.md
+  h_d6ab5cbf015cfa 16-19
+docs/ipix/database/03-Supabase-business-schema-plan.md
+  h_d6ab5cbf015cfa 12-14,148-149
+docs/ipix/database/README.md
+  h_d6ab5cbf015cfa 1-18
+docs/ipix/database/migration-manifest.md
+  h_d6ab5cbf015cfa 3
+docs/ipix/engineering-rules.md
+  h_d6ab5cbf015cfa 23
+supabase/README.md
+  h_d6ab5cbf015cfa 3,37,42,80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f7cca09ffb8707386d604eb4cc3842a47abb1a63",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
