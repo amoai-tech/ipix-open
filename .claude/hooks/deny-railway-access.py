@@ -137,6 +137,8 @@ def railway_cli_denied(argv: list[str], depth: int = 0) -> bool:
         if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", token):
             args.pop(0)
             continue
+        if token.startswith("$"):
+            return True
         if token in PREFIXES:
             args.pop(0)
             if token == "env":
@@ -146,6 +148,11 @@ def railway_cli_denied(argv: list[str], depth: int = 0) -> bool:
                 while args and args[0].startswith("-"):
                     option = args.pop(0)
                     if option in {"-u", "-g", "-h", "-p", "-C", "-T"} and args:
+                        args.pop(0)
+            elif token == "nice":
+                while args and args[0].startswith("-"):
+                    option = args.pop(0)
+                    if option in {"-n", "--adjustment"} and args:
                         args.pop(0)
             elif token == "timeout":
                 while args and args[0].startswith("-"):
@@ -181,7 +188,7 @@ def railway_cli_denied(argv: list[str], depth: int = 0) -> bool:
         cli_args = cli_args[launcher_index + 1:]
     elif executable == "xargs":
         index = 1
-        options_with_values = {"-E", "-I", "-L", "-n", "-P", "-s", "-d", "--eof", "--replace", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--delimiter"}
+        options_with_values = {"-a", "--arg-file", "-E", "-I", "-L", "-n", "-P", "-s", "-d", "--eof", "--replace", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--delimiter"}
         while index < len(args):
             value = args[index]
             if value == "--":
@@ -194,7 +201,14 @@ def railway_cli_denied(argv: list[str], depth: int = 0) -> bool:
                 index += 1
                 continue
             break
-        return index < len(args) and (any(re.search(r"\brailway(?:\.exe)?\b", value, re.IGNORECASE) for value in args[index:]) or railway_cli_denied(args[index:], depth + 1))
+        return index < len(args) and (PurePosixPath(args[index]).name.lower() in {"railway", "railway.exe"} or railway_cli_denied(args[index:], depth + 1))
+    elif executable == "find":
+        return any(railway_cli_denied(args[index + 1:], depth + 1)
+                   for index, value in enumerate(args) if value in {"-exec", "-execdir", "-ok", "-okdir"})
+    elif executable in {"watch", "ionice"}:
+        return any(railway_cli_denied(args[index:], depth + 1)
+                   for index in range(1, len(args))
+                   if PurePosixPath(args[index]).name.lower() in {"railway", "railway.exe", "bash", "sh"})
     elif executable == "corepack":
         return any(railway_cli_denied(part, depth + 1) for part in shell_segments(" ".join(args[1:])))
     elif executable not in {"railway", "railway.exe"}:

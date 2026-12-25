@@ -34,16 +34,16 @@ If everything looks healthy, return a summary and stop. If something is degraded
 ```bash
 railway logs --project <project> --environment <env> --service <service> --lines 200 --json              # runtime logs
 railway logs --project <project> --environment <env> --service <service> --build --lines 200 --json      # build logs
-railway logs --latest --lines 200 --json                         # latest deployment
+railway logs --project <project> --environment <env> --service <service> --latest --lines 200 --json                         # latest deployment
 ```
 
-In an interactive terminal, `railway logs` streams indefinitely when no bounding flags are given. Always use `--lines`, `--since`, or `--until` to get a bounded fetch for agent workflows.
+In an interactive terminal, `railway logs` streams indefinitely when no bounding flags are given. Always use one explicit `--lines` limit from 1 to 200 and explicit project, environment and service IDs. Time filters alone are not sufficient.
 
 ### Time-bounded queries
 
 ```bash
-railway logs --project <project> --environment <env> --service <service> --since 1h --lines 400 --json
-railway logs --project <project> --environment <env> --service <service> --since 30m --until 10m --lines 400 --json
+railway logs --project <project> --environment <env> --service <service> --since 1h --lines 200 --json
+railway logs --project <project> --environment <env> --service <service> --since 30m --until 10m --lines 200 --json
 ```
 
 ### Filtered queries
@@ -163,7 +163,7 @@ When something is broken, classify the failure first. The fix depends on the cla
 The service failed to build. Look at build logs:
 
 ```bash
-railway logs --latest --build --lines 400 --json
+railway logs --project <project> --environment <env> --service <service> --latest --build --lines 200 --json
 ```
 
 Common causes and fixes:
@@ -177,8 +177,8 @@ Common causes and fixes:
 The build succeeded but the service crashes or misbehaves:
 
 ```bash
-railway logs --latest --lines 400 --json
-railway logs --project <project> --environment <env> --service <service> --since 1h --lines 400 --json
+railway logs --project <project> --environment <env> --service <service> --latest --lines 200 --json
+railway logs --project <project> --environment <env> --service <service> --since 1h --lines 200 --json
 ```
 
 Common causes and fixes:

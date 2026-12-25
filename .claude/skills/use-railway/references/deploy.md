@@ -26,7 +26,7 @@ Poll with the same project, environment, and service scope used for `railway up`
 - `QUEUED` / `INITIALIZING` / `WAITING` / `BUILDING` / `DEPLOYING` → still in progress. Keep polling (every 10-15s); tell the user "build in progress" if you report interim status.
 - `NEEDS_APPROVAL` → waiting for manual approval. Report that approval is required; do not keep polling as if the deployment is still building.
 - `SUCCESS` → now it's deployed; report it.
-- `FAILED` / `CRASHED` → do not report success. Pull scoped logs (`railway logs --service <service> --json --lines 100`) and triage per [operate.md](operate.md).
+- `FAILED` / `CRASHED` → do not report success. Pull scoped logs (`railway logs --project <project> --environment <env> --service <service> --json --lines 100`) and triage per [operate.md](operate.md).
 - `SLEEPING` / `SKIPPED` / `REMOVED` / `REMOVING` / unknown → do not report success. Report the exact state and inspect status/logs to decide the next action.
 
 Observe `SUCCESS` for the submitted deployment before claiming success. Exit 0 can mean upload returned early or watch patterns skipped the build. A timeout, ended stream, or transport error without a deployment verdict leaves the outcome unknown; poll the existing deployment before deciding whether a retry is necessary.
@@ -102,12 +102,12 @@ Deleting a service is destructive. Confirm the target service and environment be
 ```bash
 railway deployment list --service <service> --environment <environment> --limit 20 --json
 railway deployment list --project <project> --environment <environment> --service <service> --limit 20 --json
-railway logs --service <service> --lines 200 --json              # runtime logs
-railway logs --service <service> --build --lines 200 --json      # build logs
-railway logs --latest --lines 200 --json                         # latest deployment
+railway logs --project <project> --environment <env> --service <service> --lines 200 --json              # runtime logs
+railway logs --project <project> --environment <env> --service <service> --build --lines 200 --json      # build logs
+railway logs --project <project> --environment <env> --service <service> --latest --lines 200 --json                         # latest deployment
 ```
 
-In an interactive terminal, `railway logs` streams indefinitely when no bounding flags are given. Always use `--lines`, `--since`, or `--until` to get a bounded fetch for agent workflows.
+In an interactive terminal, `railway logs` streams indefinitely when no bounding flags are given. Always use one explicit `--lines` limit from 1 to 200 and explicit project, environment and service IDs. Time filters alone are not sufficient.
 
 ## Build configuration
 

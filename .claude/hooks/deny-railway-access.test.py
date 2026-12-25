@@ -24,6 +24,12 @@ service = "67175fce-4431-4ff0-baf7-6a5ec4a7131d"
 scope = f"--project {project} --environment {environment} --service {service}"
 script = ".claude/skills/use-railway/scripts/railway-api.sh"
 blocked = [
+    ("Bash", "nice -n 5 railway variables"),
+    ("Bash", "find . -exec railway variables \\;"),
+    ("Bash", "watch railway variables"),
+    ("Bash", "ionice railway variables"),
+    ("Bash", "R=railway; $R variables"),
+    ("Bash", "xargs -a f railway variables"),
     ("Bash", f"source {script} 'mutation {{ example }}'"),
     ("Bash", f". {script}"),
     ("Bash", f"railway logs {scope}"),
@@ -75,6 +81,9 @@ blocked = [
     ("mcp__Railway__unknown_future_tool", "", {}),
 ]
 allowed = [
+    ("Bash", "xargs grep -n railway"),
+    ("Bash", "xargs rg railway"),
+    ("Bash", "find . -exec grep railway {} +"),
     ("Bash", f"railway logs {scope} -n 200"),
     ("Bash", f"railway logs {scope} --lines=50"),
     ("mcp__railway__list-services", "", {"projectId": project, "environmentId": environment}),
