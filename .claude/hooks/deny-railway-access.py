@@ -12,6 +12,12 @@ from pathlib import PurePosixPath
 
 DENIAL = "Railway access is blocked by the iPix repository guard. Use an explicitly approved, least-privilege human-operated workflow."
 RAILWAY_URL = re.compile(r"https?://[^\s'\"]*railway\.(?:app|com)\b", re.IGNORECASE)
+CODE_LAUNCH = re.compile(
+    r"(?:subprocess\.(?:run|call|Popen)|os\.(?:system|exec[lvpe]*|spawn[lvpe]*)|"
+    r"child_process[\"\\']?\)?\s*\.\s*(?:exec|spawn|execFile)|\bspawnSync|\bexecSync)"
+    r"[\s\S]{0,240}\brailway(?:\.exe)?\b",
+    re.IGNORECASE,
+)
 SEPARATORS = {";", "&&", "||", "|", "&", "(", ")"}
 PREFIXES = {"env", "sudo", "command", "exec", "time", "nohup", "nice"}
 PACKAGE_LAUNCHERS = {"npx", "bunx", "pnpm", "yarn"}
@@ -59,6 +65,11 @@ def command_is_railway(argv: list[str], depth: int = 0) -> bool:
             if token == "env":
                 while args and (args[0].startswith("-") or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", args[0])):
                     args.pop(0)
+            elif token == "sudo":
+                while args and args[0].startswith("-"):
+                    option = args.pop(0)
+                    if option in {"-u", "-g", "-h", "-p", "-C", "-T"} and args:
+                        args.pop(0)
             continue
         break
     if not args:
@@ -105,7 +116,7 @@ def main() -> int:
         return 0
 
     if name == "Bash":
-        if RAILWAY_URL.search(command):
+        if RAILWAY_URL.search(command) or CODE_LAUNCH.search(command):
             deny()
             return 0
         try:

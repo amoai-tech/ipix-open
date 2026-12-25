@@ -32,6 +32,10 @@ blocked = [
     ("Bash", "bash -c \"/opt/bin/railway delete\""),
     ("Bash", "echo safe && env A=B /opt/bin/railway service delete"),
     ("Bash", "npx @railway/cli status"),
+    ("Bash", "sudo -u deployer railway service delete"),
+    ("Bash", "python3 -c 'import subprocess; subprocess.run([\"railway\", \"delete\"])'"),
+    ("Bash", "python3 -c 'import os; os.system(\"railway status\")'"),
+    ("Bash", "node -e 'require(\"child_process\").spawn(\"railway\", [\"delete\"])'"),
     ("mcp__Railway__deploy", "{}"),
     ("mcp__railway__delete_service", "{}"),
 ]
