@@ -388,7 +388,9 @@ export function createProductionPlanner(
     instructions: () =>
       [
         PLANNER_INSTRUCTIONS,
-        ...(current().guidance ?? []).map((entry) => entry.value.trim()),
+        ...(scope.getStore()?.guidance ?? []).map((entry) =>
+          entry.value.trim(),
+        ),
       ].join("\n\n"),
     model,
     maxRetries: 0,

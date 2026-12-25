@@ -416,3 +416,22 @@ test("concurrent customer streams keep authorized guidance isolated", async () =
     await gateway.stop(true);
   }
 });
+
+test("native agent discovery works without a customer grant", async () => {
+  const planner = createProductionPlanner("openai/gpt-4o-mini");
+  const app = await createHonoServer(
+    new Mastra({
+      agents: { [plannerId]: planner.agent },
+      server: { middleware: [planner.gate] },
+    }),
+    { tools: {}, browserStream: false },
+  );
+  for (const path of ["/api/agents", PLANNER_PATH]) {
+    const response = await app.request(path);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    const agent = path === PLANNER_PATH ? body : body[plannerId];
+    expect(agent.name).toBe("Production Assistant");
+    expect(agent.instructions).toContain("draft only");
+  }
+});
