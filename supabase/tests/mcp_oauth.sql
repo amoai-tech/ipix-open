@@ -26,6 +26,11 @@ begin
   if ipix_private.mcp_audience_hook(event) <> event then
     raise exception 'Password sign-in token changed';
   end if;
+  alter table ipix_private.mcp_oauth_clients rename to mcp_oauth_gone;
+  event := jsonb_build_object('claims',jsonb_build_object('aud','authenticated','client_id',openbot));
+  if ipix_private.mcp_audience_hook(event) is distinct from event then
+    raise exception 'A failing hook did not pass the token through';
+  end if;
   if has_function_privilege('authenticated','ipix_private.mcp_audience_hook(jsonb)','execute')
     or not has_function_privilege('supabase_auth_admin','ipix_private.mcp_audience_hook(jsonb)','execute') then
     raise exception 'Wrong hook permissions';

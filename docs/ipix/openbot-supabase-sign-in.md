@@ -141,6 +141,10 @@ It stays closed until all of these are set, each one a separately approved chang
    sign-in and changes only tokens of the listed callback.
 4. The function deployed, with secret `MCP_RESOURCE_URL` set to its own address.
 
+If the hook errors it passes the token through unchanged, so sign-in keeps working and only the tool
+closes. To roll back, turn the hook off in Auth settings first; a hook that is configured but missing
+fails every sign-in.
+
 A ban or sign-out stops the tool at once. Direct database reads with the same token continue until it
 expires (up to an hour); removing the person from the company stops both at once.
 

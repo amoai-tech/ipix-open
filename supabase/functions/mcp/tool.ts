@@ -34,23 +34,27 @@ export function registerBrandTool(
         return failed("Current organization membership required.");
       }
       // Profile contents are left out until an approved format exists; drafts never leave.
-      const { data, error } = await supabase
+      const { data, error, count } = await supabase
         .from("brands")
         .select(
           "name,brand_url,instagram_handle,intake_status,approved_profile_at,approved_profile_version",
+          { count: "exact" },
         )
         .eq("org_id", member.data[0].org_id)
         .order("name")
         .limit(50);
       if (error) return failed("Unable to read authorized records.");
-      const result = {
-        brands: data,
-        note: !data.length
-          ? "Your company has no brands yet."
-          : data.some((brand) => brand.approved_profile_at)
-            ? undefined
-            : "No brand profile has been approved yet. Only these basics are available.",
-      };
+      const notes = [];
+      if (!data.length) notes.push("Your company has no brands yet.");
+      else if (!data.some((brand) => brand.approved_profile_at)) {
+        notes.push(
+          "No brand profile has been approved yet. Only these basics are available.",
+        );
+      }
+      if (count && count > data.length) {
+        notes.push(`Showing ${data.length} of ${count} brands.`);
+      }
+      const result = { brands: data, note: notes.join(" ") || undefined };
       return {
         content: [{ type: "text" as const, text: JSON.stringify(result) }],
         structuredContent: result,

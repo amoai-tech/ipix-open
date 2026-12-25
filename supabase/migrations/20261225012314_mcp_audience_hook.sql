@@ -29,6 +29,9 @@ begin
     return event;
   end if;
   return jsonb_set(event, '{claims,aud}', jsonb_build_array('authenticated', resource));
+exception when others then
+  -- A failing hook blocks every sign-in. Passing the token through only keeps the MCP tool closed.
+  return event;
 end $function$;
 
 revoke all on function "ipix_private"."mcp_audience_hook"(jsonb) from public;
