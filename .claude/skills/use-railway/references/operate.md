@@ -150,12 +150,7 @@ SSH and SSH-key management are not in the Claude Code read-only allowlist. A hum
 
 ## Database inspection
 
-For database-level metrics and introspection, use the analysis scripts. `railway metrics` can provide infrastructure metrics and supported database summaries, while the scripts provide deeper engine-level analysis. See [analyze-db.md](analyze-db.md) for comprehensive database analysis including:
-
-- Deep Postgres analysis (pg_stat_statements, vacuum health, index health, cache hit ratios)
-- HA cluster checks (Patroni, etcd, HAProxy)
-- Redis, MySQL, and MongoDB introspection
-- Combined analysis via `scripts/analyze-<type>.py` (postgres, mysql, redis, mongo)
+For database-level inspection, use only the allowlisted Railway MCP read tools with explicit project, environment and service IDs. These provide service/database metadata, supported statistics, index and extension metadata, deployment state, and bounded observability data. They do not provide direct SQL/SSH introspection such as query plans, vacuum health or full engine internals. See [analyze-db.md](analyze-db.md) for the supported evidence path and the database-specific reasoning references. If deeper SQL/SSH evidence is required, ask a human operator to collect it through a separately approved read-only session.
 
 For native PITR/HA/PgBouncer status and operations, use [databases.md](databases.md). For billed usage and spending limits, use [usage.md](usage.md); infrastructure metrics are not a billing statement.
 

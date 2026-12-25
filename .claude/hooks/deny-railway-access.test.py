@@ -2,7 +2,6 @@
 """Offline tests for scoped read-only Railway guard. No credentials or network."""
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 HOOK = Path(__file__).with_name("deny-railway-access.py")
@@ -10,7 +9,7 @@ HOOK = Path(__file__).with_name("deny-railway-access.py")
 
 def run(name: str, command: str = "", args: dict | None = None) -> str | None:
     process = subprocess.run(
-        [sys.executable, str(HOOK)],
+        ["python3", ".claude/hooks/deny-railway-access.py"],
         input=json.dumps({"tool_name": name, "tool_input": args if args is not None else {"command": command}}),
         text=True,
         capture_output=True,
@@ -24,6 +23,12 @@ environment = "0062c425-121a-4054-a331-14b1bace8963"
 service = "67175fce-4431-4ff0-baf7-6a5ec4a7131d"
 blocked = [
     ("Bash", "railway up"),
+    ("Bash", "timeout 30 railway status --json"),
+    ("Bash", "timeout 30 railway up"),
+    ("Bash", "xargs railway status --json"),
+    ("Bash", "$(command -v railway) status --json"),
+    ("Bash", "echo `railway variables`"),
+    ("Bash", "xargs -I{} sh -c 'railway up'"),
     ("Bash", "railway ssh --project 9a4b1827-17c7-41ef-8ba4-035dfde8a480 --environment 0062c425-121a-4054-a331-14b1bace8963 --service 67175fce-4431-4ff0-baf7-6a5ec4a7131d"),
     ("Bash", "railway redeploy --project 9a4b1827-17c7-41ef-8ba4-035dfde8a480 --environment 0062c425-121a-4054-a331-14b1bace8963 --service 67175fce-4431-4ff0-baf7-6a5ec4a7131d"),
     ("Bash", "railway variables set KEY=value --project 9a4b1827-17c7-41ef-8ba4-035dfde8a480 --environment 0062c425-121a-4054-a331-14b1bace8963 --service 67175fce-4431-4ff0-baf7-6a5ec4a7131d"),
@@ -35,6 +40,7 @@ blocked = [
     ("Bash", "env FOO=1 railway variables set X=Y"),
     ("Bash", "sudo -u deployer railway service delete"),
     ("Bash", "python3 .claude/skills/use-railway/scripts/analyze-postgres.py --service db"),
+    ("Bash", "bash .claude/skills/use-railway/scripts/railway-api.sh 'query { me { id } }'"),
     ("Bash", "curl -X POST https://backboard.railway.app/graphql"),
     ("Bash", "wget https://api.railway.app/graphql"),
     ("Bash", "python3 -c 'import requests; requests.post(\"https://backboard.railway.app/graphql\")'"),
@@ -64,9 +70,13 @@ allowed = [
     ("Bash", """python3 -c 'print(\"https://backboard.railway.app/graphql\")'"""),
     ("Bash", "bash .claude/skills/use-railway/scripts/railway-api.test.sh"),
     ("Bash", "python3 .claude/hooks/deny-railway-access.test.py"),
+    ("Bash", "cat .claude/skills/use-railway/scripts/railway-api.sh"),
+    ("Bash", "sed -n '1,40p' .claude/skills/use-railway/scripts/railway-api.sh"),
     ("Bash", "railway whoami"),
     ("Bash", "railway --version"),
     ("Bash", "railway status --project 9a4b1827-17c7-41ef-8ba4-035dfde8a480 --environment 0062c425-121a-4054-a331-14b1bace8963 --service 67175fce-4431-4ff0-baf7-6a5ec4a7131d --json"),
+    ("Bash", "timeout 30 railway status --project 9a4b1827-17c7-41ef-8ba4-035dfde8a480 --environment 0062c425-121a-4054-a331-14b1bace8963 --service 67175fce-4431-4ff0-baf7-6a5ec4a7131d --json"),
+    ("Bash", "xargs railway status --project 9a4b1827-17c7-41ef-8ba4-035dfde8a480 --environment 0062c425-121a-4054-a331-14b1bace8963 --service 67175fce-4431-4ff0-baf7-6a5ec4a7131d --json"),
     ("Bash", "railway logs --project 9a4b1827-17c7-41ef-8ba4-035dfde8a480 --environment 0062c425-121a-4054-a331-14b1bace8963 --service 67175fce-4431-4ff0-baf7-6a5ec4a7131d --lines 50 --json"),
     ("Bash", "railway environment list --project 9a4b1827-17c7-41ef-8ba4-035dfde8a480 --json"),
     ("Bash", "railway bucket list --project 9a4b1827-17c7-41ef-8ba4-035dfde8a480 --environment 0062c425-121a-4054-a331-14b1bace8963 --json"),

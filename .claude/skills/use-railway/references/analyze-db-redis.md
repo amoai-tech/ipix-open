@@ -1,11 +1,14 @@
 # Redis Analysis
 
+> iPix safety: this is a reasoning reference, not an executable collector. Database SSH/SQL scripts were removed. Use only evidence returned by the explicitly scoped read-only Railway MCP tools in [analyze-db.md](analyze-db.md), or data supplied by the user. Never infer unavailable database metrics.
+
+
 This reference covers Redis-specific metrics, tuning, and analysis guidance.
 For common analysis patterns (output structure, collection status handling, performance thinking), see [analyze-db.md](analyze-db.md).
 
-## What the Script Collects
+## Evidence You May Be Given
 
-**Via SSH (`INFO ALL`):**
+**If supplied by a human from a separate approved database session (`INFO ALL`):**
 - **Overview:** version, uptime, connected/blocked clients, rejected connections
 - **Memory:** used/RSS/peak memory, fragmentation ratio, maxmemory, eviction policy
 - **Throughput:** ops/sec, total commands processed, total connections
@@ -16,7 +19,7 @@ For common analysis patterns (output structure, collection status handling, perf
 - **Slow Log:** count via `SLOWLOG LEN` + actual entries via `SLOWLOG GET 20` (command, duration, timestamp)
 - **Biggest Keys:** via `redis-cli --bigkeys` — runs **remotely over SSH** on the Railway service, not locally
 
-**Via Railway API:** Same infrastructure metrics (disk, CPU, memory, network with **7d and 24h trends**).
+**Via allowlisted Railway MCP (infrastructure metrics only):** Same infrastructure metrics (disk, CPU, memory, network with **7d and 24h trends**).
 
 ## Presentation Template
 

@@ -11,5 +11,52 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "deny": [
+      "Bash(railway up)",
+      "Bash(railway up *)",
+      "Bash(railway deploy)",
+      "Bash(railway deploy *)",
+      "Bash(railway redeploy)",
+      "Bash(railway redeploy *)",
+      "Bash(railway restart)",
+      "Bash(railway restart *)",
+      "Bash(railway service create *)",
+      "Bash(railway service delete *)",
+      "Bash(railway service rename *)",
+      "Bash(railway environment create *)",
+      "Bash(railway environment delete *)",
+      "Bash(railway variables set *)",
+      "Bash(railway variables unset *)",
+      "Bash(railway link *)",
+      "Bash(railway add *)",
+      "Bash(railway domain create *)",
+      "Bash(railway domain delete *)",
+      "Bash(railway volume create *)",
+      "Bash(railway volume delete *)",
+      "Bash(railway api *)",
+      "mcp__Railway__create_*",
+      "mcp__Railway__update_*",
+      "mcp__Railway__delete_*",
+      "mcp__Railway__set_*",
+      "mcp__Railway__redeploy",
+      "mcp__Railway__restart_service",
+      "mcp__Railway__accept_deploy",
+      "mcp__Railway__run_cron",
+      "mcp__Railway__restore_*",
+      "mcp__Railway__enable_*",
+      "mcp__Railway__disable_*",
+      "mcp__Railway__install_*",
+      "mcp__Railway__uninstall_*",
+      "mcp__Railway__reset_*",
+      "mcp__Railway__upgrade_*",
+      "mcp__Railway__connect_service_source",
+      "mcp__Railway__deploy_template",
+      "mcp__Railway__create_sandbox",
+      "mcp__Railway__sandbox_fork",
+      "mcp__Railway__delete_sandboxes",
+      "mcp__Railway__sandbox_save"
+    ]
   }
 }

@@ -1,11 +1,10 @@
 # PostgreSQL Analysis
 
-This reference covers PostgreSQL-specific metrics, tuning, and analysis guidance.
-For common analysis patterns (output structure, collection status handling, performance thinking), see [analyze-db.md](analyze-db.md).
+This reference is PostgreSQL-specific reasoning guidance. It is not an executable data collector. iPix agents use only the read-only Railway MCP tools described in [analyze-db.md](analyze-db.md); SSH, SQL scripts and raw database connections are not agent execution paths. Only analyze metrics actually returned by those tools or supplied by the user.
 
-## What the Script Collects
+## Evidence You May Be Given
 
-**`collection_status`** — check this FIRST. Shows what succeeded vs failed:
+**If a human-supplied diagnostic export includes `collection_status`, check it FIRST.** It shows what succeeded vs failed:
 - `database_query`: SSH → psql batched query (connections, cache, vacuum, queries, etc.)
 - `metrics_api`: Railway API for disk, CPU, memory
 - `logs_api`: Railway API for recent log lines
@@ -13,7 +12,7 @@ For common analysis patterns (output structure, collection status handling, perf
 
 Each entry has `"status"` (`"success"`, `"error"`, or `"skipped"`) and optional `"error"` or `"reason"` fields.
 
-All in ONE operation (no additional queries needed):
+The following fields describe a complete human-supplied diagnostic export; they are not guaranteed to be available through Railway MCP:
 
 **Connections:**
 - Current/max/available counts
@@ -290,7 +289,7 @@ VACUUM FREEZE "TableName";
 If these conditions are met, tell the user to run (do NOT execute with Bash):
 
 ```
-python3 scripts/enable-pg-stats.py --service <name>
+Have an authorized human review the official PostgreSQL/Railway procedure and execute any approved change manually; iPix agents do not enable extensions or alter database settings.
 ```
 
 This may require a brief restart.
@@ -301,7 +300,7 @@ This may require a brief restart.
 
 ## PostgreSQL-Specific Guidance
 
-The sections below apply specifically to PostgreSQL analysis via `scripts/analyze-postgres.py`.
+The sections below provide PostgreSQL performance reasoning guidance when the corresponding evidence is available.
 
 ## How to Think About PostgreSQL Performance
 
@@ -316,7 +315,7 @@ Example chain:
 4. The table is 13x larger than the buffer pool - it will NEVER fit in cache
 5. Every query touching Email forces disk I/O
 
-**This reasoning is what you provide. The script gives you the data points - you connect them.**
+**This reasoning is what you provide. The supplied evidence gives you the data points - you connect them.**
 
 ### Patterns to Look For
 
@@ -422,7 +421,7 @@ Example deep analysis:
 - Don't dump 2000-character ORM-generated SQL
 - Identify the pattern: "Thread zone assignment lookup" not the full SQL
 - For ORM queries with `$1, $2, ...` parameters, note that the actual values aren't available — the pattern matters more than specific values
-- **Note on query truncation**: pg_stat_statements stores full query text up to `track_activity_query_size` (default 1024 chars). ORM-generated queries often exceed this — if a query ends abruptly, it was truncated by PostgreSQL, not by our script. The JSON output preserves the full text from pg_stat_statements; only the human-readable text report truncates for display
+- **Note on query truncation**: pg_stat_statements stores full query text up to `track_activity_query_size` (default 1024 chars). ORM-generated queries often exceed this — if a query ends abruptly, it was truncated by PostgreSQL, not by our script. A user-supplied JSON export may preserve full query text; do not assume that data is available from Railway MCP.
 
 #### Query Workload Profile
 
@@ -435,7 +434,7 @@ After analyzing individual queries, summarize the overall workload:
 
 ### Correlate Across Sections
 
-The script collects many data points. Look for correlations:
+When the supplied evidence contains these data points, look for correlations:
 
 | If you see... | Check also... | Because... |
 |---------------|---------------|------------|
@@ -447,7 +446,7 @@ The script collects many data points. Look for correlations:
 
 ### Synthesize Insights the Script Can't
 
-The script flags individual issues. You should:
+When supplied evidence flags individual issues, you should:
 
 1. **Identify the PRIMARY bottleneck** - What's the #1 thing hurting performance right now?
 2. **Explain cascading effects** - How does one problem cause others?

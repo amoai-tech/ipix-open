@@ -20,8 +20,13 @@ HTTP_CLIENT_CALL = re.compile(
     re.IGNORECASE,
 )
 RESOURCE_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
+SHELL_SUBSTITUTION = re.compile(
+    r"(?:\$\(\s*(?:(?:command\s+-v|which|type\s+-P)\s+)?(?:[^()\s]*/)?railway(?:\.exe)?(?:\s+[^)]*)?\s*\)|"
+    r"`\s*(?:(?:command\s+-v|which|type\s+-P)\s+)?(?:[^`\s]*/)?railway(?:\.exe)?(?:\s+[^`]*)?`)" ,
+    re.IGNORECASE,
+)
 SEPARATORS = {";", "&&", "||", "|", "&", "(", ")"}
-PREFIXES = {"env", "sudo", "command", "exec", "time", "nohup", "nice"}
+PREFIXES = {"env", "sudo", "command", "exec", "time", "nohup", "nice", "timeout", "stdbuf", "setsid"}
 PACKAGE_LAUNCHERS = {"npm", "npx", "bunx", "pnpm", "yarn"}
 
 # Only read operations are allowed. Unknown MCP operations fail closed.
@@ -142,6 +147,21 @@ def railway_cli_denied(argv: list[str], depth: int = 0) -> bool:
                     option = args.pop(0)
                     if option in {"-u", "-g", "-h", "-p", "-C", "-T"} and args:
                         args.pop(0)
+            elif token == "timeout":
+                while args and args[0].startswith("-"):
+                    option = args.pop(0)
+                    if option in {"-k", "--kill-after", "-s", "--signal"} and args:
+                        args.pop(0)
+                if args:
+                    args.pop(0)  # timeout duration
+            elif token == "stdbuf":
+                while args and args[0].startswith("-"):
+                    option = args.pop(0)
+                    if option in {"-i", "-o", "-e"} and args:
+                        args.pop(0)
+            elif token == "setsid":
+                while args and args[0].startswith("-"):
+                    args.pop(0)
             continue
         break
     if not args:
@@ -159,14 +179,31 @@ def railway_cli_denied(argv: list[str], depth: int = 0) -> bool:
         if launcher_index is None:
             return False
         cli_args = cli_args[launcher_index + 1:]
+    elif executable == "xargs":
+        index = 1
+        options_with_values = {"-E", "-I", "-L", "-n", "-P", "-s", "-d", "--eof", "--replace", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--delimiter"}
+        while index < len(args):
+            value = args[index]
+            if value == "--":
+                index += 1
+                break
+            if value in options_with_values:
+                index += 2
+                continue
+            if value.startswith("-"):
+                index += 1
+                continue
+            break
+        return index < len(args) and railway_cli_denied(args[index:], depth + 1)
+    elif executable == "corepack":
+        return any(railway_cli_denied(part, depth + 1) for part in shell_segments(" ".join(args[1:])))
     elif executable not in {"railway", "railway.exe"}:
-        if executable == "corepack":
-            return any(railway_cli_denied(part, depth + 1) for part in shell_segments(" ".join(args[1:])))
         if executable in {"bash", "sh", "zsh", "dash"}:
             for index, value in enumerate(args[1:], start=1):
                 if value in {"-c", "-lc", "-ec"} and index + 1 < len(args):
                     return any(railway_cli_denied(part, depth + 1) for part in shell_segments(args[index + 1]))
-        for value in args[1:3]:
+        script_candidates = args[:3] if executable in {"python", "python3", "bash", "sh", "zsh", "dash"} else args[:1]
+        for value in script_candidates:
             normalized = value.replace("\\", "/")
             if ".claude/skills/use-railway/scripts/" in normalized and not normalized.endswith("railway-api.test.sh"):
                 return True
@@ -221,6 +258,9 @@ def main() -> int:
         deny("This Railway MCP operation is not an approved read-only operation, or it lacks explicit resource IDs. Mutations require separate human approval.")
         return 0
     if name == "Bash":
+        if SHELL_SUBSTITUTION.search(command):
+            deny("Railway command substitution is disabled; use the approved scoped CLI or read-only MCP operation.")
+            return 0
         if CODE_LAUNCH.search(command):
             deny("Launching Railway CLI through arbitrary code is disabled. Use the approved scoped CLI or read-only MCP operation.")
             return 0

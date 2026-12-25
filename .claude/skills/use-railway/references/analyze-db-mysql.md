@@ -1,22 +1,25 @@
 # MySQL Analysis
 
+> iPix safety: this is a reasoning reference, not an executable collector. Database SSH/SQL scripts were removed. Use only evidence returned by the explicitly scoped read-only Railway MCP tools in [analyze-db.md](analyze-db.md), or data supplied by the user. Never infer unavailable database metrics.
+
+
 This reference covers MySQL-specific metrics, tuning, and analysis guidance.
 For common analysis patterns (output structure, collection status handling, performance thinking), see [analyze-db.md](analyze-db.md).
 
-## What the Script Collects
+## Evidence You May Be Given
 
-**Via SSH (mysql -B):**
+**If supplied by a human from a separate approved database session (mysql -B):**
 - **SHOW GLOBAL STATUS:** threads connected/running, max used connections, query counts (select/insert/update/delete), InnoDB buffer pool stats, row lock waits/time, bytes sent/received, temp table stats, handler stats, table lock stats, aborted clients/connects
 - **SHOW VARIABLES:** max_connections, innodb_buffer_pool_size, long_query_time, version
 - **Table Sizes:** per-table rows, data length, index length, total size (top 15)
 - **Processlist:** active queries with user, database, command, time, state
 - **Top Queries (performance_schema):** digest text, call count, avg/total latency, rows examined/sent, temp disk tables, no-index flag
 
-**Via Railway API:** Same infrastructure metrics (CPU, memory, disk, network).
+**Via allowlisted Railway MCP (infrastructure metrics only):** Same infrastructure metrics (CPU, memory, disk, network).
 
 ## MySQL Metric Sections — Present ALL of These
 
-When the script returns MySQL data, present **every section below** with its metrics. This matches the full MySQL metrics view. Don't skip sections — if data is present, show it.
+When the user or an approved read-only source supplies MySQL data, present **every section below** with its metrics. This matches the full MySQL metrics view. Don't skip sections — if data is present, show it.
 
 ### 1. Overview
 

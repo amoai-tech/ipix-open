@@ -1,11 +1,14 @@
 # MongoDB Analysis
 
+> iPix safety: this is a reasoning reference, not an executable collector. Database SSH/SQL scripts were removed. Use only evidence returned by the explicitly scoped read-only Railway MCP tools in [analyze-db.md](analyze-db.md), or data supplied by the user. Never infer unavailable database metrics.
+
+
 This reference covers MongoDB-specific metrics, tuning, and analysis guidance.
 For common analysis patterns (output structure, collection status handling, performance thinking), see [analyze-db.md](analyze-db.md).
 
-### What the Script Collects
+### Evidence You May Be Given
 
-**Via SSH (mongosh):**
+**If supplied by a human from a separate approved database session (mongosh):**
 - **Server Status:** version, storage engine, uptime, connections, opcounters, latency, memory, network, WiredTiger cache/checkpoint/tickets, global lock queues, document operations, query efficiency, cursors, TTL, asserts
 - **DB Stats:** dataSize, storageSize, indexSize, object count, collection count
 - **Collection Stats:** per-collection document count, size, storage size, index size, index count
@@ -14,7 +17,7 @@ For common analysis patterns (output structure, collection status handling, perf
 - **Replication Info:** oplog size, usage, time window
 - **Top Collections:** per-collection read/write counts and time from `top` admin command
 
-**Via Railway API:** Same infrastructure metrics.
+**Via allowlisted Railway MCP (infrastructure metrics only):** Same infrastructure metrics.
 
 ### MongoDB Performance Patterns
 
