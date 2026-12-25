@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(railway *)",
+      "Bash(npx railway *)",
+      "Bash(npx @railway/cli *)",
+      "Bash(bunx railway *)",
+      "Bash(bunx @railway/cli *)",
+      "mcp__railway__*",
+      "mcp__Railway__*",
+      "Bash(curl *railway*)",
+      "Bash(wget *railway*)"
+    ],
+    "ask": ["Bash(python3 .claude/skills/use-railway/scripts/*)"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/deny-railway-access.py\""
+          }
+        ]
+      }
+    ]
+  }
+}

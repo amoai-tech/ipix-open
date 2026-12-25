@@ -114,7 +114,7 @@ If the request spans two areas (for example, "deploy and then check if it's heal
 3. Use local CLI MCP only when the current agent already has it explicitly configured and it exposes a needed operation not available through Remote MCP.
 4. Use `railway api` for operations without a dedicated MCP tool or CLI command; retain the legacy helper only for CLI compatibility.
 5. Use `--json` output where available for reliable parsing.
-6. Resolve context before mutation. Know which project, environment, and service you're acting on.
+6. Resolve explicit project, environment and service IDs before service-scoped reads or mutations; verify the environment name and stop if the target cannot be scoped.
 7. For every mutation, obtain explicit approval for the exact action and target before executing; state impact and rollback. Never bypass prompts.
 8. After mutations, verify the result with a read-back command or MCP read.
 9. **Never report a deploy as successful without observing SUCCESS for that deployment.** `up --detach`, a non-TTY `up` without CI mode, or a timed-out stream may return after upload. Follow the deployment ID from the upload in `railway deployment list --json` with the same project/environment/service scope; do not substitute a concurrent newer deployment. If status is `FAILED` or `CRASHED`, triage per [operate.md](references/operate.md). If status is `NEEDS_APPROVAL`, `SLEEPING`, `SKIPPED`, `REMOVED`, `REMOVING`, or unknown, report that state and the next action. Exit 0 alone is insufficient; see [deploy.md](references/deploy.md) for CI streaming and polling.

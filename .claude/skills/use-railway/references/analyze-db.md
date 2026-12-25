@@ -62,7 +62,7 @@ railway api \
   --variables '{"id": "<PROJECT_ID>"}'
 ```
 
-Use the `production` environment by default. If multiple non-PR environments exist and the user hasn't specified one, ask which environment to analyze.
+Never default to production or a linked environment. Require the user to identify the environment explicitly and verify its ID before any analysis. Production analysis scripts are prohibited by the iPix boundary.
 
 ## Database Type Detection and Script Selection
 

@@ -10,3 +10,16 @@ MIT license preserved in use-railway/LICENSE. Adapted upstream files: `use-railw
 - Prefer existing authenticated CLI or OAuth MCP with least privilege; do not install or configure duplicate MCP servers. Inspect scripts before execution; upstream scripts are not authorization. Do not run database analysis scripts against production.
 - OpenBot and Mastra engineering work must use this boundary for Railway operations. Preserve native runtime architecture, Supabase data and Cloudinary media. No new runtime agent or tools are granted by this skill.
 - Verify approved deployments with deployed revision, health, sanitized logs and authenticated acceptance. Stop on ambiguous target, missing approval or failed checks.
+
+## Operational gates
+
+- Resolve the project, environment and service IDs independently; compare the environment name returned by Railway. For service-scoped CLI operations pass explicit IDs, not linked defaults. For MCP pass the corresponding explicit fields; if the tool cannot scope the operation, stop.
+- Before stopping or removing a volume-backed service, compare aggregate record counts and latest activity using authorized read-only access, check public and private dependencies, verify fresh backup completion and retention, and document recovery steps. A backup request is not a completed backup. Restore testing requires separate approval and an isolated target; Railway restores volumes within the same project and environment. Never wipe a volume to remove a service. See https://docs.railway.com/volumes/backups.
+- Use native Railway CLI and existing MCP. The legacy API helper is retained solely because bundled analysis scripts depend on it; do not invoke it directly. MongoDB/MySQL/Redis references are upstream reference only, not iPix execution paths.
+- Claude Code permission prompts are defense in depth, not a substitute for Railway least-privilege credentials. Do not use bypassPermissions or unattended approval. Use an independently restricted read-only identity for unattended diagnostics. See https://code.claude.com/docs/en/permissions and https://code.claude.com/docs/en/hooks.
+- After PR #117 lands, add this skill to the existing OpenBot and Mastra subagent routing; do not create another agent. Until then AGENTS.md remains the shared entry point.
+- For upstream refresh: compare the pinned upstream tree with the proposed commit, review every changed executable and reference, reapply iPix restrictions, update the recorded pin and license attribution, run offline security regressions and native skill activation checks before merging.
+
+## Claude Code permission profile
+
+The checked-in `.claude/settings.json` denies direct Railway CLI and Railway MCP calls in Claude Code. Use a human-operated terminal for approved Railway operations, including scoped read-only checks, until a restricted read-only integration is available. Do not route around these restrictions using another shell, executable path, script or connector. The profile is defense in depth, not a sandbox: enforce least privilege on the Railway identity and do not expose write credentials to unattended agents. Other clients need their own equivalent controls.
