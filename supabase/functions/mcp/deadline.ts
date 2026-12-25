@@ -20,7 +20,7 @@ export function boundedFetch(ms: number, origin: string) {
       : late.signal;
     try {
       // The origin was checked above; redirects are refused so it cannot change.
-      // nosemgrep
+      // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf
       const response = await fetch(input, {
         ...init,
         redirect: "error",
