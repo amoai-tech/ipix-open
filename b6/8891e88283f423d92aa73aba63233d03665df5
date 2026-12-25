@@ -1,0 +1,28 @@
+supabase/functions/mcp/index.ts
+  s_e5939c5a747104::t_6e495bb41dc6ce 37
+  s_e5939c5a747104::t_f8f5ff2a401d3d 38-44
+tests/ipix-mcp-deadline.test.ts
+  s_e5939c5a747104::t_36581c13914c27 24
+  s_e5939c5a747104::t_adade900495432 30,39,41,65,67,84,91-95
+  s_e5939c5a747104::t_cb6843b4979d40 40
+  s_e5939c5a747104::t_b8427bdf18cf55 66
+  s_e5939c5a747104::t_6c5b69dc327ceb 96
+supabase/functions/mcp/deadline.ts
+  s_e5939c5a747104::t_d844ca9e8604a1 7-9,11-12,15-17,22-28,46-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b68891e88283f423d92aa73aba63233d03665df5",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
