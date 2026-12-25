@@ -144,3 +144,10 @@ Linear owns task status and dependencies. Maintain [IPI-1488](https://linear.app
 - Reconcile the roadmap through one coordinated documentation PR; batch changes, inspect overlapping edits and preserve unrelated work. Linear may be newer while a roadmap PR awaits review; record the pending PR rather than claim synchronization. No routine coordinator approval is required to start independent work.
 - Reuse version-pinned native OpenBot features before custom code. Follow the roadmap scoring rules; green requires all applicable acceptance criteria. Record discrepancies and missing evidence explicitly. Do not merge without approval of the current head.
 - P2: consider a read-only consistency check using existing CI and Linear tooling only after manual reconciliation demonstrates a recurring gap. No custom synchronization service or automatic status writes.
+
+
+### Claude Code credential and permission policy
+
+The project settings disable bypass-permissions mode for the entire repository, not just the engineering specialists. Use normal permission modes; authorized lead sessions may approve routine read-only commands. This is a proposed team-wide policy requiring explicit maintainer agreement before merge.
+
+Broad .env* read denies intentionally include tracked example templates because narrowing them to common filenames would leave arbitrary environment variants exposed. For configuration documentation, the authorized lead may inspect the committed, reviewed template using `git show HEAD:.env.example`, `git show HEAD:.env.personal.example`, or `git show HEAD:mobile/.env.example` after confirming the exact tracked path and that the committed content is safe. Never substitute a working-tree secret, arbitrary revision, or unreviewed path. Read-only specialists request a sanitized summary from the lead; they do not run shell commands. This workaround does not grant direct Read access to templates or constitute a filesystem security boundary.

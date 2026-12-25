@@ -153,3 +153,20 @@ test("LangGraph specialist routes to official skills without expanding permissio
     expect(agent).toContain(path);
   }
 });
+
+test("credential policy documents team scope and safe committed template access", () => {
+  const guide = readFileSync(resolve(root, "AGENTS.md"), "utf8");
+  expect(guide).toContain(
+    "entire repository, not just the engineering specialists",
+  );
+  expect(guide).toContain("explicit maintainer agreement before merge");
+  for (const path of [
+    ".env.example",
+    ".env.personal.example",
+    "mobile/.env.example",
+  ]) {
+    expect(existsSync(resolve(root, path))).toBe(true);
+    expect(guide).toContain(`git show HEAD:${path}`);
+  }
+  expect(guide).toContain("they do not run shell commands");
+});
