@@ -126,6 +126,7 @@ export const isIgnored = (path: string) => path === "CHANGELOG.md";
  */
 export const isDocs = (path: string) =>
   !isFixture(path) &&
+  !matcher(".claude/hooks/**", ".claude/settings.json")(path) &&
   matcher(
     "**/*.md",
     "docs/**/*.{svg,png,jpg,jpeg,gif,webp}",
@@ -303,6 +304,8 @@ export const CI_RULES: Rule[] = [
       matcher(
         ".claude/skills/use-railway/**",
         ".claude/skills/README-ipix-railway.md",
+        ".claude/hooks/**",
+        ".claude/settings.json",
       )(path),
   },
   {
