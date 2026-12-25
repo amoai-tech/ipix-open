@@ -1,0 +1,14 @@
+agent-mastra/src/mastra/model-gateway.ts
+  h_d6ab5cbf015cfa 162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "37245476ed09dbd65ceece765c2159bf2ca4880b",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
