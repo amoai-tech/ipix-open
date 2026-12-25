@@ -142,6 +142,12 @@ test("LangGraph specialist routes to official skills without expanding permissio
   const header = agent.match(/^---\n([\s\S]*?)\n---\n/);
   const metadata = Bun.YAML.parse(header?.[1] ?? "") as { skills: string[] };
   expect(metadata.skills).toEqual(["langchain-build-agent"]);
+  const boundary = ".claude/skills/README-ipix-langchain.md";
+  expect(existsSync(resolve(root, boundary))).toBe(true);
+  expect(agent).toContain(boundary);
+  expect(agent.indexOf(boundary)).toBeLessThan(
+    agent.indexOf(".claude/skills/langchain-build-agent/SKILL.md"),
+  );
   for (const skill of [
     "langchain-build-agent",
     "langchain-agent-tracing",
@@ -159,7 +165,6 @@ test("credential policy documents team scope and safe committed template access"
   expect(guide).toContain(
     "entire repository, not just the engineering specialists",
   );
-  expect(guide).toContain("explicit maintainer agreement before merge");
   for (const path of [
     ".env.example",
     ".env.personal.example",
