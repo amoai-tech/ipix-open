@@ -16,6 +16,7 @@ ebead4a6b0711850495a99de530a58c8197fa8b3ca8de87a724d764abaa53353  20261207135600
 70aa71ff7de55ff761178de6b38b5ccd51ddddcda945fb014534c60b1fed6ebb  20261207180045_core_reference_media.sql
 bf499e9ca97ebd557d35e2b3b37ee15f842697ef3c16842bf989dbe0529aa6d8  20261224170000_revoke_rls_auto_enable_execute.sql
 93103013a9d5d94918f5bd56662a50179f5f3c188007c2d98c8ab35564257a13  20261224180000_bind_shoot_replay_to_saver.sql
+a26ec52a1cdc1ee88018cf77656fd7e2e88ba04869efdd2b87d0996469b303f4  20261224224545_block_app_token_writes.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -245,6 +246,7 @@ python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" setup 
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity_membership_fixture.sql"
 python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" verify "$scratch/identity-session.json"
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity_claim_email.sql"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/app_token.sql"
 docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity.sql"
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/shoot.sql"
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/shoot_http_fixture.sql"

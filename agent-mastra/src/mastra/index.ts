@@ -32,6 +32,7 @@ import { reasoningTagsFetch } from "../../../shared/reasoning-tags";
 import { signingFetch } from "./gemini-signatures";
 import { createProductionPlanner, plannerId } from "./ipix/planner";
 import { withPromptCache } from "./prompt-cache";
+import { requestOptionsFromEnv, withRequestOptions } from "./request-options";
 import {
   routeAt,
   withStatelessReasoning,
@@ -53,6 +54,7 @@ const SUPPORTED_PROVIDERS = new Set(["openai", "anthropic"]);
  * below and answer with a model the deployment never chose.
  */
 async function buildModel(runPass?: RunPass) {
+  const requestOptions = requestOptionsFromEnv();
   const settings = botSettings("agent-mastra");
   const providerName = settings.provider;
   const spec = providerSpec(providerName);
@@ -133,8 +135,11 @@ async function buildModel(runPass?: RunPass) {
     // innermost, so a call sent again after a renewal is the signed one.
     ...(compatible && !responsesApi
       ? {
-          fetch: withDefaultToolCallIndexes(
-            reasoningTagsFetch(signingFetch(passing)),
+          fetch: withRequestOptions(
+            requestOptions,
+            withDefaultToolCallIndexes(
+              reasoningTagsFetch(signingFetch(passing)),
+            ),
           ),
         }
       : passing

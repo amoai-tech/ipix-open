@@ -25,6 +25,8 @@ that starts from Figma. The design system stays compatible with shadcn, in light
 Skills for coding agents live in `.claude/skills/<name>/SKILL.md`. Claude Code finds them on its
 own. Other agents: when a task matches a skill, read its `SKILL.md` before starting.
 
+**For every Supabase task**, including read-only inspection, Auth, SDK, CLI, MCP, storage, RLS, SQL and performance, read `.claude/skills/ipix-supabase/SKILL.md` first and follow its iPix overrides before using either official Supabase skill. Read `docs/ipix/engineering-rules.md`, `docs/api-and-migrations.md` and `supabase/README.md`. Use reviewed migrations and isolated QA; no direct schema edits, db pull, reset, hosted mutations, credential disclosure or external feedback submission outside the approved project workflow. Production changes require explicit approval.
+
 How to contribute, and the checks to run: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## How we work
