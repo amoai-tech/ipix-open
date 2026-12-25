@@ -147,7 +147,7 @@ test("critical routing fixtures provide realistic positive and near-miss cases",
     }[];
   };
   expect(fixtures.version).toBe(1);
-  expect(fixtures.cases.length).toBe(14);
+  expect(fixtures.cases.length).toBe(22);
   const ids = new Set<string>();
   const bySkill = new Map<string, Set<boolean>>();
   for (const fixture of fixtures.cases) {

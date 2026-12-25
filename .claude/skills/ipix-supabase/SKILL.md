@@ -13,7 +13,7 @@ Follow [architecture and QA STOP conditions](../README-ipix.md#architecture-stat
 
 Read [Supabase](../supabase/SKILL.md) for Auth, SDK, CLI, MCP and API security; read [Postgres best practices](../supabase-postgres-best-practices/SKILL.md) for SQL, RLS, indexing, pooling and transactions. Both are copied unchanged from [official upstream](https://github.com/supabase/agent-skills/tree/c9be0e931b7930f7d02126d04774d904c381e7d7/skills); [MIT license](UPSTREAM-LICENSE). Load only relevant references.
 
-Project rules override generic examples: read [engineering rules](../../../docs/ipix/engineering-rules.md), [API/migration rules](../../../docs/api-and-migrations.md) and [Supabase repository guide](../../../supabase/README.md). Use tracked declarative schemas and the reviewed migration workflow, not upstream direct SQL schema edits, db pull or reset. Inspect pinned CLI help and use the existing isolated smoke runner. No hosted mutation, credential disclosure, or feedback submission without authorization. Read-only hosted inspection is not staging acceptance.
+Project rules override generic examples: read [engineering rules](../../../docs/ipix/engineering-rules.md), [API/migration rules](../../../docs/api-and-migrations.md) and [Supabase repository guide](../../../supabase/README.md). Use tracked declarative schemas and the reviewed migration workflow, not upstream direct SQL schema edits, db pull or reset. Inspect installed SDK types, lockfile and pinned CLI help; verify version-specific official documentation before suggesting APIs. Use the existing isolated smoke runner. No hosted mutation, credential disclosure, or feedback submission without authorization. Read-only hosted inspection is not staging acceptance.
 
 | Task | Use |
 | --- | --- |
