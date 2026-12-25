@@ -1,0 +1,20 @@
+docs/ipix/approval-and-save.md
+  s_e5939c5a747104::t_35eaef957770d1 59-61
+  s_e5939c5a747104::t_5227e0b443cc21 64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aeca69b84661d22fb49f9fd6cf091e61e68ea716",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
