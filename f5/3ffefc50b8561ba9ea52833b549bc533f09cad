@@ -1,0 +1,29 @@
+.claude/skills/use-railway/SKILL.md
+  s_e5939c5a747104::t_dfd4d3f0d24c33 117
+.claude/skills/use-railway/references/request.md
+  s_e5939c5a747104::t_2e9af6cc28ea30 135
+.claude/settings.json
+  s_e5939c5a747104::t_e188449978a082 1-29
+.claude/skills/README-ipix-railway.md
+  s_e5939c5a747104::t_a47d7fd138ba0d 13-25
+.claude/skills/use-railway/references/analyze-db.md
+  s_e5939c5a747104::t_dd332c080e7729 65
+.github/workflows/ci.yml
+  s_e5939c5a747104::t_ac81387d79fe35 522-524
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f53ffefc50b8561ba9ea52833b549bc533f09cad",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
