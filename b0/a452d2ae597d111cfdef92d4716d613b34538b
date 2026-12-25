@@ -1,0 +1,27 @@
+services/ipix-consent/browser.ts
+  s_e5939c5a747104::t_340c4db01061b3 186
+  s_e5939c5a747104::t_190064e9c4eba2 203
+  s_e5939c5a747104::t_60fe5e81a61a0b 198
+  s_e5939c5a747104::t_514cf25620ae46 207
+  s_e5939c5a747104::t_5d59eeac5dd64e 145-150
+  s_e5939c5a747104::t_de3f6f8cdb06a8 162
+  s_e5939c5a747104::t_d91f80651c767d 171
+app/tests/ipix-consent-page.test.ts
+  s_e5939c5a747104::t_0ccc05f6fbba33 125-126,128-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b0a452d2ae597d111cfdef92d4716d613b34538b",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
