@@ -1,0 +1,28 @@
+.claude/skills/README-ipix-langchain.md
+  h_d6ab5cbf015cfa 1-9
+.claude/skills/langchain-agent-experiments/LICENSE
+  h_d6ab5cbf015cfa 1-21
+.claude/skills/langchain-agent-monitoring/LICENSE
+  h_d6ab5cbf015cfa 1-21
+.claude/skills/langchain-agent-tracing/LICENSE
+  h_d6ab5cbf015cfa 1-21
+.claude/skills/langchain-build-agent/LICENSE
+  h_d6ab5cbf015cfa 1-21
+AGENTS.md
+  h_d6ab5cbf015cfa 30-31
+CLAUDE.md
+  h_d6ab5cbf015cfa 26-29
+tests/ipix-skill-contract.test.ts
+  h_d6ab5cbf015cfa 280-294
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7fefcbfd617583881916f744bbe1d0795dc8b71b",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
