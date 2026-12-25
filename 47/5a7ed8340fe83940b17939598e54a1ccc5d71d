@@ -1,0 +1,25 @@
+.claude/skills/README-ipix-railway.md
+  s_e5939c5a747104::t_5bbce6631cf3c6 5
+.claude/skills/use-railway/scripts/railway-api.test.sh
+  s_e5939c5a747104::t_602f8ffffecc08 62
+scripts/ci-changes.test.ts
+  s_e5939c5a747104::t_21e2a9ee70c007 1659-1674
+scripts/ci-changes.ts
+  s_e5939c5a747104::t_ffd1e043a4ac6c 300-306
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "475a7ed8340fe83940b17939598e54a1ccc5d71d",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
