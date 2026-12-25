@@ -1,0 +1,28 @@
+supabase/functions/mcp/policy.ts
+  s_e5939c5a747104::t_16a4a470f1b6a3 20-27
+supabase/functions/mcp/index.ts
+  s_e5939c5a747104::t_26ac5cc9d5e407 51-55
+  s_e5939c5a747104::t_faa7589d019fc4 37-46
+  s_e5939c5a747104::t_29c54cd24a6bef 13
+  s_e5939c5a747104::t_ffefbe64040f9a 8-11,19-20,26-36,47-50,56-73
+tests/ipix-mcp-token-policy.test.ts
+  s_e5939c5a747104::t_0319a579311ad8 2
+  s_e5939c5a747104::t_9e25b901d31e14 30-35
+  s_e5939c5a747104::t_e1e12d3800da29 3-5,36-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "01e10224532676984ff97554d41ded01c276197d",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
