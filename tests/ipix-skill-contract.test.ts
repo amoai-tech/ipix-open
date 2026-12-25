@@ -288,7 +288,7 @@ test("consolidated motion skills stay retired while their guidance remains avail
     "PLAN-TEMPLATE.md",
     "subtraction.md",
   ]) {
-    expect(motion).toContain("references/" + name);
+    expect(motion).toContain(`references/${name}`);
     expect(
       existsSync(join(skillsRoot, "better-motion", "references", name)),
     ).toBe(true);
