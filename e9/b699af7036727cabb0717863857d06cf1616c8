@@ -1,0 +1,18 @@
+AGENTS.md
+  h_d6ab5cbf015cfa 154
+docs/ipix/environment-variable-reference.md
+  h_d6ab5cbf015cfa 1-41
+tests/ipix-subagent-contract.test.ts
+  h_d6ab5cbf015cfa 178-207
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e9b699af7036727cabb0717863857d06cf1616c8",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
