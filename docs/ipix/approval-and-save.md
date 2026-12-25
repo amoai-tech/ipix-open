@@ -56,9 +56,12 @@ sequenceDiagram
 | Approval link shared | The page needs sign-in and brand membership; viewers can read, not decide |
 | Page script injection | Render plan text as text only; keep the page's content security policy |
 
+Brand profile approval (#47) is the same case: app tokens are refused, so the same page is where a
+person would approve a profile. It is not part of the first build.
+
 ## Budgets (changes to #108)
 
-- The database rejects a total over the ceiling for **every** budget, itemized or not.
+- The database rejects a total over the ceiling for **every** budget, itemized or not (done in #108).
 - The approval page lists each cost. Approving that exact revision is the person's confirmation, so the
   database and `completionGaps` stop rejecting AI-proposed costs before anyone can see them.
 
