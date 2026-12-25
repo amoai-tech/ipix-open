@@ -1,0 +1,16 @@
+supabase/functions/mcp/deadline.ts
+  h_d6ab5cbf015cfa 9,12,16-27
+tests/ipix-mcp-deadline.test.ts
+  h_d6ab5cbf015cfa 24,46-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e50dc041e76292d1c85fe436010d71249632f22",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
