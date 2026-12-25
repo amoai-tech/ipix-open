@@ -1,0 +1,20 @@
+.claude/hooks/deny-railway-access.py
+  h_d6ab5cbf015cfa 9,11,13-17,19-20,28-91,98,108-109,111-117
+.claude/hooks/deny-railway-access.test.py
+  h_d6ab5cbf015cfa 8-20,23-46,48-52
+scripts/ci-changes.test.ts
+  h_d6ab5cbf015cfa 618-620,1668-1670
+scripts/ci-changes.ts
+  h_d6ab5cbf015cfa 129,307-308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6ddc5024bd65751371ed62a5d73c8aac1b4334ef",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
