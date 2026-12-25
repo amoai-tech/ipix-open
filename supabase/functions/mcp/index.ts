@@ -34,7 +34,14 @@ const serve = !resource
           auth: "user",
           issuer,
           cors: "disabled",
-          supabaseOptions: { global: { fetch: boundedFetch(8_000) } },
+          supabaseOptions: {
+            global: {
+              fetch: boundedFetch(
+                8_000,
+                Deno.env.get("SUPABASE_URL") ?? issuer,
+              ),
+            },
+          },
         }),
       ],
       async (request, ctx) => {
