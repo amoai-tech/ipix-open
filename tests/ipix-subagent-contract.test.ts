@@ -55,3 +55,20 @@ test("project denies common credential paths and bypass mode", () => {
     expect(settings.permissions.deny).toContain(rule);
   }
 });
+
+test("Supabase specialist explicitly routes to all three existing skills", () => {
+  const source = readFileSync(
+    resolve(root, ".claude/agents/ipix-supabase.md"),
+    "utf8",
+  );
+  for (const skill of [
+    "ipix-supabase",
+    "supabase",
+    "supabase-postgres-best-practices",
+  ]) {
+    const path = `.claude/skills/${skill}/SKILL.md`;
+    expect(existsSync(resolve(root, path))).toBe(true);
+    expect(source).toContain(path);
+  }
+  expect(source).not.toContain("PR #114 is a dependency");
+});
