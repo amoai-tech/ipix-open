@@ -315,6 +315,27 @@ test("consolidated motion skills stay retired while their guidance remains avail
   expect(existsSync(join(skillsRoot, "EMIL-SKILLS-LICENSE"))).toBe(true);
 });
 
+function hasMarkdownFragment(document: string, fragment: string): boolean {
+  const headings = [...document.matchAll(/^#{1,6}\s+(.+)$/gm)].map((heading) =>
+    heading[1]
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N} _-]/gu, "")
+      .replace(/ /g, "-"),
+  );
+  const anchors = [
+    ...document.matchAll(/<(?:a|span)\s+[^>]*(?:id|name)=["']([^"']+)["']/g),
+  ].map((anchor) => anchor[1]);
+  return [...headings, ...anchors].includes(decodeURIComponent(fragment));
+}
+
+test("Markdown fragment validation rejects missing headings and anchors", () => {
+  const document = '# Valid Heading\n<a id="explicit-anchor"></a>';
+  expect(hasMarkdownFragment(document, "valid-heading")).toBe(true);
+  expect(hasMarkdownFragment(document, "explicit-anchor")).toBe(true);
+  expect(hasMarkdownFragment(document, "not-a-heading")).toBe(false);
+  expect(hasMarkdownFragment(document, "missing-anchor")).toBe(false);
+});
+
 test("motion reference links resolve and handoffs name the active skill", () => {
   const directory = join(skillsRoot, "better-motion", "references");
   for (const name of readdirSync(directory)) {
@@ -328,21 +349,7 @@ test("motion reference links resolve and handoffs name the active skill", () => 
       expect(existsSync(path) && statSync(path).isFile()).toBe(true);
       if (fragment) {
         const document = readFileSync(path, "utf8");
-        const headings = [...document.matchAll(/^#{1,6}\s+(.+)$/gm)].map(
-          (heading) =>
-            heading[1]
-              .toLowerCase()
-              .replace(/[^\p{L}\p{N} _-]/gu, "")
-              .replace(/ /g, "-"),
-        );
-        const anchors = [
-          ...document.matchAll(
-            /<(?:a|span)\s+[^>]*(?:id|name)=["']([^"']+)["']/g,
-          ),
-        ].map((anchor) => anchor[1]);
-        expect([...headings, ...anchors]).toContain(
-          decodeURIComponent(fragment),
-        );
+        expect(hasMarkdownFragment(document, fragment)).toBe(true);
       }
     }
     expect(source).not.toMatch(/audit-workflow\.md (plan|execute)/);
