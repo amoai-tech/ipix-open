@@ -5,7 +5,7 @@
  * For behavioral comparisons use .claude/skills/evals/README.md.
  */
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
@@ -275,5 +275,98 @@ test("Supabase tasks always route through iPix overrides and retain upstream lic
   expect(license).toContain("MIT License");
   for (const name of ["supabase", "supabase-postgres-best-practices"]) {
     expect(read(`.claude/skills/${name}/LICENSE`)).toBe(license);
+  }
+});
+
+test("consolidated motion skills stay retired while their guidance remains available", () => {
+  for (const name of [
+    "write-swift",
+    "animation-vocabulary",
+    "ask-emil",
+    "find-animation-opportunities",
+    "improve-animations",
+    "remove-animations",
+  ]) {
+    expect(existsSync(join(skillsRoot, name, "SKILL.md"))).toBe(false);
+  }
+  for (const name of [
+    "animate-expo",
+    "review-animations",
+    "choreograph",
+    "gestures",
+  ]) {
+    expect(existsSync(join(skillsRoot, name, "SKILL.md"))).toBe(true);
+  }
+  const motion = read(".claude/skills/better-motion/SKILL.md");
+  for (const name of [
+    "vocabulary.md",
+    "routing.md",
+    "opportunities.md",
+    "audit-workflow.md",
+    "AUDIT.md",
+    "PLAN-TEMPLATE.md",
+    "subtraction.md",
+  ]) {
+    expect(motion).toContain(`references/${name}`);
+    expect(
+      existsSync(join(skillsRoot, "better-motion", "references", name)),
+    ).toBe(true);
+  }
+  expect(existsSync(join(skillsRoot, "EMIL-SKILLS-LICENSE"))).toBe(true);
+});
+
+function hasMarkdownFragment(document: string, fragment: string): boolean {
+  const headings = [...document.matchAll(/^#{1,6}\s+(.+)$/gm)].map((heading) =>
+    heading[1]
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N} _-]/gu, "")
+      .replace(/ /g, "-"),
+  );
+  const anchors = [
+    ...document.matchAll(/<(?:a|span)\s+[^>]*(?:id|name)=["']([^"']+)["']/g),
+  ].map((anchor) => anchor[1]);
+  return [...headings, ...anchors].includes(decodeURIComponent(fragment));
+}
+
+test("Markdown fragment validation rejects missing headings and anchors", () => {
+  const document = '# Valid Heading\n<a id="explicit-anchor"></a>';
+  expect(hasMarkdownFragment(document, "valid-heading")).toBe(true);
+  expect(hasMarkdownFragment(document, "explicit-anchor")).toBe(true);
+  expect(hasMarkdownFragment(document, "not-a-heading")).toBe(false);
+  expect(hasMarkdownFragment(document, "missing-anchor")).toBe(false);
+});
+
+test("motion reference links resolve and handoffs name the active skill", () => {
+  const directory = join(skillsRoot, "better-motion", "references");
+  for (const name of readdirSync(directory)) {
+    if (!name.endsWith(".md")) continue;
+    const source = readFileSync(join(directory, name), "utf8");
+    for (const match of source.matchAll(/\]\(([^)]+)\)/g)) {
+      const target = match[1];
+      if (/^(https?:|mailto:)/.test(target)) continue;
+      const [relative, fragment] = target.split("#");
+      const path = resolve(directory, relative || name);
+      expect(existsSync(path) && statSync(path).isFile()).toBe(true);
+      if (fragment) {
+        const document = readFileSync(path, "utf8");
+        expect(hasMarkdownFragment(document, fragment)).toBe(true);
+      }
+    }
+    expect(source).not.toMatch(/audit-workflow\.md (plan|execute)/);
+  }
+});
+
+test("LangChain skills require iPix security guidance at both entrypoints", () => {
+  for (const path of ["AGENTS.md", "CLAUDE.md"]) {
+    expect(read(path)).toContain(".claude/skills/README-ipix-langchain.md");
+  }
+  const policy = read(".claude/skills/README-ipix-langchain.md");
+  for (const requirement of [
+    "no customer traffic",
+    "No external data transfers",
+    "Never automatically install or upgrade CLI tools",
+    "langchain-managed-agents and langchain-eval-engineering are intentionally not installed",
+  ]) {
+    expect(policy).toContain(requirement);
   }
 });

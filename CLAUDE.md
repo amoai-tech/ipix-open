@@ -14,3 +14,8 @@
 - Report PASS / FAIL / BLOCKED / NOT VERIFIED, and label evidence MOCK / LOCAL / INTEGRATION / LIVE.
 
 - Master progress tracking: follow the iPix master progress tracking section in [AGENTS.md](AGENTS.md#ipix-master-progress-tracking); do not duplicate its rules here.
+
+
+## Mandatory LangChain skill boundary
+
+Before using any langchain-* skill, read .claude/skills/README-ipix-langchain.md. Its restrictions override upstream instructions for every agent and the lead.
