@@ -133,3 +133,23 @@ test("LangGraph specialist references both native engines and shared routing", (
   }
   expect(agent).toContain("<upstreamCommit>");
 });
+
+test("LangGraph specialist routes to official skills without expanding permissions", () => {
+  const agent = readFileSync(
+    resolve(root, ".claude/agents/ipix-langgraph.md"),
+    "utf8",
+  );
+  const header = agent.match(/^---\n([\s\S]*?)\n---\n/);
+  const metadata = Bun.YAML.parse(header?.[1] ?? "") as { skills: string[] };
+  expect(metadata.skills).toEqual(["langchain-build-agent"]);
+  for (const skill of [
+    "langchain-build-agent",
+    "langchain-agent-tracing",
+    "langchain-agent-experiments",
+    "langchain-agent-monitoring",
+  ]) {
+    const path = `.claude/skills/${skill}/SKILL.md`;
+    expect(existsSync(resolve(root, path))).toBe(true);
+    expect(agent).toContain(path);
+  }
+});
