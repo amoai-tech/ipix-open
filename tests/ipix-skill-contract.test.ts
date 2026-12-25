@@ -258,3 +258,40 @@ test("shared PR changes retain exact-head approval and security safeguards", asy
   expect(skill).toContain("No automatic merge");
   expect(tasks).toContain("Done only after combined acceptance");
 });
+
+test("consolidated motion skills stay retired while their guidance remains available", () => {
+  for (const name of [
+    "write-swift",
+    "animation-vocabulary",
+    "ask-emil",
+    "find-animation-opportunities",
+    "improve-animations",
+    "remove-animations",
+  ]) {
+    expect(existsSync(join(skillsRoot, name, "SKILL.md"))).toBe(false);
+  }
+  for (const name of [
+    "animate-expo",
+    "review-animations",
+    "choreograph",
+    "gestures",
+  ]) {
+    expect(existsSync(join(skillsRoot, name, "SKILL.md"))).toBe(true);
+  }
+  const motion = read(".claude/skills/better-motion/SKILL.md");
+  for (const name of [
+    "vocabulary.md",
+    "routing.md",
+    "opportunities.md",
+    "audit-workflow.md",
+    "AUDIT.md",
+    "PLAN-TEMPLATE.md",
+    "subtraction.md",
+  ]) {
+    expect(motion).toContain("references/" + name);
+    expect(
+      existsSync(join(skillsRoot, "better-motion", "references", name)),
+    ).toBe(true);
+  }
+  expect(existsSync(join(skillsRoot, "EMIL-SKILLS-LICENSE"))).toBe(true);
+});

@@ -8,9 +8,9 @@ ask-sonner, break-ui, choreograph, emil-design-eng, find-animation-opportunities
 improve-animations, learn-taste, mobile-native, pick-ui-library, prototype, remove-animations,
 review-animations, write-swift.
 
-They are copied as they are. Where one disagrees with OpenBot's own rules
+The list above records upstream provenance, not active skill discovery. iPix consolidates five of these into better-motion/references and removes write-swift from active discovery (no tracked Swift source at review). Retain animate-expo for the native mobile app. Adapted references retain the MIT notice in EMIL-SKILLS-LICENSE. Where one disagrees with OpenBot's own rules
 ([docs/design-system.md](../../docs/design-system.md), [docs/app-guidelines.md](../../docs/app-guidelines.md),
 the `openbot-*` skills), OpenBot's rules win: no new token without agreeing it first, no second look,
 and a change to a primitive lands in a pull request of its own.
 
-To update them, copy the `skills/` folder of a newer commit over these folders and change the commit above.
+To update, review the upstream diff, refresh retained skills and consolidated references selectively, preserve iPix routing changes, and run the skill contract test. Do not restore the six retired skill directories automatically.
