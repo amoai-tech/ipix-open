@@ -5,7 +5,7 @@
  * For behavioral comparisons use .claude/skills/evals/README.md.
  */
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
@@ -294,4 +294,19 @@ test("consolidated motion skills stay retired while their guidance remains avail
     ).toBe(true);
   }
   expect(existsSync(join(skillsRoot, "EMIL-SKILLS-LICENSE"))).toBe(true);
+});
+
+test("motion reference links resolve and handoffs name the active skill", () => {
+  const directory = join(skillsRoot, "better-motion", "references");
+  for (const name of readdirSync(directory)) {
+    if (!name.endsWith(".md")) continue;
+    const source = readFileSync(join(directory, name), "utf8");
+    for (const match of source.matchAll(/\]\(([^)]+)\)/g)) {
+      const target = match[1];
+      if (/^(https?:|#|mailto:)/.test(target)) continue;
+      const [relative] = target.split("#");
+      if (relative) expect(existsSync(resolve(directory, relative))).toBe(true);
+    }
+    expect(source).not.toMatch(/audit-workflow\.md (plan|execute)/);
+  }
 });

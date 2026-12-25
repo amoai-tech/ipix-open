@@ -11,7 +11,7 @@ This skill decides whether an element should move and gives the values and recip
 
 - Naming an effect only: [vocabulary](references/vocabulary.md); do not design or edit.
 - Finding missing motion: [opportunities](references/opportunities.md); read-only proposals.
-- Auditing existing motion: [audit workflow](references/audit-workflow.md), [audit](references/AUDIT.md) and [plan template](references/PLAN-TEMPLATE.md); no source edits.
+- Auditing existing motion: [audit workflow](references/audit-workflow.md), [audit](references/AUDIT.md) and [plan template](references/PLAN-TEMPLATE.md); audit and `plan <description>` modes never edit source. `/better-motion execute <plan>` requires explicit authorization and delegates implementation to an isolated worktree under iPix engineering rules.
 - Removing excessive motion: [subtraction](references/subtraction.md); only subtract when implementation is requested.
 - Choosing a specialist: [routing](references/routing.md). Keep Expo work in `animate-expo`, diff review in `review-animations`, coordinated motion in `choreograph` and touch interaction in `gestures`.
 
