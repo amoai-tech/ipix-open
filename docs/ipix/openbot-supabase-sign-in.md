@@ -49,6 +49,12 @@ OpenBot, per company:
 A company whose people use a shared mail service (such as `gmail.com`) cannot be locked by domain.
 Do not onboard one this way.
 
+## What an app may do with a sign-in
+
+OpenBot and any MCP client get a token that carries `client_id`. It reads what its person may read.
+It cannot write business data, approve or save a shoot (migration `block_app_token_writes`).
+A new table or function that writes must refuse such tokens too.
+
 ## Who can join a company
 
 OpenBot has no invitation-only setting for one-company deployments: everybody who signs in is a member
