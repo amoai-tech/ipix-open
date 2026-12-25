@@ -1,6 +1,6 @@
 ---
 name: ipix-supabase
-description: "Use for migrating or reviewing Supabase Auth, RLS, brand tenancy, data ownership, QA project isolation, migrations and authorized iPix business reads/writes inside standalone ipix-open."
+description: "Use for every Supabase task in iPix Open, including read-only inspection, Auth, SDK, CLI, MCP, storage, Edge Functions, RLS, SQL, indexing, performance, migrations, tenancy and business reads/writes. Mandatory project security overrides for both official Supabase skills."
 ---
 
 # Supabase — new iPix application's durable business truth
