@@ -1,0 +1,22 @@
+.claude/skills/README-ipix-railway.md
+  h_d6ab5cbf015cfa 5
+.claude/skills/use-railway/SKILL.md
+  h_d6ab5cbf015cfa 69,73,77,81,85,89,118,156
+.claude/skills/use-railway/references/setup.md
+  h_d6ab5cbf015cfa 7
+.github/workflows/ci.yml
+  h_d6ab5cbf015cfa 519-522
+tests/ipix-skill-contract.test.ts
+  h_d6ab5cbf015cfa 394-410
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6e6b52e730d433cbcd7e4ae9d3b8b754253776f2",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
