@@ -10,6 +10,7 @@ import {
   withSupabase,
 } from "npm:@supabase/server@1";
 
+import { boundedFetch, unavailable, withDeadline } from "./deadline.ts";
 import { acceptsMcpToken, sessionFailureStatus } from "./policy.ts";
 import { registerBrandTool } from "./tool.ts";
 
@@ -20,55 +21,65 @@ const issuer =
   Deno.env.get("MCP_AUTH_ISSUER")?.trim() ||
   `${Deno.env.get("SUPABASE_URL")}/auth/v1`;
 
-const unavailable = () => new Response("Service unavailable", { status: 503 });
+const serve = !resource
+  ? unavailable
+  : pipeline(
+      [
+        withOAuthProtectedResource({
+          authorizationServer: issuer,
+          resourceServer: resource,
+        }),
+        // OpenBot calls from its server, so browsers need no access.
+        withSupabase({
+          auth: "user",
+          issuer,
+          cors: "disabled",
+          supabaseOptions: {
+            global: {
+              fetch: boundedFetch(
+                8_000,
+                Deno.env.get("SUPABASE_URL") ?? issuer,
+              ),
+            },
+          },
+        }),
+      ],
+      async (request, ctx) => {
+        const { userClaims, jwtClaims, supabase } = ctx;
+        // Tells the client where to sign in again.
+        const unauthorized = () =>
+          new Response("Unauthorized", {
+            status: 401,
+            headers: {
+              "WWW-Authenticate": `Bearer error="invalid_token", resource_metadata="${ctx.oauthProtectedResource.resourceMetadataUrl}"`,
+            },
+          });
+        if (
+          !userClaims ||
+          !jwtClaims ||
+          !acceptsMcpToken(jwtClaims, resource)
+        ) {
+          return unauthorized();
+        }
+        // The signature alone stays valid for up to an hour after a ban or sign-out.
+        const token = request.headers
+          .get("authorization")
+          ?.replace(/^bearer /i, "");
+        const { error } = await supabase.auth.getUser(token);
+        if (error) {
+          return sessionFailureStatus(error.status) === 401
+            ? unauthorized()
+            : unavailable();
+        }
+        return createMcpHandler(() => {
+          const server = new McpServer({
+            name: "ipix-brand",
+            version: "1.0.0",
+          });
+          registerBrandTool(server, supabase, userClaims.id);
+          return server;
+        }).fetch(request);
+      },
+    );
 
-Deno.serve(
-  !resource
-    ? unavailable
-    : pipeline(
-        [
-          withOAuthProtectedResource({
-            authorizationServer: issuer,
-            resourceServer: resource,
-          }),
-          // OpenBot calls from its server, so browsers need no access.
-          withSupabase({ auth: "user", issuer, cors: "disabled" }),
-        ],
-        async (request, ctx) => {
-          const { userClaims, jwtClaims, supabase } = ctx;
-          // Tells the client where to sign in again.
-          const unauthorized = () =>
-            new Response("Unauthorized", {
-              status: 401,
-              headers: {
-                "WWW-Authenticate": `Bearer error="invalid_token", resource_metadata="${ctx.oauthProtectedResource.resourceMetadataUrl}"`,
-              },
-            });
-          if (
-            !userClaims ||
-            !jwtClaims ||
-            !acceptsMcpToken(jwtClaims, resource)
-          ) {
-            return unauthorized();
-          }
-          // The signature alone stays valid for up to an hour after a ban or sign-out.
-          const token = request.headers
-            .get("authorization")
-            ?.replace(/^bearer /i, "");
-          const { error } = await supabase.auth.getUser(token);
-          if (error) {
-            return sessionFailureStatus(error.status) === 401
-              ? unauthorized()
-              : unavailable();
-          }
-          return createMcpHandler(() => {
-            const server = new McpServer({
-              name: "ipix-brand",
-              version: "1.0.0",
-            });
-            registerBrandTool(server, supabase, userClaims.id);
-            return server;
-          }).fetch(request);
-        },
-      ),
-);
+Deno.serve(withDeadline(serve, 10_000));
