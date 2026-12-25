@@ -1,0 +1,204 @@
+supabase/schemas/05_shoot_functions.sql
+  s_e5939c5a747104::t_cfa22453ddbb03 631-642
+supabase/tests/shoot.sql
+  s_e5939c5a747104::t_ac526878d0020b 106-110
+  s_e5939c5a747104::t_c3881c883dfb4a 125
+supabase/migrations/20261225014300_validate_itemized_shoot_budget.sql
+  s_e5939c5a747104::t_4acdeddd13ba5f 21-32
+.claude/skills/EMIL-SKILLS-README.md
+  s_e5939c5a747104::t_aef8cb6d9534c1 11,16
+.claude/skills/README-ipix-langchain.md
+  s_e5939c5a747104::t_cb7effa4b94b8e 1-9
+.claude/skills/README-ipix.md
+  s_e5939c5a747104::t_c91cfe0d25eddb 33-34
+.claude/skills/animate/SKILL.md
+  s_e5939c5a747104::t_27e998b4b226c9 3,16
+.claude/skills/better-motion/SKILL.md
+  s_e5939c5a747104::t_a3591e42c2cd7a 3,10-19
+.claude/skills/better-motion/references/AUDIT.md
+  s_e5939c5a747104::t_11babd63d160e7 56,102
+.claude/skills/better-motion/references/PLAN-TEMPLATE.md
+  s_e5939c5a747104::t_d7e5797605a487 3
+.claude/skills/better-motion/references/audit-workflow.md
+  s_e5939c5a747104::t_1a55d1d733e89a 19-20,54,85,97
+.claude/skills/better-motion/references/opportunities.md
+  s_e5939c5a747104::t_62e793e2235e14 5,15,83,124
+.claude/skills/better-motion/references/routing.md
+  s_e5939c5a747104::t_65a6cd8f2c6079 32-34,44,55-57,62
+.claude/skills/better-motion/references/subtraction.md
+  s_e5939c5a747104::t_2ee2e6bcd80984 5,17,145
+.claude/skills/choreograph/SKILL.md
+  s_e5939c5a747104::t_9369705738777b 16
+.claude/skills/evals/README.md
+  s_e5939c5a747104::t_e2e6652e025fe0 30-33
+.claude/skills/evals/critical-routing.json
+  s_e5939c5a747104::t_749b9bcd20cb13 102-157
+.claude/skills/ipix-supabase/SKILL.md
+  s_e5939c5a747104::t_cf49fabf2ff336 3,12-25
+.claude/skills/ipix-supabase/UPSTREAM-LICENSE
+  s_e5939c5a747104::t_5061b66884d7fa 1-21
+.claude/skills/langchain-agent-experiments/LICENSE
+  s_e5939c5a747104::t_fc88baee108615 1-21
+.claude/skills/langchain-agent-experiments/SKILL.md
+  s_e5939c5a747104::t_ae1af435350b56 1-363
+.claude/skills/langchain-agent-experiments/references/experiment-trace-replicas.md
+  s_e5939c5a747104::t_1d6643198a25bd 1-91
+.claude/skills/langchain-agent-experiments/references/graph-evaluators.md
+  s_e5939c5a747104::t_e8e8251a5a9bc1 1-381
+.claude/skills/langchain-agent-experiments/references/remote-agent-tracing.md
+  s_e5939c5a747104::t_db83282a60b4d9 1-75
+.claude/skills/langchain-agent-monitoring/LICENSE
+  s_e5939c5a747104::t_9646d42a070aa0 1-21
+.claude/skills/langchain-agent-monitoring/SKILL.md
+  s_e5939c5a747104::t_63d38cf86c745f 1-196
+.claude/skills/langchain-agent-monitoring/references/chained-eval-cli-setup.md
+  s_e5939c5a747104::t_1c928971284a30 1-213
+.claude/skills/langchain-agent-tracing/LICENSE
+  s_e5939c5a747104::t_0ec4430f2bf95b 1-21
+.claude/skills/langchain-agent-tracing/SKILL.md
+  s_e5939c5a747104::t_567e9354c4f3a5 1-237
+.claude/skills/langchain-build-agent/LICENSE
+  s_e5939c5a747104::t_3b1990a47ba67d 1-21
+.claude/skills/langchain-build-agent/SKILL.md
+  s_e5939c5a747104::t_1d02ab3cb757f4 1-154
+.claude/skills/prototype/SKILL.md
+  s_e5939c5a747104::t_e0bdc3892a2dc7 17
+.claude/skills/supabase-postgres-best-practices/CHANGELOG.md
+  s_e5939c5a747104::t_a9d07d6cd6a456 1-73
+.claude/skills/supabase-postgres-best-practices/LICENSE
+  s_e5939c5a747104::t_5d413d0f9a0c4b 1-21
+.claude/skills/supabase-postgres-best-practices/SKILL.md
+  s_e5939c5a747104::t_fbdfe3db425410 1-64
+.claude/skills/supabase-postgres-best-practices/references/_contributing.md
+  s_e5939c5a747104::t_be61e956986b1a 1-170
+.claude/skills/supabase-postgres-best-practices/references/_sections.md
+  s_e5939c5a747104::t_cb09bff6004199 1-39
+.claude/skills/supabase-postgres-best-practices/references/_template.md
+  s_e5939c5a747104::t_2b9f5735b06419 1-34
+.claude/skills/supabase-postgres-best-practices/references/advanced-full-text-search.md
+  s_e5939c5a747104::t_3ac4766b211aac 1-55
+.claude/skills/supabase-postgres-best-practices/references/advanced-jsonb-indexing.md
+  s_e5939c5a747104::t_f719e4029b5a7d 1-49
+.claude/skills/supabase-postgres-best-practices/references/conn-idle-timeout.md
+  s_e5939c5a747104::t_2d13002b7c9c84 1-46
+.claude/skills/supabase-postgres-best-practices/references/conn-limits.md
+  s_e5939c5a747104::t_0001f6455c1d90 1-44
+.claude/skills/supabase-postgres-best-practices/references/conn-pooling.md
+  s_e5939c5a747104::t_e96feefeb99eb4 1-41
+.claude/skills/supabase-postgres-best-practices/references/conn-prepared-statements.md
+  s_e5939c5a747104::t_05c4dad9361d8e 1-46
+.claude/skills/supabase-postgres-best-practices/references/data-batch-inserts.md
+  s_e5939c5a747104::t_8a198cfbbebd67 1-54
+.claude/skills/supabase-postgres-best-practices/references/data-n-plus-one.md
+  s_e5939c5a747104::t_f7e9259d39af29 1-53
+.claude/skills/supabase-postgres-best-practices/references/data-pagination.md
+  s_e5939c5a747104::t_0e29e1cfe84fa1 1-50
+.claude/skills/supabase-postgres-best-practices/references/data-upsert.md
+  s_e5939c5a747104::t_52b0a7bbd98e5c 1-50
+.claude/skills/supabase-postgres-best-practices/references/lock-advisory.md
+  s_e5939c5a747104::t_07cc635cd76c81 1-56
+.claude/skills/supabase-postgres-best-practices/references/lock-deadlock-prevention.md
+  s_e5939c5a747104::t_0e219a39119e37 1-68
+.claude/skills/supabase-postgres-best-practices/references/lock-short-transactions.md
+  s_e5939c5a747104::t_b3105680d64b14 1-50
+.claude/skills/supabase-postgres-best-practices/references/lock-skip-locked.md
+  s_e5939c5a747104::t_7b0628c040a2ce 1-54
+.claude/skills/supabase-postgres-best-practices/references/monitor-explain-analyze.md
+  s_e5939c5a747104::t_6ad1dbab34e32d 1-45
+.claude/skills/supabase-postgres-best-practices/references/monitor-pg-stat-statements.md
+  s_e5939c5a747104::t_a6416f07a98f74 1-55
+.claude/skills/supabase-postgres-best-practices/references/monitor-vacuum-analyze.md
+  s_e5939c5a747104::t_aad2746bb08710 1-55
+.claude/skills/supabase-postgres-best-practices/references/query-composite-indexes.md
+  s_e5939c5a747104::t_c8eca41e1e9fe6 1-44
+.claude/skills/supabase-postgres-best-practices/references/query-covering-indexes.md
+  s_e5939c5a747104::t_96d55536f89133 1-40
+.claude/skills/supabase-postgres-best-practices/references/query-index-types.md
+  s_e5939c5a747104::t_c3d1093fd657be 1-48
+.claude/skills/supabase-postgres-best-practices/references/query-missing-indexes.md
+  s_e5939c5a747104::t_457a5725d616ba 1-43
+.claude/skills/supabase-postgres-best-practices/references/query-partial-indexes.md
+  s_e5939c5a747104::t_3d257ec4133035 1-45
+.claude/skills/supabase-postgres-best-practices/references/schema-constraints.md
+  s_e5939c5a747104::t_98c1ec89eae38f 1-80
+.claude/skills/supabase-postgres-best-practices/references/schema-data-types.md
+  s_e5939c5a747104::t_5037be12c5074c 1-46
+.claude/skills/supabase-postgres-best-practices/references/schema-foreign-key-indexes.md
+  s_e5939c5a747104::t_3582913e40ee11 1-59
+.claude/skills/supabase-postgres-best-practices/references/schema-lowercase-identifiers.md
+  s_e5939c5a747104::t_2df0d75813a14b 1-55
+.claude/skills/supabase-postgres-best-practices/references/schema-partitioning.md
+  s_e5939c5a747104::t_a41cb49a678ca5 1-55
+.claude/skills/supabase-postgres-best-practices/references/schema-primary-keys.md
+  s_e5939c5a747104::t_c450378a94052a 1-61
+.claude/skills/supabase-postgres-best-practices/references/security-privileges.md
+  s_e5939c5a747104::t_b9a6db231bad43 1-54
+.claude/skills/supabase-postgres-best-practices/references/security-rls-basics.md
+  s_e5939c5a747104::t_4e8abcd4c0fe3f 1-50
+.claude/skills/supabase-postgres-best-practices/references/security-rls-performance.md
+  s_e5939c5a747104::t_dd32949e7c74b4 1-63
+.claude/skills/supabase/CHANGELOG.md
+  s_e5939c5a747104::t_32bc30ec6f7c64 1-97
+.claude/skills/supabase/LICENSE
+  s_e5939c5a747104::t_3a2416c4d98d13 1-21
+.claude/skills/supabase/SKILL.md
+  s_e5939c5a747104::t_2280216619a30a 1-155
+.claude/skills/supabase/assets/feedback-issue-template.md
+  s_e5939c5a747104::t_a3d10099a83d0f 1-17
+.claude/skills/supabase/references/skill-feedback.md
+  s_e5939c5a747104::t_a1cc43e6aca2cc 1-17
+.codacy.yml
+  s_e5939c5a747104::t_34076ec20afc99 5-9
+AGENTS.md
+  s_e5939c5a747104::t_c0781866141469 28-31
+CLAUDE.md
+  s_e5939c5a747104::t_4881ed35e6d8a8 8-9,17-21
+docs/ipix/openbot-supabase-sign-in.md
+  s_e5939c5a747104::t_e7040255f90fd2 126-155
+scripts/ipix-supabase-local-smoke.sh
+  s_e5939c5a747104::t_05cb28062ee5e1 20-21,168,252,265
+skills-lock.json
+  s_e5939c5a747104::t_5d189b250d049a 74-117
+supabase/config.toml
+  s_e5939c5a747104::t_eaf05de281686a 418-421
+supabase/functions/mcp/deadline.ts
+  s_e5939c5a747104::t_d1ad63640a9686 1-64
+supabase/functions/mcp/deno.json
+  s_e5939c5a747104::t_3339d495565582 1-4
+supabase/functions/mcp/deno.lock
+  s_e5939c5a747104::t_db94a09a2317ef 1-310
+supabase/functions/mcp/index.ts
+  s_e5939c5a747104::t_50038a40a47ff5 1-85
+supabase/functions/mcp/policy.ts
+  s_e5939c5a747104::t_fbc3f36ca63856 1-27
+supabase/functions/mcp/tool.ts
+  s_e5939c5a747104::t_e4e8c3b6e8cb52 1-64
+supabase/migrations/20261225012314_mcp_audience_hook.sql
+  s_e5939c5a747104::t_099679bcc67fb4 1-46
+supabase/schemas/08_mcp_oauth.sql
+  s_e5939c5a747104::t_7ff87872299273 1-31
+supabase/tests/mcp_oauth.sql
+  s_e5939c5a747104::t_497260577833fb 1-39
+tests/ipix-mcp-deadline.test.ts
+  s_e5939c5a747104::t_b21e291a325926 1-96
+tests/ipix-mcp-token-policy.test.ts
+  s_e5939c5a747104::t_100a5b7fbbf078 1-38
+tests/ipix-skill-contract.test.ts
+  s_e5939c5a747104::t_9d8d2e3a8b57dc 7-8,11-13,153,264-375
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51626d02281b1634aed31328722b7a71ef67bcb0",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
