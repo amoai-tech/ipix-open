@@ -1,0 +1,29 @@
+.claude/hooks/deny-railway-access.py
+  s_e5939c5a747104::t_a4ec49fa7a1390 23-27,29,150-164,182-199,205-206,261-263
+.claude/settings.json
+  s_e5939c5a747104::t_31eeab4d4fc79e 14-60
+.claude/skills/README-ipix-railway.md
+  s_e5939c5a747104::t_f57ec64206ec33 5
+.claude/skills/use-railway/SKILL.md
+  s_e5939c5a747104::t_70b89fdeb40620 128-129
+.claude/skills/use-railway/references/analyze-db.md
+  s_e5939c5a747104::t_52371d28048a50 1,3,5,7-10,12,14,16-22,24,26,28-33,35,37-41,43,45-48
+.claude/skills/use-railway/references/request.md
+  s_e5939c5a747104::t_af887510888473 135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "67205e65f35d0daa9c9294312c4dac18bfda20d0",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
