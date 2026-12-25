@@ -1,0 +1,36 @@
+agent-mastra/src/mastra/ipix/planner.test.ts
+  h_d6ab5cbf015cfa 333-418
+agent-mastra/test/qa/qa-guards.test.ts
+  h_d6ab5cbf015cfa 1-188
+agent-mastra/test/qa/qa-guards.ts
+  h_d6ab5cbf015cfa 1-89
+agent-mastra/test/qa/qa-live-control.test.ts
+  h_d6ab5cbf015cfa 1-41
+agent-mastra/test/qa/qa-live-control.ts
+  h_d6ab5cbf015cfa 1-40
+agent-mastra/test/qa/qa-native-nvidia.test.ts
+  h_d6ab5cbf015cfa 1-82
+agent-mastra/test/qa/qa-nvidia.test.ts
+  h_d6ab5cbf015cfa 1-44
+agent-mastra/test/qa/qa-nvidia.ts
+  h_d6ab5cbf015cfa 1-21
+agent-mastra/test/qa/qa-results.test.ts
+  h_d6ab5cbf015cfa 1-167
+agent-mastra/test/qa/qa-results.ts
+  h_d6ab5cbf015cfa 1-106
+agent-mastra/test/qa/qa-timeout.test.ts
+  h_d6ab5cbf015cfa 1-47
+agent-mastra/test/qa/qa-timeout.ts
+  h_d6ab5cbf015cfa 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "413adb6bca4ae729ce2fe53eab8b8ff01c05253f",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
