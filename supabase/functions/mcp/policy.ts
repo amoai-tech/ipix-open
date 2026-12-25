@@ -17,3 +17,11 @@ export function acceptsMcpToken(claims: Claims, resource: string): boolean {
     typeof claims.client_id === "string"
   );
 }
+
+/**
+ * The answer when Supabase Auth could not confirm the session: an outage must not look like a
+ * revoked token. An ended session arrives as 400, a banned user as 403.
+ */
+export function sessionFailureStatus(status: number | undefined): 401 | 503 {
+  return !status || status === 429 || status >= 500 ? 503 : 401;
+}
