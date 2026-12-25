@@ -69,23 +69,24 @@ flowchart TD
 
 The diagram is the target flow, not evidence that the journey currently works.
 
-## Proposal staging — caller, identity and secret-key boundary
+## Proposal staging — trusted caller, identity and validation
 
-**No Supabase secret/service-role key may be added to the browser, shared MCP function or Mastra Planner service.** The current MCP only reads the caller's user-scoped records. The current Planner is a draft-only remote Mastra agent; its `PlannerGrant` is not a Supabase user JWT.
+**No Supabase secret/service-role key may be added to the browser, shared MCP function or Mastra Planner service.** The current MCP is read-only. The canonical Mastra Planner is a draft generator; it must not receive privileged database credentials.
 
-**Intended caller:** the existing OpenBot browser, from an explicit human click on **Submit for review**, calls a narrowly scoped proposal-only Supabase RPC using that signed-in person's own Supabase access token. The AI/Planner does not call this RPC, and it is not registered as a Mastra or MCP tool. This browser-token path is a hypothesis until the current OpenBot auth/session code proves that the user's Supabase JWT is available to the browser. If it is not available, STOP and use the existing consent service only as a minimal identity-confirmation bridge. Never give a service-role key to Mastra, MCP or the browser to work around missing user identity.
+**Intended caller:** the trusted server-side Mastra Planner execution path stages a proposal after validating the structured draft. It uses a short-lived, user-scoped Supabase access token carried only in a verified server-side `PlannerGrant` from the identity adapter. That token is not sent to the model, browser, tool arguments or logs. The current `PlannerGrant` does not contain this token; IPI-1504/1492/1493 must establish the supported user-token handoff before this can be implemented. If the adapter cannot supply a genuine first-party user JWT, STOP. Do not substitute `BOT_KEY`, `MANAGED_AGENT_TOKEN`, a browser orgId, a user ID, or a service-role key.
 
-**Preferred database design to validate with the database owner:**
+**Preferred database boundary to validate with the database owner:**
 
-1. Add a narrowly scoped `public.submit_shoot_plan_proposal(...)` wrapper, backed by a private `SECURITY DEFINER` function in the non-exposed `ipix_private` schema. The wrapper is the only client-callable proposal entry point.
-2. Derive the actor exclusively from `auth.uid()`. Never accept `p_staged_by`, actor ID or workflow/run ID from the model, browser or tool arguments.
-3. Require a permanent authenticated user and current owner/editor membership for the brand. App tokens may submit proposals only; they must remain unable to decide, approve or save.
-4. The wrapper generates a fresh workflow/run UUID itself and binds it to actor and brand. It calls the existing service-role-only `stage_shoot_plan_revision` internally with that verified actor. Do not grant the inner function to `authenticated` or call it directly from Planner/MCP/browser.
-5. Accept a stable UI-generated idempotency key only for retry deduplication; bind it to actor, brand and payload hash. Same key + same payload returns the same proposal; same key + changed payload returns conflict.
-6. A new proposal gets a new run ID and does **not** supersede another pending proposal. AI cannot restage, replace or cancel a pending proposal. A first-party human may explicitly cancel the old proposal using the existing decision flow, or it expires. This prevents an AI restage from voiding an operator's review.
-7. Enforce per-user/per-brand rate limits, payload-size limits and expiry in the trusted wrapper. Revoke execution from `public` and `anon`; grant only the intended authenticated role. Pin `search_path = ''`, fully qualify object names and test effective grants.
+1. Add a narrowly scoped `public.submit_shoot_plan_proposal(...)` wrapper backed by a private `SECURITY DEFINER` implementation. The wrapper is the only authenticated proposal entry point; the existing `stage_shoot_plan_revision` remains service-role-only and is called only inside the wrapper.
+2. The trusted Mastra server validates the complete plan with the installed `ShootPlanSchema`, completion checks and budget validator before calling the wrapper. The database independently checks JSON object/size, actor, brand membership, revision/run binding, plan hash, rate limits and hard budget invariants. Do not trust a browser-supplied plan or model-provided provenance.
+3. The wrapper derives the actor from `auth.uid()`, verifies a current first-party session and owner/editor membership, and rejects app tokens for staging. It never accepts actor ID or workflow/run ID from the model/browser.
+4. For a new shoot request, the server generates a fresh workflow/run UUID. Identical retries use an idempotency key bound to actor, brand and payload hash; same key + same payload returns the same approval ID, while a changed payload conflicts.
+5. A human edit to the **same** shoot request must use a separate first-party edit action. The server loads the previous approval, verifies the same `staged_by` actor, brand, current pending revision and hash, then reuses the stored workflow/run ID to stage the next revision in the same transaction. The existing `decide_shoot_plan_revision` latest-revision check makes the old row `isCurrent=false` and refuses its approval/save. The UI must disable approval for every non-current revision. AI cannot call this edit path, reuse a run ID or supersede a pending review.
+6. An independent new shoot request gets a new server-generated run ID. It is a distinct business request, not an edit/replacement.
+7. Enforce per-user/per-brand rate limits, payload-size limits and expiry. Revoke execution from `public` and `anon`; grant only the intended authenticated role. Pin `search_path = ''`, fully qualify object names and test effective grants.
 
-The wrapper and any grant/migration change require database-owner review and a separate approved migration. If the browser cannot supply the user's own verified JWT, or this narrow proposal-only boundary is not approved, stop and report the exact blocker. Do not add a secret key to any shared runtime.
+Any wrapper, function grant or schema change requires database-owner review and a separate approved migration. If a verified first-party user JWT is unavailable, stop and report the exact blocker.
+
 
 ## Approval and save contract
 
@@ -99,7 +100,7 @@ Reuse, do not duplicate:
 - `get_saved_shoot`
 - IPI-1551 actor-bound replay protection and PR #106
 
-The server must bind the staged plan to the trusted actor, brand, server-generated workflow run, approval ID, revision and canonical plan hash. AI cannot restage or supersede a pending proposal. A new human-submitted proposal receives a new run ID; the old proposal remains pending until an independently authenticated human explicitly cancels it or it expires. Rejection, expiry, stale revision, foreign brand, revoked membership or invalid session must result in no shoot write.
+The server must bind the staged plan to the trusted actor, brand, server-generated workflow run, approval ID, revision and canonical plan hash. AI cannot restage or supersede a pending proposal. A human edit of the same request must be verified as the same first-party actor and reuse the stored run ID; staging the next revision makes the old revision non-current, and the existing decide/save RPCs reject it. A new run ID is reserved for a genuinely independent shoot request. Rejection, expiry, stale revision, foreign brand, revoked membership or invalid session must result in no shoot write.
 
 Use the exact IPI-1551 request/idempotency contract. Repeated or concurrent save attempts by the original authorized saver return the same canonical shoot ID. A different actor or changed request is denied. If approval succeeds but the save response is lost, recover the existing decision and retry the same approved revision; never stage a replacement merely because the response was lost.
 
@@ -118,6 +119,10 @@ The migration's trigger is intended to check the ceiling and itemized expense co
 - The TypeScript and SQL itemized total caps differ at the upper boundary. Align one shared maximum and add exact boundary tests.
 
 Keep approval/save blocked until PR #108 resolves these issues, its latest CI passes, its local disposable Supabase tests pass, and the migration is reviewed/applied only to an approved isolated test database. Do not change or apply a production migration from IPI-1495.
+
+### What the review card is allowed to display
+
+The model's tool-call arguments are not the reviewed source of truth. The native shoot-review component receives only `approvalId`, calls the existing authenticated `get_shoot_plan_approval(approvalId)` RPC, and renders the returned stored `plan`, `revision`, `planHash`, `hashMatches`, `isCurrent` and `status`. It must not render a plan copied from tool arguments. If the stored hash does not match, the revision is not current, or the stored data cannot be fetched, show a non-approvable error state. The RPC checks current session and membership; verify actual OpenBot staging read access before relying on it. Do not use the service-role-only `get_shoot_plan_approval_proof` for UI.
 
 ## Files and ownership
 
@@ -160,8 +165,9 @@ Do not assume a candidate file or hook exists on current main until confirmed. R
 | Human cancels a pending proposal | Recorded only through a verified first-party session |
 | Human rejects | Rejection recorded; zero shoot rows |
 | AI or app token attempts decide/save | Denied |
-| Proposal RPC called by Planner/MCP or without user's JWT | Denied |
-| Proposal RPC called from explicit browser submit with user's JWT | Proposal staged only; actor derived from `auth.uid()` |
+| Proposal RPC called without first-party user JWT | Denied |
+| Proposal staging called by trusted Mastra server with verified PlannerGrant JWT | Proposal staged only; actor derived from `auth.uid()`; server validates schema/budget/provenance |
+| Browser sends a modified plan payload or model forges provenance | Denied by trusted server validation and database constraints |
 | Native approve click without verifiable first-party session | Denied |
 | Foreign brand, viewer, anonymous, revoked or banned user | Denied |
 | Same authorized actor retries same approved request | Same canonical shoot ID |
@@ -187,7 +193,8 @@ Do not assume a candidate file or hook exists on current main until confirmed. R
 - [ ] PR #122 review findings resolved with source-backed corrections.
 - [ ] IPI-1551/PR #106 actor-bound replay verified.
 - [ ] PR #108 provenance, non-ok ceiling and cap defects fixed; CI and isolated SQL tests pass.
-- [ ] Native OpenBot remote-Mastra route reaches `production-planner` with trusted `PlannerGrant`; structured output reaches the native shoot-review surface. MCP is not added unless native transport demonstrably requires it.
+- [ ] Native OpenBot remote-Mastra route reaches `production-planner` with trusted `PlannerGrant`; structured output is validated and staged by the trusted server using a first-party user JWT. MCP is not added unless native transport demonstrably requires it.
+- [ ] Native shoot-review tool registration and component are implemented; existing chat screen-guide entry and `docs/app-guidelines.md` are updated. The card fetches the stored approval by ID, not model arguments, and has same-label before/after regression coverage.
 - [ ] Human review UI is native; decision endpoint independently verifies first-party actor and current membership.
 - [ ] Rejection/stale/foreign/app-token paths produce zero shoot writes.
 - [ ] Concurrent retries and lost responses produce one canonical shoot.
