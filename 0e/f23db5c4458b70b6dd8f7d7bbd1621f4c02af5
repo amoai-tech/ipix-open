@@ -1,0 +1,27 @@
+.claude/skills/better-motion/SKILL.md
+  s_e5939c5a747104::t_810a380b0c7d71 14
+.claude/skills/better-motion/references/AUDIT.md
+  s_e5939c5a747104::t_0d421ac41c222d 102
+.claude/skills/better-motion/references/audit-workflow.md
+  s_e5939c5a747104::t_58d014b07be232 19,97
+.claude/skills/better-motion/references/opportunities.md
+  s_e5939c5a747104::t_ca59eca7b78ba5 15,83,124
+tests/ipix-skill-contract.test.ts
+  s_e5939c5a747104::t_1f7da7c326e93a 8,298-312
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0ef23db5c4458b70b6dd8f7d7bbd1621f4c02af5",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
