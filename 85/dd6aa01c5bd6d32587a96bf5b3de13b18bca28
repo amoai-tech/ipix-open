@@ -1,0 +1,18 @@
+.claude/agents/ipix-openbot.md
+  h_d6ab5cbf015cfa 15
+.claude/skills/ponytail-openbot/SKILL.md
+  h_d6ab5cbf015cfa 37-54
+tests/ipix-subagent-contract.test.ts
+  h_d6ab5cbf015cfa 75-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "85dd6aa01c5bd6d32587a96bf5b3de13b18bca28",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
