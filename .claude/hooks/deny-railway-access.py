@@ -167,7 +167,7 @@ def railway_cli_denied(argv: list[str], depth: int = 0) -> bool:
     if not args:
         return False
 
-    executable = PurePosixPath(args[0]).name.lower()
+    executable = args[0] if args[0] == "." else PurePosixPath(args[0]).name.lower()
     cli_args = args[1:]
     joined = " ".join(args)
     if executable in {"curl", "wget", "http", "https"} and RAILWAY_URL.search(joined):
@@ -194,7 +194,7 @@ def railway_cli_denied(argv: list[str], depth: int = 0) -> bool:
                 index += 1
                 continue
             break
-        return index < len(args) and railway_cli_denied(args[index:], depth + 1)
+        return index < len(args) and (any(re.search(r"\brailway(?:\.exe)?\b", value, re.IGNORECASE) for value in args[index:]) or railway_cli_denied(args[index:], depth + 1))
     elif executable == "corepack":
         return any(railway_cli_denied(part, depth + 1) for part in shell_segments(" ".join(args[1:])))
     elif executable not in {"railway", "railway.exe"}:
@@ -202,7 +202,7 @@ def railway_cli_denied(argv: list[str], depth: int = 0) -> bool:
             for index, value in enumerate(args[1:], start=1):
                 if value in {"-c", "-lc", "-ec"} and index + 1 < len(args):
                     return any(railway_cli_denied(part, depth + 1) for part in shell_segments(args[index + 1]))
-        script_candidates = args[:3] if executable in {"python", "python3", "bash", "sh", "zsh", "dash"} else args[:1]
+        script_candidates = args if executable in {"python", "python3", "bash", "sh", "zsh", "dash", "source", "."} else args[:1]
         for value in script_candidates:
             normalized = value.replace("\\", "/")
             if ".claude/skills/use-railway/scripts/" in normalized and not normalized.endswith("railway-api.test.sh"):
@@ -222,15 +222,28 @@ def railway_cli_denied(argv: list[str], depth: int = 0) -> bool:
     required = CLI_READS.get(subcommand)
     if required is None:
         return True
-    return not flags_present(cli_args[1:] if len(subcommand) == 2 else cli_args[1:], required)
+    if not flags_present(cli_args[1:], required):
+        return True
+    if subcommand == ("logs",):
+        limits = []
+        for index, value in enumerate(cli_args[1:], start=1):
+            if value in {"--lines", "-n", "--tail"}:
+                limits.append(cli_args[index + 1] if index + 1 < len(cli_args) else "")
+            elif value.startswith(("--lines=", "--tail=", "-n=")):
+                limits.append(value.split("=", 1)[1])
+            elif value.startswith("-n") and len(value) > 2:
+                limits.append(value[2:])
+        return not (len(limits) == 1 and re.fullmatch(r"[0-9]{1,3}", limits[0]) and 1 <= int(limits[0]) <= 200)
+    return False
 
 
 def mcp_denied(name: str, data: object) -> bool:
-    prefix = "mcp__railway__"
-    lowered = name.lower()
-    if not lowered.startswith(prefix):
+    parts = name.lower().split("__", 2)
+    if len(parts) < 2 or parts[0] != "mcp" or "railway" not in parts[1]:
         return False
-    operation = lowered[len(prefix):]
+    if len(parts) != 3:
+        return True
+    operation = parts[2].replace("-", "_")
     required = MCP_READ_SCOPE.get(operation)
     if required is None:
         return True

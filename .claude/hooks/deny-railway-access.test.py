@@ -21,7 +21,21 @@ def run(name: str, command: str = "", args: dict | None = None) -> str | None:
 project = "9a4b1827-17c7-41ef-8ba4-035dfde8a480"
 environment = "0062c425-121a-4054-a331-14b1bace8963"
 service = "67175fce-4431-4ff0-baf7-6a5ec4a7131d"
+scope = f"--project {project} --environment {environment} --service {service}"
+script = ".claude/skills/use-railway/scripts/railway-api.sh"
 blocked = [
+    ("Bash", f"source {script} 'mutation {{ example }}'"),
+    ("Bash", f". {script}"),
+    ("Bash", f"railway logs {scope}"),
+    ("Bash", f"railway logs {scope} --since 1h"),
+    ("Bash", f"railway logs {scope} --lines 201"),
+    ("Bash", f"railway logs {scope} --lines 0"),
+    ("Bash", f"railway logs {scope} --lines 50 --tail 999"),
+    ("Bash", f"xargs railway status {scope} --json"),
+    ("mcp__railway-mcp-server__deploy", "", {}),
+    ("mcp__plugin_railway_railway__deploy", "", {}),
+    ("mcp__plugin_railway_hosted__unknown-tool", "", {}),
+    ("mcp__railway__list-services", "", {"projectId": project}),
     ("Bash", "railway up"),
     ("Bash", "timeout 30 railway status --json"),
     ("Bash", "timeout 30 railway up"),
@@ -61,6 +75,11 @@ blocked = [
     ("mcp__Railway__unknown_future_tool", "", {}),
 ]
 allowed = [
+    ("Bash", f"railway logs {scope} -n 200"),
+    ("Bash", f"railway logs {scope} --lines=50"),
+    ("mcp__railway__list-services", "", {"projectId": project, "environmentId": environment}),
+    ("mcp__plugin_railway_hosted__describe-service", "", {"projectId": project, "environmentId": environment, "serviceId": service}),
+    ("mcp__railway-mcp-server__railql-query", "", {"projectId": project, "environmentId": environment}),
     ("Bash", 'git commit -m "enforce Railway guard"'),
     ("Bash", "grep -rn railway docs"),
     ("Bash", 'rg -n "railway status" .claude'),
@@ -76,7 +95,6 @@ allowed = [
     ("Bash", "railway --version"),
     ("Bash", "railway status --project 9a4b1827-17c7-41ef-8ba4-035dfde8a480 --environment 0062c425-121a-4054-a331-14b1bace8963 --service 67175fce-4431-4ff0-baf7-6a5ec4a7131d --json"),
     ("Bash", "timeout 30 railway status --project 9a4b1827-17c7-41ef-8ba4-035dfde8a480 --environment 0062c425-121a-4054-a331-14b1bace8963 --service 67175fce-4431-4ff0-baf7-6a5ec4a7131d --json"),
-    ("Bash", "xargs railway status --project 9a4b1827-17c7-41ef-8ba4-035dfde8a480 --environment 0062c425-121a-4054-a331-14b1bace8963 --service 67175fce-4431-4ff0-baf7-6a5ec4a7131d --json"),
     ("Bash", "railway logs --project 9a4b1827-17c7-41ef-8ba4-035dfde8a480 --environment 0062c425-121a-4054-a331-14b1bace8963 --service 67175fce-4431-4ff0-baf7-6a5ec4a7131d --lines 50 --json"),
     ("Bash", "railway environment list --project 9a4b1827-17c7-41ef-8ba4-035dfde8a480 --json"),
     ("Bash", "railway bucket list --project 9a4b1827-17c7-41ef-8ba4-035dfde8a480 --environment 0062c425-121a-4054-a331-14b1bace8963 --json"),
