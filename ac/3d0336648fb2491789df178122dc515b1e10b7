@@ -1,0 +1,31 @@
+services/ipix-consent/browser.ts
+  s_e5939c5a747104::t_2397ebfdf49a13 149-172
+  s_e5939c5a747104::t_c280b4c0cad5f9 19-20
+  s_e5939c5a747104::t_76fe6b18ab044c 56-101
+  s_e5939c5a747104::t_7618021e501610 123-125
+  s_e5939c5a747104::t_4ca4e9942886c2 137
+services/ipix-consent/client.ts
+  s_e5939c5a747104::t_b03bc469061e10 79
+  s_e5939c5a747104::t_be76b2dc68e395 60-75
+  s_e5939c5a747104::t_d83754e3daaacc 152-159,161-174,176,178-182
+docs/ipix/openbot-supabase-sign-in.md
+  s_e5939c5a747104::t_798ac26c31b51d 126-130
+tests/ipix-consent.test.ts
+  s_e5939c5a747104::t_ef46fdc5f3f713 611-649
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac3d0336648fb2491789df178122dc515b1e10b7",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
