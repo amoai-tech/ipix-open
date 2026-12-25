@@ -83,7 +83,7 @@ The diagram is the target flow, not evidence that the journey currently works.
 **Proposed direct endpoint contract (not implemented):**
 
 - `POST /oauth/shoot-plans` on the existing `services/ipix-consent/server.ts` identity bridge: the human clicks **Submit for review** in the native card. The card calls this endpoint directly with a first-party Supabase user JWT. The consent service verifies the JWT/session and forwards the untrusted plan to the private Mastra endpoint `POST /ipix/shoot-plans`.
-- `POST /oauth/shoot-plans/:approvalId/revisions`: the human clicks **Replace revision** in the native card. This is a direct request, not a model tool call. The bridge verifies the first-party JWT and forwards the untrusted edited plan to `POST /ipix/shoot-plans/:approvalId/revisions` on the private Mastra service.
+- `POST /oauth/shoot-plans/:approvalId/revisions`: the human clicks **Replace revision** in the native card. This is a direct request, not a model tool call. The bridge verifies the first-party JWT and forwards the untrusted edited plan to `POST /ipix/shoot-plans/:approvalId/revisions` on the private Mastra service. Mastra calls the proposed `public.replace_shoot_plan_proposal(...)` RPC, which derives the actor, verifies the same `staged_by` actor and current pending revision/hash, reuses the stored run ID and calls the internal stage function.
 - `POST /oauth/shoot-plans/:approvalId/decision`: the human clicks **Approve** or **Reject**. This direct request is verified with the first-party JWT and forwarded to the Mastra server, which calls the existing decision/save RPCs. It is not exposed as a model tool.
 - The Mastra endpoints validate the full plan with the installed `ShootPlanSchema`, completion checks, budget rules and provenance before any proposal write. They call a narrowly scoped Supabase proposal RPC using the same first-party user JWT; no service-role key is used. The endpoints return only `approvalId`, `revision` and `planHash` to the UI.
 - The card then calls authenticated `get_shoot_plan_approval(approvalId)` and renders only the stored plan, revision, hash and current status. It ignores model/tool arguments for plan contents.
@@ -91,7 +91,7 @@ The diagram is the target flow, not evidence that the journey currently works.
 
 **Database boundary to validate with the database owner:**
 
-1. Add a narrowly scoped `public.submit_shoot_plan_proposal(...)` wrapper backed by a private `SECURITY DEFINER` implementation. The existing `stage_shoot_plan_revision` remains service-role-only and is called only inside the wrapper.
+1. Add a narrowly scoped `public.submit_shoot_plan_proposal(...)` wrapper for a new proposal and `public.replace_shoot_plan_proposal(...)` for a same-actor edit, both backed by private `SECURITY DEFINER` implementations. The existing `stage_shoot_plan_revision` remains service-role-only and is called only inside these wrappers.
 2. The trusted Mastra endpoint validates the complete initial plan and every edited plan with the installed `ShootPlanSchema`, completion checks and budget validator. The database independently checks JSON object/size, actor, brand membership, revision/run binding, plan hash, rate limits and hard budget invariants. Ignore client/model provenance markers; set provenance only from server-verified operator inputs and explicit confirmation.
 3. The wrapper derives actor from `auth.uid()`, verifies a current first-party session and owner/editor membership, and never accepts actor ID or workflow/run ID from model/browser.
 4. A new shoot request gets a server-generated workflow/run UUID. Identical retries use an idempotency key bound to actor, brand and payload hash; same key + same payload returns the same approval ID, while a changed payload conflicts.
@@ -176,6 +176,7 @@ Do not assume a candidate file or hook exists on current main until confirmed. R
 | Non-ok budget with total over ceiling | Refused |
 | Model-origin expenses without positive operator confirmation | Refused |
 | AI restages or reuses a pending run ID | Denied; current proposal remains unchanged |
+| Model tool call contains an edited plan | No direct endpoint call, no staging, no revision change and no database write |
 | Same first-party actor edits the same request | Reuse stored run ID; new revision becomes current; old revision is non-current and cannot be approved/saved |
 | Different actor or AI tries to replace a pending revision | Denied |
 | Independent new shoot request | New server-generated run ID and separate approval request |
