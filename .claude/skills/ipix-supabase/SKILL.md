@@ -9,6 +9,20 @@ description: "Use for migrating or reviewing Supabase Auth, RLS, brand tenancy, 
 
 Follow [architecture and QA STOP conditions](../README-ipix.md#architecture-status-and-ownership): `ipix-open` is target app; legacy `ipixai` code is migration input only. OpenBot's Postgres/Intelligence remains separate from Supabase business tables. Do not assume the identity bridge exists until inspected and tested.
 
+## Official skills and iPix overrides
+
+Read [Supabase](../supabase/SKILL.md) for Auth, SDK, CLI, MCP and API security; read [Postgres best practices](../supabase-postgres-best-practices/SKILL.md) for SQL, RLS, indexing, pooling and transactions. Both are copied unchanged from [official upstream](https://github.com/supabase/agent-skills/tree/c9be0e931b7930f7d02126d04774d904c381e7d7/skills); [MIT license](UPSTREAM-LICENSE). Load only relevant references.
+
+Project rules override generic examples: read [engineering rules](../../../docs/ipix/engineering-rules.md), [API/migration rules](../../../docs/api-and-migrations.md) and [Supabase repository guide](../../../supabase/README.md). Use tracked declarative schemas and the reviewed migration workflow, not upstream direct SQL schema edits, db pull or reset. Inspect pinned CLI help and use the existing isolated smoke runner. No hosted mutation, credential disclosure, or feedback submission without authorization. Read-only hosted inspection is not staging acceptance.
+
+| Task | Use |
+| --- | --- |
+| Sign-in and brand profile | Supabase Auth/SDK; validate per-person identity, current membership and app-token write restrictions; keep OpenBot platform DB separate. |
+| RLS and RPC | Postgres security privileges, RLS basics and performance; explicit grants, private definer functions only when justified, empty search path and current actor checks. |
+| Approved shoot save | Constraints, short transactions, advisory locks and upsert guidance; exact revision, actor-bound retry and one durable record. |
+| Slow campaign queries | Measure query plans in isolated QA; indexes and pagination only for demonstrated needs. |
+| Migration release | Local replay, ledger, generated types, backup/recovery, exact dry run and separate production approval. |
+
 ## Authorization and data workflow
 
 1. Identify data owner and true caller. OpenBot browser reads/writes through the generated OpenAPI client, existing `client` and TanStack Query factories per `openbot-data-access`; no direct browser service-role or ad hoc Supabase bypass.
