@@ -1,0 +1,16 @@
+services/ipix-planner/src/mastra/qa-guards.test.ts
+  h_d6ab5cbf015cfa 172-188
+services/ipix-planner/src/mastra/qa-guards.ts
+  h_d6ab5cbf015cfa 52-60,74-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b051021ec7552460e699ba1622ecfe6f267c5355",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
