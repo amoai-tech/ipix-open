@@ -16,7 +16,8 @@ declare global {
 }
 
 const SESSION_KEY = "ipix-consent-session";
-const VERIFIER_KEY = "ipix-consent-pkce";
+// The verifier and the consent request it was started for.
+const PENDING_KEY = "ipix-consent-pkce";
 const BAD_DESTINATION = "Invalid consent destination.";
 function pageConfig(): PageConfig {
   const value = window.__IPIX_CONSENT__;
@@ -68,6 +69,12 @@ function consentTarget(): string | null {
     : null;
 }
 
+function takePending(): { verifier: string; target: string } | null {
+  const stored = window.sessionStorage.getItem(PENDING_KEY);
+  window.sessionStorage.removeItem(PENDING_KEY);
+  return stored ? JSON.parse(stored) : null;
+}
+
 function finishSignIn(accessToken: string, target: string) {
   window.sessionStorage.setItem(SESSION_KEY, accessToken);
   window.location.assign(target);
@@ -84,8 +91,6 @@ async function finishGoogle(
     query.has("error") ||
     new URLSearchParams(window.location.hash.slice(1)).has("error");
   if (!code && !failed) return;
-  const verifier = window.sessionStorage.getItem(VERIFIER_KEY);
-  window.sessionStorage.removeItem(VERIFIER_KEY);
   // Keep the code and the error out of history; a reload must not replay them.
   const next = query.get("next");
   window.history.replaceState(
@@ -100,9 +105,13 @@ async function finishGoogle(
   }
   setBusy(true);
   try {
-    if (!code || !verifier) throw new Error("No Google sign-in to finish");
+    const pending = takePending();
+    // Supabase ties a request to the first account that opens it, so only the
+    // request this sign-in started for may be opened.
+    if (!code || pending?.target !== target)
+      throw new Error("No Google sign-in to finish");
     finishSignIn(
-      (await client.exchangeCode(code, verifier)).accessToken,
+      (await client.exchangeCode(code, pending.verifier)).accessToken,
       target,
     );
   } catch {
@@ -130,6 +139,15 @@ function renderLogin() {
   const form = element("form");
   form.append(email.wrapper, password.wrapper, error, submit);
 
+  const google = element("button", "Continue with Google");
+  google.type = "button";
+  // One way of signing in at a time.
+  const setBusy = (busy: boolean) => {
+    submit.disabled = busy;
+    google.disabled = busy;
+    submit.textContent = busy ? "Signing in…" : "Sign in";
+  };
+
   async function submitLogin(event: SubmitEvent) {
     event.preventDefault();
     const target = consentTarget();
@@ -139,8 +157,7 @@ function renderLogin() {
     }
 
     error.textContent = "";
-    submit.disabled = true;
-    submit.textContent = "Signing in…";
+    setBusy(true);
     try {
       const result = await client.signInWithPassword(
         email.input.value,
@@ -149,8 +166,7 @@ function renderLogin() {
       finishSignIn(result.accessToken, target);
     } catch {
       error.textContent = "Sign-in failed. Check your email and password.";
-      submit.disabled = false;
-      submit.textContent = "Sign in";
+      setBusy(false);
     }
   }
 
@@ -158,8 +174,6 @@ function renderLogin() {
     void submitLogin(event);
   });
 
-  const google = element("button", "Continue with Google");
-  google.type = "button";
   google.addEventListener("click", async () => {
     const target = consentTarget();
     if (!target) {
@@ -167,25 +181,28 @@ function renderLogin() {
       return;
     }
     error.textContent = "";
-    google.disabled = true;
+    setBusy(true);
     try {
       const back = new URL("/oauth/login", window.location.origin);
       back.searchParams.set("next", target);
       const { url, verifier } = await client.startGoogleSignIn(back.href);
-      window.sessionStorage.setItem(VERIFIER_KEY, verifier);
+      window.sessionStorage.setItem(
+        PENDING_KEY,
+        JSON.stringify({ verifier, target }),
+      );
       window.location.assign(url);
     } catch {
       error.textContent = "Google sign-in failed. Try again.";
-      google.disabled = false;
+      setBusy(false);
     }
+  });
+  // The Back button can restore this page as it was left, still busy.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) setBusy(false);
   });
 
   root.append(form, google);
-  void finishGoogle(error, (busy) => {
-    submit.disabled = busy;
-    google.disabled = busy;
-    submit.textContent = busy ? "Signing in…" : "Sign in";
-  });
+  void finishGoogle(error, setBusy);
 }
 
 function renderConsentPage() {
