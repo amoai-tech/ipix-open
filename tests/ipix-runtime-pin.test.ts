@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import {
   chmodSync,
   cpSync,
@@ -10,6 +10,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+
+// Each test starts processes or reads trees: room for a loaded runner.
+setDefaultTimeout(15_000);
 
 const root = resolve(import.meta.dir, "..");
 function copyFixture(cwd: string) {
@@ -26,6 +29,8 @@ function copyFixture(cwd: string) {
     "config/openbot-release",
     "docs/cosign.pub",
     "scripts/verify-ipix-release-pin.sh",
+    "scripts/gh.sh",
+    "scripts/retry.sh",
     "scripts/generate-app-config.ts",
     "shared/harnesses.json",
     "shared/harnesses.ts",

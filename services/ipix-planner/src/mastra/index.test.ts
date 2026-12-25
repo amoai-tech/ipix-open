@@ -10,6 +10,8 @@ import {
   plannerId,
 } from "./index";
 
+import { verifyDraftResult } from "./qa-results";
+
 const headers = { authorization: "Bearer fixture-key" };
 const stream = `/api/agents/${plannerId}/stream`;
 
@@ -159,14 +161,21 @@ test("native discovery is protected and service credentials alone cannot run or 
 test("isolated native AG-UI stream carries guidance once per model call and returns a draft", async () => {
   const old = process.env.BOT_KEY;
   const prompts: string[] = [];
+  const schemas: unknown[] = [];
+  let reads = 0;
+  let outage = false;
   const started = Promise.withResolvers<boolean>();
   const stopped = Promise.withResolvers<boolean>();
   const gateway = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
-      prompts.push(JSON.stringify((await req.json()).messages));
-      if (prompts.length === 3) {
+      const request = await req.json();
+      prompts.push(JSON.stringify(request.messages));
+      schemas.push(request.tools);
+      if (outage || prompts.length === 5)
+        return new Response("fixture unavailable", { status: 502 });
+      if (prompts.length === 7) {
         started.resolve(true);
         req.signal.addEventListener(
           "abort",
@@ -175,23 +184,67 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
           },
           { once: true },
         );
-        await Promise.race([stopped.promise, Bun.sleep(2500)]);
+        // Held until the client disconnects; the test's own limit bounds it.
+        await stopped.promise;
       }
-      const first = prompts.length === 1;
+      const first = prompts.length <= 2 || prompts.length === 4;
       const delta = first
         ? {
             role: "assistant",
             tool_calls: [
               {
                 index: 0,
-                id: "call_1",
+                id: `call_${prompts.length}`,
                 type: "function",
                 function: {
                   name: "composeShootPlan",
-                  arguments: JSON.stringify({
-                    channels: ["shopify"],
-                    shootName: "Maaji",
-                  }),
+                  arguments: JSON.stringify(
+                    prompts.length === 1
+                      ? {
+                          channels: ["shopify"],
+                          styleKeywords: [""],
+                          productNames: [""],
+                          productRefs: [{}],
+                          crewCount: 0,
+                          shootDays: 0,
+                          currency: "",
+                          rates: { crewDayRate: -1 },
+                          budgetCeiling: -1,
+                          scheduleStartDate: "",
+                          scheduleEndDate: "",
+                          risks: [""],
+                        }
+                      : {
+                          channels: ["shopify"],
+                          shootName: "Maaji",
+                          brief: null,
+                          productRefs: null,
+                          risks: null,
+                          shootType: "ecommerce_pdp",
+                          objective: "Launch a fashion collection",
+                          crewCount: 3,
+                          studioType: "rental",
+                          shootDays: 1,
+                          currency: "EUR",
+                          mediaType: "photo",
+                          location: "Studio A",
+                          lighting: "Softboxes",
+                          setBackground: "White",
+                          talent: "One model",
+                          crew: "Photographer and stylist",
+                          studio: "Rental studio",
+                          equipment: "Camera kit",
+                          scheduleStartDate: "2027-01-10",
+                          scheduleEndDate: "2027-01-10",
+                          rates: {
+                            crewDayRate: 100,
+                            studioDayRate: 200,
+                            equipmentDayRate: 10,
+                            postPerAsset: 5,
+                          },
+                          budgetCeiling: 1000,
+                        },
+                  ),
                 },
               },
             ],
@@ -237,8 +290,19 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
               },
             ],
         readers: {
-          loadChannelSpecs: () => Promise.resolve(new Map()),
-          loadTrustedShotReferences: () => Promise.resolve([]),
+          loadChannelSpecs: () => {
+            reads++;
+            return Promise.resolve(new Map());
+          },
+          loadTrustedShotReferences: () =>
+            Promise.resolve([
+              {
+                id: "00000000-0000-4000-8000-000000000001",
+                angle: "Front",
+                description: "Full outfit",
+                channelFit: ["shopify_pdp"],
+              },
+            ]),
         },
       };
     }, gateway.url);
@@ -389,14 +453,97 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
       },
     );
 
-    expect(prompts).toHaveLength(2);
+    expect(prompts).toHaveLength(3);
+    expect(schemas[0]).toEqual([
+      expect.objectContaining({
+        type: "function",
+        function: expect.objectContaining({
+          name: "composeShootPlan",
+          parameters: expect.objectContaining({
+            required: expect.arrayContaining([
+              "channels",
+              "shootName",
+              "crewCount",
+            ]),
+            "x-optional": expect.arrayContaining(["shootName", "crewCount"]),
+          }),
+        }),
+      }),
+    ]);
+    expect(reads).toBe(1);
     for (const prompt of prompts) {
       for (const probe of ["ROLE_PROBE", "TOOLS_PROBE"])
         expect(prompt.split(probe)).toHaveLength(2);
     }
     expect(events.join(" ")).toContain("TOOL_CALL_RESULT");
-    expect(events.join(" ")).toContain("needs_input");
+    const draft = verifyDraftResult(
+      events.map((e) => JSON.parse(e)),
+      prompts.map((p) => JSON.parse(p)),
+    );
+    expect(draft.status).toBe("needs_input");
+    expect(draft.budgetResult.total).toBeUndefined();
+    expect(draft.budgetResult.missingInputs).toContain(
+      "Provide all rates in EUR (USD defaults cannot be used for non-USD currencies)",
+    );
     expect(events.join(" ")).toContain("RUN_FINISHED");
+    const failureAfterTool: string[] = [];
+    const failureAfterToolEvents: {
+      type: string;
+      toolCallId?: string;
+      content?: unknown;
+    }[] = [];
+    let failedAfterTool = false;
+    try {
+      await agent.runAgent(
+        {},
+        {
+          onEvent: ({ event }) => {
+            failureAfterTool.push(event.type);
+            failureAfterToolEvents.push(event);
+          },
+        },
+      );
+    } catch {
+      failedAfterTool = true;
+    }
+    expect(failedAfterTool || failureAfterTool.includes("RUN_ERROR")).toBe(
+      true,
+    );
+    expect(prompts).toHaveLength(5);
+    expect(reads).toBe(2);
+    expect(failureAfterTool).toContain("TOOL_CALL_RESULT");
+    expect(failureAfterTool).not.toContain("RUN_FINISHED");
+    const recoveredEvents: string[] = [];
+    await agent.runAgent(
+      {},
+      {
+        onEvent: ({ event }) => {
+          recoveredEvents.push(event.type);
+        },
+      },
+    );
+    expect(prompts).toHaveLength(6);
+    expect(reads).toBe(2);
+    // Recovery must carry the failed run's tool result into both later requests exactly once, unchanged.
+    const emitted = failureAfterToolEvents.find(
+      (e) => e.type === "TOOL_CALL_RESULT",
+    );
+    const asValue = (v: unknown) => (typeof v === "string" ? JSON.parse(v) : v);
+    for (const request of [prompts[4], prompts[5]]) {
+      const carried = (
+        JSON.parse(request) as {
+          role: string;
+          tool_call_id?: string;
+          content?: unknown;
+        }[]
+      ).filter(
+        (m) => m.role === "tool" && m.tool_call_id === emitted?.toolCallId,
+      );
+      expect(carried).toHaveLength(1);
+      expect(asValue(carried[0].content)).toEqual(asValue(emitted?.content));
+    }
+    expect(recoveredEvents).toContain("RUN_FINISHED");
+    expect(recoveredEvents).not.toContain("RUN_ERROR");
     // Require an actual gateway disconnect, not just a client-side final event.
     const second = agent.runAgent({}).catch((error: unknown) => {
       if (!(error instanceof Error && error.name === "AbortError")) throw error;
@@ -404,13 +551,30 @@ test("isolated native AG-UI stream carries guidance once per model call and retu
     await started.promise;
     agent.abortRun();
     await second;
-    expect(
-      await Promise.race([
-        stopped.promise.then(() => true),
-        Bun.sleep(1500).then(() => false),
-      ]),
-    ).toBe(true);
-    expect(prompts).toHaveLength(3);
+    // The gateway saw the disconnect; the test's own limit bounds the wait (tests/real-clock-bounds.test.ts).
+    expect(await stopped.promise).toBe(true);
+    expect(prompts).toHaveLength(7);
+    outage = true;
+    const before = prompts.length;
+    const beforeReads = reads;
+    const failureEvents: string[] = [];
+    let rejected = false;
+    try {
+      await agent.runAgent(
+        {},
+        {
+          onEvent: ({ event }) => {
+            failureEvents.push(event.type);
+          },
+        },
+      );
+    } catch {
+      rejected = true;
+    }
+    expect(rejected || failureEvents.includes("RUN_ERROR")).toBe(true);
+    expect(prompts.length - before).toBe(1);
+    expect(reads).toBe(beforeReads);
+    expect(failureEvents).not.toContain("TOOL_CALL_RESULT");
   } finally {
     server?.stop(true);
     gateway.stop(true);
@@ -542,15 +706,9 @@ test("Stop during reader execution aborts the reader and prevents later referenc
         });
     });
     agent.abortRun();
-    expect(
-      await Promise.race([
-        running.then(() => "settled" as const),
-        Bun.sleep(3000).then(() => "timeout" as const),
-      ]),
-    ).toBe("settled");
-    expect(
-      await Promise.race([abortObserved, Bun.sleep(2000).then(() => false)]),
-    ).toBe(true);
+    // Both settle on the abort; the test's own limit bounds the waits (tests/real-clock-bounds.test.ts).
+    await running;
+    expect(await abortObserved).toBe(true);
     expect(referenceReads).toBe(0);
   } finally {
     server?.stop(true);

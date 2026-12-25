@@ -14,7 +14,11 @@ migration_checksums="$(cat <<'CHECKSUMS'
 ebead4a6b0711850495a99de530a58c8197fa8b3ca8de87a724d764abaa53353  20261207135600_core_schema_quality.sql
 040ae4bd6b4c5635d41be839d94b0cf9a67ce1baa9e48069d1cb2ec29f99bb46  20261207165000_seed_shot_type_references.sql
 70aa71ff7de55ff761178de6b38b5ccd51ddddcda945fb014534c60b1fed6ebb  20261207180045_core_reference_media.sql
-e02198ce5ea912e2abd8f323b5816ea654509ff0c4f19d5c3fa8715e895ff9a7  20261208012527_core_brand_intelligence.sql
+bf499e9ca97ebd557d35e2b3b37ee15f842697ef3c16842bf989dbe0529aa6d8  20261224170000_revoke_rls_auto_enable_execute.sql
+93103013a9d5d94918f5bd56662a50179f5f3c188007c2d98c8ab35564257a13  20261224180000_bind_shoot_replay_to_saver.sql
+a26ec52a1cdc1ee88018cf77656fd7e2e88ba04869efdd2b87d0996469b303f4  20261224224545_block_app_token_writes.sql
+cfc20dc509eb5b9778245eb14e525bbf15b8abdee1ae2bca72794574c60dac1b  20261225012314_mcp_audience_hook.sql
+8a8d14d8e757162030906d1caa0e61b5f418c545c6c6854af8e3222b1bcff0f6  20261225042000_core_brand_intelligence.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -42,7 +46,8 @@ cli() { env -i PATH="$PATH" HOME="$scratch/home" DOCKER_HOST=unix:///var/run/doc
 network_id=""
 cleanup_allowed=false
 cleanup() {
-  local code=$?
+  # The exit status is handed in by the trap (errexit-safe: never read as `$?` here).
+  local code=$1
   trap - EXIT
   if [[ "$cleanup_allowed" == true ]]; then
     # Only this unique, preflight-empty disposable project.
@@ -73,7 +78,7 @@ cleanup() {
   fi
   exit "$code"
 }
-trap cleanup EXIT
+trap 'cleanup $?' EXIT
 [[ "$(cli --version 2>/dev/null)" == 3.2.0 ]] || { echo "Supabase CLI 3.2.0 required." >&2; exit 1; }
 [[ -S /var/run/docker.sock ]] || { echo "Local Docker socket required." >&2; exit 1; }
 existing="$(docker_local ps -a --filter "label=com.supabase.cli.project=$project" --format '{{.Names}}')"
@@ -160,7 +165,7 @@ local_psql() {
 }
 # Enforce the approved exact inventory, including schema names; never ignore extras.
 expected_tables="$(printf '%s\n' \
-  public.brands public.org_members public.organizations public.profiles public.brand_intake_drafts public.brand_profile_approvals public.brand_scores \
+  ipix_private.mcp_oauth_clients public.brands public.org_members public.organizations public.profiles public.brand_intake_drafts public.brand_profile_approvals public.brand_scores \
   shoot.shoot_deliverables shoot.shoot_plan_approvals shoot.shoots \
   shoot.shot_deliverable_links shoot.shot_list shoot.shot_type_references shoot.shot_type_reference_media | LC_ALL=C sort)"
 tables="$(local_psql "select n.nspname || '.' || c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','ipix_private','planner','talent');" | LC_ALL=C sort)"
@@ -213,6 +218,12 @@ echo "PASS: 49 reference rows, repeat stable, both independent negative cases ro
   cat "$root/supabase/tests/reference_media_acl_assert.sql"
 } | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f -
 echo "PASS: migration removes permissive default table and function grants."
+{
+  cat "$root/supabase/tests/rls_auto_enable_setup.sql"
+  cat "$root/supabase/migrations/20261224170000_revoke_rls_auto_enable_execute.sql"
+  cat "$root/supabase/tests/rls_auto_enable_assert.sql"
+} | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f -
+echo "PASS: rls_auto_enable is not executable by API roles and still enables RLS."
 python3 -I "$root/supabase/tests/reference_media_import_test.py"
 # Use the same offline import renderer with synthetic metadata in CI.
 [[ "$(local_psql 'select count(*) from shoot.shot_type_reference_media;')" == 0 ]]
@@ -237,6 +248,8 @@ python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" setup 
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity_membership_fixture.sql"
 python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" verify "$scratch/identity-session.json"
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity_claim_email.sql"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/app_token.sql"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/mcp_oauth.sql"
 docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity.sql"
 python3 -I "$root/supabase/tests/brand_intelligence_fixture.py" | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
 local_psql "select jsonb_object_agg(workflow_run_id,jsonb_build_object('brand_id',brand_id,'revision',revision,'hash',draft_hash)) from public.brand_intake_drafts where workflow_run_id like 'brand-qa-%';" >"$scratch/brand-fixtures.json"
@@ -258,4 +271,4 @@ cli db lint --schema public,ipix_private,shoot --level warning --fail-on warning
 cli db advisors --type security --level warn --fail-on error
 cli gen types --schema public 2>"$scratch/types.log" | python3 -I "$root/supabase/tests/normalize_types.py" >"$scratch/database.types.ts"
 cmp "$scratch/database.types.ts" "$root/supabase/database.types.ts"
-echo "PASS: four local services, loopback only, fourteen business tables, exact migration ledger, strict declarative parity, lint and generated types."
+echo "PASS: four local services, loopback only, the exact business tables, exact migration ledger, strict declarative parity, lint and generated types."

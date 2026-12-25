@@ -81,7 +81,7 @@ Do not invent a value or evidence to make an incomplete draft pass. Do not weake
 ## Migration ordering
 
 1. `20261207180045_core_reference_media.sql` (pending media/reference release).
-2. `20261208012527_core_brand_intelligence.sql` (this PR).
+2. `20261225042000_core_brand_intelligence.sql` (this PR).
 
 The timestamps already order them; the release coordinator must apply the media migration first. Do not combine the Brand Intelligence migration with the authentication cutover or an unrelated schema release.
 

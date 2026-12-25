@@ -133,6 +133,10 @@ begin
   if ipix_private.has_current_shoot_session() is not true then
     return jsonb_build_object('ok', false, 'code', 'UNAUTHENTICATED');
   end if;
+  -- Approving and saving are the person's own acts, never an app's token.
+  if (auth.jwt()->>'client_id') is not null then
+    return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
+  end if;
   if p_approval_id is null or p_revision is null then
     return jsonb_build_object('ok', false, 'code', 'INVALID_INPUT', 'detail', 'approval and revision are required');
   end if;
@@ -379,6 +383,7 @@ declare
   v_plan jsonb;
   v_recomputed_hash text;
   v_existing_id uuid;
+  v_existing_actor uuid;
   v_shoot_id uuid;
   v_item jsonb;
   v_name text;
@@ -399,6 +404,10 @@ declare
 begin
   if ipix_private.has_current_shoot_session() is not true then
     return jsonb_build_object('ok', false, 'code', 'UNAUTHENTICATED');
+  end if;
+  -- Approving and saving are the person's own acts, never an app's token.
+  if (auth.jwt()->>'client_id') is not null then
+    return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
   end if;
   if p_approval_id is null then
     return jsonb_build_object('ok', false, 'code', 'INVALID_INPUT');
@@ -431,10 +440,14 @@ begin
   if v_approval.status is distinct from 'approved' then
     return jsonb_build_object('ok', false, 'code', 'NOT_APPROVED');
   end if;
-  select s.id into v_existing_id
+  select s.id, s.created_by into v_existing_id, v_existing_actor
     from shoot.shoots s
    where s.approval_id = v_approval.id;
   if found then
+    -- A retry belongs to whoever saved; an unknown saver fails closed.
+    if v_existing_actor is distinct from v_actor then
+      return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
+    end if;
     return jsonb_build_object('ok', true, 'shootId', v_existing_id, 'replayed', true);
   end if;
 

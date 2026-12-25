@@ -1,0 +1,25 @@
+---
+# One-time upstream OpenBot v1.3.1 import: keep inherited demo-agent noise out of the gate.
+# iPix code, agent-mastra, active workflows, auth and security files stay fully analysed.
+engines:
+  markdownlint:
+    exclude_paths:
+      # Verbatim upstream release notes use repeated version-scoped headings.
+      - ".claude/skills/supabase/CHANGELOG.md"
+      - ".claude/skills/supabase-postgres-best-practices/CHANGELOG.md"
+  bandit:
+    exclude_paths:
+      - "agent-adk/tests/**"
+      - "agent-agno/tests/**"
+  trivy:
+    exclude_paths:
+      - "agent-adk/requirements.txt"
+      - "agent-agno/requirements.txt"
+  lizard:
+    exclude_paths:
+      - "agent-adk/**"
+      - "agent-agno/**"
+      - "agent-ag2/**"
+      - "agent-antigravity/**"
+exclude_paths:
+  - "AGENTS.md"

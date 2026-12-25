@@ -1,0 +1,33 @@
+# iPix Railway deployment
+
+Use the existing pilot service and current `config/openbot-runtime.json` release pin. The signed vendor image and native `/init` entrypoint remain authoritative. Do not restore old release pins or enable production automatic deployment.
+
+## Security and verification
+
+The native supervisor initializes services with elevated privileges, then launches the API as `apiuser`, engine as `engineuser`, browser as `pwuser` and embedded PostgreSQL as `postgres`. Do not override the container user without upstream compatibility proof. Tenant configuration is read-only to the API, not to root.
+
+Run `bash scripts/check-ipix-railway-image.sh`. The existing release provenance CI job verifies the signed image, builds the derivative and checks API privilege dropping and configuration permissions. This is image-level evidence, not live process or authentication certification.
+
+References: https://github.com/just-containers/s6-overlay#dropping-privileges and https://docs.railway.com/builds/dockerfiles.
+
+## Deployment gate
+
+Verify merged-commit CI, backup recovery and staging first. Run `bash scripts/check-ipix-railway-image.sh` from a clean checkout of the exact merged SHA and record its successful result before deployment; PR-only provenance CI does not certify the merged revision. Require separate production deployment approval. Preserve the existing volume and runtime credentials. Verify health, release identity, actual service process users, Google sign-in, conversation persistence and tenant isolation. Never restore over production without separate approval.
+
+### Staging and artifact evidence
+
+Obtain explicit approval before using the existing `ipix-open-staging` service in the staging environment of the iPix Railway project; stop if approval is absent. Verify its separate volume is mounted at `/var/lib/postgresql`, and verify synthetic accounts and non-production credentials before starting it. Record the reviewed source SHA, vendor digest and release identity. For Git-sourced builds, require the Railway deployment SHA to match the reviewed source SHA; stop release approval if it differs or cannot be verified. For registry-image deployments, verify the recorded source SHA through the checked artifact provenance and the deployed registry digest instead; a Railway Git deployment SHA is not required for an image-sourced service. A source build is not proof of identical image digest. For artifact certification, publish the exact checked derivative to an approved registry without rebuilding it, record its registry manifest digest and source SHA, and deploy that immutable digest. Verify the deployed artifact digest against the checked registry digest (not the vendor base digest or local image ID). If Railway does not expose an artifact digest, record that limitation rather than claim equality; missing or mismatched digest evidence blocks artifact certification and production approval. Registry access and any service source change require separate approval. See https://docs.railway.com/services and https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images. Require staging health, sign-in, persistence and isolation before production approval, including readback of the same synthetic conversation after approved service replacement with the separate volume retained.
+
+### Recovery gate
+
+Use Railway native volume backups (https://docs.railway.com/volumes/backups). Record the backup timestamp and retain matching encryption and authentication keys securely in the existing secret store. Restore only to a separate service; remove inherited production integrations and verify isolation before starting a compatible database-only runtime. Check migration history, database integrity and aggregate counts. Reuse `scripts/ipix-native-recovery.sh` for synthetic migration rehearsal; it does not certify a production snapshot. Never restore in place without separate authorization. Record recovery evidence and the potential loss of writes after the backup.
+
+### Native Mastra Bot connection (IPI-1552)
+
+In staging, open Bots, choose New Bot, Bring your own agent, then Mastra. Use the private Mastra base address and keep the Bot private. The Key field sends an Authorization header; its format is `Bearer <approved connection credential>`. The existing managed header remains supported. Never paste a Railway variable reference as the actual Key or expose credentials in screenshots, logs or PRs.
+
+**Security release gate:** Configure a distinct `CONNECTED_BOT_TOKEN` in the private Mastra service and enter `Bearer <CONNECTED_BOT_TOKEN value>` in the encrypted Bot Key field. Never enter `MANAGED_AGENT_TOKEN` there: it remains the managed-header and model-route renewal credential. Missing credentials fail closed on their respective paths; identical configured tokens disable Bearer authentication. Neither credential authorizes customer data access; the Planner identity gate remains mandatory. Keep customer access disabled until IPI-1504 isolation tests pass. Do not enable trusted ingress as a workaround.
+
+Verify missing, malformed, invalid and conflicting headers are rejected, then verify native agent discovery and authenticated streaming using isolated staging data. Reference: https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md#mastra.
+
+Credential incident/rotation procedure (staging only): disable the connected Bot and stop new runs if exposure is suspected; review access and gateway renewal logs without printing secrets. Obtain separate rotation approval, generate a replacement in the approved secret store, update only the affected credential: for the connected token update Mastra and the encrypted Bot Key; for the managed token update Mastra and the OpenBot service reference together. Verify health, new-token acceptance, old-token rejection and gateway renewal before re-enabling the Bot. Revoke affected run passes where supported; otherwise keep access disabled until their verified expiry. Never reuse an exposed token for rollback. Record the incident and verification evidence without secret values. This procedure is documented only; no rotation is authorized or performed.

@@ -100,6 +100,10 @@ begin
   if not found then
     return jsonb_build_object('ok',false,'code','UNAUTHENTICATED');
   end if;
+  -- Approving and rejecting are the person's own acts, never an app's token.
+  if (auth.jwt()->>'client_id') is not null then
+    return jsonb_build_object('ok',false,'code','FORBIDDEN');
+  end if;
   if p_decision is null or p_decision not in ('approved','rejected')
     or coalesce(p_expected_draft_hash,'') !~ '^[0-9a-f]{64}$' then
     return jsonb_build_object('ok',false,'code','INVALID_INPUT');

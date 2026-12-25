@@ -624,6 +624,41 @@ test("canonical plan rejects complete status when required sections are not conf
   expect(blankConfirmed.success).toBe(false);
 });
 
+test("revising the ceiling from 5,000 to 3,500 keeps the estimate and flags the plan as over it", async () => {
+  const request = {
+    ...input,
+    channels: ["shopify" as const, "instagram_feed" as const],
+    shootName: "Maaji",
+    brief: "Six looks for Shopify and Instagram",
+  };
+  const at5000 = await composeShootPlan(
+    { ...request, budgetCeiling: 5000 },
+    fixtureReaders,
+    "model",
+  );
+  const at3500 = await composeShootPlan(
+    { ...request, budgetCeiling: 3500 },
+    fixtureReaders,
+    "model",
+  );
+  // The estimate is the same figure; only the ceiling and the verdict change.
+  expect(at5000.budgetResult.total).toBe(4590);
+  expect(at3500.budgetResult.total).toBe(4590);
+  expect(at3500.budgetCeiling).toBe(3500);
+  expect(at5000.missingInputs.join(" | ")).not.toContain("above ceiling");
+  expect(at3500.missingInputs).toContain(
+    "Revise estimate above ceiling of 3500 USD",
+  );
+  expect(at3500.status).toBe("needs_input");
+  // An over-ceiling plan cannot be marked complete by hand.
+  const forced = ShootPlanSchema.safeParse({
+    ...at3500,
+    status: "complete",
+    missingInputs: [],
+  });
+  expect(forced.success && forced.data.status === "complete").toBe(false);
+});
+
 test("a complete plan cannot exceed its budget ceiling and names the ceiling currency", async () => {
   const over = await composeShootPlan(
     {

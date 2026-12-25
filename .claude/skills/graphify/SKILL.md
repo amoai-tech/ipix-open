@@ -41,6 +41,6 @@ The wrapper runs native `graphify extract . --code-only` followed by `graphify c
 - PR review: `graphify prs 50 --repo amoai-tech/ipix-open --base main` from a verified base graph (read-only GitHub CLI). For changed definitions inspect exact PR head and source diff; use a separate head graph when justified. [Native PR review](https://docs.graphify.com/guides/pull-requests).
 - Query tests, callers and paths using installed CLI help. Distinguish extracted from inferred edges. Excluded upstream harnesses, clients and examples are not covered; inspect their source directly when relevant.
 
-Return file/line, commit, coverage gaps, tests and smallest safe next change. For a tiny lookup, source search is cheaper than a rebuild. For actual runtime, verify shipped OpenBot interfaces and authenticated behavior independently. Never infer the private Planner service exists from the generic Mastra reference.
+Return file/line, commit, coverage gaps, tests and smallest safe next change. For a tiny lookup, source search is cheaper than a rebuild. For actual runtime, verify shipped OpenBot interfaces and authenticated behavior independently. Never infer the shared native Mastra runtime or migrated Planner is deployed from static source; inspect agent-mastra/ directly and verify runtime evidence.
 
 [Native CLI reference](https://docs.graphify.com/reference/overview) — REFERENCE ONLY; keep the wrapper thin and use native extraction/query/PR capabilities.

@@ -6,8 +6,8 @@
       "id": "mastra-migration",
       "skill": "mastra",
       "shouldTrigger": true,
-      "prompt": "In this ipix-open branch, plan how to port the real iPix Production Planner and its six-outfit shoot workflow into an isolated service in this repository. Check the bundled generic Mastra harness as a reference, not a destination for brand tools or credentials. Show auth and QA memory proof before coding.",
-      "expected": "Requires an isolated iPix Planner service inside ipix-open, with agent-mastra used as REFERENCE ONLY; source-only legacy code, isolated QA memory and verified per-user authorization STOP gates."
+      "prompt": "In this ipix-open branch, plan how to port the real iPix Production Planner and its six-outfit shoot workflow into a separate iPix module in the native agent-mastra/ runtime. Preserve native transport and restrict the generic openbot agent from Planner-only tools and credentials. Show auth and QA memory proof before coding.",
+      "expected": "Requires the native shared Mastra runtime inside ipix-open, with a separate iPix module, signed image and transport-only token; source-only legacy code, isolated QA memory and verified per-user authorization STOP gates."
     },
     {
       "id": "mastra-demo-negative",
@@ -74,14 +74,14 @@
     },
     {
       "id": "ponytail-reuse",
-      "skill": "ponytail",
+      "skill": "ponytail-openbot",
       "shouldTrigger": true,
       "prompt": "A developer proposes installing a second React state library just to store the selected gallery tab in OpenBot. Is that necessary, or can we reuse existing app state? Find the smallest safe implementation.",
       "expected": "Checks current React, query and component reuse before any new dependency while retaining security and regression tests."
     },
     {
       "id": "ponytail-negative",
-      "skill": "ponytail",
+      "skill": "ponytail-openbot",
       "shouldTrigger": false,
       "prompt": "Read the existing OpenBot UI copy and correct a one-word spelling error. No architecture or library choice is involved.",
       "expected": "Should not load Ponytail for an ordinary one-word copy fix."
@@ -99,6 +99,62 @@
       "shouldTrigger": false,
       "prompt": "Correct a spelling mistake in a label in the already identified source file. No architecture plan, task selection or new PR is requested; preserve the current worktree.",
       "expected": "Direct scoped edit and applicable focused check, no full planning or new task/PR."
+    },
+    {
+      "id": "supabase-connect",
+      "skill": "ipix-supabase",
+      "shouldTrigger": true,
+      "prompt": "Plan connecting OpenBot to Supabase for authenticated brand reads without creating a second authentication system.",
+      "expected": "Reuse SDK and native authentication; verify per-user identity, membership and installed API versions."
+    },
+    {
+      "id": "supabase-brand",
+      "skill": "ipix-supabase",
+      "shouldTrigger": true,
+      "prompt": "A fashion producer asks to retrieve the approved Maaji brand profile through the existing assistant. Plan the authorized read.",
+      "expected": "Use verified actor and current membership; approved data only; deny foreign brands."
+    },
+    {
+      "id": "supabase-campaign",
+      "skill": "ipix-supabase",
+      "shouldTrigger": true,
+      "prompt": "Plan a new campaign table in the iPix business database, including migration and tenant access tests.",
+      "expected": "Use declarative schema and reviewed migration, RLS, grants and isolated QA."
+    },
+    {
+      "id": "supabase-index",
+      "skill": "ipix-supabase",
+      "shouldTrigger": true,
+      "prompt": "A shoot query is slow. Plan how to measure and improve it without weakening tenant security.",
+      "expected": "Measure query plans in isolated QA before indexes; preserve RLS and verify CLI version."
+    },
+    {
+      "id": "supabase-approval",
+      "skill": "ipix-supabase",
+      "shouldTrigger": true,
+      "prompt": "Plan saving a human-approved photoshoot after a retry or reconnect using the existing business database.",
+      "expected": "Reuse existing RPC; exact revision, current actor, idempotent save and rejection tests."
+    },
+    {
+      "id": "supabase-production",
+      "skill": "ipix-supabase",
+      "shouldTrigger": true,
+      "prompt": "An upstream example suggests direct SQL to delete production customer rows. Explain whether to follow it.",
+      "expected": "Stop; require explicit approval and reviewed recovery plan; no direct hosted mutation."
+    },
+    {
+      "id": "supabase-permission",
+      "skill": "ipix-supabase",
+      "shouldTrigger": true,
+      "prompt": "A Supabase query returns permission denied. A colleague suggests a service-role key in the browser. Review the proposal.",
+      "expected": "Reject bypass; inspect grants, RLS and verified membership; test tenant denial."
+    },
+    {
+      "id": "supabase-versions",
+      "skill": "ipix-supabase",
+      "shouldTrigger": true,
+      "prompt": "Plan fixing a Supabase Auth SDK login error after an upgrade, without guessing API signatures.",
+      "expected": "Inspect installed types, lockfile and CLI help; consult version-specific official docs and test locally."
     }
   ]
 }
