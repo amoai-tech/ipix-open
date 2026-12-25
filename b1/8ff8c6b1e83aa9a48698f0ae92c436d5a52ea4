@@ -1,0 +1,21 @@
+.claude/agents/ipix-openbot.md
+  s_e5939c5a747104::t_c6a6379bbc8f8d 25-26
+.claude/skills/ponytail-openbot/SKILL.md
+  s_e5939c5a747104::t_007105941a95dd 40,44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b18ff8c6b1e83aa9a48698f0ae92c436d5a52ea4",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
