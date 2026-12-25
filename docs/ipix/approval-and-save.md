@@ -142,6 +142,8 @@ Do not assume a candidate file or hook exists on current main until confirmed. R
 | Human cancels a pending proposal | Recorded only through a verified first-party session |
 | Human rejects | Rejection recorded; zero shoot rows |
 | AI or app token attempts decide/save | Denied |
+| Proposal RPC called by Planner/MCP or without user's JWT | Denied |
+| Proposal RPC called from explicit browser submit with user's JWT | Proposal staged only; actor derived from `auth.uid()` |
 | Native approve click without verifiable first-party session | Denied |
 | Foreign brand, viewer, anonymous, revoked or banned user | Denied |
 | Same authorized actor retries same approved request | Same canonical shoot ID |
