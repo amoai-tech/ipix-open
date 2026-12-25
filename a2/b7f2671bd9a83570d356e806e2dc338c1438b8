@@ -1,0 +1,33 @@
+.claude/skills/langchain-agent-experiments/SKILL.md
+  s_e5939c5a747104::t_8bea7360741da1 1-363
+.claude/skills/langchain-agent-experiments/references/experiment-trace-replicas.md
+  s_e5939c5a747104::t_d5563352f23b4b 1-91
+.claude/skills/langchain-agent-experiments/references/graph-evaluators.md
+  s_e5939c5a747104::t_564134c19df434 1-381
+.claude/skills/langchain-agent-experiments/references/remote-agent-tracing.md
+  s_e5939c5a747104::t_53a9410bddde75 1-75
+.claude/skills/langchain-agent-monitoring/SKILL.md
+  s_e5939c5a747104::t_03c8d431b617b4 1-196
+.claude/skills/langchain-agent-monitoring/references/chained-eval-cli-setup.md
+  s_e5939c5a747104::t_cfd193d76d4f99 1-213
+.claude/skills/langchain-agent-tracing/SKILL.md
+  s_e5939c5a747104::t_24191282d34dce 1-237
+.claude/skills/langchain-build-agent/SKILL.md
+  s_e5939c5a747104::t_65421929ff6e84 1-154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a2b7f2671bd9a83570d356e806e2dc338c1438b8",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
