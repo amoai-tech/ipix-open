@@ -146,7 +146,7 @@ The model's tool-call arguments are not the reviewed source of truth. The native
 | Existing destination | Responsibility | Action |
 |---|---|---|
 | `agent-mastra/src/mastra/ipix/planner.ts` and existing Planner modules | Produce validated draft | REUSE; no persistence authority |
-| `supabase/functions/mcp/index.ts`, `tool.ts` | Existing MCP registration and caller context | ADAPT only after verifying current policy and tool contract |
+| `supabase/functions/mcp/index.ts`, `tool.ts` | Read-only `show_brand_profile` MCP | REUSE for reads only; do not add proposal, edit, approval or save tools |
 | `supabase/schemas/05_shoot_functions.sql` | Existing stage/decide/save/read RPCs | REUSE; additive security change only through approved migration |
 | `supabase/schemas/06_shoot_security.sql` | Function grants and RLS boundary | REUSE; least privilege |
 | `app/src/lib/copilot/approval-tools.tsx` | Computer-step approval integration | REFERENCE API patterns only; do not reuse as shoot approval UI |
@@ -155,7 +155,9 @@ The model's tool-call arguments are not the reviewed source of truth. The native
 | `app/src/routes/-screen-guide.json` | Existing chat screen guide | Update existing chat-screen entry; no new route solely for this card |
 | `docs/app-guidelines.md` | Screen and journey guidance | Document shoot-review states, exact stored revision, old/new values and authorization boundary |
 | `docs/design-system.md` | Component/token rules | Read before adding or changing primitives; update only if the design system itself changes |
-| `services/ipix-consent/server.ts` | Existing sign-in/consent service | Reuse only as identity bridge if native context cannot prove first-party operator session |
+| `services/ipix-consent/server.ts` | Required direct human-action gateway | Host the proposed `/oauth/shoot-plans` endpoints; verify first-party JWT/session and call Supabase RPCs directly. Never forward JWT/actions to Mastra. |
+| `services/ipix-consent/Dockerfile` | Consent service image | Include the shared plan-schema module and Zod; no Mastra dependency or secret key. |
+| `shared/ipix/shoot-plan-schema.ts` | Proposed shared plan contract | Extract the existing pure `ShootPlanSchema`/completion/budget validation once; both Mastra and consent service import it. No duplicate validator. |
 | `supabase/tests/shoot.sql` and existing smoke tests | SQL authorization and save-once regression | Extend existing fixtures; no parallel test harness |
 
 Do not assume a candidate file or hook exists on current main until confirmed. Read `AGENTS.md`, `docs/ipix/engineering-rules.md`, `docs/api-and-migrations.md`, `docs/app-guidelines.md` and `docs/design-system.md` where applicable. Verify origin/main, worktrees, installed package types and lockfile first.
