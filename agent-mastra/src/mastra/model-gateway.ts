@@ -158,13 +158,19 @@ export function scopedGatewayFetch(
         });
       const pending = renewing;
       const fresh = await new Promise<string | undefined>((resolve, reject) => {
-        const abort = () => reject(signal.reason);
+        const abort = () => {
+          reject(
+            signal.reason instanceof Error
+              ? signal.reason
+              : new Error("The run was cancelled", { cause: signal.reason }),
+          );
+        };
         signal.addEventListener("abort", abort, { once: true });
         if (signal.aborted) abort();
         void pending.then(resolve, reject).finally(() => {
           signal.removeEventListener("abort", abort);
         });
-      }).catch(async (error) => {
+      }).catch(async (error: unknown) => {
         await response.body?.cancel();
         throw error;
       });
