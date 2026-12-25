@@ -1,0 +1,100 @@
+.claude/skills/README-ipix.md
+  h_d6ab5cbf015cfa 33-34
+.claude/skills/ipix-supabase/SKILL.md
+  h_d6ab5cbf015cfa 12-25
+.claude/skills/ipix-supabase/UPSTREAM-LICENSE
+  h_d6ab5cbf015cfa 1-21
+.claude/skills/supabase-postgres-best-practices/CHANGELOG.md
+  h_d6ab5cbf015cfa 1-73
+.claude/skills/supabase-postgres-best-practices/SKILL.md
+  h_d6ab5cbf015cfa 1-64
+.claude/skills/supabase-postgres-best-practices/references/_contributing.md
+  h_d6ab5cbf015cfa 1-170
+.claude/skills/supabase-postgres-best-practices/references/_sections.md
+  h_d6ab5cbf015cfa 1-39
+.claude/skills/supabase-postgres-best-practices/references/_template.md
+  h_d6ab5cbf015cfa 1-34
+.claude/skills/supabase-postgres-best-practices/references/advanced-full-text-search.md
+  h_d6ab5cbf015cfa 1-55
+.claude/skills/supabase-postgres-best-practices/references/advanced-jsonb-indexing.md
+  h_d6ab5cbf015cfa 1-49
+.claude/skills/supabase-postgres-best-practices/references/conn-idle-timeout.md
+  h_d6ab5cbf015cfa 1-46
+.claude/skills/supabase-postgres-best-practices/references/conn-limits.md
+  h_d6ab5cbf015cfa 1-44
+.claude/skills/supabase-postgres-best-practices/references/conn-pooling.md
+  h_d6ab5cbf015cfa 1-41
+.claude/skills/supabase-postgres-best-practices/references/conn-prepared-statements.md
+  h_d6ab5cbf015cfa 1-46
+.claude/skills/supabase-postgres-best-practices/references/data-batch-inserts.md
+  h_d6ab5cbf015cfa 1-54
+.claude/skills/supabase-postgres-best-practices/references/data-n-plus-one.md
+  h_d6ab5cbf015cfa 1-53
+.claude/skills/supabase-postgres-best-practices/references/data-pagination.md
+  h_d6ab5cbf015cfa 1-50
+.claude/skills/supabase-postgres-best-practices/references/data-upsert.md
+  h_d6ab5cbf015cfa 1-50
+.claude/skills/supabase-postgres-best-practices/references/lock-advisory.md
+  h_d6ab5cbf015cfa 1-56
+.claude/skills/supabase-postgres-best-practices/references/lock-deadlock-prevention.md
+  h_d6ab5cbf015cfa 1-68
+.claude/skills/supabase-postgres-best-practices/references/lock-short-transactions.md
+  h_d6ab5cbf015cfa 1-50
+.claude/skills/supabase-postgres-best-practices/references/lock-skip-locked.md
+  h_d6ab5cbf015cfa 1-54
+.claude/skills/supabase-postgres-best-practices/references/monitor-explain-analyze.md
+  h_d6ab5cbf015cfa 1-45
+.claude/skills/supabase-postgres-best-practices/references/monitor-pg-stat-statements.md
+  h_d6ab5cbf015cfa 1-55
+.claude/skills/supabase-postgres-best-practices/references/monitor-vacuum-analyze.md
+  h_d6ab5cbf015cfa 1-55
+.claude/skills/supabase-postgres-best-practices/references/query-composite-indexes.md
+  h_d6ab5cbf015cfa 1-44
+.claude/skills/supabase-postgres-best-practices/references/query-covering-indexes.md
+  h_d6ab5cbf015cfa 1-40
+.claude/skills/supabase-postgres-best-practices/references/query-index-types.md
+  h_d6ab5cbf015cfa 1-48
+.claude/skills/supabase-postgres-best-practices/references/query-missing-indexes.md
+  h_d6ab5cbf015cfa 1-43
+.claude/skills/supabase-postgres-best-practices/references/query-partial-indexes.md
+  h_d6ab5cbf015cfa 1-45
+.claude/skills/supabase-postgres-best-practices/references/schema-constraints.md
+  h_d6ab5cbf015cfa 1-80
+.claude/skills/supabase-postgres-best-practices/references/schema-data-types.md
+  h_d6ab5cbf015cfa 1-46
+.claude/skills/supabase-postgres-best-practices/references/schema-foreign-key-indexes.md
+  h_d6ab5cbf015cfa 1-59
+.claude/skills/supabase-postgres-best-practices/references/schema-lowercase-identifiers.md
+  h_d6ab5cbf015cfa 1-55
+.claude/skills/supabase-postgres-best-practices/references/schema-partitioning.md
+  h_d6ab5cbf015cfa 1-55
+.claude/skills/supabase-postgres-best-practices/references/schema-primary-keys.md
+  h_d6ab5cbf015cfa 1-61
+.claude/skills/supabase-postgres-best-practices/references/security-privileges.md
+  h_d6ab5cbf015cfa 1-54
+.claude/skills/supabase-postgres-best-practices/references/security-rls-basics.md
+  h_d6ab5cbf015cfa 1-50
+.claude/skills/supabase-postgres-best-practices/references/security-rls-performance.md
+  h_d6ab5cbf015cfa 1-63
+.claude/skills/supabase/CHANGELOG.md
+  h_d6ab5cbf015cfa 1-97
+.claude/skills/supabase/SKILL.md
+  h_d6ab5cbf015cfa 1-155
+.claude/skills/supabase/assets/feedback-issue-template.md
+  h_d6ab5cbf015cfa 1-17
+.claude/skills/supabase/references/skill-feedback.md
+  h_d6ab5cbf015cfa 1-17
+skills-lock.json
+  h_d6ab5cbf015cfa 74-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a321109c0ab6a4df792ee1358f45a8debe4b7b3b",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
