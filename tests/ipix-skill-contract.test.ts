@@ -268,7 +268,9 @@ test("Supabase tasks always route through iPix overrides and retain upstream lic
   const skill = read(".claude/skills/ipix-supabase/SKILL.md");
   expect(skill).toContain("Use for every Supabase task");
   expect(skill).toContain("Project rules override generic examples");
-  expect(skill).toContain("No hosted mutation, credential disclosure, or feedback submission without authorization");
+  expect(skill).toContain(
+    "No hosted mutation, credential disclosure, or feedback submission without authorization",
+  );
   const license = read(".claude/skills/ipix-supabase/UPSTREAM-LICENSE");
   expect(license).toContain("MIT License");
   for (const name of ["supabase", "supabase-postgres-best-practices"]) {
