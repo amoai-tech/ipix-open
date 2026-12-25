@@ -370,3 +370,24 @@ test("LangChain skills require iPix security guidance at both entrypoints", () =
     expect(policy).toContain(requirement);
   }
 });
+
+test("Railway skill discovery preserves the iPix approval boundary", () => {
+  const rules = readFileSync(".claude/skills/README-ipix-railway.md", "utf8");
+  const skill = readFileSync(".claude/skills/use-railway/SKILL.md", "utf8");
+  const agents = readFileSync("AGENTS.md", "utf8");
+  expect(agents).toContain("For every Railway task");
+  expect(agents).toContain(".claude/skills/use-railway/SKILL.md");
+  expect(skill).toContain("name: use-railway");
+  expect(skill).toContain("README-ipix-railway.md");
+  expect(skill.split("---")[1]).not.toContain("allowed-tools:");
+  expect(rules).toContain("without explicit approval");
+  expect(rules).toContain("Never print credentials");
+  expect(rules).toContain("a4064f24f16d856f74d4183abacb876533776c82");
+  expect(existsSync(".claude/skills/use-railway/LICENSE")).toBe(true);
+  expect(existsSync(".claude/skills/use-railway/references/deploy.md")).toBe(
+    true,
+  );
+  expect(existsSync(".claude/skills/use-railway/scripts/railway-api.sh")).toBe(
+    true,
+  );
+});
