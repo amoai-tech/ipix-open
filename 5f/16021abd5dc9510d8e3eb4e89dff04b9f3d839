@@ -1,0 +1,14 @@
+.claude/agents/ipix-supabase.md
+  h_d6ab5cbf015cfa 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5f16021abd5dc9510d8e3eb4e89dff04b9f3d839",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
