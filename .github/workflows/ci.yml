@@ -516,6 +516,10 @@ jobs:
       - uses: $/.github/actions/setup-bun
       - run: bun install --frozen-lockfile
       - run: bun run format:check
+      - name: Railway token handling regression (offline)
+        run: bash .claude/skills/use-railway/scripts/railway-api.test.sh
+      - name: iPix skill security contracts
+        run: bun test tests/ipix-skill-contract.test.ts
       - run: bun run lint
       # Every server a test starts listens on 127.0.0.1, port 0: one on every address or a fixed
       # port can be answered by another process on a busy machine.

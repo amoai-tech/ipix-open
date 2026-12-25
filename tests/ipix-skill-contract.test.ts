@@ -391,3 +391,20 @@ test("Railway skill discovery preserves the iPix approval boundary", () => {
     true,
   );
 });
+
+test("Railway routing rejects automatic mutation directives", () => {
+  for (const path of ["SKILL.md", "references/setup.md"]) {
+    const source = readFileSync(join(skillsRoot, "use-railway", path), "utf8");
+    for (const directive of [
+      "railway up -y",
+      "setup agent -y",
+      "upgrade --yes",
+      "authorizes the project creation",
+      "Run it yourself",
+      "curl -fsSL agents.railway.com | sh",
+    ]) {
+      expect(source).not.toContain(directive);
+    }
+    expect(source).toContain("explicit approval");
+  }
+});
