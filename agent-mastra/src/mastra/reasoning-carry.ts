@@ -299,7 +299,7 @@ export function withThinkingBinding<M>(
     !preservesThinking(inner.modelId)
   )
     return model;
-  const bound = withOptions(model, (options) => {
+  const bound = withOptions(model, (options): ProviderOptions => {
     const thinking = options.providerOptions?.anthropic?.thinking as
       | { type?: string }
       | undefined;
