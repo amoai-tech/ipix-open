@@ -1,0 +1,25 @@
+.claude/hooks/deny-railway-access.py
+  s_e5939c5a747104::t_438e83d02170b2 140-141,152-156,191,204-211
+.claude/hooks/deny-railway-access.test.py
+  s_e5939c5a747104::t_22e4c4a05dd83f 27-32,84-86
+.claude/skills/use-railway/references/deploy.md
+  s_e5939c5a747104::t_02f93acfc8cf6a 29,105-107,110
+.claude/skills/use-railway/references/operate.md
+  s_e5939c5a747104::t_fc4c72d90c3b56 37,40,45-46,166,180-181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e9005e077486a1138ad7e7901f2a923e589626df",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
