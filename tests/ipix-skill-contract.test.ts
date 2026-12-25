@@ -5,7 +5,7 @@
  * For behavioral comparisons use .claude/skills/evals/README.md.
  */
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
@@ -322,9 +322,28 @@ test("motion reference links resolve and handoffs name the active skill", () => 
     const source = readFileSync(join(directory, name), "utf8");
     for (const match of source.matchAll(/\]\(([^)]+)\)/g)) {
       const target = match[1];
-      if (/^(https?:|#|mailto:)/.test(target)) continue;
-      const [relative] = target.split("#");
-      if (relative) expect(existsSync(resolve(directory, relative))).toBe(true);
+      if (/^(https?:|mailto:)/.test(target)) continue;
+      const [relative, fragment] = target.split("#");
+      const path = resolve(directory, relative || name);
+      expect(existsSync(path) && statSync(path).isFile()).toBe(true);
+      if (fragment) {
+        const document = readFileSync(path, "utf8");
+        const headings = [...document.matchAll(/^#{1,6}\s+(.+)$/gm)].map(
+          (heading) =>
+            heading[1]
+              .toLowerCase()
+              .replace(/[^\p{L}\p{N} _-]/gu, "")
+              .replace(/ /g, "-"),
+        );
+        const anchors = [
+          ...document.matchAll(
+            /<(?:a|span)\s+[^>]*(?:id|name)=["']([^"']+)["']/g,
+          ),
+        ].map((anchor) => anchor[1]);
+        expect([...headings, ...anchors]).toContain(
+          decodeURIComponent(fragment),
+        );
+      }
     }
     expect(source).not.toMatch(/audit-workflow\.md (plan|execute)/);
   }

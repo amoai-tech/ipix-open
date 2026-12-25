@@ -13,4 +13,4 @@ The list above records upstream provenance, not active skill discovery. iPix con
 the `openbot-*` skills), OpenBot's rules win: no new token without agreeing it first, no second look,
 and a change to a primitive lands in a pull request of its own.
 
-To update, review the upstream diff, refresh retained skills and consolidated references selectively, preserve iPix routing changes, and run the skill contract test. Do not restore the six retired skill directories automatically.
+To update, review the upstream diff, refresh retained skills and consolidated references selectively, record the upstream source commit for refreshed material (per file for partial refreshes), preserve iPix routing changes, and run the skill contract test. Do not restore the six retired skill directories automatically.

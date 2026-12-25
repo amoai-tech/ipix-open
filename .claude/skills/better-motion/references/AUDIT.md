@@ -53,7 +53,7 @@ Hunt for: `ease-in` anywhere, bare `ease`/`linear` on entrances (Sonner-style to
   .popover { transform-origin: var(--transform-origin); } /* Base UI */
   ```
   **Modals are exempt** — they appear centered; `transform-origin: center` is correct there. Do not report it.
-- **Press feedback**: `transform: scale(0.97)` on `:active` with `transition: transform 160ms var(--ease-out)`. Keep it subtle (0.95–0.98).
+- **Press feedback**: Preserve an established project press convention; otherwise use `transform: scale(0.96)` on `:active` with `transition: transform 150ms ease-out`. Disabled buttons never scale.
 
 Hunt for: `scale(0)`, pure-fade entrances with no initial transform, `transform-origin: center` (or none) on trigger-anchored elements, pressable elements with no press feedback.
 

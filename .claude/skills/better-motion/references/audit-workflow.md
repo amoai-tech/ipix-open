@@ -51,7 +51,7 @@ Audit against the eight categories in [AUDIT.md](AUDIT.md):
 7. Cohesion & tokens
 8. Missed opportunities
 
-At `standard` and `deep` effort, fan out read-only subagents — one per category (or per app area for large monorepos). Each subagent prompt must include: the absolute path to AUDIT.md and its section heading, the recon facts (stack, motion libraries, token conventions, frequency map), an instruction to return findings only (file:line + evidence, no fixes), and Hard Rule 4 verbatim.
+At `standard` and `deep` effort, fan out read-only subagents — one per category (or per app area for large monorepos). Each subagent prompt must include: the absolute paths to the parent SKILL.md and AUDIT.md and its section heading, the parent rules verbatim for the relevant category, the recon facts (stack, motion libraries, token conventions, frequency map), an instruction to return findings only (file:line + evidence, no fixes), and Hard Rule 4 verbatim.
 
 Depth follows effort level (default `standard`):
 
@@ -82,7 +82,7 @@ Then **stop and wait for the user to select** which findings become plans. If ru
 
 One plan per selected finding, using [PLAN-TEMPLATE.md](PLAN-TEMPLATE.md), written into the plan directory from Hard Rule 1 as `NNN-short-slug.md` (monotonic numbering; respect existing plans). Stamp each plan with the current commit (`git rev-parse --short HEAD`).
 
-Write for the weakest executor: exact file paths and current-code excerpts, the exact target values (cubic-beziers, durations, spring configs — pulled from AUDIT.md, never approximated), the repo's own conventions with an exemplar, ordered steps, hard scope boundaries, and a verification section including how to *feel-check* the result (slow motion, frame-by-frame, real device for gestures).
+Write for the weakest executor: exact file paths and current-code excerpts, the exact target values (cubic-beziers, durations, spring configs — pulled from the parent SKILL.md and AUDIT.md, never approximated; parent rules take precedence), the repo's own conventions with an exemplar, ordered steps, hard scope boundaries, and a verification section including how to *feel-check* the result (slow motion, frame-by-frame, real device for gestures).
 
 Finish by creating or updating `README.md` in the plan directory: a table of plans (number, title, severity, status), the recommended execution order, and dependencies between plans.
 
@@ -94,7 +94,7 @@ Finish by creating or updating `README.md` in the plan directory: a table of pla
 | `quick` / `deep` | Adjust audit effort (see table); composes with a focus |
 | a category focus (`performance`, `accessibility`, `easing`…) | Recon + audit that category only |
 | `plan <description>` | Skip the audit; recon just enough to specify, then write a single plan for the described improvement |
-| `execute <plan>` | Dispatch an executor subagent to implement the plan in an isolated worktree, then review its diff against [review standards](../../review-animations/STANDARDS.md) and render a verdict |
+| `execute <plan>` | Dispatch an executor subagent with the parent skill rules to implement the plan in an isolated worktree, then review its diff against [review standards](../../review-animations/STANDARDS.md) and render a verdict |
 | `reconcile` | Re-check the plan directory against the current code: mark done plans DONE, refresh stale file:line references, retire fixed findings |
 
 ## Tone
