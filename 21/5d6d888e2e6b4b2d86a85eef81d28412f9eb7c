@@ -1,0 +1,20 @@
+.claude/agents/ipix-mastra.md
+  h_d6ab5cbf015cfa 1-26
+.claude/agents/ipix-openbot.md
+  h_d6ab5cbf015cfa 1-28
+.claude/agents/ipix-supabase.md
+  h_d6ab5cbf015cfa 1-26
+tests/ipix-subagent-contract.test.ts
+  h_d6ab5cbf015cfa 1-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "215d6d888e2e6b4b2d86a85eef81d28412f9eb7c",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
