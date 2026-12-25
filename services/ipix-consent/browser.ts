@@ -142,10 +142,12 @@ function renderLogin() {
   const google = element("button", "Continue with Google");
   google.type = "button";
   // One way of signing in at a time.
-  const setBusy = (busy: boolean) => {
-    submit.disabled = busy;
-    google.disabled = busy;
-    submit.textContent = busy ? "Signing in…" : "Sign in";
+  const setBusy = (active: HTMLButtonElement | null) => {
+    submit.disabled = active !== null;
+    google.disabled = active !== null;
+    submit.textContent = "Sign in";
+    google.textContent = "Continue with Google";
+    if (active) active.textContent = "Signing in…";
   };
 
   async function submitLogin(event: SubmitEvent) {
@@ -157,7 +159,7 @@ function renderLogin() {
     }
 
     error.textContent = "";
-    setBusy(true);
+    setBusy(submit);
     try {
       const result = await client.signInWithPassword(
         email.input.value,
@@ -166,7 +168,7 @@ function renderLogin() {
       finishSignIn(result.accessToken, target);
     } catch {
       error.textContent = "Sign-in failed. Check your email and password.";
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -181,7 +183,7 @@ function renderLogin() {
       return;
     }
     error.textContent = "";
-    setBusy(true);
+    setBusy(google);
     try {
       const back = new URL("/oauth/login", window.location.origin);
       back.searchParams.set("next", target);
@@ -193,16 +195,16 @@ function renderLogin() {
       window.location.assign(url);
     } catch {
       error.textContent = "Google sign-in failed. Try again.";
-      setBusy(false);
+      setBusy(null);
     }
   });
   // The Back button can restore this page as it was left, still busy.
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) setBusy(false);
+    if (event.persisted) setBusy(null);
   });
 
   root.append(form, google);
-  void finishGoogle(error, setBusy);
+  void finishGoogle(error, (busy) => setBusy(busy ? google : null));
 }
 
 function renderConsentPage() {

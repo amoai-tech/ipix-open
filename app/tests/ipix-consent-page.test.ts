@@ -122,8 +122,11 @@ describe("consent sign-in page with Google", () => {
     expect(button("Continue with Google").disabled).toBe(true);
 
     await open(login(request));
-    button("Continue with Google").click();
+    const google = button("Continue with Google");
+    google.click();
     expect(submitButton()?.disabled).toBe(true);
+    expect(google.textContent).toBe("Signing in…");
+    expect(submitButton()?.textContent).toBe("Sign in");
   });
 
   test("coming back with the Back button offers Google again", async () => {
