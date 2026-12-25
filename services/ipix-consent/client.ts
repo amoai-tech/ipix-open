@@ -57,10 +57,26 @@ function errorMessage(body: unknown, response: Response): string {
   return `HTTP ${response.status}`;
 }
 
+export interface AuthClient extends OAuthClient {
+  startGoogleSignIn(
+    redirectTo: string,
+  ): Promise<{ url: string; verifier: string }>;
+  exchangeCode(
+    code: string,
+    verifier: string,
+  ): Promise<{ accessToken: string }>;
+}
+
+const base64url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
+
 export function createAuthClient(
   config: AuthConfig,
   fetchImpl: (input: string, init?: RequestInit) => Promise<Response> = fetch,
-): OAuthClient {
+): AuthClient {
   const authBase = `${config.url.replace(/\/+$/, "")}/auth/v1`;
   const baseHeaders = {
     apikey: config.key,
@@ -133,20 +149,37 @@ export function createAuthClient(
     };
   }
 
+  async function accessToken(path: string, body: unknown) {
+    const result = await request(path, { method: "POST", body });
+    if (!result.ok) throw new Error(result.message);
+    if (!isRecord(result.body) || typeof result.body.access_token !== "string")
+      throw new Error("Missing access token");
+    return { accessToken: result.body.access_token };
+  }
+
   return {
-    async signInWithPassword(email, password) {
-      const result = await request("/token?grant_type=password", {
-        method: "POST",
-        body: { email, password },
+    signInWithPassword: (email, password) =>
+      accessToken("/token?grant_type=password", { email, password }),
+    // PKCE: the code Google sends back is useless without this tab's verifier.
+    async startGoogleSignIn(redirectTo) {
+      const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(verifier),
+      );
+      const query = new URLSearchParams({
+        provider: "google",
+        redirect_to: redirectTo,
+        code_challenge: base64url(new Uint8Array(digest)),
+        code_challenge_method: "s256",
       });
-      if (!result.ok) throw new Error(result.message);
-      if (
-        !isRecord(result.body) ||
-        typeof result.body.access_token !== "string"
-      )
-        throw new Error("Missing access token");
-      return { accessToken: result.body.access_token };
+      return { url: `${authBase}/authorize?${query}`, verifier };
     },
+    exchangeCode: (code, verifier) =>
+      accessToken("/token?grant_type=pkce", {
+        auth_code: code,
+        code_verifier: verifier,
+      }),
     async getUser(token) {
       const result = await request("/user", { token });
       if (

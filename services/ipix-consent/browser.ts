@@ -16,6 +16,8 @@ declare global {
 }
 
 const SESSION_KEY = "ipix-consent-session";
+const VERIFIER_KEY = "ipix-consent-pkce";
+const BAD_DESTINATION = "Invalid consent destination.";
 function pageConfig(): PageConfig {
   const value = window.__IPIX_CONSENT__;
   if (!value) throw new Error("Missing iPix consent configuration");
@@ -51,6 +53,52 @@ function labelledInput(
   return { wrapper, input };
 }
 
+/** The consent request to go back to, or null when the address is not one. */
+function consentTarget(): string | null {
+  const nextParam = new URLSearchParams(window.location.search).get("next");
+  const next = safeNextPath(
+    nextParam ?? "/oauth/consent",
+    "/oauth/login",
+    window.location.origin,
+  );
+  const target = new URL(next, window.location.origin);
+  return target.origin === window.location.origin &&
+    target.pathname === "/oauth/consent"
+    ? `${target.pathname}${target.search}${target.hash}`
+    : null;
+}
+
+function finishSignIn(accessToken: string, target: string) {
+  window.sessionStorage.setItem(SESSION_KEY, accessToken);
+  window.location.assign(target);
+}
+
+/** Google returns here with `?code=`, or with `error` in the query or fragment. */
+async function finishGoogle(error: HTMLElement) {
+  const query = new URLSearchParams(window.location.search);
+  const code = query.get("code");
+  const failed =
+    query.has("error") ||
+    new URLSearchParams(window.location.hash.slice(1)).has("error");
+  if (!code && !failed) return;
+  const verifier = window.sessionStorage.getItem(VERIFIER_KEY);
+  window.sessionStorage.removeItem(VERIFIER_KEY);
+  const target = consentTarget();
+  if (!target) {
+    error.textContent = BAD_DESTINATION;
+    return;
+  }
+  try {
+    if (!code || !verifier) throw new Error("No Google sign-in to finish");
+    finishSignIn(
+      (await client.exchangeCode(code, verifier)).accessToken,
+      target,
+    );
+  } catch {
+    error.textContent = "Google sign-in failed. Try again.";
+  }
+}
+
 function renderLogin() {
   const root = rootElement();
   root.replaceChildren();
@@ -72,18 +120,9 @@ function renderLogin() {
 
   async function submitLogin(event: SubmitEvent) {
     event.preventDefault();
-    const nextParam = new URLSearchParams(window.location.search).get("next");
-    const next = safeNextPath(
-      nextParam ?? "/oauth/consent",
-      "/oauth/login",
-      window.location.origin,
-    );
-    const target = new URL(next, window.location.origin);
-    if (
-      target.origin !== window.location.origin ||
-      target.pathname !== "/oauth/consent"
-    ) {
-      error.textContent = "Invalid consent destination.";
+    const target = consentTarget();
+    if (!target) {
+      error.textContent = BAD_DESTINATION;
       return;
     }
 
@@ -95,10 +134,7 @@ function renderLogin() {
         email.input.value,
         password.input.value,
       );
-      window.sessionStorage.setItem(SESSION_KEY, result.accessToken);
-      window.location.assign(
-        `${target.pathname}${target.search}${target.hash}`,
-      );
+      finishSignIn(result.accessToken, target);
     } catch {
       error.textContent = "Sign-in failed. Check your email and password.";
       submit.disabled = false;
@@ -110,7 +146,30 @@ function renderLogin() {
     void submitLogin(event);
   });
 
-  root.append(form);
+  const google = element("button", "Continue with Google");
+  google.type = "button";
+  google.addEventListener("click", async () => {
+    const target = consentTarget();
+    if (!target) {
+      error.textContent = BAD_DESTINATION;
+      return;
+    }
+    error.textContent = "";
+    google.disabled = true;
+    try {
+      const back = new URL("/oauth/login", window.location.origin);
+      back.searchParams.set("next", target);
+      const { url, verifier } = await client.startGoogleSignIn(back.href);
+      window.sessionStorage.setItem(VERIFIER_KEY, verifier);
+      window.location.assign(url);
+    } catch {
+      error.textContent = "Google sign-in failed. Try again.";
+      google.disabled = false;
+    }
+  });
+
+  root.append(form, google);
+  void finishGoogle(error);
 }
 
 function renderConsentPage() {
