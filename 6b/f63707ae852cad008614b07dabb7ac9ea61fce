@@ -1,0 +1,23 @@
+supabase/migrations/20261225012314_mcp_audience_hook.sql
+  s_e5939c5a747104::t_e299aee70fb39f 34
+scripts/ipix-supabase-local-smoke.sh
+  s_e5939c5a747104::t_a99eb8fbcb30b4 20
+supabase/schemas/08_mcp_oauth.sql
+  s_e5939c5a747104::t_904554d41d1e0a 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6bf63707ae852cad008614b07dabb7ac9ea61fce",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
