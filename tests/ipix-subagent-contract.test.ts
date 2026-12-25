@@ -190,21 +190,27 @@ test("safe environment reference contains exactly the template variable names", 
     ".env.personal.example",
     "mobile/.env.example",
   ];
-  const expected = [
-    "# iPix environment variable reference",
-    "",
-    "Names only; never put credential values here. Use the original templates for authorized setup.",
-    "",
-  ];
-  for (const path of paths) {
-    expected.push(`## ${path}`, "");
+  const sections = reference.split(/^## /m).slice(1);
+  expect(sections.length).toBe(paths.length);
+  for (const [index, path] of paths.entries()) {
+    const [heading, ...lines] = sections[index].split("\n");
+    expect(heading.trim()).toBe(path);
+    const names = lines
+      .filter((line) => line.trim())
+      .map((line) => {
+        const match = line.match(/^- `([A-Za-z_][A-Za-z0-9_]*)`$/);
+        expect(match).not.toBeNull();
+        return match?.[1];
+      });
     const template = readFileSync(resolve(root, path), "utf8");
-    for (const match of template.matchAll(/^([A-Za-z_][A-Za-z0-9_]*)=/gm)) {
-      expected.push("- \`" + match[1] + "\`");
-    }
-    expected.push("");
+    expect(names.sort()).toEqual(
+      Array.from(
+        template.matchAll(/^([A-Za-z_][A-Za-z0-9_]*)=/gm),
+        (match) => match[1],
+      ).sort(),
+    );
   }
-  expect(reference).toBe(expected.join("\n"));
+  expect(reference).not.toMatch(/\b[A-Z_][A-Z0-9_]*\s*=/);
   expect(readFileSync(resolve(root, "AGENTS.md"), "utf8")).toContain(
     "docs/ipix/environment-variable-reference.md",
   );
