@@ -74,7 +74,10 @@ function finishSignIn(accessToken: string, target: string) {
 }
 
 /** Google returns here with `?code=`, or with `error` in the query or fragment. */
-async function finishGoogle(error: HTMLElement) {
+async function finishGoogle(
+  error: HTMLElement,
+  setBusy: (busy: boolean) => void,
+) {
   const query = new URLSearchParams(window.location.search);
   const code = query.get("code");
   const failed =
@@ -83,11 +86,19 @@ async function finishGoogle(error: HTMLElement) {
   if (!code && !failed) return;
   const verifier = window.sessionStorage.getItem(VERIFIER_KEY);
   window.sessionStorage.removeItem(VERIFIER_KEY);
+  // Keep the code and the error out of history; a reload must not replay them.
+  const next = query.get("next");
+  window.history.replaceState(
+    null,
+    "",
+    next ? `?${new URLSearchParams({ next })}` : window.location.pathname,
+  );
   const target = consentTarget();
   if (!target) {
     error.textContent = BAD_DESTINATION;
     return;
   }
+  setBusy(true);
   try {
     if (!code || !verifier) throw new Error("No Google sign-in to finish");
     finishSignIn(
@@ -96,6 +107,7 @@ async function finishGoogle(error: HTMLElement) {
     );
   } catch {
     error.textContent = "Google sign-in failed. Try again.";
+    setBusy(false);
   }
 }
 
@@ -169,7 +181,11 @@ function renderLogin() {
   });
 
   root.append(form, google);
-  void finishGoogle(error);
+  void finishGoogle(error, (busy) => {
+    submit.disabled = busy;
+    google.disabled = busy;
+    submit.textContent = busy ? "Signing in…" : "Sign in";
+  });
 }
 
 function renderConsentPage() {
