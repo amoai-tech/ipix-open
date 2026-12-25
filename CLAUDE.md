@@ -14,3 +14,12 @@
 - Report PASS / FAIL / BLOCKED / NOT VERIFIED, and label evidence MOCK / LOCAL / INTEGRATION / LIVE.
 
 - Master progress tracking: follow the iPix master progress tracking section in [AGENTS.md](AGENTS.md#ipix-master-progress-tracking); do not duplicate its rules here.
+
+## Engineering specialist routing
+
+Use the read-only project specialists for focused investigations; the lead owns implementation and verification.
+- ipix-openbot: platform registration, channels, gateway policy and approval UI.
+- ipix-mastra: Mastra Planner, tools, workflows and runtime internals.
+- ipix-supabase: schema, Auth, RLS and database authorization.
+- ipix-langgraph: native Python/TypeScript LangGraph engines, graph state, checkpoints and engine streaming/model routing.
+For cross-layer issues delegate independent questions to the relevant specialists and reconcile evidence before editing. Do not delegate trivial edits or grant additional tools.

@@ -3,7 +3,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
-for (const name of ["ipix-supabase", "ipix-openbot", "ipix-mastra"]) {
+for (const name of [
+  "ipix-supabase",
+  "ipix-openbot",
+  "ipix-mastra",
+  "ipix-langgraph",
+]) {
   test(`${name} has a read-only project configuration`, () => {
     const source = readFileSync(
       resolve(root, `.claude/agents/${name}.md`),
@@ -98,4 +103,33 @@ test("OpenBot specialist uses the dynamic upstream reference index", () => {
     expect(existsSync(resolve(root, path))).toBe(true);
     expect(skill).toContain(path);
   }
+});
+
+test("LangGraph specialist references both native engines and shared routing", () => {
+  const agent = readFileSync(
+    resolve(root, ".claude/agents/ipix-langgraph.md"),
+    "utf8",
+  );
+  const routing = readFileSync(resolve(root, "CLAUDE.md"), "utf8");
+  for (const path of [
+    "agent-langgraph-ts/package.json",
+    "agent-langgraph-ts/package-lock.json",
+    "agent-langgraph-ts/src/run.ts",
+    "agent-langgraph-agui/requirements.txt",
+    "agent-langgraph-agui/src/main.py",
+    ".openbot-upstream.json",
+    ".claude/skills/ponytail-openbot/SKILL.md",
+  ]) {
+    expect(existsSync(resolve(root, path))).toBe(true);
+    expect(agent).toContain(path);
+  }
+  for (const name of [
+    "ipix-openbot",
+    "ipix-mastra",
+    "ipix-supabase",
+    "ipix-langgraph",
+  ]) {
+    expect(routing).toContain(name);
+  }
+  expect(agent).toContain("<upstreamCommit>");
 });
