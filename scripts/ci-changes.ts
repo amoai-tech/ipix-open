@@ -297,7 +297,13 @@ export const CI_RULES: Rule[] = [
     output: "static",
     checks: ["format, lint, types"],
     // Formats, lints and type checks the tests too.
-    reads: (path) => !isDocs(path) || ciInputs(path),
+    reads: (path) =>
+      !isDocs(path) ||
+      ciInputs(path) ||
+      matcher(
+        ".claude/skills/use-railway/**",
+        ".claude/skills/README-ipix-railway.md",
+      )(path),
   },
   {
     output: "api",

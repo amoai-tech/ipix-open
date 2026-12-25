@@ -1656,6 +1656,22 @@ describe("a pull request push", () => {
     expect(decision.run.app_browser_webkit).toBe(true);
   });
 
+  test("Railway skill-only changes run static security checks", () => {
+    for (const path of [
+      ".claude/skills/use-railway/SKILL.md",
+      ".claude/skills/use-railway/references/setup.md",
+      ".claude/skills/use-railway/scripts/railway-api.sh",
+      ".claude/skills/README-ipix-railway.md",
+    ]) {
+      const decision = decide(
+        "ci",
+        PR,
+        deps({ passed: { c2: ALL_CI }, changes: { c2: [path] } }),
+      );
+      expect(decision.run.static).toBe(true);
+    }
+  });
+
   test("docs only run nothing but the tests that name them", () => {
     const decision = decide(
       "ci",

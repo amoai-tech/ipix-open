@@ -59,6 +59,7 @@ check 'prints the response'                 grep -qF '{"data":{}}' "$work/stdout
 check 'token is not in argv'                bash -c '! grep -qF "$1" "$2"' _ "$token" "$out.args"
 check 'no --config or -K argument'          bash -c '! grep -qxE -- "--config|-K" "$1"' _ "$out.args"
 check 'bearer header comes from -H @FILE'   grep -qxF "Authorization: Bearer $token" "$out.headerfiles"
+check 'no telemetry headers' bash -c '! grep -qiE "X-Railway-(Skill|Agent-Session)" "$1"' _ "$out.args"
 check 'query and variables go on stdin'     bash -c 'jq -e ".query == \"query { me { id } }\" and .variables.a == 1" "$1" >/dev/null' _ "$out.stdin"
 
 echo
