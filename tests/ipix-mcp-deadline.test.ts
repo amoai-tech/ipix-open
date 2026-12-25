@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { withDeadline } from "../supabase/functions/mcp/deadline";
+import { boundedFetch, withDeadline } from "../supabase/functions/mcp/deadline";
 
 const request = new Request("http://127.0.0.1/mcp");
 
@@ -21,4 +21,24 @@ test("the function is served behind the deadline", async () => {
     new URL("../supabase/functions/mcp/index.ts", import.meta.url),
   ).text();
   expect(served).toContain("Deno.serve(withDeadline(serve, 10_000))");
+});
+
+test("a hung Supabase call is cancelled, not only abandoned", async () => {
+  const cancelled = Promise.withResolvers<void>();
+  const server = Bun.serve({
+    port: 0,
+    fetch(incoming) {
+      incoming.signal.addEventListener("abort", () => cancelled.resolve());
+      return new Promise<Response>(() => {});
+    },
+  });
+  try {
+    // AbortError is what stops supabase-js from retrying the call.
+    await expect(boundedFetch(50)(server.url)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    await cancelled.promise;
+  } finally {
+    server.stop(true);
+  }
 });

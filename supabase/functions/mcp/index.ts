@@ -10,7 +10,7 @@ import {
   withSupabase,
 } from "npm:@supabase/server@1";
 
-import { withDeadline } from "./deadline.ts";
+import { boundedFetch, unavailable, withDeadline } from "./deadline.ts";
 import { acceptsMcpToken, sessionFailureStatus } from "./policy.ts";
 import { registerBrandTool } from "./tool.ts";
 
@@ -21,8 +21,6 @@ const issuer =
   Deno.env.get("MCP_AUTH_ISSUER")?.trim() ||
   `${Deno.env.get("SUPABASE_URL")}/auth/v1`;
 
-const unavailable = () => new Response("Service unavailable", { status: 503 });
-
 const serve = !resource
   ? unavailable
   : pipeline(
@@ -32,7 +30,12 @@ const serve = !resource
           resourceServer: resource,
         }),
         // OpenBot calls from its server, so browsers need no access.
-        withSupabase({ auth: "user", issuer, cors: "disabled" }),
+        withSupabase({
+          auth: "user",
+          issuer,
+          cors: "disabled",
+          supabaseOptions: { global: { fetch: boundedFetch(8_000) } },
+        }),
       ],
       async (request, ctx) => {
         const { userClaims, jwtClaims, supabase } = ctx;
