@@ -54,21 +54,21 @@ Until all dependencies are proven, the Planner and shoot writes remain disabled.
 ```mermaid
 flowchart TD
   A[Producer requests shoot] --> B[Upstream identity and native Planner gates pass]
-  B --> C[Mastra returns structured draft]
+  B --> C[Mastra returns structured draft only]
   C --> D[Native shoot-review card]
   D --> E{Human action}
-  E -->|Submit for review| F[Direct authenticated endpoint]
-  F --> G[Mastra validates schema, budget and provenance]
-  G --> H[Proposal RPC stages exact revision]
+  E -->|Submit for review| F[Consent service verifies Bearer JWT and Origin]
+  F --> G[Consent service validates shared schema, budget and provenance]
+  G --> H[Consent service calls Supabase proposal RPC]
   H --> I[Card receives approval ID]
-  I --> J[Fetch stored plan, revision and hash]
+  I --> J[Fetch exact stored plan, revision and hash]
   J --> K{Human decision}
-  K -->|Reject| L[Direct decision endpoint; no shoot write]
-  K -->|Edit same request| M[Direct edit endpoint; verify same actor and current revision]
+  K -->|Reject| L[Consent service calls decision RPC; no shoot write]
+  K -->|Edit same request| M[Consent service verifies same actor and current revision]
   M --> N[Reuse stored run ID; stage next revision atomically]
   N --> I
-  K -->|Approve| O[Direct decision endpoint; first-party session]
-  O --> P[Existing decide and save-once RPCs]
+  K -->|Approve| O[Consent service verifies first-party session]
+  O --> P[Consent service calls existing decide/save-once RPCs]
   P --> Q[Read back canonical shoot]
 ```
 
@@ -80,7 +80,7 @@ The diagram is the target flow, not evidence that the journey currently works.
 
 **The model does not stage, edit, approve or save.** The native `useHumanInTheLoop` card renders the structured draft. Its `respond()` result only informs the agent that a human action completed; it is not authorization and must never trigger a database write.
 
-**Required direct endpoint host:** the existing `services/ipix-consent/server.ts` service. It is no longer just a login page for this workflow; it is the narrowly scoped first-party action gateway. It holds/verifies the person's first-party Supabase session and calls Supabase directly with that same user JWT. It does not forward the JWT or business action to Mastra.
+**Required direct endpoint host:** the existing `services/ipix-consent/server.ts` service. It is no longer just a login page for this workflow; it is the narrowly scoped first-party action gateway. It verifies the person's first-party Supabase JWT from the `Authorization: Bearer` header and calls Supabase directly with that same user JWT. It does not use cookies and does not forward the JWT or business action to Mastra. The current `server.ts` has no CORS/Origin/CSRF handling, so these routes cannot be enabled until the controls below are implemented.
 
 **Proposed endpoint contract (not implemented):**
 
@@ -199,7 +199,7 @@ Do not assume a candidate file or hook exists on current main until confirmed. R
 | Consent endpoint called without first-party Bearer JWT/current session | 401; no RPC |
 | Cross-site, missing-Origin, or non-allowlisted Origin request | 403/no CORS grant; no RPC |
 | Cookie-only request or OpenBot app token with `client_id` | 401/403; no RPC |
-| Proposal staging called by trusted Mastra server with verified PlannerGrant JWT | Proposal staged only; actor derived from `auth.uid()`; server validates schema/budget/provenance |
+| Consent service called with first-party Bearer JWT and allowed Origin | Consent service validates schema/budget/provenance and calls proposal/replace RPCs directly; Mastra receives no JWT and performs no business write |
 | Browser sends tampered edit values or model forges provenance | Consent service revalidates full schema/budget, overwrites model provenance and refuses invalid/tampered payload |
 | Native approve click without verifiable first-party session | Denied |
 | Foreign brand, viewer, anonymous, revoked or banned user | Denied |
