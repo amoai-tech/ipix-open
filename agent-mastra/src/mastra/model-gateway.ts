@@ -26,8 +26,8 @@ export function isNativeGatewayRoot(root: URL): boolean {
       (root.protocol === "http:" &&
         ["localhost", "127.0.0.1", "[::1]"].includes(root.hostname))) &&
     root.pathname.replace(/\/+$/, "").endsWith("/api/model-provider") &&
-    !root.search &&
-    !root.hash &&
+    !root.href.includes("?") &&
+    !root.href.includes("#") &&
     !root.username &&
     !root.password
   );
@@ -156,7 +156,19 @@ export function scopedGatewayFetch(
         .finally(() => {
           renewing = undefined;
         });
-      if (!(await renewing)) {
+      const pending = renewing;
+      const fresh = await new Promise<string | undefined>((resolve, reject) => {
+        const abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, { once: true });
+        if (signal.aborted) abort();
+        void pending.then(resolve, reject).finally(() => {
+          signal.removeEventListener("abort", abort);
+        });
+      }).catch(async (error) => {
+        await response.body?.cancel();
+        throw error;
+      });
+      if (!fresh) {
         signal.throwIfAborted();
         return response;
       }
