@@ -1,0 +1,25 @@
+.claude/skills/evals/README.md
+  s_e5939c5a747104::t_5c8879aec01153 30-33
+.claude/skills/evals/critical-routing.json
+  s_e5939c5a747104::t_8a6cc121f1803d 102-157
+.claude/skills/ipix-supabase/SKILL.md
+  s_e5939c5a747104::t_eec70cd9079782 16
+tests/ipix-skill-contract.test.ts
+  s_e5939c5a747104::t_5aa0a2c7ea2ccb 150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f23511515f2c683fa8d802e27686cc812e01ee4a",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
