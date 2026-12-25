@@ -1,0 +1,14 @@
+agent-mastra/test/qa/nvidia-live.qa.ts
+  h_d6ab5cbf015cfa 1-496
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0755e5d7c56967afcc008eb31f977d9480c47b7c",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
