@@ -18,6 +18,19 @@ Reuse the existing OpenBot application, native CopilotKit/AG-UI human interactio
 
 **Important identity boundary:** OpenBot's Supabase OAuth app token carries `client_id`. Existing `decide_shoot_plan_revision` and `save_approved_shoot` deliberately reject app tokens. A native approval card is not a substitute for a first-party operator session. Keep those database protections. Before enabling the native approve action, prove how the clicked user's identity reaches the server as a verifiable first-party operator session. If the installed OpenBot path cannot provide that proof, STOP and use the existing consent service only as a minimal identity-confirmation bridge; do not invent a shared secret-key bypass or a second approval engine.
 
+
+## Current-main integration findings — 25 Dec 2026
+
+Source inspection of current `main` confirms the native-first route is not a new Planner-to-MCP tool:
+
+- `agent-mastra/src/mastra/ipix/planner.ts` already defines the native Mastra `production-planner` agent and its `composeShootPlan` draft tool. Its authorizer defaults to `() => null`, so runs fail closed until a trusted server adapter supplies a valid actor/organization/resource/thread grant and authorized readers.
+- `agent-mastra/src/mastra/index.ts` imports/registers the Planner; verify the actual route registration and authorizer wiring before enabling it.
+- `supabase/functions/mcp/index.ts` currently registers only the existing `show_brand_profile` tool through the caller's user-scoped Supabase client. `supabase/functions/mcp/tool.ts` contains that read-only tool; no `propose_shoot_plan` exists on current main.
+- `app/src/lib/copilot/approval-tools.tsx` uses the installed `@copilotkit/react-core/v2` `useFrontendTool` API and OpenBot's `InlineApproval` component. `app/src/lib/copilot/server-owned-interrupts.ts` distinguishes interrupts held by the server. Reuse this installed OpenBot implementation; do not replace it with generic `useHumanInTheLoop` or `useInterrupt` examples without proving the exact installed contract.
+- Installed versions read from current package manifests: OpenBot v1.3.1, `@copilotkit/react-core` 1.92.0, `@ag-ui/mastra` 2.1.1, `@mastra/core` 1.89.0 and Zod 4.6.7.
+
+**Correct prototype scope:** prove OpenBot's native remote-Mastra route reaches `production-planner`, that its trusted authorizer binds the real actor/org/thread and provides only authorized readers, and that the structured `composeShootPlan` output is delivered to the native review component. Do not build a separate MCP handoff unless the installed native transport demonstrably requires it. Proposal persistence remains a separate least-privilege database design gate; the current shared MCP process must not receive a secret key.
+
 ## Correct user journey
 
 ```mermaid
