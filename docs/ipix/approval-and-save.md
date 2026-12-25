@@ -84,11 +84,18 @@ The diagram is the target flow, not evidence that the journey currently works.
 
 **Proposed endpoint contract (not implemented):**
 
-- `POST /oauth/shoot-plans`: the human clicks **Submit for review** in the native card. The card sends the untrusted plan and first-party user session to the consent service. The service verifies the JWT with Supabase Auth (`auth.getUser`), checks the current session and owner/editor membership, validates the complete plan and budget, overwrites model/client provenance, and calls proposed `public.submit_shoot_plan_proposal(...)` directly with the user JWT. It returns only `approvalId`, `revision` and `planHash`.
-- `POST /oauth/shoot-plans/:approvalId/revisions`: the human clicks **Replace revision**. This direct request is not a model tool call. The consent service verifies the same first-party actor, current pending revision and plan hash, validates the edited plan and provenance, then calls proposed `public.replace_shoot_plan_proposal(...)` directly with the same user JWT. The RPC reuses the stored workflow/run ID and stages the next revision atomically. The old revision becomes `isCurrent=false` and cannot be decided or saved.
+- `POST /oauth/shoot-plans`: the human clicks **Submit for review** in the native card. The card sends the untrusted plan and `Authorization: Bearer <first-party Supabase JWT>` to the consent service. The service requires an exact allowed `Origin`, verifies the JWT with Supabase Auth (`auth.getUser`), checks the current session and owner/editor membership, validates the complete plan and budget, overwrites model/client provenance, and calls proposed `public.submit_shoot_plan_proposal(...)` directly with the user JWT. It returns only `approvalId`, `revision` and `planHash`.
+- `POST /oauth/shoot-plans/:approvalId/revisions`: the human clicks **Replace revision**. This direct request is not a model tool call. The consent service verifies the same first-party actor, current pending revision and plan hash, validates the edited plan and provenance, then calls proposed `public.replace_shoot_plan_proposal(...)` directly with the same user JWT. The RPC reuses the stored workflow/run ID and stages the next revision atomically. The old row remains `pending`; `get_shoot_plan_approval` computes `isCurrent=false` when its revision is not `max(revision)` for the run, and `decide_shoot_plan_revision` / `save_approved_shoot` reject it with `SUPERSEDED_REVISION`.
 - `POST /oauth/shoot-plans/:approvalId/decision`: the human clicks **Approve** or **Reject**. The consent service verifies the first-party session, current membership, exact approval ID/revision/hash and idempotency key, then calls existing `decide_shoot_plan_revision` and, only on approval, `save_approved_shoot` directly with the same user JWT. Mastra is not involved.
 - The card fetches the stored revision through existing authenticated `get_shoot_plan_approval(approvalId)`; it renders only the stored plan, revision, hash and current status. It ignores model/tool arguments for plan contents.
-- The OpenBot OAuth app token carrying `client_id` is not accepted for decide/save. If the browser does not have a genuine first-party Supabase session, the consent service must complete its sign-in challenge and establish a narrowly scoped session before these endpoints run. IPI-1504/1492 own that first-party session handoff. Until it is proven, STOP.
+- The OpenBot OAuth app token carrying `client_id` is not accepted for decide/save. IPI-1504/1492 must provide a supported way for the browser to obtain the first-party user JWT from the existing consent sign-in flow; keep it in memory and send it only in the Bearer header. Until this is proven, STOP.
+
+**Cross-origin and CSRF controls (required before enabling these routes):**
+
+- Add a dedicated `SHOOT_ACTION_ALLOWED_ORIGINS` environment variable containing exact OpenBot origins; do not use `*` or assume the existing OAuth redirect allowlist is automatically equivalent.
+- Require `Origin` on every browser action request and reject missing or non-allowlisted origins. Return CORS headers only for the exact allowlisted origin; handle preflight only for the allowed origin and required `Authorization` / `Content-Type` headers. Set `Vary: Origin`.
+- Require `Authorization: Bearer <first-party Supabase JWT>` on every action request. Validate with Supabase Auth and current-session checks. Reject cookie-only authentication, missing/invalid tokens and app tokens carrying `client_id`. Do not set `Access-Control-Allow-Credentials`; no cookies are used for these actions.
+- The bearer token is the authentication credential; `Origin` is an additional browser-origin/CSRF boundary, never an identity source. Rate-limit by verified actor and brand.
 
 **Shared validation — no duplicate schema:**
 
@@ -155,7 +162,7 @@ The model's tool-call arguments are not the reviewed source of truth. The native
 | `app/src/routes/-screen-guide.json` | Existing chat screen guide | Update existing chat-screen entry; no new route solely for this card |
 | `docs/app-guidelines.md` | Screen and journey guidance | Document shoot-review states, exact stored revision, old/new values and authorization boundary |
 | `docs/design-system.md` | Component/token rules | Read before adding or changing primitives; update only if the design system itself changes |
-| `services/ipix-consent/server.ts` | Required direct human-action gateway | Host the proposed `/oauth/shoot-plans` endpoints; verify first-party JWT/session and call Supabase RPCs directly. Never forward JWT/actions to Mastra. |
+| `services/ipix-consent/server.ts` | Required direct human-action gateway | Host `/oauth/shoot-plans` endpoints; require Bearer JWT + exact Origin allowlist; verify first-party session and call Supabase RPCs directly. No cookies, no Mastra forwarding. |
 | `services/ipix-consent/Dockerfile` | Consent service image | Include the shared plan-schema module and Zod; no Mastra dependency or secret key. |
 | `shared/ipix/shoot-plan-schema.ts` | Proposed shared plan contract | Extract the existing pure `ShootPlanSchema`/completion/budget validation once; both Mastra and consent service import it. No duplicate validator. |
 | `supabase/tests/shoot.sql` and existing smoke tests | SQL authorization and save-once regression | Extend existing fixtures; no parallel test harness |
@@ -189,7 +196,9 @@ Do not assume a candidate file or hook exists on current main until confirmed. R
 | Card tool arguments differ from stored plan | Ignore model arguments; render stored revision only; disable approval on hash/current mismatch |
 | Human rejects | Rejection recorded; zero shoot rows |
 | AI or app token attempts decide/save | Denied |
-| Consent endpoint called without first-party user JWT/current session | Denied |
+| Consent endpoint called without first-party Bearer JWT/current session | 401; no RPC |
+| Cross-site, missing-Origin, or non-allowlisted Origin request | 403/no CORS grant; no RPC |
+| Cookie-only request or OpenBot app token with `client_id` | 401/403; no RPC |
 | Proposal staging called by trusted Mastra server with verified PlannerGrant JWT | Proposal staged only; actor derived from `auth.uid()`; server validates schema/budget/provenance |
 | Browser sends tampered edit values or model forges provenance | Consent service revalidates full schema/budget, overwrites model provenance and refuses invalid/tampered payload |
 | Native approve click without verifiable first-party session | Denied |
