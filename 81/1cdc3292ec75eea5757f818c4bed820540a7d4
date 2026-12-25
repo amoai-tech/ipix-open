@@ -1,0 +1,21 @@
+.claude/skills/README-ipix-langchain.md
+  s_e5939c5a747104::t_3d476265a974e4 1-9
+CLAUDE.md
+  s_e5939c5a747104::t_8c2592ea7d4812 17-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "811cdc3292ec75eea5757f818c4bed820540a7d4",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
