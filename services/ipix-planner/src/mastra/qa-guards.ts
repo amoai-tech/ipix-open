@@ -49,6 +49,15 @@ export function observeActiveReader(
 ) {
   let completed = false;
   let cancelling = false;
+  // Observe closure independently of the drain loop, including queued final chunks.
+  void reader.closed.then(
+    () => {
+      if (!cancelling) completed = true;
+    },
+    () => {
+      /* Reader errors are handled by observation and cancellation. */
+    },
+  );
   const observation = (async () => {
     try {
       while (!(await reader.read()).done) {
@@ -62,9 +71,15 @@ export function observeActiveReader(
   return {
     observation,
     async beginCancellation() {
-      // Let an already queued EOF settle before initiating cancellation.
-      await Promise.resolve();
-      if (completed) throw new Error("Provider completed before Stop");
+      // Race the actual reader state against an immediate active marker.
+      // A closed reader wins even when the drain loop has not observed EOF.
+      const active = Symbol("active");
+      const state = await Promise.race([
+        reader.closed,
+        Promise.resolve(active),
+      ]);
+      if (state !== active || completed)
+        throw new Error("Provider completed before Stop");
       cancelling = true;
     },
     assertActive() {

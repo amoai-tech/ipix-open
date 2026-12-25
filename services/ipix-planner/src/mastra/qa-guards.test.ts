@@ -169,3 +169,20 @@ test("EOF immediately before Stop cannot certify cancellation", async () => {
   );
   await activity.observation;
 });
+
+test("closed reader with a queued final chunk cannot certify Stop", async () => {
+  const { observeActiveReader } = await import("./qa-guards");
+  const reader = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array([1]));
+      controller.close();
+    },
+  }).getReader();
+  const stopped = new AbortController();
+  const activity = observeActiveReader(reader, stopped.signal);
+  stopped.abort();
+  await expect(activity.beginCancellation()).rejects.toThrow(
+    "Provider completed before Stop",
+  );
+  await activity.observation;
+});
