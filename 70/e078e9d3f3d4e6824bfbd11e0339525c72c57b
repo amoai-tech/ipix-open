@@ -1,0 +1,24 @@
+agent-mastra/Dockerfile
+  h_d6ab5cbf015cfa 7
+agent-mastra/bun.lock
+  h_d6ab5cbf015cfa 8-10,548,1220-1221
+agent-mastra/package.json
+  h_d6ab5cbf015cfa 6-8
+agent-mastra/src/mastra/index.test.ts
+  h_d6ab5cbf015cfa 45,199-207,292-295,297,304-311,341-346,349,356-371,378,396,398,416,473-475,1251
+agent-mastra/src/mastra/index.ts
+  h_d6ab5cbf015cfa 16-20,45,203,205,345,419-433,445
+agent-mastra/src/mastra/reasoning-carry.ts
+  h_d6ab5cbf015cfa 302
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70e078e9d3f3d4e6824bfbd11e0339525c72c57b",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
