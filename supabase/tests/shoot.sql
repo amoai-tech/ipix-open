@@ -33,6 +33,149 @@ begin
 end $$;
 
 begin;
+-- IPI-1564: an approved itemized budget must be internally consistent and
+-- within its ceiling at the durable save boundary. Each case is rolled back.
+do $$
+declare
+  a uuid;
+  ba uuid;
+  sa uuid;
+begin
+  select id into strict a from auth.users where email='ipi1516-owner-a@example.com';
+  select id into strict ba from public.brands where user_id=a;
+  select id into strict sa from auth.sessions where user_id=a order by created_at desc limit 1;
+  if sa is null then raise exception 'Missing real Auth session for budget test'; end if;
+  perform set_config('ipix.test_budget_a',a::text,true);
+  perform set_config('ipix.test_budget_ba',ba::text,true);
+  perform set_config('ipix.test_budget_claim',jsonb_build_object('sub',a,'session_id',sa,'is_anonymous',false)::text,true);
+end $$;
+set local role service_role;
+do $$
+declare
+  a uuid := current_setting('ipix.test_budget_a')::uuid;
+  ba uuid := current_setting('ipix.test_budget_ba')::uuid;
+  valid_expenses jsonb;
+  over_expenses jsonb;
+  base_plan jsonb;
+  cases jsonb;
+  c jsonb;
+  name text;
+  staged jsonb;
+begin
+  valid_expenses := (select jsonb_agg(jsonb_build_object(
+    'label','Expense '||n,'amountMinor',50000) order by n) from generate_series(1,10) n);
+  over_expenses := valid_expenses || jsonb_build_array(
+    jsonb_build_object('label','Additional cost','amountMinor',25000));
+  base_plan := jsonb_build_object(
+    'shootName',jsonb_build_object('status','confirmed','value','Budget validation synthetic'),
+    'shootTypeResult',jsonb_build_object('shootType','ecommerce_pdp'),
+    'channels',jsonb_build_array('shopify'),
+    'deliverablesResult',jsonb_build_object('deliverables',jsonb_build_array(
+      jsonb_build_object('channel','shopify','quantity',1,'format','4:5'))),
+    'shotListResult',jsonb_build_object('shots',jsonb_build_array(
+      jsonb_build_object('shotNumber',1,'description','Budget validation shot',
+        'deliverableIds',jsonb_build_array('d-0')))));
+  cases := jsonb_build_array(
+    jsonb_build_object('name','valid','plan',base_plan || jsonb_build_object(
+      'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
+        'assumptions',jsonb_build_array(),'warnings',jsonb_build_array(),
+        'expenses',valid_expenses,'currency','USD','total',5000),
+      'budgetCeiling',5000)),
+    jsonb_build_object('name','mismatch','plan',base_plan || jsonb_build_object(
+      'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
+        'assumptions',jsonb_build_array(),'warnings',jsonb_build_array(),
+        'expenses',over_expenses,'currency','USD','total',5000),
+      'budgetCeiling',6000)),
+    jsonb_build_object('name','over_ceiling','plan',base_plan || jsonb_build_object(
+      'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
+        'assumptions',jsonb_build_array(),'warnings',jsonb_build_array(),
+        'expenses',over_expenses,'currency','USD','total',5250),
+      'budgetCeiling',5000)),
+    jsonb_build_object('name','model_assumption','plan',base_plan || jsonb_build_object(
+      'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
+        'assumptions',jsonb_build_array(jsonb_build_object('key','expenses',
+          'value','Proposed itemized expenses; verify against operator inputs',
+          'source','model','assumed',true)),'warnings',jsonb_build_array(),
+        'expenses',valid_expenses,'currency','USD','total',5000),
+      'budgetCeiling',5000)),
+    jsonb_build_object('name','fractional','plan',base_plan || jsonb_build_object(
+      'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
+        'assumptions',jsonb_build_array(),'warnings',jsonb_build_array(),
+        'expenses',jsonb_build_array(jsonb_build_object('label','Fraction','amountMinor',150.5)),
+        'currency','USD','total',1.505),
+      'budgetCeiling',2))
+  );
+  for c in select value from jsonb_array_elements(cases) loop
+    name := c->>'name';
+    staged := public.stage_shoot_plan_revision(ba,'budget-'||name,c->'plan',a);
+    if staged->>'ok' is distinct from 'true' then
+      raise exception 'Budget stage failed for %: %',name,staged;
+    end if;
+    perform set_config('ipix.test_budget_'||name,staged::text,true);
+  end loop;
+end $$;
+reset role;
+set local role authenticated;
+do $$
+declare
+  names text[] := array['valid','mismatch','over_ceiling','model_assumption','fractional'];
+  name text;
+  staged jsonb;
+  aid uuid;
+  rev integer;
+  hash text;
+  result jsonb;
+begin
+  perform set_config('request.jwt.claims',current_setting('ipix.test_budget_claim'),true);
+  foreach name in array names loop
+    staged := current_setting('ipix.test_budget_'||name)::jsonb;
+    aid := (staged->>'approvalId')::uuid;
+    rev := (staged->>'revision')::integer;
+    hash := staged->>'planHash';
+    result := public.decide_shoot_plan_revision(aid,rev,hash,'approved','budget-'||name);
+    if result->>'ok' is distinct from 'true' then
+      raise exception 'Budget decision failed for %: %',name,result;
+    end if;
+    result := public.save_approved_shoot(aid);
+    if name = 'valid' then
+      if result->>'ok' is distinct from 'true' then
+        raise exception 'Valid itemized budget rejected: %',result;
+      end if;
+      perform set_config('ipix.test_budget_saved',result->>'shootId',true);
+    elsif result->>'code' is distinct from 'INVALID_PLAN' or result ? 'shootId' then
+      raise exception 'Invalid itemized budget accepted for %: %',name,result;
+    end if;
+  end loop;
+end $$;
+reset role;
+do $$
+declare
+  saved uuid := current_setting('ipix.test_budget_saved')::uuid;
+begin
+  if (select count(*) from shoot.shoots) <> 1::bigint
+     or (select count(*) from shoot.shot_list) <> 1::bigint
+     or (select count(*) from shoot.shoot_deliverables) <> 1::bigint
+     or (select count(*) from shoot.shot_deliverable_links) <> 1::bigint then
+    raise exception 'Invalid itemized budgets left durable rows or valid rows are incomplete';
+  end if;
+  if (select estimated_budget from shoot.shoots where id=saved) is distinct from 5000.00
+     or (select jsonb_array_length(budget_breakdown->'expenses') from shoot.shoots where id=saved) <> 10 then
+    raise exception 'Valid itemized budget readback mismatch';
+  end if;
+  if not exists (select 1 from pg_trigger
+      where tgname='shoots_itemized_budget_check'
+        and tgrelid='shoot.shoots'::regclass and tgenabled='O') then
+    raise exception 'Missing itemized budget trigger';
+  end if;
+  if has_function_privilege('anon','ipix_private.validate_itemized_shoot_budget()','EXECUTE')
+    or has_function_privilege('authenticated','ipix_private.validate_itemized_shoot_budget()','EXECUTE')
+    or has_function_privilege('service_role','ipix_private.validate_itemized_shoot_budget()','EXECUTE') then
+    raise exception 'Unexpected itemized budget helper grant';
+  end if;
+end $$;
+rollback;
+
+begin;
 -- Select previously proven local Auth fixtures, not production accounts.
 do $$
 declare
