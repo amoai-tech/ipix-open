@@ -1,0 +1,76 @@
+.claude/skills/README-ipix-railway.md
+  h_d6ab5cbf015cfa 1-12
+.claude/skills/use-railway/LICENSE
+  h_d6ab5cbf015cfa 1-21
+.claude/skills/use-railway/SKILL.md
+  h_d6ab5cbf015cfa 1-370
+.claude/skills/use-railway/references/analyze-db-mongo.md
+  h_d6ab5cbf015cfa 1-84
+.claude/skills/use-railway/references/analyze-db-mysql.md
+  h_d6ab5cbf015cfa 1-254
+.claude/skills/use-railway/references/analyze-db-postgres.md
+  h_d6ab5cbf015cfa 1-479
+.claude/skills/use-railway/references/analyze-db-redis.md
+  h_d6ab5cbf015cfa 1-208
+.claude/skills/use-railway/references/analyze-db.md
+  h_d6ab5cbf015cfa 1-345
+.claude/skills/use-railway/references/cloud-agents.md
+  h_d6ab5cbf015cfa 1-70
+.claude/skills/use-railway/references/configure.md
+  h_d6ab5cbf015cfa 1-407
+.claude/skills/use-railway/references/databases.md
+  h_d6ab5cbf015cfa 1-107
+.claude/skills/use-railway/references/deploy.md
+  h_d6ab5cbf015cfa 1-225
+.claude/skills/use-railway/references/feature-flags.md
+  h_d6ab5cbf015cfa 1-101
+.claude/skills/use-railway/references/iac.md
+  h_d6ab5cbf015cfa 1-249
+.claude/skills/use-railway/references/operate.md
+  h_d6ab5cbf015cfa 1-300
+.claude/skills/use-railway/references/railql.md
+  h_d6ab5cbf015cfa 1-288
+.claude/skills/use-railway/references/request.md
+  h_d6ab5cbf015cfa 1-305
+.claude/skills/use-railway/references/sandbox.md
+  h_d6ab5cbf015cfa 1-167
+.claude/skills/use-railway/references/setup.md
+  h_d6ab5cbf015cfa 1-375
+.claude/skills/use-railway/references/tracing.md
+  h_d6ab5cbf015cfa 1-309
+.claude/skills/use-railway/references/usage.md
+  h_d6ab5cbf015cfa 1-52
+.claude/skills/use-railway/scripts/analyze-mongo.py
+  h_d6ab5cbf015cfa 1-1549
+.claude/skills/use-railway/scripts/analyze-mysql.py
+  h_d6ab5cbf015cfa 1-1195
+.claude/skills/use-railway/scripts/analyze-postgres.py
+  h_d6ab5cbf015cfa 1-3058
+.claude/skills/use-railway/scripts/analyze-redis.py
+  h_d6ab5cbf015cfa 1-1090
+.claude/skills/use-railway/scripts/dal.py
+  h_d6ab5cbf015cfa 1-671
+.claude/skills/use-railway/scripts/enable-pg-stats.py
+  h_d6ab5cbf015cfa 1-170
+.claude/skills/use-railway/scripts/pg-extensions.py
+  h_d6ab5cbf015cfa 1-370
+.claude/skills/use-railway/scripts/railway-api.sh
+  h_d6ab5cbf015cfa 1-58
+.claude/skills/use-railway/scripts/railway-api.test.sh
+  h_d6ab5cbf015cfa 1-66
+AGENTS.md
+  h_d6ab5cbf015cfa 30-31
+tests/ipix-skill-contract.test.ts
+  h_d6ab5cbf015cfa 373-393
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fe4bd7f3490415dbba91b01a94425bbb2dc14608",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
