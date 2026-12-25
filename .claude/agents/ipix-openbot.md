@@ -22,3 +22,5 @@ https://code.claude.com/docs/en/sub-agents
 https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md
 https://docs.ag-ui.com/
 https://docs.copilotkit.ai/mastra
+
+Ask the lead to retrieve unavailable pinned upstream source and verify deployed image digests; do not use shell or network.

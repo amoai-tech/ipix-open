@@ -37,11 +37,11 @@ For non-trivial logic, leave at least one decisive regression test. For risky ac
 
 ## Official OpenBot reference index (version-aware)
 
-For each investigation read `.openbot-upstream.json` (upstreamRepository and upstreamCommit). The recorded commit is the upstream source baseline, not proof of the installed or deployed release. Compare local package metadata, lockfile, release policy and relevant iPix changes. Ask the lead to verify deployed image digest and release metadata when runtime matters. Never hardcode the current commit here; re-read the pin after every upgrade. If evidence is missing, report NOT VERIFIED.
+For version-sensitive investigations read `.openbot-upstream.json` (upstreamRepository and upstreamCommit). The recorded commit is the upstream source baseline, not proof of the installed or deployed release. Compare local package metadata, lockfile, release policy and relevant iPix changes. Verify deployed image digest and release metadata when runtime matters. Never hardcode the current commit here; re-read the pin after every upgrade. If evidence is missing, report NOT VERIFIED.
 
 Official repository: https://github.com/CopilotKit/OpenBot
 Release discovery: https://github.com/CopilotKit/OpenBot/releases
-For implementation evidence construct https://github.com/CopilotKit/OpenBot/blob/<upstreamCommit>/<path> using the current recorded commit. The lead retrieves pinned source if unavailable locally; this read-only specialist does not use shell or network.
+For implementation evidence construct https://github.com/CopilotKit/OpenBot/blob/<upstreamCommit>/<path> using the current recorded commit. Retrieve pinned source using authorized tools when unavailable locally.
 
 | Investigation | Upstream paths |
 | --- | --- |
