@@ -40,7 +40,7 @@ flowchart TD
   C --> D[OpenBot native review UI]
   D --> E{Human decision}
   E -->|Reject| F[Record rejection; no shoot write]
-  E -->|Edit| G[Create a new revision]
+  E -->|Human edits and submits new proposal| G[New run ID; old proposal stays pending]
   G --> D
   E -->|Approve| H[Server verifies first-party actor and current membership]
   H --> I[Validate exact approval ID, revision and plan hash]
@@ -51,34 +51,37 @@ flowchart TD
 
 The diagram is the target flow, not evidence that the journey currently works.
 
-## Proposal staging — resolve the secret-key finding
+## Proposal staging — caller, identity and secret-key boundary
 
-**Do not add the Supabase secret/service-role key to the shared `supabase/functions/mcp` process.** That process serves multiple tools; a shared privileged client would expand the blast radius.
+**No Supabase secret/service-role key may be added to the browser, shared MCP function or Mastra Planner service.** The current MCP only reads the caller's user-scoped records. The current Planner is a draft-only remote Mastra agent; its `PlannerGrant` is not a Supabase user JWT.
 
-Preferred design to validate with the database owner:
+**Intended caller:** the existing OpenBot browser, from an explicit human click on **Submit for review**, calls a narrowly scoped proposal-only Supabase RPC using that signed-in person's own Supabase access token. The AI/Planner does not call this RPC, and it is not registered as a Mastra or MCP tool. This browser-token path is a hypothesis until the current OpenBot auth/session code proves that the user's Supabase JWT is available to the browser. If it is not available, STOP and use the existing consent service only as a minimal identity-confirmation bridge. Never give a service-role key to Mastra, MCP or the browser to work around missing user identity.
 
-1. Add a narrowly scoped proposal-only RPC in the non-exposed `ipix_private` schema, exposed only through a small `public` invoker wrapper if the Data API requires it.
-2. The privileged function derives the actor from `auth.uid()`; it must not accept `p_staged_by` from the caller.
-3. Permit authenticated OpenBot app tokens to submit proposals only. Require a permanent user and current owner/editor membership for the selected brand.
-4. Enforce a server-generated workflow/run ID bound to actor and brand; never accept an AI-selected ID as the identity boundary.
-5. Deduplicate identical retries; do not silently supersede a still-pending revision. Enforce expiry, payload size and per-user/per-brand rate limits.
-6. Revoke execution from `public` and `anon`; grant only the intended authenticated role. Pin `search_path = ''`, fully qualify object names and test the effective grants.
-7. Keep decide/save unavailable to app tokens. Any migration or grant change requires database-owner review and a separate approved migration.
+**Preferred database design to validate with the database owner:**
 
-If this proposal-only RPC is not approved, do not work around the restriction with a secret key in the shared MCP service. Stop and return the exact blocker.
+1. Add a narrowly scoped `public.submit_shoot_plan_proposal(...)` wrapper, backed by a private `SECURITY DEFINER` function in the non-exposed `ipix_private` schema. The wrapper is the only client-callable proposal entry point.
+2. Derive the actor exclusively from `auth.uid()`. Never accept `p_staged_by`, actor ID or workflow/run ID from the model, browser or tool arguments.
+3. Require a permanent authenticated user and current owner/editor membership for the brand. App tokens may submit proposals only; they must remain unable to decide, approve or save.
+4. The wrapper generates a fresh workflow/run UUID itself and binds it to actor and brand. It calls the existing service-role-only `stage_shoot_plan_revision` internally with that verified actor. Do not grant the inner function to `authenticated` or call it directly from Planner/MCP/browser.
+5. Accept a stable UI-generated idempotency key only for retry deduplication; bind it to actor, brand and payload hash. Same key + same payload returns the same proposal; same key + changed payload returns conflict.
+6. A new proposal gets a new run ID and does **not** supersede another pending proposal. AI cannot restage, replace or cancel a pending proposal. A first-party human may explicitly cancel the old proposal using the existing decision flow, or it expires. This prevents an AI restage from voiding an operator's review.
+7. Enforce per-user/per-brand rate limits, payload-size limits and expiry in the trusted wrapper. Revoke execution from `public` and `anon`; grant only the intended authenticated role. Pin `search_path = ''`, fully qualify object names and test effective grants.
+
+The wrapper and any grant/migration change require database-owner review and a separate approved migration. If the browser cannot supply the user's own verified JWT, or this narrow proposal-only boundary is not approved, stop and report the exact blocker. Do not add a secret key to any shared runtime.
 
 ## Approval and save contract
 
 Reuse, do not duplicate:
 
-- `stage_shoot_plan_revision`
+- Proposed `submit_shoot_plan_proposal` wrapper — only client-callable staging entry point; actor from `auth.uid()`.
+- Existing `stage_shoot_plan_revision` — retain as internal service-role-only implementation, called only by the wrapper.
 - `get_shoot_plan_approval`
 - `decide_shoot_plan_revision`
 - `save_approved_shoot`
 - `get_saved_shoot`
 - IPI-1551 actor-bound replay protection and PR #106
 
-The server must bind the staged plan to the trusted actor, brand, workflow run, approval ID, revision and canonical plan hash. An edit creates a new revision and invalidates the old approval. Rejection, expiry, stale revision, foreign brand, revoked membership or invalid session must result in no shoot write.
+The server must bind the staged plan to the trusted actor, brand, server-generated workflow run, approval ID, revision and canonical plan hash. AI cannot restage or supersede a pending proposal. A new human-submitted proposal receives a new run ID; the old proposal remains pending until an independently authenticated human explicitly cancels it or it expires. Rejection, expiry, stale revision, foreign brand, revoked membership or invalid session must result in no shoot write.
 
 Use the exact IPI-1551 request/idempotency contract. Repeated or concurrent save attempts by the original authorized saver return the same canonical shoot ID. A different actor or changed request is denied. If approval succeeds but the save response is lost, recover the existing decision and retry the same approved revision; never stage a replacement merely because the response was lost.
 
@@ -106,7 +109,10 @@ Keep approval/save blocked until PR #108 resolves these issues, its latest CI pa
 | `supabase/functions/mcp/index.ts`, `tool.ts` | Existing MCP registration and caller context | ADAPT only after verifying current policy and tool contract |
 | `supabase/schemas/05_shoot_functions.sql` | Existing stage/decide/save/read RPCs | REUSE; additive security change only through approved migration |
 | `supabase/schemas/06_shoot_security.sql` | Function grants and RLS boundary | REUSE; least privilege |
-| `app/src/lib/copilot/approval-tools.tsx` | Existing native human interaction | Verify installed API and actual UI path before editing |
+| `app/src/lib/copilot/approval-tools.tsx` | Computer-step approval integration | REFERENCE API patterns only; do not reuse as shoot approval UI |
+| `app/src/components/approvals/shoot-plan-review.tsx` | Proposed native shoot review component | PROPOSED path; verify component conventions, then build one reusable review surface |
+| `docs/app-guidelines.md` | Screen and journey guidance | Add the shoot-review screen states and interaction contract when implementing |
+| `docs/design-system.md` | Component/token rules | Read before adding or changing primitives; update only if the design system itself changes |
 | `services/ipix-consent/server.ts` | Existing sign-in/consent service | Reuse only as identity bridge if native context cannot prove first-party operator session |
 | `supabase/tests/shoot.sql` and existing smoke tests | SQL authorization and save-once regression | Extend existing fixtures; no parallel test harness |
 
@@ -116,9 +122,9 @@ Do not assume a candidate file or hook exists on current main until confirmed. R
 
 1. **Design and review:** resolve PR #122 findings below; update IPI-1495 with the approved security boundary. Keep this PR documentation-only.
 2. **Dependencies:** verify IPI-1551/PR #106 merged code and tests; verify PR #108 and its migration/test findings. Keep IPI-1495 blocked on unresolved P0 security/budget defects.
-3. **Native handoff prototype:** use installed OpenBot/Mastra versions to prove the full structured Planner result reaches the native proposal/review component. Record exact API, type and correlated trace. The UI response alone must not authorize writes.
+3. **Native handoff prototype:** use installed OpenBot/Mastra versions to prove the native remote-Mastra route reaches `production-planner` with a trusted `PlannerGrant` and the structured Planner result reaches the approved review surface. The shoot-specific component is not yet verified; if absent, add the proposed reusable component above. Record exact API, types and correlated trace. The UI response alone must not authorize writes.
 4. **Identity proof:** demonstrate the native user's real first-party identity at the decision endpoint. Test signed-out, app-token, anonymous, viewer, revoked and foreign-tenant denial. STOP if no secure proof exists.
-5. **Smallest implementation:** create one isolated worktree from verified `origin/main`; reuse the existing components and RPCs. Add only the approved missing proposal/identity bridge. No new approval engine or duplicate save.
+5. **Smallest implementation:** create one isolated worktree from verified `origin/main`; reuse the existing Planner, app shell, component primitives and RPCs. Add one shoot-specific review component and the approved proposal/identity bridge only. No new agent, approval engine or duplicate save.
 6. **Local verification:** run existing focused Bun tests, `supabase test db` against a disposable local database, Deno checks only if the MCP function changes, Biome/typecheck and repository scripts discovered from package manifests. Do not guess scripts.
 7. **Authenticated staging:** only after owner approval and all local gates pass. Verify two real test organizations, native streaming/tool continuation, review/edit/reject/approve, refresh/restart, save retry and exact read-back. Record deployed SHA/digest and redacted logs.
 8. **Release:** production migration/deployment requires separate explicit approval. Health checks alone do not establish acceptance.
@@ -131,7 +137,9 @@ Do not assume a candidate file or hook exists on current main until confirmed. R
 | USD 5,250 plan with USD 5,000 ceiling | Refused |
 | Non-ok budget with total over ceiling | Refused |
 | Model-origin expenses without positive operator confirmation | Refused |
-| Human edits plan after review | New revision; fresh approval required |
+| AI restages or reuses a pending run ID | Denied; existing pending proposal remains unchanged |
+| Human edits and submits a new proposal | New server-generated run ID; old proposal remains pending until explicit human cancellation or expiry |
+| Human cancels a pending proposal | Recorded only through a verified first-party session |
 | Human rejects | Rejection recorded; zero shoot rows |
 | AI or app token attempts decide/save | Denied |
 | Native approve click without verifiable first-party session | Denied |
@@ -159,7 +167,7 @@ Do not assume a candidate file or hook exists on current main until confirmed. R
 - [ ] PR #122 review findings resolved with source-backed corrections.
 - [ ] IPI-1551/PR #106 actor-bound replay verified.
 - [ ] PR #108 provenance, non-ok ceiling and cap defects fixed; CI and isolated SQL tests pass.
-- [ ] Native Planner-to-MCP structured handoff proven.
+- [ ] Native OpenBot remote-Mastra route reaches `production-planner` with trusted `PlannerGrant`; structured output reaches the native shoot-review surface. MCP is not added unless native transport demonstrably requires it.
 - [ ] Human review UI is native; decision endpoint independently verifies first-party actor and current membership.
 - [ ] Rejection/stale/foreign/app-token paths produce zero shoot writes.
 - [ ] Concurrent retries and lost responses produce one canonical shoot.
