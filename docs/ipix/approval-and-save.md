@@ -61,9 +61,11 @@ person would approve a profile. It is not part of the first build.
 
 ## Budgets (changes to #108)
 
-- The database rejects a total over the ceiling for **every** budget, itemized or not (done in #108).
-- The approval page lists each cost. Approving that exact revision is the person's confirmation, so the
-  database and `completionGaps` stop rejecting AI-proposed costs before anyone can see them.
+- Today, the Planner checks the budget ceiling in `completionGaps` (`plan-schema.ts`). Database-level
+  rejection of totals over the ceiling for **every** budget, itemized or not, is required (pending #108).
+- The proposed approval page lists each cost. Human approval confirms the exact revision, not an
+  exception to the budget ceiling. Preserve the ceiling check and verify database enforcement before
+  enabling approval and save.
 
 ## Files
 
