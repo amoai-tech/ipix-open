@@ -74,32 +74,36 @@ flowchart TD
 
 The diagram is the target flow, not evidence that the journey currently works.
 
-## Proposal staging and direct human actions — trusted caller, identity and validation
+## Proposal staging and direct human actions — consent bridge owns the user JWT
 
-**No Supabase secret/service-role key may be added to the browser, shared MCP function or Mastra Planner service.** The current MCP is read-only. The canonical Mastra Planner is a draft generator; it must not receive privileged database credentials.
+**The Mastra model process must never receive a first-party Supabase JWT or perform a business write.** It creates a structured draft only. The current `PlannerGrant` remains limited to verified identity/resource/readers/guidance; do not add a user JWT to it. No Supabase secret/service-role key in the browser, consent service, MCP or Mastra.
 
-**The model does not stage, edit, approve or save.** The native `useHumanInTheLoop` card renders the structured draft. Its `respond()` result only informs the agent that a human action completed; it is not the action's authorization and must never trigger a database write.
+**The model does not stage, edit, approve or save.** The native `useHumanInTheLoop` card renders the structured draft. Its `respond()` result only informs the agent that a human action completed; it is not authorization and must never trigger a database write.
 
-**Proposed direct endpoint contract (not implemented):**
+**Required direct endpoint host:** the existing `services/ipix-consent/server.ts` service. It is no longer just a login page for this workflow; it is the narrowly scoped first-party action gateway. It holds/verifies the person's first-party Supabase session and calls Supabase directly with that same user JWT. It does not forward the JWT or business action to Mastra.
 
-- `POST /oauth/shoot-plans` on the existing `services/ipix-consent/server.ts` identity bridge: the human clicks **Submit for review** in the native card. The card calls this endpoint directly with a first-party Supabase user JWT. The consent service verifies the JWT/session and forwards the untrusted plan to the private Mastra endpoint `POST /ipix/shoot-plans`.
-- `POST /oauth/shoot-plans/:approvalId/revisions`: the human clicks **Replace revision** in the native card. This is a direct request, not a model tool call. The bridge verifies the first-party JWT and forwards the untrusted edited plan to `POST /ipix/shoot-plans/:approvalId/revisions` on the private Mastra service. Mastra calls the proposed `public.replace_shoot_plan_proposal(...)` RPC, which derives the actor, verifies the same `staged_by` actor and current pending revision/hash, reuses the stored run ID and calls the internal stage function.
-- `POST /oauth/shoot-plans/:approvalId/decision`: the human clicks **Approve** or **Reject**. This direct request is verified with the first-party JWT and forwarded to the Mastra server, which calls the existing decision/save RPCs. It is not exposed as a model tool.
-- The Mastra endpoints validate the full plan with the installed `ShootPlanSchema`, completion checks, budget rules and provenance before any proposal write. They call a narrowly scoped Supabase proposal RPC using the same first-party user JWT; no service-role key is used. The endpoints return only `approvalId`, `revision` and `planHash` to the UI.
-- The card then calls authenticated `get_shoot_plan_approval(approvalId)` and renders only the stored plan, revision, hash and current status. It ignores model/tool arguments for plan contents.
-- The existing consent page is an identity bridge only, not a second approval UI. If the browser does not hold a genuine first-party Supabase session, it must complete the existing sign-in challenge before these endpoints are called. The OpenBot OAuth app token carrying `client_id` is not accepted for decide/save. The current code has not proven that the first-party token reaches the browser or Planner; IPI-1504/1492/1493 own that contract. Until it is proven, STOP.
+**Proposed endpoint contract (not implemented):**
+
+- `POST /oauth/shoot-plans`: the human clicks **Submit for review** in the native card. The card sends the untrusted plan and first-party user session to the consent service. The service verifies the JWT with Supabase Auth (`auth.getUser`), checks the current session and owner/editor membership, validates the complete plan and budget, overwrites model/client provenance, and calls proposed `public.submit_shoot_plan_proposal(...)` directly with the user JWT. It returns only `approvalId`, `revision` and `planHash`.
+- `POST /oauth/shoot-plans/:approvalId/revisions`: the human clicks **Replace revision**. This direct request is not a model tool call. The consent service verifies the same first-party actor, current pending revision and plan hash, validates the edited plan and provenance, then calls proposed `public.replace_shoot_plan_proposal(...)` directly with the same user JWT. The RPC reuses the stored workflow/run ID and stages the next revision atomically. The old revision becomes `isCurrent=false` and cannot be decided or saved.
+- `POST /oauth/shoot-plans/:approvalId/decision`: the human clicks **Approve** or **Reject**. The consent service verifies the first-party session, current membership, exact approval ID/revision/hash and idempotency key, then calls existing `decide_shoot_plan_revision` and, only on approval, `save_approved_shoot` directly with the same user JWT. Mastra is not involved.
+- The card fetches the stored revision through existing authenticated `get_shoot_plan_approval(approvalId)`; it renders only the stored plan, revision, hash and current status. It ignores model/tool arguments for plan contents.
+- The OpenBot OAuth app token carrying `client_id` is not accepted for decide/save. If the browser does not have a genuine first-party Supabase session, the consent service must complete its sign-in challenge and establish a narrowly scoped session before these endpoints run. IPI-1504/1492 own that first-party session handoff. Until it is proven, STOP.
+
+**Shared validation — no duplicate schema:**
+
+- The existing canonical `ShootPlanSchema` lives in `agent-mastra/src/mastra/ipix/plan-schema.ts` and depends on `planning.ts`, `planning-types.ts` and `product-ref.ts`. It is not currently packaged for the consent container.
+- Extract the pure plan schema, supporting pure schemas and budget/completion validation into one shared module (proposed `shared/ipix/shoot-plan-schema.ts`). Make both Mastra and the consent service import that same contract. Update the consent Dockerfile/build to include the shared module and Zod. Do not copy a second validator into the consent service.
+- The consent service treats the browser plan as untrusted. It validates the full schema, currency, integer minor units, totals, ceiling and required fields. It ignores incoming `status`/`source` claims; model-proposed values remain `assumed`/source `model`. Only explicit human-confirmed values from the authenticated request may be marked `confirmed`/source `operator`. The database independently enforces critical budget, provenance, membership, revision and hash invariants.
 
 **Database boundary to validate with the database owner:**
 
-1. Add a narrowly scoped `public.submit_shoot_plan_proposal(...)` wrapper for a new proposal and `public.replace_shoot_plan_proposal(...)` for a same-actor edit, both backed by private `SECURITY DEFINER` implementations. The existing `stage_shoot_plan_revision` remains service-role-only and is called only inside these wrappers.
-2. The trusted Mastra endpoint validates the complete initial plan and every edited plan with the installed `ShootPlanSchema`, completion checks and budget validator. The database independently checks JSON object/size, actor, brand membership, revision/run binding, plan hash, rate limits and hard budget invariants. Ignore client/model provenance markers; set provenance only from server-verified operator inputs and explicit confirmation.
-3. The wrapper derives actor from `auth.uid()`, verifies a current first-party session and owner/editor membership, and never accepts actor ID or workflow/run ID from model/browser.
-4. A new shoot request gets a server-generated workflow/run UUID. Identical retries use an idempotency key bound to actor, brand and payload hash; same key + same payload returns the same approval ID, while a changed payload conflicts.
-5. A human edit to the same request uses a separate direct edit endpoint, not a model tool. The server loads the previous approval, verifies the same `staged_by` actor, brand, current pending revision and hash, then reuses the stored workflow/run ID to stage the next revision in the same transaction. The existing `decide_shoot_plan_revision` latest-revision check makes the old row `isCurrent=false` and refuses its approval/save. The UI disables approval for every non-current revision. A model tool call containing an edited plan must never stage a revision.
-6. An independent new shoot request gets a new server-generated run ID. It is a distinct business request, not an edit/replacement.
-7. Revoke execution from `public` and `anon`; grant only the intended authenticated role. Pin `search_path = ''`, fully qualify object names and test effective grants. Enforce per-user/per-brand rate limits, payload-size limits and expiry.
+1. Add narrowly scoped `public.submit_shoot_plan_proposal(...)` and `public.replace_shoot_plan_proposal(...)` wrappers backed by private `SECURITY DEFINER` implementations. Existing `stage_shoot_plan_revision` remains service-role-only and is called only inside these wrappers.
+2. Both wrappers derive actor from `auth.uid()`, verify a current first-party session and owner/editor membership, and never accept actor ID or workflow/run ID from model/browser. The replace wrapper loads the prior row, requires the same `staged_by` actor and current pending revision/hash, then reuses its stored workflow/run ID.
+3. A new shoot request gets a server-generated workflow/run UUID. Identical retries use an idempotency key bound to actor, brand and payload hash; same key + same payload returns the same approval ID, while changed payload conflicts.
+4. Revoke execution from `public` and `anon`; grant only the intended authenticated role. Pin `search_path = ''`, fully qualify object names, and enforce per-user/per-brand rate limits, payload-size limits and expiry.
 
-Any endpoint, wrapper, function grant or schema change requires owner review and a separate approved migration. No endpoint is currently implemented; these are proposed routes to validate against the existing consent and Mastra server contracts before coding.
+These endpoints, wrappers and shared-schema extraction are proposed and not implemented. Any API, function-grant or schema change requires owner review and a separate approved migration. The consent service must never use a service-role key for these user actions.
 
 ## Approval and save contract
 
@@ -183,9 +187,9 @@ Do not assume a candidate file or hook exists on current main until confirmed. R
 | Card tool arguments differ from stored plan | Ignore model arguments; render stored revision only; disable approval on hash/current mismatch |
 | Human rejects | Rejection recorded; zero shoot rows |
 | AI or app token attempts decide/save | Denied |
-| Proposal RPC called without first-party user JWT | Denied |
+| Consent endpoint called without first-party user JWT/current session | Denied |
 | Proposal staging called by trusted Mastra server with verified PlannerGrant JWT | Proposal staged only; actor derived from `auth.uid()`; server validates schema/budget/provenance |
-| Browser sends tampered edit values or model forges provenance | Trusted server revalidates full schema/budget and sets provenance from verified operator input; invalid/tampered payload is refused |
+| Browser sends tampered edit values or model forges provenance | Consent service revalidates full schema/budget, overwrites model provenance and refuses invalid/tampered payload |
 | Native approve click without verifiable first-party session | Denied |
 | Foreign brand, viewer, anonymous, revoked or banned user | Denied |
 | Same authorized actor retries same approved request | Same canonical shoot ID |
