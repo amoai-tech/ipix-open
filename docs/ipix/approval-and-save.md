@@ -116,8 +116,8 @@ These endpoints, wrappers and shared-schema extraction are proposed and not impl
 
 Reuse, do not duplicate:
 
-- Proposed `submit_shoot_plan_proposal` wrapper — only client-callable staging entry point; actor from `auth.uid()`.
-- Existing `stage_shoot_plan_revision` — retain as internal service-role-only implementation, called only by the wrapper.
+- Proposed `submit_shoot_plan_proposal` and `replace_shoot_plan_proposal` wrappers — the only authenticated proposal-staging entry points; both derive actor from `auth.uid()` and are called by the consent service with the first-party user JWT.
+- Existing `stage_shoot_plan_revision` — retain as the internal service-role-only implementation, called only by these wrappers.
 - `get_shoot_plan_approval`
 - `decide_shoot_plan_revision`
 - `save_approved_shoot`
