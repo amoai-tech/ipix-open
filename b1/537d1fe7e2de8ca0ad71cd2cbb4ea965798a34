@@ -1,0 +1,20 @@
+.claude/skills/EMIL-SKILLS-README.md
+  h_d6ab5cbf015cfa 16
+.claude/skills/better-motion/references/AUDIT.md
+  h_d6ab5cbf015cfa 56
+.claude/skills/better-motion/references/audit-workflow.md
+  h_d6ab5cbf015cfa 54,85,97
+tests/ipix-skill-contract.test.ts
+  h_d6ab5cbf015cfa 8,325-346
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b1537d1fe7e2de8ca0ad71cd2cbb4ea965798a34",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
