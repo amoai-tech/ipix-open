@@ -72,3 +72,30 @@ test("Supabase specialist explicitly routes to all three existing skills", () =>
   }
   expect(source).not.toContain("PR #114 is a dependency");
 });
+
+test("OpenBot specialist uses the dynamic upstream reference index", () => {
+  const agent = readFileSync(
+    resolve(root, ".claude/agents/ipix-openbot.md"),
+    "utf8",
+  );
+  const skillPath = ".claude/skills/ponytail-openbot/SKILL.md";
+  const skill = readFileSync(resolve(root, skillPath), "utf8");
+  const pin = JSON.parse(
+    readFileSync(resolve(root, ".openbot-upstream.json"), "utf8"),
+  );
+  expect(agent).toContain(skillPath);
+  expect(agent).toContain(".openbot-upstream.json");
+  expect(pin.upstreamCommit).toMatch(/^[a-f0-9]{40}$/);
+  expect(skill).toContain("blob/<upstreamCommit>/<path>");
+  expect(skill).not.toContain(pin.upstreamCommit);
+  for (const path of [
+    "docs/coworkers.md",
+    "docs/approvals.md",
+    "docs/configuration.md",
+    "config/ipix/model.yaml",
+    "config/ipix/agents.yaml",
+  ]) {
+    expect(existsSync(resolve(root, path))).toBe(true);
+    expect(skill).toContain(path);
+  }
+});
