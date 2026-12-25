@@ -81,10 +81,74 @@ async function startGoogle(next = request) {
   return new URL(sent).searchParams.get("redirect_to") as string;
 }
 
+const storedToken = () => window.sessionStorage.getItem("ipix-consent-session");
+const submitForm = () =>
+  document
+    .querySelector("form")
+    ?.dispatchEvent(new Event("submit", { cancelable: true }));
+const refused = async () => Response.json({ msg: "no" }, { status: 401 });
+
+describe("consent sign-in page with a password", () => {
+  test("stores the session and returns to the request", async () => {
+    await open(login(request));
+    submitForm();
+    await settle();
+    expect(storedToken()).toBe("token");
+    expect(went).toEqual([request]);
+  });
+
+  test("a refused password stores nothing and can be retried", async () => {
+    await open(login(request));
+    reply = refused;
+    submitForm();
+    await settle();
+    expect(storedToken()).toBeNull();
+    expect(went).toEqual([]);
+    expect(alertText()).toBe("Sign-in failed. Check your email and password.");
+    expect(submitButton()?.disabled).toBe(false);
+  });
+});
+
 describe("consent sign-in page with Google", () => {
+  test("a refused code stores nothing and can be retried", async () => {
+    const back = await startGoogle();
+    reply = refused;
+    await open(`${back}&code=c`);
+    expect(storedToken()).toBeNull();
+    expect(went).toEqual([]);
+    expect(alertText()).toBe("Google sign-in failed. Try again.");
+    expect(button("Continue with Google").disabled).toBe(false);
+    expect(submitButton()?.disabled).toBe(false);
+  });
+
+  test("blocked browser storage fails safely", async () => {
+    await open(login(request));
+    const real = window.sessionStorage;
+    const blocked = () => {
+      throw new Error("blocked");
+    };
+    Object.defineProperty(window, "sessionStorage", {
+      configurable: true,
+      value: { getItem: () => null, removeItem: () => {}, setItem: blocked },
+    });
+    try {
+      button("Continue with Google").click();
+      await settle();
+    } finally {
+      Object.defineProperty(window, "sessionStorage", {
+        configurable: true,
+        value: real,
+      });
+    }
+    expect(went).toEqual([]);
+    expect(alertText()).toBe("Google sign-in failed. Try again.");
+    expect(button("Continue with Google").disabled).toBe(false);
+  });
+
   test("a return finishes the request that started it, once", async () => {
     const back = await startGoogle();
     await open(`${back}&code=c`);
+    expect(storedToken()).toBe("token");
     expect(went).toEqual([request]);
     expect(window.location.search).not.toContain("code=");
 
@@ -98,8 +162,15 @@ describe("consent sign-in page with Google", () => {
     await open(`${login("/oauth/consent?authorization_id=b")}&code=c`);
     expect(tokenCalls).toBe(0);
     expect(went).toEqual([]);
-    expect(window.sessionStorage.getItem("ipix-consent-session")).toBeNull();
+    expect(storedToken()).toBeNull();
     expect(alertText()).toBe("Google sign-in failed. Try again.");
+  });
+
+  test("a stray return leaves the sign-in in progress usable", async () => {
+    const back = await startGoogle();
+    await open(`${login("/oauth/consent?authorization_id=b")}&code=x`);
+    await open(`${back}&code=c`);
+    expect(went).toEqual([request]);
   });
 
   test.each(["&error=access_denied", "#error=access_denied"])(

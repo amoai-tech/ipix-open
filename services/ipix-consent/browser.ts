@@ -69,10 +69,13 @@ function consentTarget(): string | null {
     : null;
 }
 
-function takePending(): { verifier: string; target: string } | null {
+/** Spends the verifier only on a return for the request it was started for. */
+function takeVerifier(target: string): string | null {
   const stored = window.sessionStorage.getItem(PENDING_KEY);
+  const pending = stored ? JSON.parse(stored) : null;
+  if (pending?.target !== target) return null;
   window.sessionStorage.removeItem(PENDING_KEY);
-  return stored ? JSON.parse(stored) : null;
+  return pending.verifier;
 }
 
 function finishSignIn(accessToken: string, target: string) {
@@ -108,13 +111,12 @@ async function finishGoogle(
   }
   showBusy();
   try {
-    const pending = takePending();
     // Supabase ties a request to the first account that opens it, so only the
     // request this sign-in started for may be opened.
-    if (!code || pending?.target !== target)
-      throw new Error("No Google sign-in to finish");
+    const verifier = takeVerifier(target);
+    if (!code || !verifier) throw new Error("No Google sign-in to finish");
     finishSignIn(
-      (await client.exchangeCode(code, pending.verifier)).accessToken,
+      (await client.exchangeCode(code, verifier)).accessToken,
       target,
     );
   } catch {
