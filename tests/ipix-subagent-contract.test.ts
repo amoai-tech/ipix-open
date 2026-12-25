@@ -36,3 +36,22 @@ for (const name of ["ipix-supabase", "ipix-openbot", "ipix-mastra"]) {
     }
   });
 }
+
+test("project denies common credential paths and bypass mode", () => {
+  const settings = JSON.parse(
+    readFileSync(resolve(root, ".claude/settings.json"), "utf8"),
+  );
+  expect(settings.permissions.disableBypassPermissionsMode).toBe("disable");
+  for (const rule of [
+    "Read(./.env*)",
+    "Read(./**/.env*)",
+    "Read(./**/*.pem)",
+    "Read(./**/*.key)",
+    "Read(./**/credentials.json)",
+    "Read(~/.ssh/**)",
+    "Read(~/.aws/**)",
+    "Read(~/.config/op/**)",
+  ]) {
+    expect(settings.permissions.deny).toContain(rule);
+  }
+});
