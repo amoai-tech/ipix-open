@@ -6,14 +6,25 @@ export const unavailable = () =>
 
 /** Cancels a Supabase call that hangs, Auth and database alike. */
 export function boundedFetch(ms: number) {
-  return (input: RequestInfo | URL, init?: RequestInit) => {
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
     // abort() raises AbortError, which supabase-js does not retry; AbortSignal.timeout would be.
     const late = new AbortController();
-    setTimeout(() => late.abort(), ms);
+    const timer = setTimeout(() => late.abort(), ms);
     const signal = init?.signal
       ? AbortSignal.any([init.signal, late.signal])
       : late.signal;
-    return fetch(input, { ...init, signal });
+    try {
+      const response = await fetch(input, { ...init, signal });
+      // Auth and PostgREST consume finite JSON bodies, not streaming responses.
+      const body = response.body ? await response.arrayBuffer() : null;
+      return new Response(body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
   };
 }
 

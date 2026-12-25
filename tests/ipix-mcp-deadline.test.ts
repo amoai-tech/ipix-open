@@ -21,6 +21,7 @@ test("the function is served behind the deadline", async () => {
     new URL("../supabase/functions/mcp/index.ts", import.meta.url),
   ).text();
   expect(served).toContain("Deno.serve(withDeadline(serve, 10_000))");
+  expect(served).toContain("fetch: boundedFetch(8_000)");
 });
 
 test("a hung Supabase call is cancelled, not only abandoned", async () => {
@@ -38,6 +39,46 @@ test("a hung Supabase call is cancelled, not only abandoned", async () => {
       name: "AbortError",
     });
     await cancelled.promise;
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a stalled response body is cancelled after headers arrive", async () => {
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch() {
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode("partial"));
+          },
+        }),
+      );
+    },
+  });
+  try {
+    await expect(boundedFetch(100)(server.url)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a successful body is preserved", async () => {
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch() {
+      return Response.json({ ok: true }, { status: 201 });
+    },
+  });
+  try {
+    const response = await boundedFetch(1000)(server.url);
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ ok: true });
   } finally {
     server.stop(true);
   }
