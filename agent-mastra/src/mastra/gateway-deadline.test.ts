@@ -7,10 +7,8 @@ test("an aborted caller stops waiting without cancelling shared renewal", async 
     "https://example.test/api/model-provider/openai/v1/chat/completions";
   const pass = new RunPass("old", "refresh", "engine");
   const controller = new AbortController();
-  let finish!: (_response: Response) => void;
-  const renewal = new Promise<Response>((resolve) => {
-    finish = resolve;
-  });
+  const { promise: renewal, resolve: finish } =
+    Promise.withResolvers<Response>();
   let renewals = 0;
   let resends = 0;
   const base = (async (input: string, init?: RequestInit) => {
