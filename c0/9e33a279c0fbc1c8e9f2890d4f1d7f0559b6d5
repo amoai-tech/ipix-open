@@ -1,0 +1,24 @@
+services/ipix-consent/browser.ts
+  s_e5939c5a747104::t_9e0e4e8e4be1f4 72-73,75-76,78
+  s_e5939c5a747104::t_8f838fa856c5ed 116-117,119
+app/tests/ipix-consent-page.test.ts
+  s_e5939c5a747104::t_2966651e6ab185 151,169-174
+  s_e5939c5a747104::t_4934d6aabf69d1 84-111,113-126,129,134,144-147,165,175
+  s_e5939c5a747104::t_b7182ed2f4ed10 127-128,130-133,135-143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c09e33a279c0fbc1c8e9f2890d4f1d7f0559b6d5",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
