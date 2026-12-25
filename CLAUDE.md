@@ -23,3 +23,7 @@ Use the read-only project specialists for focused investigations; the lead owns 
 - ipix-supabase: schema, Auth, RLS and database authorization.
 - ipix-langgraph: native Python/TypeScript LangGraph engines, graph state, checkpoints and engine streaming/model routing.
 For cross-layer issues delegate independent questions to the relevant specialists and reconcile evidence before editing. Do not delegate trivial edits or grant additional tools.
+
+## Mandatory LangChain skill boundary
+
+Before using any langchain-* skill, read .claude/skills/README-ipix-langchain.md. Its restrictions override upstream instructions for every agent and the lead.
