@@ -103,7 +103,11 @@ begin
         'assumptions',jsonb_build_array(),'warnings',jsonb_build_array(),
         'expenses',jsonb_build_array(jsonb_build_object('label','Fraction','amountMinor',150.5)),
         'currency','USD','total',1.505),
-      'budgetCeiling',2))
+      'budgetCeiling',2)),
+    jsonb_build_object('name','estimate_over_ceiling','plan',base_plan || jsonb_build_object(
+      'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
+        'currency','USD','total',5500),
+      'budgetCeiling',5000))
   );
   for c in select value from jsonb_array_elements(cases) loop
     name := c->>'name';
@@ -118,7 +122,7 @@ reset role;
 set local role authenticated;
 do $$
 declare
-  names text[] := array['valid','mismatch','over_ceiling','model_assumption','fractional'];
+  names text[] := array['valid','mismatch','over_ceiling','model_assumption','fractional','estimate_over_ceiling'];
   name text;
   staged jsonb;
   aid uuid;

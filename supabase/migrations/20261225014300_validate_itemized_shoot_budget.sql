@@ -16,9 +16,20 @@ declare
   v_total numeric;
   v_sum numeric := 0;
   v_currency text;
-  v_ceiling_text text;
   v_ceiling numeric;
 begin
+  -- The ceiling binds every saved total, itemized or estimated.
+  if v_plan ? 'budgetCeiling' and v_budget->>'status' = 'ok' then
+    if jsonb_typeof(v_plan->'budgetCeiling') is distinct from 'number'
+       or jsonb_typeof(v_budget->'total') is distinct from 'number' then
+      raise exception 'Budget ceiling or total is invalid' using errcode='23514';
+    end if;
+    v_ceiling := (v_plan->>'budgetCeiling')::numeric;
+    if v_ceiling <= 0 or (v_budget->>'total')::numeric > v_ceiling then
+      raise exception 'Budget total exceeds ceiling' using errcode='23514';
+    end if;
+  end if;
+
   if jsonb_typeof(v_budget) is distinct from 'object'
      or not (v_budget ? 'expenses') then
     return new;
@@ -87,20 +98,6 @@ begin
   end if;
   if v_total > 99999999.99 then
     raise exception 'Itemized budget total is out of range' using errcode='23514';
-  end if;
-
-  if v_plan ? 'budgetCeiling' then
-    if jsonb_typeof(v_plan->'budgetCeiling') is distinct from 'number' then
-      raise exception 'Budget ceiling is invalid' using errcode='23514';
-    end if;
-    v_ceiling_text := v_plan->>'budgetCeiling';
-    if v_ceiling_text is null or v_ceiling_text !~ '^[0-9]+(\.[0-9]+)?$' then
-      raise exception 'Budget ceiling is invalid' using errcode='23514';
-    end if;
-    v_ceiling := v_ceiling_text::numeric;
-    if v_ceiling <= 0 or v_total > v_ceiling then
-      raise exception 'Budget total exceeds ceiling' using errcode='23514';
-    end if;
   end if;
 
   return new;

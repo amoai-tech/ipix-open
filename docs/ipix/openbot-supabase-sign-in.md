@@ -123,3 +123,33 @@ processor time under load, storage growth and the Railway plan fee.
 Known gaps: the consent page signs in with email and password only, not Google. It has no password
 reset or email confirmation page, and answers 404 on any other path, so settle where those links land
 before changing the Site URL.
+
+## Show my brand profile (MCP tool)
+
+`supabase/functions/mcp` is a read-only MCP server with one tool, `show_brand_profile`. A person adds
+its address in **Apps → Add custom MCP** and presses **Connect**; OpenBot registers itself and every call
+runs on that person's token. The tool returns their company's brand basics. Profile contents are not
+returned until an approved format exists.
+
+It stays closed until all of these are set, each one a separately approved change on a hosted project:
+
+1. OAuth server with dynamic client registration on. Anyone can then register a client; the consent page's
+   `CONSENT_REDIRECT_ORIGINS` decides which may ask a person to sign in.
+2. A row in `ipix_private.mcp_oauth_clients`: OpenBot's callback
+   (`https://<openbot>/api/plugins/oauth/callback`) and the function's address.
+3. Custom access token hook: `pg-functions://postgres/ipix_private/mcp_audience_hook`. It runs for every
+   sign-in and changes only tokens of the listed callback.
+4. The function deployed, with secret `MCP_RESOURCE_URL` set to its own address.
+
+If the hook errors it passes the token through unchanged, so sign-in keeps working and only the tool
+closes. To roll back, turn the hook off in Auth settings first; a hook that is configured but missing
+fails every sign-in.
+
+A hung Supabase Auth or database call is cancelled after 8 seconds, and the whole request answers
+503 after 10.
+
+A ban or sign-out stops the tool at once. Direct database reads with the same token continue until it
+expires (up to an hour); removing the person from the company stops both at once.
+
+On a local stack also set `MCP_AUTH_ISSUER` to the public `/auth/v1` address, start OpenBot with
+`OPENBOT_ALLOW_LOOPBACK_MCP=1`, and run `supabase functions serve`.
