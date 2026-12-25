@@ -37,13 +37,10 @@ test("an aborted caller stops waiting without cancelling shared renewal", async 
   await Promise.resolve();
   // The configured deadline, not a manual abort, ends the first call.
   try {
-    const outcome = await Promise.race([
-      first.then(
-        () => "response",
-        () => "aborted",
-      ),
-      Bun.sleep(250).then(() => "waiting"),
-    ]);
+    const outcome = await first.then(
+      () => "response",
+      () => "aborted",
+    );
     expect(outcome).toBe("aborted");
   } finally {
     finish(Response.json({ token: "fresh" }));

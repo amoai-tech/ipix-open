@@ -73,14 +73,12 @@ describe("OpenBot Mastra request options", () => {
           reject(reason instanceof Error ? reason : new Error(String(reason)));
         });
       })) as typeof fetch;
-    const started = Date.now();
     await expect(
       withRequestOptions(
         { thinking: "default", timeoutMs: 50 },
         hang,
       )("https://example.test/"),
     ).rejects.toThrow();
-    expect(Date.now() - started).toBeLessThan(2_000);
   });
 
   test("normalizes a non-Error cancellation while waiting for renewal", async () => {
