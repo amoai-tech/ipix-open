@@ -355,3 +355,18 @@ test("motion reference links resolve and handoffs name the active skill", () => 
     expect(source).not.toMatch(/audit-workflow\.md (plan|execute)/);
   }
 });
+
+test("LangChain skills require iPix security guidance at both entrypoints", () => {
+  for (const path of ["AGENTS.md", "CLAUDE.md"]) {
+    expect(read(path)).toContain(".claude/skills/README-ipix-langchain.md");
+  }
+  const policy = read(".claude/skills/README-ipix-langchain.md");
+  for (const requirement of [
+    "no customer traffic",
+    "No external data transfers",
+    "Never automatically install or upgrade CLI tools",
+    "langchain-managed-agents and langchain-eval-engineering are intentionally not installed",
+  ]) {
+    expect(policy).toContain(requirement);
+  }
+});
