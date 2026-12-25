@@ -1,0 +1,20 @@
+.claude/skills/langchain-agent-experiments/LICENSE
+  h_d6ab5cbf015cfa 1-21
+.claude/skills/langchain-agent-monitoring/LICENSE
+  h_d6ab5cbf015cfa 1-21
+.claude/skills/langchain-agent-tracing/LICENSE
+  h_d6ab5cbf015cfa 1-21
+.claude/skills/langchain-build-agent/LICENSE
+  h_d6ab5cbf015cfa 1-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "24ed8c43e238071e96746034e43da2fed6979f20",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
