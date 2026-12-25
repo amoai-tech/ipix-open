@@ -175,3 +175,33 @@ test("credential policy documents team scope and safe committed template access"
   }
   expect(guide).toContain("they do not run shell commands");
 });
+
+test("safe environment reference contains exactly the template variable names", () => {
+  const reference = readFileSync(
+    resolve(root, "docs/ipix/environment-variable-reference.md"),
+    "utf8",
+  );
+  const paths = [
+    ".env.example",
+    ".env.personal.example",
+    "mobile/.env.example",
+  ];
+  const expected = [
+    "# iPix environment variable reference",
+    "",
+    "Names only; never put credential values here. Use the original templates for authorized setup.",
+    "",
+  ];
+  for (const path of paths) {
+    expected.push(`## ${path}`, "");
+    const template = readFileSync(resolve(root, path), "utf8");
+    for (const match of template.matchAll(/^([A-Za-z_][A-Za-z0-9_]*)=/gm)) {
+      expected.push("- \`" + match[1] + "\`");
+    }
+    expected.push("");
+  }
+  expect(reference).toBe(expected.join("\n"));
+  expect(readFileSync(resolve(root, "AGENTS.md"), "utf8")).toContain(
+    "docs/ipix/environment-variable-reference.md",
+  );
+});
