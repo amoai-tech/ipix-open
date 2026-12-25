@@ -1,0 +1,27 @@
+.claude/agents/ipix-mastra.md
+  s_e5939c5a747104::t_ee0ef2c463681d 3,13
+.claude/agents/ipix-openbot.md
+  s_e5939c5a747104::t_a37d1c4f448dca 3,13
+.claude/agents/ipix-supabase.md
+  s_e5939c5a747104::t_56cc6fc99273af 3,13
+.claude/settings.json
+  s_e5939c5a747104::t_02365fe5b944a7 1-15
+tests/ipix-subagent-contract.test.ts
+  s_e5939c5a747104::t_4fe9dd39b1d70f 39-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d2706d54db5c35965aaba89ae88de8677672516a",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
