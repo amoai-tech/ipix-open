@@ -1,0 +1,38 @@
+import { expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const root = resolve(import.meta.dir, "..");
+for (const name of ["ipix-supabase", "ipix-openbot", "ipix-mastra"]) {
+  test(`${name} has a read-only project configuration`, () => {
+    const source = readFileSync(
+      resolve(root, `.claude/agents/${name}.md`),
+      "utf8",
+    );
+    const header = source.match(/^---\n([\s\S]*?)\n---\n/);
+    expect(header).not.toBeNull();
+    const metadata = Bun.YAML.parse(header?.[1] ?? "") as {
+      name: string;
+      description: string;
+      model: string;
+      tools: string;
+      permissionMode: string;
+      skills: string[];
+      memory?: unknown;
+      mcpServers?: unknown;
+    };
+    expect(metadata.name).toBe(name);
+    expect(metadata.description.length).toBeGreaterThan(50);
+    expect(metadata.model).toBe("inherit");
+    expect(metadata.tools).toBe("Read, Glob, Grep");
+    expect(metadata.permissionMode).toBe("dontAsk");
+    expect(metadata.memory).toBeUndefined();
+    expect(metadata.mcpServers).toBeUndefined();
+    expect(metadata.skills.length).toBeGreaterThan(0);
+    for (const skill of metadata.skills) {
+      expect(
+        existsSync(resolve(root, `.claude/skills/${skill}/SKILL.md`)),
+      ).toBe(true);
+    }
+  });
+}
