@@ -87,6 +87,39 @@ test("unrelated abort and unexpected cancellation errors fail closed", async () 
   }
 });
 
+test("completed provider response cannot certify active cancellation", async () => {
+  const { observeActiveReader } = await import("./qa-guards");
+  const reader = new ReadableStream<Uint8Array>({
+    start(c) {
+      c.close();
+    },
+  }).getReader();
+  const stopped = new AbortController();
+  const activity = observeActiveReader(reader, stopped.signal);
+  await activity.observation;
+  stopped.abort();
+  expect(() => {
+    activity.assertActive();
+  }).toThrow("Provider completed before Stop");
+});
+test("open provider response remains eligible for cancellation", async () => {
+  const { observeActiveReader } = await import("./qa-guards");
+  let cancelled = 0;
+  const reader = new ReadableStream<Uint8Array>({
+    cancel() {
+      cancelled++;
+    },
+  }).getReader();
+  const stopped = new AbortController();
+  const activity = observeActiveReader(reader, stopped.signal);
+  stopped.abort();
+  await activity.beginCancellation();
+  await reader.cancel();
+  await activity.observation;
+  activity.assertActive();
+  expect(cancelled).toBe(1);
+});
+
 test("provider failure concurrent with Stop is not a successful cancellation", async () => {
   const stop = new AbortController();
   const provider = new AbortController();
@@ -117,4 +150,39 @@ test("provider failure before Stop is preserved even when Stop reasons match", a
   await expect(
     cancelProviderReader(reader, upstream, stop.signal),
   ).rejects.toThrow("provider failed");
+});
+
+test("EOF immediately before Stop cannot certify cancellation", async () => {
+  const { observeActiveReader } = await import("./qa-guards");
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const reader = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+    },
+  }).getReader();
+  const stopped = new AbortController();
+  const activity = observeActiveReader(reader, stopped.signal);
+  controller.close();
+  stopped.abort();
+  await expect(activity.beginCancellation()).rejects.toThrow(
+    "Provider completed before Stop",
+  );
+  await activity.observation;
+});
+
+test("closed reader with a queued final chunk cannot certify Stop", async () => {
+  const { observeActiveReader } = await import("./qa-guards");
+  const reader = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array([1]));
+      controller.close();
+    },
+  }).getReader();
+  const stopped = new AbortController();
+  const activity = observeActiveReader(reader, stopped.signal);
+  stopped.abort();
+  await expect(activity.beginCancellation()).rejects.toThrow(
+    "Provider completed before Stop",
+  );
+  await activity.observation;
 });
