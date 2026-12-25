@@ -330,3 +330,89 @@ test("request cancelled during authorization cannot enter agent", async () => {
   expect(passed).toBe(false);
   expect(status).toBe(403);
 });
+
+test("concurrent customer streams keep authorized guidance isolated", async () => {
+  const payloads: string[] = [];
+  const gateway = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req) {
+      payloads.push(JSON.stringify(await req.json()));
+      return new Response(
+        "data: " +
+          JSON.stringify({
+            id: "f",
+            created: 1,
+            model: "f",
+            object: "chat.completion.chunk",
+            choices: [
+              {
+                index: 0,
+                delta: { role: "assistant", content: "Draft" },
+                finish_reason: "stop",
+              },
+            ],
+          }) +
+          "\n\ndata: [DONE]\n\n",
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+  });
+  try {
+    const planner = createProductionPlanner(
+      createOpenAI({ baseURL: gateway.url.href, apiKey: "fixture" }).chat(
+        "fixture",
+      ),
+      async (req) => {
+        const customer = req.headers.get("x-fixture-customer");
+        if (customer !== "A" && customer !== "B") return null;
+        return {
+          ...grant,
+          actor: `actor-${customer}`,
+          organization: `org-${customer}`,
+          thread: `thread-${customer}`,
+          resource: `resource-${customer}`,
+          guidance: [
+            {
+              description: "OpenBot standing role",
+              value: `PRIVATE_ROLE_${customer}`,
+            },
+          ],
+        };
+      },
+    );
+    const app = await createHonoServer(
+      new Mastra({
+        agents: { [plannerId]: planner.agent },
+        server: { middleware: [planner.gate] },
+      }),
+      { tools: {}, browserStream: false },
+    );
+    await Promise.all(
+      ["A", "B"].map(async (customer) => {
+        const res = await app.request(`${PLANNER_PATH}/stream`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-fixture-customer": customer,
+          },
+          body: run(`thread-${customer}`, `resource-${customer}`),
+        });
+        expect(res.status).toBe(200);
+        await res.text();
+      }),
+    );
+    expect(payloads.length).toBe(2);
+    for (const customer of ["A", "B"]) {
+      const own = payloads.filter((p) =>
+        p.includes(`PRIVATE_ROLE_${customer}`),
+      );
+      expect(own.length).toBe(1);
+      expect(own[0]).not.toContain(
+        `PRIVATE_ROLE_${customer === "A" ? "B" : "A"}`,
+      );
+    }
+  } finally {
+    await gateway.stop(true);
+  }
+});
