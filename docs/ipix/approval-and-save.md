@@ -56,8 +56,9 @@ sequenceDiagram
 | Approval link shared | The page needs sign-in and brand membership; viewers can read, not decide |
 | Page script injection | Render plan text as text only; keep the page's content security policy |
 
-Brand profile approval (#47) is the same case: app tokens are refused, so the same page is where a
-person would approve a profile. It is not part of the first build.
+Brand profile approval (IPI-1518) is not on `main` or the hosted database: its pull request, #47, was
+closed without merging. It is out of scope here. If that code is reused, note that it let an app token
+approve a profile; commit `0df6c90c5` on its branch has the block and its test.
 
 ## Budgets (changes to #108)
 
