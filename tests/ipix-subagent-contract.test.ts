@@ -48,6 +48,8 @@ test("project denies common credential paths and bypass mode", () => {
   );
   expect(settings.permissions.disableBypassPermissionsMode).toBe("disable");
   for (const rule of [
+    "Read(//**/.env*)",
+    "Read(//**/egress.env)",
     "Read(./.env*)",
     "Read(./**/.env*)",
     "Read(./**/*.pem)",
@@ -129,7 +131,9 @@ test("LangGraph specialist references both native engines and shared routing", (
     "ipix-supabase",
     "ipix-langgraph",
   ]) {
-    expect(routing).toContain(name);
+    expect(
+      routing.split("\n").some((line) => line.startsWith(`- ${name}:`)),
+    ).toBe(true);
   }
   expect(agent).toContain("<upstreamCommit>");
 });

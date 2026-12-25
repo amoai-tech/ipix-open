@@ -8,7 +8,9 @@
       "Read(./**/credentials.json)",
       "Read(~/.ssh/**)",
       "Read(~/.aws/**)",
-      "Read(~/.config/op/**)"
+      "Read(~/.config/op/**)",
+      "Read(//**/.env*)",
+      "Read(//**/egress.env)"
     ],
     "disableBypassPermissionsMode": "disable"
   }
