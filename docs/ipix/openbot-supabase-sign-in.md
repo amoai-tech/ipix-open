@@ -35,6 +35,9 @@ Consent page, once (`bun services/ipix-consent/server.ts`):
 | `CONSENT_REDIRECT_ORIGINS` | every company's OpenBot address, comma-separated |
 | `HOST`, `PORT` | `0.0.0.0` when hosted; default `127.0.0.1:4175` |
 
+On Railway it is its own service: set `RAILWAY_DOCKERFILE_PATH=services/ipix-consent/Dockerfile` and
+the health check path `/oauth/login` (`/` answers 404). The image already sets `HOST`.
+
 OpenBot, per company:
 
 | Variable | Value |
