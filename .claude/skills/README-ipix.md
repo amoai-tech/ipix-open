@@ -30,6 +30,8 @@ The **15 adapted** skills are: `mastra`, `copilotkit`, `ipix-supabase`, `cloudin
 - **Implementation:** `mastra` owns migrated Planner guidance; `copilotkit` owns interactive agent presentation; `ipix-supabase` owns auth/data rules; `cloudinary` owns media integration; `vercel-react-best-practices` optimizes measured React/Vite behavior.
 - **Quality:** `qa-review` finds all evidence-backed risks and proposes up to five high-value tests; `task-verifier` independently proves applicable Done criteria.
 
+Official Supabase additions: [supabase](supabase/SKILL.md) and [supabase-postgres-best-practices](supabase-postgres-best-practices/SKILL.md) are pinned, unmodified developer references. Always pair with [ipix-supabase](ipix-supabase/SKILL.md) for project-specific security and migration restrictions.
+
 Use the smallest relevant skill, and consult another only for a real cross-domain gap. Do not load every skill just because the request mentions iPix.
 
 ## Source and evaluation rules
