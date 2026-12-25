@@ -1,0 +1,46 @@
+.claude/skills/README-ipix-langchain.md
+  h_d6ab5cbf015cfa 1-9
+.claude/skills/langchain-agent-experiments/LICENSE
+  h_d6ab5cbf015cfa 1-21
+.claude/skills/langchain-agent-experiments/SKILL.md
+  h_d6ab5cbf015cfa 1-363
+.claude/skills/langchain-agent-experiments/references/experiment-trace-replicas.md
+  h_d6ab5cbf015cfa 1-91
+.claude/skills/langchain-agent-experiments/references/graph-evaluators.md
+  h_d6ab5cbf015cfa 1-381
+.claude/skills/langchain-agent-experiments/references/remote-agent-tracing.md
+  h_d6ab5cbf015cfa 1-75
+.claude/skills/langchain-agent-monitoring/LICENSE
+  h_d6ab5cbf015cfa 1-21
+.claude/skills/langchain-agent-monitoring/SKILL.md
+  h_d6ab5cbf015cfa 1-196
+.claude/skills/langchain-agent-monitoring/references/chained-eval-cli-setup.md
+  h_d6ab5cbf015cfa 1-213
+.claude/skills/langchain-agent-tracing/LICENSE
+  h_d6ab5cbf015cfa 1-21
+.claude/skills/langchain-agent-tracing/SKILL.md
+  h_d6ab5cbf015cfa 1-237
+.claude/skills/langchain-build-agent/LICENSE
+  h_d6ab5cbf015cfa 1-21
+.claude/skills/langchain-build-agent/SKILL.md
+  h_d6ab5cbf015cfa 1-154
+AGENTS.md
+  h_d6ab5cbf015cfa 30-31
+CLAUDE.md
+  h_d6ab5cbf015cfa 17-21
+skills-lock.json
+  h_d6ab5cbf015cfa 75-102
+tests/ipix-skill-contract.test.ts
+  h_d6ab5cbf015cfa 358-372
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fecfc58fc00ff76999aed727567d9efa54b513f3",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
