@@ -1,0 +1,24 @@
+tests/ipix-mcp-deadline.test.ts
+  s_e5939c5a747104::t_03b96481a49854 8-10,17-23
+  s_e5939c5a747104::t_9f2200843ba373 24
+supabase/functions/mcp/deadline.ts
+  s_e5939c5a747104::t_d0b25f055e80ec 3,6,8,12-20
+supabase/functions/mcp/tool.ts
+  s_e5939c5a747104::t_bb74182b983a73 32,47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8e11cfa256eb8396866622302723ba4e384e989e",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
