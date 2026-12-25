@@ -29,7 +29,7 @@ export function registerBrandTool(
         .select("org_id")
         .eq("user_id", userId)
         .limit(2)
-        .abortSignal(AbortSignal.timeout(10_000));
+        .abortSignal(AbortSignal.timeout(5_000));
       if (member.error) return failed("Unable to read authorized records.");
       if (member.data.length !== 1) {
         return failed("Current organization membership required.");
@@ -44,7 +44,7 @@ export function registerBrandTool(
         .eq("org_id", member.data[0].org_id)
         .order("name")
         .limit(50)
-        .abortSignal(AbortSignal.timeout(10_000));
+        .abortSignal(AbortSignal.timeout(5_000));
       if (error) return failed("Unable to read authorized records.");
       const notes = [];
       if (!data.length) notes.push("Your company has no brands yet.");
