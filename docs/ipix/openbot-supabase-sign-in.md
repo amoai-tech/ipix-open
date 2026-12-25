@@ -145,6 +145,8 @@ If the hook errors it passes the token through unchanged, so sign-in keeps worki
 closes. To roll back, turn the hook off in Auth settings first; a hook that is configured but missing
 fails every sign-in.
 
+The tool answers 503 within 10 seconds when Supabase Auth or the database stops responding.
+
 A ban or sign-out stops the tool at once. Direct database reads with the same token continue until it
 expires (up to an hour); removing the person from the company stops both at once.
 
