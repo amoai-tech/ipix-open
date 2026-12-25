@@ -23,6 +23,7 @@ begin
   return jsonb_set(event, '{claims,aud}', jsonb_build_array('authenticated', resource));
 exception when others then
   -- A failing hook blocks every sign-in. Passing the token through only keeps the MCP tool closed.
+  raise warning 'mcp_audience_hook: % (%)', sqlerrm, sqlstate;
   return event;
 end $$;
 revoke all on function ipix_private.mcp_audience_hook(jsonb) from public, anon, authenticated, service_role;

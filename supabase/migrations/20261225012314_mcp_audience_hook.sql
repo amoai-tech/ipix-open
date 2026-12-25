@@ -31,6 +31,7 @@ begin
   return jsonb_set(event, '{claims,aud}', jsonb_build_array('authenticated', resource));
 exception when others then
   -- A failing hook blocks every sign-in. Passing the token through only keeps the MCP tool closed.
+  raise warning 'mcp_audience_hook: % (%)', sqlerrm, sqlstate;
   return event;
 end $function$;
 
