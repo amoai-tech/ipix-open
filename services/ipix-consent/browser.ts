@@ -83,7 +83,8 @@ function finishSignIn(accessToken: string, target: string) {
 /** Google returns here with `?code=`, or with `error` in the query or fragment. */
 async function finishGoogle(
   error: HTMLElement,
-  setBusy: (busy: boolean) => void,
+  showBusy: VoidFunction,
+  showIdle: VoidFunction,
 ) {
   const query = new URLSearchParams(window.location.search);
   const code = query.get("code");
@@ -96,14 +97,16 @@ async function finishGoogle(
   window.history.replaceState(
     null,
     "",
-    next ? `?${new URLSearchParams({ next })}` : window.location.pathname,
+    next
+      ? `?${new URLSearchParams({ next }).toString()}`
+      : window.location.pathname,
   );
   const target = consentTarget();
   if (!target) {
     error.textContent = BAD_DESTINATION;
     return;
   }
-  setBusy(true);
+  showBusy();
   try {
     const pending = takePending();
     // Supabase ties a request to the first account that opens it, so only the
@@ -116,7 +119,7 @@ async function finishGoogle(
     );
   } catch {
     error.textContent = "Google sign-in failed. Try again.";
-    setBusy(false);
+    showIdle();
   }
 }
 
@@ -176,7 +179,7 @@ function renderLogin() {
     void submitLogin(event);
   });
 
-  google.addEventListener("click", async () => {
+  async function startGoogle() {
     const target = consentTarget();
     if (!target) {
       error.textContent = BAD_DESTINATION;
@@ -197,6 +200,10 @@ function renderLogin() {
       error.textContent = "Google sign-in failed. Try again.";
       setBusy(null);
     }
+  }
+
+  google.addEventListener("click", () => {
+    void startGoogle();
   });
   // The Back button can restore this page as it was left, still busy.
   window.addEventListener("pageshow", (event) => {
@@ -204,7 +211,15 @@ function renderLogin() {
   });
 
   root.append(form, google);
-  void finishGoogle(error, (busy) => setBusy(busy ? google : null));
+  void finishGoogle(
+    error,
+    () => {
+      setBusy(google);
+    },
+    () => {
+      setBusy(null);
+    },
+  );
 }
 
 function renderConsentPage() {
