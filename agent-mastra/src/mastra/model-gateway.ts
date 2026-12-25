@@ -159,6 +159,7 @@ export function scopedGatewayFetch(
       const pending = renewing;
       const fresh = await new Promise<string | undefined>((resolve, reject) => {
         const abort = () => {
+          signal.removeEventListener("abort", abort);
           reject(
             signal.reason instanceof Error
               ? signal.reason
