@@ -5,6 +5,8 @@
 
 @AGENTS.md
 
+**For every Supabase task**, read `.claude/skills/ipix-supabase/SKILL.md` first; the mandatory Supabase security and migration rules in AGENTS.md override upstream examples.
+
 ## iPix Open working rules
 - Worktrees, branches and PRs: follow [AGENTS.md](AGENTS.md) and [docs/ipix/development.md](docs/ipix/development.md). Do not restate them here.
 - For broad code questions, use Graphify when `command -v graphify` confirms it is installed. Follow [.claude/skills/graphify/SKILL.md](.claude/skills/graphify/SKILL.md), including its refresh steps. Otherwise, read the relevant source directly.
