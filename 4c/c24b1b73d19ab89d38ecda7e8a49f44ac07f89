@@ -1,0 +1,16 @@
+.claude/agents/ipix-langgraph.md
+  h_d6ab5cbf015cfa 8,13-21
+tests/ipix-subagent-contract.test.ts
+  h_d6ab5cbf015cfa 136-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4cc24b1b73d19ab89d38ecda7e8a49f44ac07f89",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
