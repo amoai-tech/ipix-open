@@ -32,6 +32,23 @@ Source inspection of current `main` confirms the native-first route is not a new
 
 **Correct prototype scope:** prove OpenBot's native remote-Mastra route reaches `production-planner`, that its trusted authorizer binds the real actor/org/thread and provides only authorized readers, and that structured `composeShootPlan` output reaches an approved native UI surface. No shoot-specific review component has been verified on current main. If none exists, add one reusable shoot-review component within the existing native UI/catalog boundary using the installed `useHumanInTheLoop` pattern; do not repurpose computer-step approval UI or create a second approval engine. Do not build a separate MCP handoff unless the installed native transport demonstrably requires it. Proposal persistence remains a separate least-privilege database design gate; the current shared MCP process must not receive a secret key.
 
+## Activation gate — current source and staging evidence (25 Dec 2026)
+
+**Do not register or enable the Planner from IPI-1495.** Current repository policy is explicit:
+
+- `docs/ipix/engineering-rules.md` names `agent-mastra/` as the canonical Mastra runtime; `services/ipix-planner/` is migration source and temporary rollback only.
+- `config/ipix/agents/README.md` says not to add the Planner until IPI-1492/1493 prove per-user identity and authorized readers. `config/ipix/README.md` keeps the Planner intentionally absent from the distributable agent catalog.
+- `agent-mastra/src/mastra/index.ts` creates the Planner without an `authorize` argument, so `planner.ts` uses its default-deny authorizer. The registry includes `production-planner` only when `IPIX_PLANNER_ENABLED=true`.
+- Railway staging `ipix-mastra-staging` has no `IPIX_PLANNER_ENABLED` variable. Its last successful image deployment is 23 Dec 2026, digest `ghcr.io/amoai-tech/ipix-mastra@sha256:237e17046bf3bec3de015115017814907f8fbf30e8bdf9281b7584a26f35d133`; it has no public domain. The flag is therefore off, and the current source also has no trusted authorizer wiring.
+- The separate Railway `ipix-planner` service is live but has no public domain; its source ends with `createPlanner(() => null)`. It is migration source/temporary rollback only, not a working fallback and not the canonical runtime.
+- Staging OpenBot `/health` returned `{"status":"ok"}`, but its last successful deployment is commit `578a59679cb487655f5779fc16974c5eae351793` (PR #95), behind verified `origin/main` `ba7649c114a08aef98b21b5bd56a08a177e22dd6`. Health is not an authenticated Planner test.
+
+**Linear dependency gate at audit time:** IPI-1492 In Review; IPI-1493 In Review; IPI-1494 Backlog; IPI-1504 In Review; IPI-1552 In Review. These owners must close their own identity, authorized-reader, registry and deployment criteria first. IPI-1495 consumes their verified contract; it must not duplicate or bypass it.
+
+**Approval-card value integrity:** IPI-1556 is In Review; upstream PR #86 is documentation-only and the signed runtime is not patched. Its `ActionDetails` implementation can retain the old value when old/new rows share a label. The dedicated shoot-review component must render its own full proposal and explicit old/new values, and include a regression test for same-label changed values. Do not use generic `InlineApproval` / `ActionDetails` as the source of truth for the plan being approved.
+
+Until all dependencies are proven, the Planner and shoot writes remain disabled. No staging deployment or production change is authorized by this document.
+
 ## Correct user journey
 
 ```mermaid
