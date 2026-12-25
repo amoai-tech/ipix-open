@@ -1,0 +1,29 @@
+docs/ipix/openbot-supabase-sign-in.md
+  s_e5939c5a747104::t_48987f61c9baf4 148-149
+supabase/functions/mcp/tool.ts
+  s_e5939c5a747104::t_dba0719db0136c 31,45
+supabase/functions/mcp/index.ts
+  s_e5939c5a747104::t_992ae26c47f8e6 33-38
+  s_e5939c5a747104::t_e4a41bc595fed7 13
+tests/ipix-mcp-deadline.test.ts
+  s_e5939c5a747104::t_aa01328025cecb 2,25-43
+  s_e5939c5a747104::t_182d85f17866f4 44
+supabase/functions/mcp/deadline.ts
+  s_e5939c5a747104::t_ff7f4187113fd7 1-19,21-22,33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "230cc087621399b2e32c64df6a87bc42569741b5",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
