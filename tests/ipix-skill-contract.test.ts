@@ -147,7 +147,7 @@ test("critical routing fixtures provide realistic positive and near-miss cases",
     }[];
   };
   expect(fixtures.version).toBe(1);
-  expect(fixtures.cases.length).toBe(14);
+  expect(fixtures.cases.length).toBe(22);
   const ids = new Set<string>();
   const bySkill = new Map<string, Set<boolean>>();
   for (const fixture of fixtures.cases) {
@@ -257,4 +257,23 @@ test("shared PR changes retain exact-head approval and security safeguards", asy
   expect(skill).toContain("fresh exact-head approval and CI");
   expect(skill).toContain("No automatic merge");
   expect(tasks).toContain("Done only after combined acceptance");
+});
+
+test("Supabase tasks always route through iPix overrides and retain upstream licenses", () => {
+  for (const path of ["AGENTS.md", "CLAUDE.md"]) {
+    const source = read(path);
+    expect(source).toContain("For every Supabase task");
+    expect(source).toContain(".claude/skills/ipix-supabase/SKILL.md");
+  }
+  const skill = read(".claude/skills/ipix-supabase/SKILL.md");
+  expect(skill).toContain("Use for every Supabase task");
+  expect(skill).toContain("Project rules override generic examples");
+  expect(skill).toContain(
+    "No hosted mutation, credential disclosure, or feedback submission without authorization",
+  );
+  const license = read(".claude/skills/ipix-supabase/UPSTREAM-LICENSE");
+  expect(license).toContain("MIT License");
+  for (const name of ["supabase", "supabase-postgres-best-practices"]) {
+    expect(read(`.claude/skills/${name}/LICENSE`)).toBe(license);
+  }
 });
