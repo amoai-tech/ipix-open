@@ -53,18 +53,20 @@ Until all dependencies are proven, the Planner and shoot writes remain disabled.
 
 ```mermaid
 flowchart TD
-  A[Producer requests a shoot] --> B[Mastra creates draft]
-  B --> C[Server validates and stages exact revision]
-  C --> D[OpenBot native review UI]
-  D --> E{Human decision}
-  E -->|Reject| F[Record rejection; no shoot write]
-  E -->|Human edits and submits new proposal| G[New run ID; old proposal stays pending]
-  G --> D
-  E -->|Approve| H[Server verifies first-party actor and current membership]
-  H --> I[Validate exact approval ID, revision and plan hash]
-  I --> J[Existing save-once RPC]
-  J --> K[Read saved shoot back]
-  K --> L[Show canonical saved result]
+  A[Producer requests a shoot] --> B[Verified OpenBot remote-Mastra PlannerGrant]
+  B --> C[Mastra creates and validates draft]
+  C --> D[Trusted server stages using first-party user JWT]
+  D --> E[Native shoot-review card receives approval ID]
+  E --> F[Fetch stored plan, revision and hash]
+  F --> G{Human decision}
+  G -->|Reject| H[Record rejection; no shoot write]
+  G -->|Edit same request| I[Verify same first-party actor and current revision]
+  I --> J[Reuse stored run ID; stage next revision atomically]
+  J --> E
+  G -->|Approve| K[Verify first-party actor and membership]
+  K --> L[Validate approval ID, current revision and hash]
+  L --> M[Existing save-once RPC]
+  M --> N[Read back canonical shoot]
 ```
 
 The diagram is the target flow, not evidence that the journey currently works.
@@ -78,7 +80,7 @@ The diagram is the target flow, not evidence that the journey currently works.
 **Preferred database boundary to validate with the database owner:**
 
 1. Add a narrowly scoped `public.submit_shoot_plan_proposal(...)` wrapper backed by a private `SECURITY DEFINER` implementation. The wrapper is the only authenticated proposal entry point; the existing `stage_shoot_plan_revision` remains service-role-only and is called only inside the wrapper.
-2. The trusted Mastra server validates the complete plan with the installed `ShootPlanSchema`, completion checks and budget validator before calling the wrapper. The database independently checks JSON object/size, actor, brand membership, revision/run binding, plan hash, rate limits and hard budget invariants. Do not trust a browser-supplied plan or model-provided provenance.
+2. The trusted Mastra server validates the initial Planner output with the installed `ShootPlanSchema`, completion checks and budget validator before calling the wrapper. For a human edit, the browser may send untrusted edits to the trusted server; the server validates the complete resulting plan again, derives provenance from server-verified operator inputs/confirmations, and ignores any client/model provenance marker. The database independently checks JSON object/size, actor, brand membership, revision/run binding, plan hash, rate limits and hard budget invariants. Never write a browser-supplied plan directly to Supabase.
 3. The wrapper derives the actor from `auth.uid()`, verifies a current first-party session and owner/editor membership, and rejects app tokens for staging. It never accepts actor ID or workflow/run ID from the model/browser.
 4. For a new shoot request, the server generates a fresh workflow/run UUID. Identical retries use an idempotency key bound to actor, brand and payload hash; same key + same payload returns the same approval ID, while a changed payload conflicts.
 5. A human edit to the **same** shoot request must use a separate first-party edit action. The server loads the previous approval, verifies the same `staged_by` actor, brand, current pending revision and hash, then reuses the stored workflow/run ID to stage the next revision in the same transaction. The existing `decide_shoot_plan_revision` latest-revision check makes the old row `isCurrent=false` and refuses its approval/save. The UI must disable approval for every non-current revision. AI cannot call this edit path, reuse a run ID or supersede a pending review.
@@ -133,8 +135,10 @@ The model's tool-call arguments are not the reviewed source of truth. The native
 | `supabase/schemas/05_shoot_functions.sql` | Existing stage/decide/save/read RPCs | REUSE; additive security change only through approved migration |
 | `supabase/schemas/06_shoot_security.sql` | Function grants and RLS boundary | REUSE; least privilege |
 | `app/src/lib/copilot/approval-tools.tsx` | Computer-step approval integration | REFERENCE API patterns only; do not reuse as shoot approval UI |
-| `app/src/components/approvals/shoot-plan-review.tsx` | Proposed native shoot review component | PROPOSED path; verify component conventions, then build one reusable review surface |
-| `docs/app-guidelines.md` | Screen and journey guidance | Add the shoot-review screen states and interaction contract when implementing |
+| `app/src/lib/copilot/shoot-plan-tools.tsx` | Proposed `useHumanInTheLoop` registration | PROPOSED path; adapt existing `skill-tools.tsx` / `bot-tools.tsx` pattern; human-only edit/approve callbacks |
+| `app/src/components/approvals/shoot-plan-review.tsx` | Proposed native shoot review component | PROPOSED path; fetch stored approval by ID and render full plan/hash/current state; never render model args |
+| `app/src/routes/-screen-guide.json` | Existing chat screen guide | Update existing chat-screen entry; no new route solely for this card |
+| `docs/app-guidelines.md` | Screen and journey guidance | Document shoot-review states, exact stored revision, old/new values and authorization boundary |
 | `docs/design-system.md` | Component/token rules | Read before adding or changing primitives; update only if the design system itself changes |
 | `services/ipix-consent/server.ts` | Existing sign-in/consent service | Reuse only as identity bridge if native context cannot prove first-party operator session |
 | `supabase/tests/shoot.sql` and existing smoke tests | SQL authorization and save-once regression | Extend existing fixtures; no parallel test harness |
@@ -160,14 +164,16 @@ Do not assume a candidate file or hook exists on current main until confirmed. R
 | USD 5,250 plan with USD 5,000 ceiling | Refused |
 | Non-ok budget with total over ceiling | Refused |
 | Model-origin expenses without positive operator confirmation | Refused |
-| AI restages or reuses a pending run ID | Denied; existing pending proposal remains unchanged |
-| Human edits and submits a new proposal | New server-generated run ID; old proposal remains pending until explicit human cancellation or expiry |
-| Human cancels a pending proposal | Recorded only through a verified first-party session |
+| AI restages or reuses a pending run ID | Denied; current proposal remains unchanged |
+| Same first-party actor edits the same request | Reuse stored run ID; new revision becomes current; old revision is non-current and cannot be approved/saved |
+| Different actor or AI tries to replace a pending revision | Denied |
+| Independent new shoot request | New server-generated run ID and separate approval request |
+| Card tool arguments differ from stored plan | Ignore model arguments; render stored revision only; disable approval on hash/current mismatch |
 | Human rejects | Rejection recorded; zero shoot rows |
 | AI or app token attempts decide/save | Denied |
 | Proposal RPC called without first-party user JWT | Denied |
 | Proposal staging called by trusted Mastra server with verified PlannerGrant JWT | Proposal staged only; actor derived from `auth.uid()`; server validates schema/budget/provenance |
-| Browser sends a modified plan payload or model forges provenance | Denied by trusted server validation and database constraints |
+| Browser sends tampered edit values or model forges provenance | Trusted server revalidates full schema/budget and sets provenance from verified operator input; invalid/tampered payload is refused |
 | Native approve click without verifiable first-party session | Denied |
 | Foreign brand, viewer, anonymous, revoked or banned user | Denied |
 | Same authorized actor retries same approved request | Same canonical shoot ID |
@@ -194,7 +200,8 @@ Do not assume a candidate file or hook exists on current main until confirmed. R
 - [ ] IPI-1551/PR #106 actor-bound replay verified.
 - [ ] PR #108 provenance, non-ok ceiling and cap defects fixed; CI and isolated SQL tests pass.
 - [ ] Native OpenBot remote-Mastra route reaches `production-planner` with trusted `PlannerGrant`; structured output is validated and staged by the trusted server using a first-party user JWT. MCP is not added unless native transport demonstrably requires it.
-- [ ] Native shoot-review tool registration and component are implemented; existing chat screen-guide entry and `docs/app-guidelines.md` are updated. The card fetches the stored approval by ID, not model arguments, and has same-label before/after regression coverage.
+- [ ] Native shoot-review tool registration (`app/src/lib/copilot/shoot-plan-tools.tsx`) and component (`app/src/components/approvals/shoot-plan-review.tsx`) are implemented; update the existing chat-screen entry in `app/src/routes/-screen-guide.json` and document the journey in `docs/app-guidelines.md`.
+- [ ] The card fetches the stored approval by ID via `get_shoot_plan_approval`, renders only the stored current revision/hash, ignores model arguments, and has same-label before/after plus stale-revision regression coverage.
 - [ ] Human review UI is native; decision endpoint independently verifies first-party actor and current membership.
 - [ ] Rejection/stale/foreign/app-token paths produce zero shoot writes.
 - [ ] Concurrent retries and lost responses produce one canonical shoot.
