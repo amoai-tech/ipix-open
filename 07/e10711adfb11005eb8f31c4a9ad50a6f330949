@@ -1,0 +1,18 @@
+.claude/hooks/deny-railway-access.py
+  h_d6ab5cbf015cfa 170,197,205,225-237,241-242,244-246
+.claude/hooks/deny-railway-access.test.py
+  h_d6ab5cbf015cfa 24-25,27-38,78-82
+.claude/skills/README-ipix-railway.md
+  h_d6ab5cbf015cfa 26-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "07e10711adfb11005eb8f31c4a9ad50a6f330949",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
