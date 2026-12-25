@@ -1,0 +1,16 @@
+AGENTS.md
+  h_d6ab5cbf015cfa 30-31
+tests/ipix-skill-contract.test.ts
+  h_d6ab5cbf015cfa 280-294
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a97f7042e853a74ae8486a00d2b61181d9897e90",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
