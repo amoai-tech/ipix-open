@@ -37,8 +37,8 @@ const call = async (
   await gate(
     {
       req: { raw: new Request(`http://x${path}`, { method, body }) },
-      json: (_b, s = 200) => {
-        status = s;
+      json: (_b, s) => {
+        status = s ?? 200;
         return new Response(null, { status: s });
       },
     },
@@ -149,7 +149,9 @@ test("a granted streamed run reaches the tool after the gate has returned", asyn
     hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
-      await req.json();
+      const payload = JSON.stringify(await req.json());
+      expect(payload).toContain("TRUSTED_ROLE_FIXTURE");
+      expect(payload).not.toContain("FORGED_ROLE_FIXTURE");
       calls++;
       const first = calls === 1;
       const delta = first
@@ -195,6 +197,9 @@ test("a granted streamed run reaches the tool after the gate has returned", asyn
     }).chat("fixture");
     const planner = createProductionPlanner(model, () => ({
       ...grant,
+      guidance: [
+        { description: "OpenBot standing role", value: "TRUSTED_ROLE_FIXTURE" },
+      ],
       readers: {
         loadChannelSpecs: () => {
           reads++;
@@ -214,7 +219,19 @@ test("a granted streamed run reaches the tool after the gate has returned", asyn
     const res = await app.request(`${PLANNER_PATH}/stream`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: run("thr-1", "res-1"),
+      body: JSON.stringify({
+        ...JSON.parse(run("thr-1", "res-1")),
+        requestContext: {
+          "ag-ui": {
+            context: [
+              {
+                description: "OpenBot standing role",
+                value: "FORGED_ROLE_FIXTURE",
+              },
+            ],
+          },
+        },
+      }),
     });
     expect(res.status).toBe(200);
     const text = await res.text();
@@ -246,4 +263,70 @@ test("discovery and the openbot agent are untouched; other Planner routes stay r
     (await call(gate, "POST", "/api/workflows/production-planner/start", "{}"))
       .status,
   ).toBe(403);
+});
+
+test("malformed authorized guidance fails closed", async () => {
+  const role = { description: "OpenBot standing role", value: "Trusted role" };
+  for (const guidance of [
+    [],
+    [role, role],
+    [{ ...role, value: " " }],
+    [{ ...role, value: "x".repeat(16001) }],
+    [{ ...role, description: "unknown" }],
+  ]) {
+    const { gate } = createProductionPlanner("openai/gpt-4o-mini", () => ({
+      ...grant,
+      guidance,
+    }));
+    expect(
+      await call(gate, "POST", `${PLANNER_PATH}/stream`, run("thr-1", "res-1")),
+    ).toEqual({ passed: false, status: 403 });
+  }
+});
+
+test("oversized request never reaches authorizer", async () => {
+  let authorized = 0;
+  const { gate } = createProductionPlanner("openai/gpt-4o-mini", () => {
+    authorized++;
+    return grant;
+  });
+  expect(
+    await call(
+      gate,
+      "POST",
+      `${PLANNER_PATH}/stream`,
+      "x".repeat(256 * 1024 + 1),
+    ),
+  ).toEqual({ passed: false, status: 413 });
+  expect(authorized).toBe(0);
+});
+
+test("request cancelled during authorization cannot enter agent", async () => {
+  const controller = new AbortController();
+  const { gate } = createProductionPlanner("openai/gpt-4o-mini", async () => {
+    controller.abort();
+    return grant;
+  });
+  let passed = false;
+  let status = 0;
+  await gate(
+    {
+      req: {
+        raw: new Request(`http://x${PLANNER_PATH}/stream`, {
+          method: "POST",
+          body: run("thr-1", "res-1"),
+          signal: controller.signal,
+        }),
+      },
+      json: (_body, s) => {
+        status = s ?? 200;
+        return new Response(null, { status: s });
+      },
+    },
+    async () => {
+      passed = true;
+    },
+  );
+  expect(passed).toBe(false);
+  expect(status).toBe(403);
 });
