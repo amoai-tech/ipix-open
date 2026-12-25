@@ -1,8 +1,3 @@
----
-name: ask-emil
-description: Ask which skill or flow fits your situation. A router over the skills in this repo.
-disable-model-invocation: true
----
 
 # Ask Emil
 
@@ -34,9 +29,9 @@ A **flow** is a path through the skills. Most UI work travels one **main flow**,
 
 Not feature work. Run these when you have a spare moment, or when the app "feels off".
 
-- **The motion needs work across the app** → **`/improve-animations`**. Read-only: it audits every animation and writes prioritized, self-contained plans another agent (or a cheaper model) can execute.
-- **It feels static** → **`/find-animation-opportunities`**. Read-only: it proposes motion with exact values, and rejects everything that shouldn't move. Build the ones you accept with `/animate`.
-- **It feels slow or over-animated** → **`/remove-animations`**. Edits code, but only to subtract: motion on keyboard actions, high-frequency surfaces, decoration with no purpose.
+- **The motion needs work across the app** → **`better-motion (audit-workflow.md)`**. Read-only: it audits every animation and writes prioritized, self-contained plans another agent (or a cheaper model) can execute.
+- **It feels static** → **`better-motion (opportunities.md)`**. Read-only: it proposes motion with exact values, and rejects everything that shouldn't move. Build the ones you accept with `/animate`.
+- **It feels slow or over-animated** → **`better-motion (subtraction.md)`**. Edits code, but only to subtract: motion on keyboard actions, high-frequency surfaces, decoration with no purpose.
 
 These three cover different questions. If the user isn't sure which, ask whether the problem is *bad* motion, *missing* motion, or *too much* motion.
 
@@ -46,11 +41,7 @@ Model-invoked skills the others lean on. Reach for them directly when the **know
 
 - **`/emil-design-eng`**: the core philosophy for UI polish, component interactions, and the invisible details. The fallback when no narrower skill fits.
 - **`/apple-design`**: Apple's principles for interface design and fluid, physical motion, translated for the web.
-- **`/animation-vocabulary`**: when the problem is the **word**. "What's it called when…" turns a vague description into the exact term to prompt with.
-
-## Standalone
-
-- **`/write-swift`**: modern Swift, Swift 6 concurrency, and native iOS code. Off the web flow entirely.
+- **`better-motion (vocabulary.md)`**: when the problem is the **word**. "What's it called when…" turns a vague description into the exact term to prompt with.
 
 ## Common situations
 
@@ -61,12 +52,12 @@ Model-invoked skills the others lean on. Reach for them directly when the **know
 | "It doesn't follow my finger" | `/gestures` |
 | "It stutters" / "it's janky" | `/animation-performance` |
 | "Does this animation feel right?" | `/review-animations` |
-| "Make the app feel better" | `/improve-animations` |
-| "What could animate here?" | `/find-animation-opportunities` |
-| "Too much is moving" | `/remove-animations` |
+| "Make the app feel better" | `better-motion (audit-workflow.md)` |
+| "What could animate here?" | `better-motion (opportunities.md)` |
+| "Too much is moving" | `better-motion (subtraction.md)` |
 | "Give me a few options" | `/prototype` |
 | "Which library should I use?" | `/pick-ui-library` |
 | "Works in Chrome, feels wrong on my phone" | `/mobile-native` |
 | "Try the worst case" | `/break-ui` |
-| "What's that bouncy thing called?" | `/animation-vocabulary` |
+| "What's that bouncy thing called?" | `better-motion (vocabulary.md)` |
 | "Stop making that mistake" | `/learn-taste` |
