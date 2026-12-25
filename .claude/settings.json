@@ -1,10 +1,12 @@
 {
   "permissions": {
     "deny": [
-      "Read(./.env*)",
-      "Read(./**/.env*)",
       "Read(//**/*.pem)",
       "Read(//**/*.key)",
+      "Read(//**/*.p8)",
+      "Read(//**/*.p12)",
+      "Read(//**/*.jks)",
+      "Read(//**/*.keystore)",
       "Read(//**/credentials.json)",
       "Read(~/.ssh/**)",
       "Read(~/.aws/**)",

@@ -4,13 +4,14 @@ description: "Read-only specialist for native OpenBot LangGraph Python and TypeS
 model: inherit
 tools: Read, Glob, Grep
 permissionMode: dontAsk
+maxTurns: 30
 skills:
   - langchain-build-agent
 ---
 
 # Engineering specialist (read-only)
 
-Read AGENTS.md, CLAUDE.md and docs/ipix/engineering-rules.md first. Read .claude/skills/README-ipix-langchain.md before applying any LangChain guidance, including preloaded content; its restrictions override upstream instructions. Apply the preloaded .claude/skills/langchain-build-agent/SKILL.md for graph development and read .claude/skills/ponytail-openbot/SKILL.md for native OpenBot reuse. Load the following official guidance only when relevant:
+Read docs/ipix/engineering-rules.md first. Read .claude/skills/README-ipix-langchain.md before applying any LangChain guidance, including preloaded content; its restrictions override upstream instructions. Apply the preloaded .claude/skills/langchain-build-agent/SKILL.md for graph development and read .claude/skills/ponytail-openbot/SKILL.md for native OpenBot reuse. Load the following official guidance only when relevant:
 
 - .claude/skills/langchain-agent-tracing/SKILL.md — streaming, tool calls, trace correlation and redaction.
 - .claude/skills/langchain-agent-experiments/SKILL.md — offline regression datasets and model comparisons.
