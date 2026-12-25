@@ -21,15 +21,15 @@ Railway organizes infrastructure in a hierarchy:
 - **Bucket** is an S3-compatible object storage resource inside a project. Buckets are created at the project level and deployed to environments. Each bucket has credentials (endpoint, access key, secret key) for S3-compatible access.
 - **Deployment** is a point-in-time release of a service in an environment. It has build logs, runtime logs, and a status lifecycle.
 
-Most CLI commands operate on the linked project/environment/service context. Use `railway status --json` to see the context, and `--project`, `--environment`, `--service` flags to override.
+Most CLI commands operate on linked context. In iPix Claude Code, use only guard-approved read commands and always pass explicit `--project`, `--environment` and `--service` IDs for service-scoped reads. Unscoped reads and all CLI mutations are blocked.
 
 ## Tool routing
 
 Railway has three agent-facing operation paths. Choose the path that matches the job:
 
-- **Railway CLI** (`railway`): workflows that depend on local machine state such as current working directory deploys, `railway up`, `railway run`, SSH, database analysis scripts, local linking, interactive setup, or exact command output.
+- **Railway CLI** (`railway`): the iPix Claude Code guard permits only scoped read-only diagnostics. Deploys, `railway run`, SSH, database analysis scripts, local linking and interactive setup are human-operated workflows, not agent execution paths.
 - **Remote MCP** (`https://mcp.railway.com`): default plugin MCP path for account/project/service discovery, deployment state, observability reads (logs, metrics, HTTP, traces) with RailQL or the per-signal tools, feature flags, product changelog (`list-changelog-entries`, `get-changelog-entry`), simple redeploys, simple project creation, or complex Railway workflows that can be handed to `railway-agent`. Remote MCP uses Railway OAuth and does not depend on local CLI state. When it lists `railql-query`, read logs, metrics, HTTP requests and traces through RailQL; see [railql.md](references/railql.md).
-- **GraphQL through `railway api`**: operations without a dedicated MCP tool or CLI command. Use schema search and inspection before constructing unfamiliar queries.
+- **GraphQL through `railway api`**: human-operated fallback only. Claude Code does not invoke raw GraphQL requests; use an allowlisted, explicitly scoped read-only MCP tool where available.
 
 If multiple paths are available, choose the one that preserves the needed context. The CLI fits workflows that need the current repo, local credentials, SSH, database scripts, or exact command output. Remote MCP fits OAuth-scoped platform operations that do not need local files or CLI state.
 
@@ -37,7 +37,7 @@ On a Railway cloud agent VM the `railway` CLI only has credentials inside an SSH
 
 Optional: an already configured in-process CLI MCP (`railway mcp local`) can supply operations not available through hosted MCP. A bare `railway mcp` now starts the hosted MCP proxy using CLI authentication; it is not the in-process server. Published plugin configs connect directly to hosted MCP with editor OAuth.
 
-Prefer `railway api` (CLI 5.28+) for GraphQL execution. The legacy `scripts/railway-api.sh` remains a compatibility fallback for older CLIs; see [request.md](references/request.md).
+Use allowlisted, explicitly scoped Railway MCP reads for agent diagnostics. Raw `railway api` and the legacy `scripts/railway-api.sh` are human-operated only and are blocked by the Claude Code guard; see [request.md](references/request.md) for reference examples.
 
 ## Parsing Railway URLs
 
@@ -109,13 +109,13 @@ If the request spans two areas (for example, "deploy and then check if it's heal
 
 ## Execution rules
 
-1. Use Railway CLI for workflows that need the current repo, local shell, SSH, database scripts, local Railway context, or exact command output.
+1. In Claude Code, use Railway CLI only for guard-approved, scoped read-only diagnostics. SSH, database analysis scripts, local linking, deployments and other mutations are human-operated workflows.
 2. Use Remote MCP for OAuth-scoped platform operations that match an available MCP tool and do not need local files or CLI state.
 3. Use local CLI MCP only when the current agent already has it explicitly configured and it exposes a needed operation not available through Remote MCP.
-4. Use `railway api` for operations without a dedicated MCP tool or CLI command; retain the legacy helper only for CLI compatibility.
+4. Use an allowlisted Railway MCP read when available. Raw `railway api` and the legacy helper are human-operated only and blocked in Claude Code.
 5. Use `--json` output where available for reliable parsing.
-6. Resolve explicit project, environment and service IDs before service-scoped reads or mutations; verify the environment name and stop if the target cannot be scoped.
-7. For every mutation, obtain explicit approval for the exact action and target before executing; state impact and rollback. Never bypass prompts.
+6. Resolve explicit project, environment and service IDs before service-scoped reads; verify the environment name and stop if the target cannot be scoped. The iPix Claude Code guard denies unscoped reads and all writes.
+7. For every mutation, prepare the exact action, target, impact, verification and rollback, then obtain explicit human approval. Claude Code does not execute Railway mutations; a human performs the approved write in Railway dashboard or a separately controlled terminal. Never bypass prompts.
 8. After mutations, verify the result with a read-back command or MCP read.
 9. **Never report a deploy as successful without observing SUCCESS for that deployment.** `up --detach`, a non-TTY `up` without CI mode, or a timed-out stream may return after upload. Follow the deployment ID from the upload in `railway deployment list --json` with the same project/environment/service scope; do not substitute a concurrent newer deployment. If status is `FAILED` or `CRASHED`, triage per [operate.md](references/operate.md). If status is `NEEDS_APPROVAL`, `SLEEPING`, `SKIPPED`, `REMOVED`, `REMOVING`, or unknown, report that state and the next action. Exit 0 alone is insufficient; see [deploy.md](references/deploy.md) for CI streaming and polling.
 

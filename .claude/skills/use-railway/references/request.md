@@ -1,6 +1,6 @@
 # Request
 
-Official documentation and community endpoints. GraphQL operations without a dedicated CLI command or MCP tool.
+Official documentation and community endpoints. GraphQL operations without a dedicated CLI command or MCP tool. In iPix Claude Code, use this reference for research only: raw GraphQL/API execution is human-operated and blocked by the repository guard.
 
 ## Official documentation
 

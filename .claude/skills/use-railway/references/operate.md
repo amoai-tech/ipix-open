@@ -7,22 +7,20 @@ Check health, read logs, query metrics, and troubleshoot failures.
 Start broad, then narrow:
 
 ```bash
-railway status --json                                    # linked context
-railway status --project <project> --environment <env> --json
-railway service list --json                              # services in current environment
-railway deployment list --limit 10 --json                # recent deployments
+railway status --project <project> --environment <env> --service <service> --json
+railway service list --project <project> --environment <env> --json
 railway deployment list --project <project> --environment <env> --service <service> --limit 10 --json
 ```
 
-Use explicit `--project`, `--environment`, and `--service` when the user provided a URL or when the current directory may be linked to a different project.
+Use explicit `--project`, `--environment`, and `--service` for every service-scoped read, not only when a URL is supplied. Project and environment IDs must be resolved independently. The iPix guard blocks unscoped reads and all writes.
 
 Deployment statuses include `SUCCESS`, `QUEUED`, `INITIALIZING`, `WAITING`, `BUILDING`, `DEPLOYING`, `NEEDS_APPROVAL`, `FAILED`, `CRASHED`, `SLEEPING`, `SKIPPED`, `REMOVING`, and `REMOVED`.
 
 For projects with buckets, include bucket status:
 
 ```bash
-railway bucket list --json                                       # buckets in current environment
-railway bucket info --bucket <name> --json                       # storage size, object count, region
+railway bucket list --project <project> --environment <env> --json
+railway bucket info --project <project> --environment <env> --bucket <name> --json
 ```
 
 If everything looks healthy, return a summary and stop. If something is degraded or failing, continue to log inspection.
@@ -34,8 +32,8 @@ If everything looks healthy, return a summary and stop. If something is degraded
 ### Recent logs
 
 ```bash
-railway logs --service <service> --lines 200 --json              # runtime logs
-railway logs --service <service> --build --lines 200 --json      # build logs
+railway logs --project <project> --environment <env> --service <service> --lines 200 --json              # runtime logs
+railway logs --project <project> --environment <env> --service <service> --build --lines 200 --json      # build logs
 railway logs --latest --lines 200 --json                         # latest deployment
 ```
 
@@ -44,8 +42,8 @@ In an interactive terminal, `railway logs` streams indefinitely when no bounding
 ### Time-bounded queries
 
 ```bash
-railway logs --service <service> --since 1h --lines 400 --json
-railway logs --service <service> --since 30m --until 10m --lines 400 --json
+railway logs --project <project> --environment <env> --service <service> --since 1h --lines 400 --json
+railway logs --project <project> --environment <env> --service <service> --since 30m --until 10m --lines 400 --json
 ```
 
 ### Filtered queries
@@ -53,9 +51,9 @@ railway logs --service <service> --since 30m --until 10m --lines 400 --json
 Use `--filter` to narrow logs without scanning everything manually:
 
 ```bash
-railway logs --service <service> --lines 200 --filter "@level:error" --json
-railway logs --service <service> --lines 200 --filter "@level:warn AND timeout" --json
-railway logs --service <service> --lines 200 --filter "connection refused" --json
+railway logs --project <project> --environment <env> --service <service> --lines 200 --filter "@level:error" --json
+railway logs --project <project> --environment <env> --service <service> --lines 200 --filter "@level:warn AND timeout" --json
+railway logs --project <project> --environment <env> --service <service> --lines 200 --filter "connection refused" --json
 ```
 
 Filter syntax supports text search (`"error message"`), attribute filters (`@level:error`, `@level:warn`), and boolean operators (`AND`, `OR`, `-` for negation). Full syntax: https://docs.railway.com/cli/logs
@@ -63,7 +61,7 @@ Filter syntax supports text search (`"error message"`), attribute filters (`@lev
 ### Scoped by environment
 
 ```bash
-railway logs --service <service> --environment <env> --lines 200 --json
+railway logs --project <project> --environment <env> --service <service> --lines 200 --json
 ```
 
 ### HTTP logs
@@ -71,10 +69,10 @@ railway logs --service <service> --environment <env> --lines 200 --json
 Use HTTP logs when a service responds with errors, latency spikes, or routing problems:
 
 ```bash
-railway logs --service <service> --http --status ">=400" --lines 100 --json
-railway logs --service <service> --http --method POST --path /api/users --lines 100 --json
-railway logs --service <service> --http --request-id <request-id> --lines 20 --json
-railway logs --service <service> --http --filter "@totalDuration:>=1000" --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --http --status ">=400" --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --http --method POST --path /api/users --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --http --request-id <request-id> --lines 20 --json
+railway logs --project <project> --environment <env> --service <service> --http --filter "@totalDuration:>=1000" --lines 100 --json
 ```
 
 HTTP filter fields include `@method`, `@path`, `@host`, `@requestId`, `@srcIp`, `@edgeRegion`, `@httpStatus`, `@totalDuration`, `@responseTime`, `@txBytes`, and `@rxBytes`.
@@ -84,11 +82,11 @@ HTTP filter fields include `@method`, `@path`, `@host`, `@requestId`, `@srcIp`, 
 Use network flow logs for private networking, TCP proxy, outbound allowlist, or dropped-packet investigations. Use DNS query logs below for resolution results:
 
 ```bash
-railway logs --service <service> --network --lines 100 --json
-railway logs --service <service> --network --direction egress --protocol tcp --lines 100 --json
-railway logs --service <service> --network --peer postgres --port 5432 --lines 100 --json
-railway logs --service <service> --network --status dropped --lines 100 --json
-railway logs --service <service> --network --filter "@peer_kind:internet @port:443" --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --network --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --network --direction egress --protocol tcp --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --network --peer postgres --port 5432 --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --network --status dropped --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --network --filter "@peer_kind:internet @port:443" --lines 100 --json
 ```
 
 Network flow logs are service-level, not deployment-level. Do not pass a deployment ID or `--latest` with `--network`.
@@ -111,11 +109,11 @@ Useful filters:
 CLI 5.29+ exposes DNS resolution results directly:
 
 ```bash
-railway logs --service <service> --environment <env> --dns --lines 100 --json
-railway logs --service <service> --dns --status failed --since 1h --lines 100 --json
-railway logs --service <service> --dns --rcode NXDOMAIN --lines 100 --json
-railway logs --service <service> --dns --qname backend.railway.internal --zone internal --lines 50 --json
-railway logs --service <service> --dns --domain example.com --qtype AAAA --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --dns --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --dns --status failed --since 1h --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --dns --rcode NXDOMAIN --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --dns --qname backend.railway.internal --zone internal --lines 50 --json
+railway logs --project <project> --environment <env> --service <service> --dns --domain example.com --qtype AAAA --lines 100 --json
 ```
 
 Use `--qname` for the full query name, `--domain` for domain filtering, `--qtype` for record type, `--rcode` for DNS response code, and `--zone internal|external` for lookup scope. `--status failed` finds failed resolutions. DNS logs are service-level and mutually exclusive with build, deployment, HTTP, and network modes; do not pass a deployment ID or `--latest`. Correlate failed lookups with runtime errors and network flows instead of treating a DNS failure as an application crash.
@@ -127,16 +125,16 @@ Use `--qname` for the full query name, `--domain` for domain filtering, `--qtype
 Use `railway metrics` for resource and HTTP metrics. It summarizes CPU, memory, network, volume, and HTTP data for the linked service by default.
 
 ```bash
-railway metrics --service <service> --since 1h --json
-railway metrics --service <service> --since 6h --cpu --memory --json
-railway metrics --service <service> --http --method POST --path /api/users --json
-railway metrics --all --environment production --json
+railway metrics --project <project> --environment <env> --service <service> --since 1h --json
+railway metrics --project <project> --environment <env> --service <service> --since 6h --cpu --memory --json
+railway metrics --project <project> --environment <env> --service <service> --http --method POST --path /api/users --json
+railway metrics --project <project> --environment <env> --service <service> --json
 ```
 
 Use `--raw` for time-series data points:
 
 ```bash
-railway metrics --service <service> --raw --cpu --json
+railway metrics --project <project> --environment <env> --service <service> --raw --cpu --json
 ```
 
 Metric flags can be combined: `--cpu`, `--memory`, `--network`, `--volume`, and `--http`. Use `--watch` only in an interactive terminal; it opens a live TUI and conflicts with `--json` and `--raw`.
@@ -147,25 +145,8 @@ For latency or errors that span several services, or a request a user reported w
 
 ## SSH
 
-Use SSH when logs and metrics don't expose enough state and the user needs shell-level inspection inside a running service.
+SSH and SSH-key management are not in the Claude Code read-only allowlist. A human may use them in a separately controlled terminal after approval. Never dump process environments (`printenv`, `env`, or equivalent): they can expose API keys, database passwords and session credentials. Prefer bounded logs, metrics and RailQL first.
 
-```bash
-railway ssh --service <service> --environment <env>
-railway ssh --service <service> --environment <env> -- "printenv | sort"
-railway ssh --service <service> --environment <env> --session railway-debug
-railway ssh --service <service> --environment <env> --identity-file ~/.ssh/id_ed25519_railway
-```
-
-Manage Railway SSH keys with:
-
-```bash
-railway ssh keys list
-railway ssh keys add --key ~/.ssh/id_ed25519.pub --name <key-name>
-railway ssh keys github
-railway ssh keys remove <key-id> --2fa-code <code>
-```
-
-Workspace-owned keys use `--workspace <workspace-id>` and require workspace Admin access. SSH key management doesn't work with project tokens (`RAILWAY_TOKEN`); use `railway login` or a workspace-scoped `RAILWAY_API_TOKEN`.
 
 ## Database inspection
 
@@ -202,7 +183,7 @@ The build succeeded but the service crashes or misbehaves:
 
 ```bash
 railway logs --latest --lines 400 --json
-railway logs --service <service> --since 1h --lines 400 --json
+railway logs --project <project> --environment <env> --service <service> --since 1h --lines 400 --json
 ```
 
 Common causes and fixes:
@@ -232,8 +213,8 @@ railway domain status <domain> --service <service> --json
 railway private-network status --service <service> --json
 railway tcp-proxy list --service <service> --json
 railway outbound-network status --service <service> --json
-railway logs --service <service> --http --status ">=400" --lines 100 --json
-railway logs --service <service> --network --status dropped --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --http --status ">=400" --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --network --status dropped --lines 100 --json
 ```
 
 Check: target port matches what the service listens on, domain status is healthy, private domain variable references are correct, TCP proxy status is active, and outbound networking changes have been followed by the required redeploy.
@@ -244,7 +225,7 @@ For cache behavior, inspect both CLI settings and response headers:
 
 ```bash
 railway cdn status --service <service> --json
-railway logs --service <service> --http --status ">=400" --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --http --status ">=400" --lines 100 --json
 curl -I https://<domain>/<path>
 curl https://<domain>/.railway/cdn-trace?json
 ```
@@ -255,7 +236,7 @@ For active traffic floods or unexpected `429` responses:
 
 ```bash
 railway waf under-attack status --service <service> --json
-railway logs --service <service> --http --status 429 --lines 100 --json
+railway logs --project <project> --environment <env> --service <service> --http --status 429 --lines 100 --json
 ```
 
 Under Attack Mode can block API clients and webhooks. If the service is API-only, disabling WAF may be the correct recovery after confirming with the user.
@@ -274,7 +255,7 @@ railway redeploy --service <service> --yes
 
 # Verify
 railway deployment list --service <service> --limit 5 --json
-railway logs --service <service> --lines 200 --json
+railway logs --project <project> --environment <env> --service <service> --lines 200 --json
 ```
 
 Always verify after fixing. Don't assume the redeploy succeeded.
