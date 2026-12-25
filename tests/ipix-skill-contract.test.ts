@@ -4,9 +4,12 @@
  * These tests do NOT measure actual Claude skill triggering or user-journey correctness.
  * For behavioral comparisons use .claude/skills/evals/README.md.
  */
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+
+// Reads directory trees, which can exceed bun's 5 second default on a busy runner.
+setDefaultTimeout(15_000);
 
 const root = resolve(import.meta.dir, "..");
 const skillsRoot = join(root, ".claude", "skills");
