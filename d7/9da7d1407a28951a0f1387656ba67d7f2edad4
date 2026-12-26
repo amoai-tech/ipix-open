@@ -1,0 +1,38 @@
+docs/ipix/brand-intelligence-contract.md
+  h_d6ab5cbf015cfa 1-111
+scripts/ipix-supabase-local-smoke.sh
+  h_d6ab5cbf015cfa 21,197,283-291
+supabase/database.types.ts
+  h_d6ab5cbf015cfa 8-68,140-143,146-151,167-169,173-175
+supabase/migrations/20261226231242_core_brand_intelligence.sql
+  h_d6ab5cbf015cfa 1-685
+supabase/schemas/09_brand_intelligence.sql
+  h_d6ab5cbf015cfa 1-164
+supabase/schemas/10_brand_intelligence_functions.sql
+  h_d6ab5cbf015cfa 1-209
+supabase/tests/app_token.sql
+  h_d6ab5cbf015cfa 61-66
+supabase/tests/brand_intelligence_finalized.sql
+  h_d6ab5cbf015cfa 1-25
+supabase/tests/brand_intelligence_fixture.py
+  h_d6ab5cbf015cfa 1-13
+supabase/tests/brand_intelligence_fixture.sql
+  h_d6ab5cbf015cfa 1-245
+supabase/tests/fixtures/brand_intelligence.json
+  h_d6ab5cbf015cfa 1-505
+supabase/tests/identity_http.py
+  h_d6ab5cbf015cfa 204-208,212-295
+supabase/tests/shoot.sql
+  h_d6ab5cbf015cfa 278,280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d79da7d1407a28951a0f1387656ba67d7f2edad4",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
