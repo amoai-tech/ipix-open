@@ -6,7 +6,8 @@ import base64
 import hashlib
 import json
 import secrets
-import subprocess
+import shutil
+import subprocess  # nosec B404 - only openssl, with fixed arguments, on a local test key
 import sys
 import tempfile
 import time
@@ -24,6 +25,8 @@ status = json.loads(Path(sys.argv[1]).read_text())
 assert status["API_URL"].rstrip("/") == BASE, "Unexpected API target"
 key = status.get("PUBLISHABLE_KEY") or status.get("ANON_KEY")
 signing_key = Path(sys.argv[2])
+openssl = shutil.which("openssl")
+assert openssl, "openssl is required"
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -107,7 +110,7 @@ def approve(client_id, user_token):
 def register(redirect_uri):
     return api("/auth/v1/oauth/clients/register", method="POST", expected=(200, 201), data={
         "client_name": "mcp-smoke", "redirect_uris": [redirect_uri],
-        "token_endpoint_auth_method": "none"})["client_id"]
+        "token_endpoint_auth_method": "none"})["client_id"]  # nosec B106 - public client
 
 
 def mcp(token, method, params=None, pad=0):
@@ -143,8 +146,8 @@ def resign(token, **changes):
     with tempfile.NamedTemporaryFile() as message:
         message.write(signed.encode())
         message.flush()
-        der = subprocess.check_output(
-            ["openssl", "dgst", "-sha256", "-sign", str(signing_key), message.name])
+        der = subprocess.check_output(  # nosec B603 - no shell, no outside input
+            [openssl, "dgst", "-sha256", "-sign", str(signing_key), message.name])
     # DER SEQUENCE of two INTEGERs to the 64 bytes a JWT carries.
     r_end = 4 + der[3]
     r, s = der[4:r_end], der[r_end + 2:]
@@ -160,8 +163,11 @@ def refused(token, why):
 
 # The first request boots the function and fetches its packages.
 for _ in range(60):
-    if http(MCP + "/oauth-protected-resource")[0] == 200:
-        break
+    try:
+        if http(MCP + "/oauth-protected-resource")[0] == 200:
+            break
+    except OSError:  # refused or timed out while still starting
+        pass
     time.sleep(2)
 else:
     raise SystemExit("MCP function did not start")

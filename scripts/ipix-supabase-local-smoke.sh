@@ -174,7 +174,7 @@ grep -Fq 'No schema changes found' "$scratch/declarative.log"
 echo "PASS: strict pg-delta declarative migration parity."
 cli start --network-id "$network" -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,logflare,vector,supavisor >"$scratch/start.log" 2>&1
 # Actual container bindings matter; a network setting alone is not proof.
-for svc in db kong auth rest; do
+for svc in db kong auth rest edge_runtime; do
   name="supabase_${svc}_$project"
   [[ "$(docker_local inspect "$name" --format '{{index .Config.Labels "com.supabase.cli.workdir"}}')" == "$scratch" ]]
   [[ "$(docker_local inspect "$name" --format '{{index .Config.Labels "com.supabase.cli.project"}}')" == "$project" ]]
