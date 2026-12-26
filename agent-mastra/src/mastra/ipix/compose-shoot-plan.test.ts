@@ -13,6 +13,7 @@ import {
   generateShotListDraft,
   TrustedReferenceShotTypeSchema,
 } from "./planning";
+import { planningTool } from "./planning-tool";
 import {
   AssumptionSchema,
   MAX_PLAN_WARNINGS,
@@ -733,25 +734,20 @@ test("EUR estimate uses four explicit rates and never relabels USD defaults", as
 });
 
 test("fractional equipment cost is preserved exactly", async () => {
-  const execute = estimateShootBudget.execute;
-  if (!execute) throw new Error("estimateShootBudget must be executable");
-  const result = await execute(
-    {
-      crewCount: 1,
-      studioType: "rental",
-      shotCount: 1,
-      totalAssets: 1,
-      shootDays: 1,
-      currency: "USD",
-      rates: {
-        crewDayRate: 0,
-        studioDayRate: 0,
-        equipmentDayRate: 1.49,
-        postPerAsset: 0,
-      },
+  const result = await estimateShootBudget.execute({
+    crewCount: 1,
+    studioType: "rental",
+    shotCount: 1,
+    totalAssets: 1,
+    shootDays: 1,
+    currency: "USD",
+    rates: {
+      crewDayRate: 0,
+      studioDayRate: 0,
+      equipmentDayRate: 1.49,
+      postPerAsset: 0,
     },
-    {} as never,
-  );
+  });
   expect(result).toMatchObject({
     status: "ok",
     currency: "USD",
@@ -790,7 +786,7 @@ test("motion quantity uses the selected reference format", async () => {
   });
 });
 
-test("accepts 200 trusted reference rows and rejects excessive rows with an actionable error", async () => {
+test("accepts every reference row the database returns and rejects more with an actionable error", async () => {
   const references = Array.from({ length: MAX_TRUSTED_REFERENCES }, (_, i) =>
     referenceFor(i),
   );
@@ -811,7 +807,7 @@ test("accepts 200 trusted reference rows and rejects excessive rows with an acti
         Promise.resolve([...references, referenceFor(MAX_TRUSTED_REFERENCES)]),
     }),
   ).rejects.toThrow(
-    "Too many trusted references: received 201, maximum is 200",
+    "Too many trusted references: received 501, maximum is 500",
   );
 });
 
@@ -893,10 +889,9 @@ test("excessive projected shots are rejected before generation", async () => {
       selectedDeliverables: selectedDeliverables.slice(0, 29),
     }).success,
   ).toBe(true);
-  const execute = generateShotListDraft.execute;
-  if (!execute) throw new Error("generateShotListDraft must be executable");
-  const result = await execute(shotListInput as never, {} as never);
-  expect(result).toMatchObject({ error: true });
+  await expect(
+    generateShotListDraft.execute(shotListInput as never),
+  ).rejects.toThrow("generateShotListDraft rejected its input");
 });
 
 test("whitespace-only confirmed fields are rejected before any reader runs", async () => {
@@ -1053,18 +1048,13 @@ test("empty deliverable ids are rejected and direct construction uses index fall
 });
 
 test("maximum-length product names remain valid shot notes", async () => {
-  const execute = generateShotListDraft.execute;
-  if (!execute) throw new Error("generateShotListDraft must be executable");
-  const result = await execute(
-    {
-      selectedDeliverables: [
-        { id: "d-0", channel: "shopify", format: "1:1 JPG", quantity: 3 },
-      ],
-      trustedReferenceShotTypes: [referenceFor(0)],
-      productNames: ["x".repeat(MAX_TEXT_LENGTH)],
-    },
-    {} as never,
-  );
+  const result = await generateShotListDraft.execute({
+    selectedDeliverables: [
+      { id: "d-0", channel: "shopify", format: "1:1 JPG", quantity: 3 },
+    ],
+    trustedReferenceShotTypes: [referenceFor(0)],
+    productNames: ["x".repeat(MAX_TEXT_LENGTH)],
+  });
   expect(result).toMatchObject({ status: "ok" });
 });
 
@@ -1106,4 +1096,18 @@ test("model-origin rates are not treated as operator-supplied facts", async () =
       message.includes("Provide all rates in EUR"),
     ),
   ).toBe(true);
+});
+
+test("a planning step refuses a result that breaks its output rules", async () => {
+  const step = planningTool({
+    id: "countShots",
+    description: "Counts shots",
+    inputSchema: z.object({ shots: z.number() }),
+    outputSchema: z.object({ total: z.number().max(10) }),
+    execute: ({ shots }) => ({ total: shots }),
+  });
+  expect(await step.execute({ shots: 10 })).toEqual({ total: 10 });
+  await expect(step.execute({ shots: 11 })).rejects.toThrow(
+    "countShots rejected its output",
+  );
 });

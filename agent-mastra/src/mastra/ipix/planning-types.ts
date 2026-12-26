@@ -33,7 +33,8 @@ export const MAX_SHORT_TEXT_LENGTH = 200;
 export const MAX_RESULT_TEXT_LENGTH = 4000;
 export const MAX_SHOT_NOTES_LENGTH = MAX_TEXT_LENGTH + 32;
 export const MAX_CHANNELS_INPUT = 50;
-export const MAX_TRUSTED_REFERENCES = 200;
+// The most rows list_shoot_references() returns (supabase/schemas/05_shoot_functions.sql).
+export const MAX_TRUSTED_REFERENCES = 500;
 export const MAX_CHANNEL_FIT = 50;
 export const MAX_TAGS = 50;
 export const MAX_TAG_LENGTH = 100;

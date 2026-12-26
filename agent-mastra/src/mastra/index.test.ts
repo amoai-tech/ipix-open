@@ -42,7 +42,7 @@ function requestContextWith(context: unknown) {
  */
 async function runProbe(
   command: string[],
-  env: Record<string, string>,
+  env: Record<string, string | undefined>,
   timeoutMs?: number,
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
   const directory = mkdtempSync(join(tmpdir(), "mastra-probe-"));

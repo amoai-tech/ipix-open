@@ -1,4 +1,3 @@
-import { isValidationError } from "@mastra/core/tools";
 import { z } from "zod";
 import {
   assumedField,
@@ -9,26 +8,19 @@ import {
   ScheduleDateSchema,
   type ShootPlan,
   ShootPlanSchema,
-} from "./plan-schema";
+} from "./plan-schema.ts";
 import {
   ChannelSchema,
   createPlanDeliverables,
-  type EstimateShootBudgetOutput,
-  EstimateShootBudgetOutputSchema,
   estimateShootBudget,
   type GenerateShotListDraftOutput,
-  GenerateShotListDraftOutputSchema,
   generateShotListDraft,
   type LoadChannelSpecs,
-  type PlanDeliverablesOutput,
-  PlanDeliverablesOutputSchema,
   RatesSchema,
-  type RecommendShootTypeOutput,
-  RecommendShootTypeOutputSchema,
   recommendShootType,
   ShootTypeSchema,
   TrustedReferenceShotTypeSchema,
-} from "./planning";
+} from "./planning.ts";
 import {
   CurrencySchema,
   MAX_CHANNELS_INPUT,
@@ -40,12 +32,12 @@ import {
   MAX_TAGS,
   MAX_TEXT_LENGTH,
   MAX_TRUSTED_REFERENCES,
-} from "./planning-types";
-import { MAX_PRODUCT_REFS, ProductRefSchema } from "./product-ref";
+} from "./planning-types.ts";
+import { MAX_PRODUCT_REFS, ProductRefSchema } from "./product-ref.ts";
 import type {
   SelectedDeliverable,
   TrustedReferenceShotType,
-} from "./shot-list-from-references";
+} from "./shot-list-from-references.ts";
 
 /**
  * Deterministic, draft-only planning core. Each invocation receives its
@@ -115,37 +107,8 @@ const ComposeShootPlanInputSchema = z
     },
   );
 export type ComposeShootPlanInput = z.infer<typeof ComposeShootPlanInputSchema>;
-// Exported for tests: createTool wraps inputSchema as a StandardSchemaWithJSON
-// (no .safeParse()) — the raw Zod schema is what test-level bounds checks
-// need direct access to.
+// Exported for tests that check input bounds directly.
 export { ComposeShootPlanInputSchema };
-
-/** Structurally required for createTool but never used as authority — every
- *  execute() below is a plain synchronous-composition function; `{} as never`
- *  matches the exact pattern the existing TOOL-001 test suite already uses
- *  (tests/tool-001.test.ts) to call these same tools' execute() directly. */
-const NO_CONTEXT = {} as never;
-
-/**
- * Narrow a tool result only after checking for Mastra's ValidationError
- * shape and re-validating with the tool's output schema. Mastra tool
- * `execute()` resolves with a ValidationError object (rather than throwing)
- * when its input or output schema fails, so reading properties before this
- * check can turn a validation error into a property-access crash.
- */
-async function run<T>(
-  toolId: string,
-  schema: z.ZodType<T>,
-  promise: Promise<unknown>,
-): Promise<T> {
-  const value = await promise;
-  if (isValidationError(value)) {
-    throw new Error(
-      `Planning tool ${toolId} rejected its input or output: ${value.message}`,
-    );
-  }
-  return schema.parse(value);
-}
 
 export type ShootPlanReaders = {
   loadChannelSpecs: LoadChannelSpecs;
@@ -191,28 +154,13 @@ export async function composeShootPlan(
     return specs;
   });
   const channels = input.channels;
-  if (
-    !recommendShootType.execute ||
-    !planDeliverables.execute ||
-    !generateShotListDraft.execute ||
-    !estimateShootBudget.execute
-  ) {
-    throw new Error("Required planning tool is not executable");
-  }
 
-  const shootTypeResult = await run<RecommendShootTypeOutput>(
-    "recommendShootType",
-    RecommendShootTypeOutputSchema,
-    recommendShootType.execute(
-      {
-        channels,
-        brief: input.brief,
-        productCategory: input.productCategory,
-        brandDnaSummary: input.brandDnaSummary,
-      },
-      NO_CONTEXT,
-    ),
-  );
+  const shootTypeResult = await recommendShootType.execute({
+    channels,
+    brief: input.brief,
+    productCategory: input.productCategory,
+    brandDnaSummary: input.brandDnaSummary,
+  });
 
   // The operator's explicit shootType is authoritative — it's what
   // deliverables/shots/budget are actually computed against below, so the
@@ -246,26 +194,19 @@ export async function composeShootPlan(
     shootTypeResult.status === "ok" ? shootTypeResult.shootType : undefined;
 
   signal?.throwIfAborted();
-  const deliverablesResult = await run<PlanDeliverablesOutput>(
-    "planDeliverables",
-    PlanDeliverablesOutputSchema,
-    planDeliverables.execute(
-      {
-        channels,
-        shootType: effectiveShootType as
-          | z.infer<typeof ShootTypeSchema>
-          | undefined,
-        brandDna:
-          input.productCategory || input.styleKeywords
-            ? {
-                productCategory: input.productCategory,
-                styleKeywords: input.styleKeywords,
-              }
-            : undefined,
-      },
-      NO_CONTEXT,
-    ),
-  );
+  const deliverablesResult = await planDeliverables.execute({
+    channels,
+    shootType: effectiveShootType as
+      | z.infer<typeof ShootTypeSchema>
+      | undefined,
+    brandDna:
+      input.productCategory || input.styleKeywords
+        ? {
+            productCategory: input.productCategory,
+            styleKeywords: input.styleKeywords,
+          }
+        : undefined,
+  });
 
   // Trusted references: read-only, live table. Empty is a real reference
   // gap — surfaced as a missing input below, never invented shots.
@@ -309,45 +250,31 @@ export async function composeShootPlan(
           quantity: d.quantity,
         }));
       signal?.throwIfAborted();
-      shotListResult = await run<GenerateShotListDraftOutput>(
-        "generateShotListDraft",
-        GenerateShotListDraftOutputSchema,
-        generateShotListDraft.execute(
-          {
-            selectedDeliverables,
-            trustedReferenceShotTypes: references,
-            shootType: effectiveShootType,
-            brandDnaSummary: input.brandDnaSummary,
-            productNames: input.productNames,
-            productCategory: input.productCategory,
-            modelType: input.modelType,
-            styleKeywords: input.styleKeywords,
-          },
-          NO_CONTEXT,
-        ),
-      );
+      shotListResult = await generateShotListDraft.execute({
+        selectedDeliverables,
+        trustedReferenceShotTypes: references,
+        shootType: effectiveShootType,
+        brandDnaSummary: input.brandDnaSummary,
+        productNames: input.productNames,
+        productCategory: input.productCategory,
+        modelType: input.modelType,
+        styleKeywords: input.styleKeywords,
+      });
       signal?.throwIfAborted();
     }
   }
 
-  const budgetResult = await run<EstimateShootBudgetOutput>(
-    "estimateShootBudget",
-    EstimateShootBudgetOutputSchema,
-    estimateShootBudget.execute(
-      {
-        crewCount: input.crewCount,
-        studioType: input.studioType,
-        shotCount: positiveCount(shotListResult?.totalShots),
-        totalAssets: positiveCount(deliverablesResult.totalAssets),
-        shootDays: input.shootDays,
-        currency: input.currency,
-        // Model-supplied rates are suggestions, not supplied facts; only an
-        // operator request may provide the explicit non-USD rate set.
-        rates: origin === "operator" ? input.rates : undefined,
-      },
-      NO_CONTEXT,
-    ),
-  );
+  const budgetResult = await estimateShootBudget.execute({
+    crewCount: input.crewCount,
+    studioType: input.studioType,
+    shotCount: positiveCount(shotListResult?.totalShots),
+    totalAssets: positiveCount(deliverablesResult.totalAssets),
+    shootDays: input.shootDays,
+    currency: input.currency,
+    // Model-supplied rates are suggestions, not supplied facts; only an
+    // operator request may provide the explicit non-USD rate set.
+    rates: origin === "operator" ? input.rates : undefined,
+  });
 
   function provided<T>(value: T) {
     return origin === "model"

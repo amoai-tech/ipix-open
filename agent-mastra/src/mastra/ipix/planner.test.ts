@@ -39,7 +39,7 @@ const call = async (
       req: { raw: new Request(`http://x${path}`, { method, body }) },
       json: (_b, s) => {
         status = s ?? 200;
-        return new Response(null, { status: s });
+        return new Response(null, { status });
       },
     },
     () => {
@@ -320,7 +320,7 @@ test("request cancelled during authorization cannot enter agent", async () => {
       },
       json: (_body, s) => {
         status = s ?? 200;
-        return new Response(null, { status: s });
+        return new Response(null, { status });
       },
     },
     () => {
