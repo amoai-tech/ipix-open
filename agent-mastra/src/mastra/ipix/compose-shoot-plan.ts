@@ -357,6 +357,7 @@ export async function composeShootPlan(
     origin === "operator" && estimatedBudget.expenses
       ? {
           ...estimatedBudget,
+          expensesSource: "operator" as const,
           assumptions: estimatedBudget.assumptions.filter(
             (assumption) => assumption.key !== "expenses",
           ),

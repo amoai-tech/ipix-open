@@ -1170,6 +1170,7 @@ test("itemized budget provenance and mixed modes", async () => {
   expect(operator.budgetResult.total).toBe(5000);
   expect(operator.budgetResult.expenses).toEqual(expenses);
   expect(operator.budgetResult.assumptions).toEqual([]);
+  expect(operator.budgetResult.expensesSource).toBe("operator");
   const model = await composeShootPlan(request, fixtureReaders, "model");
   expect(model.budgetResult.assumptions).toContainEqual(
     expect.objectContaining({
@@ -1179,6 +1180,23 @@ test("itemized budget provenance and mixed modes", async () => {
     }),
   );
   expect(model.status).toBe("needs_input");
+  expect(model.budgetResult.expensesSource).toBe("model");
+  // Dropping the model's assumption does not turn its expenses into the operator's.
+  const { expensesSource: _source, ...unsourced } = operator.budgetResult;
+  for (const budgetResult of [
+    unsourced,
+    { ...operator.budgetResult, expensesSource: "model" as const },
+  ])
+    expect(
+      ShootPlanSchema.safeParse({ ...operator, budgetResult }).success,
+    ).toBe(false);
+  // Nor does the model claiming so in its request.
+  const claimed = await composeShootPlan(
+    { ...request, expensesSource: "operator" } as typeof request,
+    fixtureReaders,
+    "model",
+  );
+  expect(claimed.budgetResult.expensesSource).toBe("model");
   const mixed = await composeShootPlan(
     { ...request, rates: { crewDayRate: 100 } },
     fixtureReaders,
@@ -1186,6 +1204,9 @@ test("itemized budget provenance and mixed modes", async () => {
   );
   expect(mixed.budgetResult.status).toBe("needs_input");
   expect(mixed.budgetResult.total).toBeUndefined();
+  expect(mixed.budgetResult.missingInputs).toEqual([
+    "Use either itemized expenses or estimate rates, not both",
+  ]);
   expect(mixed.missingInputs).not.toContain(
     "Review proposed itemized expenses with the operator",
   );
@@ -1201,4 +1222,40 @@ test("itemized budget provenance and mixed modes", async () => {
       expenses: [{ label: "Fraction", amountMinor: 1.5 }],
     }).success,
   ).toBe(false);
+});
+
+test("budget totals stop where the database column does", async () => {
+  const request = {
+    ...completeRequest,
+    currency: "USD" as const,
+    rates: undefined,
+    budgetCeiling: undefined,
+  };
+  const full = Array.from({ length: 100 }, (_, i) => ({
+    label: `Expense ${i + 1}`,
+    amountMinor: 100_000_000,
+  }));
+  expect(
+    ComposeShootPlanInputSchema.safeParse({ ...request, expenses: full })
+      .success,
+  ).toBe(false);
+  const largest = await composeShootPlan(
+    {
+      ...request,
+      expenses: full.with(0, { label: "Expense 1", amountMinor: 99_999_999 }),
+    },
+    fixtureReaders,
+  );
+  expect(largest.budgetResult.total).toBe(99_999_999.99);
+  const rates = await composeShootPlan(
+    {
+      ...request,
+      crewCount: 200,
+      shootDays: 365,
+      rates: { crewDayRate: 1_000_000 },
+    },
+    fixtureReaders,
+  );
+  expect(rates.budgetResult.status).toBe("needs_input");
+  expect(rates.budgetResult.total).toBeUndefined();
 });

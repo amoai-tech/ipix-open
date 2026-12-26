@@ -336,10 +336,7 @@ export function completionGaps(
     plan.budgetResult.missingInputs.length > 0 ||
     plan.budgetResult.total === undefined ||
     (plan.budgetResult.expenses !== undefined &&
-      plan.budgetResult.assumptions.some(
-        (assumption) =>
-          assumption.key === "expenses" && assumption.source === "model",
-      ))
+      plan.budgetResult.expensesSource !== "operator")
   ) {
     gaps.push({
       path: ["budgetResult", "status"],

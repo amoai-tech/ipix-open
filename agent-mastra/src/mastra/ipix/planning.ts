@@ -570,6 +570,10 @@ export const RatesSchema = z.object({
     .optional(),
 });
 
+// shoot.shoots.estimated_budget is numeric(10,2).
+export const MAX_BUDGET_TOTAL_MINOR = 9_999_999_999;
+const BUDGET_TOTAL_TOO_LARGE = "Reduce the budget to 99,999,999.99 or less";
+
 // Integer minor units avoid floating-point rounding in supplied expense totals.
 export const BudgetExpensesSchema = z
   .array(
@@ -579,7 +583,13 @@ export const BudgetExpensesSchema = z
     }),
   )
   .min(1)
-  .max(100);
+  .max(100)
+  .refine(
+    (expenses) =>
+      expenses.reduce((sum, expense) => sum + expense.amountMinor, 0) <=
+      MAX_BUDGET_TOTAL_MINOR,
+    { message: BUDGET_TOTAL_TOO_LARGE },
+  );
 
 export const EstimateShootBudgetInputSchema = z.object({
   expenses: BudgetExpensesSchema.optional(),
@@ -598,6 +608,8 @@ export const EstimateShootBudgetInputSchema = z.object({
 export const EstimateShootBudgetOutputSchema = z
   .object({
     expenses: BudgetExpensesSchema.optional(),
+    // Set by the server from who made the request, never read from the request.
+    expensesSource: z.enum(["operator", "model"]).optional(),
     ...planningResultFields,
     crew: z.number().finite().nonnegative().optional(),
     studio: z.number().finite().nonnegative().optional(),
@@ -610,14 +622,18 @@ export const EstimateShootBudgetOutputSchema = z
   .refine(
     (result) =>
       !result.expenses ||
-      (result.currency !== undefined &&
+      (result.expensesSource !== undefined &&
+        result.currency !== undefined &&
         result.total ===
           result.expenses.reduce(
             (sum, expense) => sum + expense.amountMinor,
             0,
           ) /
             100),
-    { message: "Itemized budget total must match its expenses" },
+    {
+      message:
+        "Itemized budget needs a source and a total matching its expenses",
+    },
   );
 export type EstimateShootBudgetOutput = z.infer<
   typeof EstimateShootBudgetOutputSchema
@@ -644,11 +660,13 @@ export const estimateShootBudget = createTool({
     } = input;
 
     if (input.expenses) {
-      if (!currency || rates) {
-        return emptyResult("needs_input", [
-          "Specify currency and use either itemized expenses or estimate rates",
-        ]);
-      }
+      const problems: string[] = [];
+      if (!currency) problems.push("Specify the currency of the expenses");
+      if (rates)
+        problems.push(
+          "Use either itemized expenses or estimate rates, not both",
+        );
+      if (problems.length > 0) return emptyResult("needs_input", problems);
       return {
         ...emptyResult("ok"),
         assumptions: [
@@ -660,6 +678,7 @@ export const estimateShootBudget = createTool({
           },
         ],
         expenses: input.expenses,
+        expensesSource: "model" as const,
         currency,
         total:
           input.expenses.reduce(
@@ -792,6 +811,9 @@ export const estimateShootBudget = createTool({
         "estimateShootBudget produced a non-finite total — refusing to return a corrupted estimate",
       );
     }
+
+    if (total * 100 > MAX_BUDGET_TOTAL_MINOR)
+      return emptyResult("needs_input", [BUDGET_TOTAL_TOO_LARGE]);
 
     return {
       ...emptyResult("ok"),

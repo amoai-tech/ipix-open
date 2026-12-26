@@ -18,9 +18,11 @@ declare
   v_currency text;
   v_ceiling numeric;
 begin
-  -- The ceiling binds every saved total, itemized or estimated.
-  if v_plan ? 'budgetCeiling' and v_budget->>'status' = 'ok' then
-    if jsonb_typeof(v_plan->'budgetCeiling') is distinct from 'number'
+  -- The ceiling binds every saved plan. A budget with no finished total cannot
+  -- show that it is within the ceiling, so it is refused too.
+  if v_plan ? 'budgetCeiling' then
+    if v_budget->>'status' is distinct from 'ok'
+       or jsonb_typeof(v_plan->'budgetCeiling') is distinct from 'number'
        or jsonb_typeof(v_budget->'total') is distinct from 'number' then
       raise exception 'Budget ceiling or total is invalid' using errcode='23514';
     end if;
@@ -47,6 +49,10 @@ begin
   if jsonb_typeof(v_budget->'missingInputs') is distinct from 'array'
      or jsonb_array_length(v_budget->'missingInputs') > 0 then
     raise exception 'Itemized budget has missing inputs' using errcode='23514';
+  end if;
+  -- The server states who supplied the expenses; a missing statement is not proof.
+  if v_budget->>'expensesSource' is distinct from 'operator' then
+    raise exception 'Itemized expenses require operator review' using errcode='23514';
   end if;
   if jsonb_typeof(v_budget->'assumptions') is distinct from 'array' then
     raise exception 'Itemized budget assumptions are invalid' using errcode='23514';

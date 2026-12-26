@@ -56,6 +56,7 @@ declare
   ba uuid := current_setting('ipix.test_budget_ba')::uuid;
   valid_expenses jsonb;
   over_expenses jsonb;
+  full_expenses jsonb;
   base_plan jsonb;
   cases jsonb;
   c jsonb;
@@ -66,6 +67,8 @@ begin
     'label','Expense '||n,'amountMinor',50000) order by n) from generate_series(1,10) n);
   over_expenses := valid_expenses || jsonb_build_array(
     jsonb_build_object('label','Additional cost','amountMinor',25000));
+  full_expenses := (select jsonb_agg(jsonb_build_object(
+    'label','Expense '||n,'amountMinor',100000000) order by n) from generate_series(1,99) n);
   base_plan := jsonb_build_object(
     'shootName',jsonb_build_object('status','confirmed','value','Budget validation synthetic'),
     'shootTypeResult',jsonb_build_object('shootType','ecommerce_pdp'),
@@ -79,35 +82,66 @@ begin
     jsonb_build_object('name','valid','plan',base_plan || jsonb_build_object(
       'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
         'assumptions',jsonb_build_array(),'warnings',jsonb_build_array(),
-        'expenses',valid_expenses,'currency','USD','total',5000),
+        'expensesSource','operator','expenses',valid_expenses,'currency','USD','total',5000),
       'budgetCeiling',5000)),
     jsonb_build_object('name','mismatch','plan',base_plan || jsonb_build_object(
       'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
         'assumptions',jsonb_build_array(),'warnings',jsonb_build_array(),
-        'expenses',over_expenses,'currency','USD','total',5000),
+        'expensesSource','operator','expenses',over_expenses,'currency','USD','total',5000),
       'budgetCeiling',6000)),
     jsonb_build_object('name','over_ceiling','plan',base_plan || jsonb_build_object(
       'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
         'assumptions',jsonb_build_array(),'warnings',jsonb_build_array(),
-        'expenses',over_expenses,'currency','USD','total',5250),
+        'expensesSource','operator','expenses',over_expenses,'currency','USD','total',5250),
       'budgetCeiling',5000)),
     jsonb_build_object('name','model_assumption','plan',base_plan || jsonb_build_object(
       'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
         'assumptions',jsonb_build_array(jsonb_build_object('key','expenses',
           'value','Proposed itemized expenses; verify against operator inputs',
           'source','model','assumed',true)),'warnings',jsonb_build_array(),
-        'expenses',valid_expenses,'currency','USD','total',5000),
+        'expensesSource','operator','expenses',valid_expenses,'currency','USD','total',5000),
       'budgetCeiling',5000)),
     jsonb_build_object('name','fractional','plan',base_plan || jsonb_build_object(
       'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
         'assumptions',jsonb_build_array(),'warnings',jsonb_build_array(),
-        'expenses',jsonb_build_array(jsonb_build_object('label','Fraction','amountMinor',150.5)),
+        'expensesSource','operator','expenses',jsonb_build_array(jsonb_build_object('label','Fraction','amountMinor',150.5)),
         'currency','USD','total',1.505),
       'budgetCeiling',2)),
     jsonb_build_object('name','estimate_over_ceiling','plan',base_plan || jsonb_build_object(
       'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
         'currency','USD','total',5500),
-      'budgetCeiling',5000))
+      'budgetCeiling',5000)),
+    jsonb_build_object('name','under_ceiling','plan',base_plan || jsonb_build_object(
+      'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
+        'assumptions',jsonb_build_array(),'warnings',jsonb_build_array(),
+        'expensesSource','operator','expenses',jsonb_build_array(
+          jsonb_build_object('label','All costs','amountMinor',480000)),
+        'currency','USD','total',4800),
+      'budgetCeiling',5000)),
+    jsonb_build_object('name','unfinished_over_ceiling','plan',base_plan || jsonb_build_object(
+      'budgetResult',jsonb_build_object('status','needs_input','missingInputs',jsonb_build_array('crewCount'),
+        'currency','USD','total',5500),
+      'budgetCeiling',5000)),
+    jsonb_build_object('name','unfinished_no_total','plan',base_plan || jsonb_build_object(
+      'budgetResult',jsonb_build_object('status','needs_input','missingInputs',jsonb_build_array('crewCount')),
+      'budgetCeiling',5000)),
+    jsonb_build_object('name','unsourced_expenses','plan',base_plan || jsonb_build_object(
+      'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
+        'assumptions',jsonb_build_array(),'warnings',jsonb_build_array(),
+        'expenses',valid_expenses,'currency','USD','total',5000),
+      'budgetCeiling',5000)),
+    jsonb_build_object('name','largest_total','plan',base_plan || jsonb_build_object(
+      'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
+        'assumptions',jsonb_build_array(),'warnings',jsonb_build_array(),
+        'expensesSource','operator','expenses',full_expenses || jsonb_build_array(
+          jsonb_build_object('label','Last','amountMinor',99999999)),
+        'currency','USD','total',99999999.99))),
+    jsonb_build_object('name','above_largest_total','plan',base_plan || jsonb_build_object(
+      'budgetResult',jsonb_build_object('status','ok','missingInputs',jsonb_build_array(),
+        'assumptions',jsonb_build_array(),'warnings',jsonb_build_array(),
+        'expensesSource','operator','expenses',full_expenses || jsonb_build_array(
+          jsonb_build_object('label','Last','amountMinor',100000000)),
+        'currency','USD','total',100000000)))
   );
   for c in select value from jsonb_array_elements(cases) loop
     name := c->>'name';
@@ -122,7 +156,8 @@ reset role;
 set local role authenticated;
 do $$
 declare
-  names text[] := array['valid','mismatch','over_ceiling','model_assumption','fractional','estimate_over_ceiling'];
+  names text[] := array['valid','mismatch','over_ceiling','model_assumption','fractional','estimate_over_ceiling',
+    'under_ceiling','unfinished_over_ceiling','unfinished_no_total','unsourced_expenses','largest_total','above_largest_total'];
   name text;
   staged jsonb;
   aid uuid;
@@ -141,11 +176,11 @@ begin
       raise exception 'Budget decision failed for %: %',name,result;
     end if;
     result := public.save_approved_shoot(aid);
-    if name = 'valid' then
+    if name in ('valid','under_ceiling','largest_total') then
       if result->>'ok' is distinct from 'true' then
-        raise exception 'Valid itemized budget rejected: %',result;
+        raise exception 'Valid itemized budget rejected for %: %',name,result;
       end if;
-      perform set_config('ipix.test_budget_saved',result->>'shootId',true);
+      perform set_config('ipix.test_budget_saved_'||name,result->>'shootId',true);
     elsif result->>'code' is distinct from 'INVALID_PLAN' or result ? 'shootId' then
       raise exception 'Invalid itemized budget accepted for %: %',name,result;
     end if;
@@ -154,17 +189,21 @@ end $$;
 reset role;
 do $$
 declare
-  saved uuid := current_setting('ipix.test_budget_saved')::uuid;
+  saved uuid := current_setting('ipix.test_budget_saved_valid')::uuid;
 begin
-  if (select count(*) from shoot.shoots) <> 1::bigint
-     or (select count(*) from shoot.shot_list) <> 1::bigint
-     or (select count(*) from shoot.shoot_deliverables) <> 1::bigint
-     or (select count(*) from shoot.shot_deliverable_links) <> 1::bigint then
+  if (select count(*) from shoot.shoots) <> 3::bigint
+     or (select count(*) from shoot.shot_list) <> 3::bigint
+     or (select count(*) from shoot.shoot_deliverables) <> 3::bigint
+     or (select count(*) from shoot.shot_deliverable_links) <> 3::bigint then
     raise exception 'Invalid itemized budgets left durable rows or valid rows are incomplete';
   end if;
   if (select estimated_budget from shoot.shoots where id=saved) is distinct from 5000.00
      or (select jsonb_array_length(budget_breakdown->'expenses') from shoot.shoots where id=saved) <> 10 then
     raise exception 'Valid itemized budget readback mismatch';
+  end if;
+  if (select estimated_budget from shoot.shoots
+      where id=current_setting('ipix.test_budget_saved_largest_total')::uuid) is distinct from 99999999.99 then
+    raise exception 'Largest itemized budget readback mismatch';
   end if;
   if not exists (select 1 from pg_trigger
       where tgname='shoots_itemized_budget_check'
