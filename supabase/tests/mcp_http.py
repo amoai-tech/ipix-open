@@ -110,7 +110,7 @@ def approve(client_id, user_token):
 def register(redirect_uri):
     return api("/auth/v1/oauth/clients/register", method="POST", expected=(200, 201), data={
         "client_name": "mcp-smoke", "redirect_uris": [redirect_uri],
-        "token_endpoint_auth_method": "none"})["client_id"]  # nosec B106 - public client
+        "token_endpoint_auth_method": "none"})["client_id"]  # nosec B105 B106 - public client
 
 
 def mcp(token, method, params=None, pad=0):
@@ -146,8 +146,10 @@ def resign(token, **changes):
     with tempfile.NamedTemporaryFile() as message:
         message.write(signed.encode())
         message.flush()
-        der = subprocess.check_output(  # nosec B603 - no shell, no outside input
-            [openssl, "dgst", "-sha256", "-sign", str(signing_key), message.name])
+        # Fixed openssl arguments, no shell: the key and file are this run's own scratch files.
+        command = [openssl, "dgst", "-sha256", "-sign", str(signing_key), message.name]
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args, python_exec_rule-subprocess-call-array
+        der = subprocess.check_output(command)  # nosec B603
     # DER SEQUENCE of two INTEGERs to the 64 bytes a JWT carries.
     r_end = 4 + der[3]
     r, s = der[4:r_end], der[r_end + 2:]
