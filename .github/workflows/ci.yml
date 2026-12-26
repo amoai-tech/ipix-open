@@ -516,6 +516,16 @@ jobs:
       - uses: $/.github/actions/setup-bun
       - run: bun install --frozen-lockfile
       - run: bun run format:check
+      - name: Railway token handling regression (offline)
+        run: bash .claude/skills/use-railway/scripts/railway-api.test.sh
+      # The contracts use the same retry/quarantine policy as every other CI test job.
+      - uses: $/.github/actions/flaky-tests-quarantine
+        with:
+          artifact: flaky-tests-quarantine
+      - name: iPix skill security contracts
+        run: |
+          bun scripts/flaky-tests.ts run -- bun test --retry=1 tests/ipix-skill-contract.test.ts
+          python3 .claude/hooks/deny-railway-access.test.py
       - run: bun run lint
       # Every server a test starts listens on 127.0.0.1, port 0: one on every address or a fixed
       # port can be answered by another process on a busy machine.
