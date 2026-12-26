@@ -20,9 +20,9 @@ const grant: PlannerGrant = {
   thread: "thr-1",
   readers,
 };
-const run = (thread: string, resource: string) =>
+const run = (thread: string, resource: string, content = "plan six looks") =>
   JSON.stringify({
-    messages: [{ id: "m1", role: "user", content: "plan six looks" }],
+    messages: [{ id: "m1", role: "user", content }],
     memory: { thread, resource },
     runId: "run-1",
   });
@@ -333,11 +333,15 @@ test("request cancelled during authorization cannot enter agent", async () => {
 
 test("concurrent customer streams keep authorized guidance isolated", async () => {
   const payloads: string[] = [];
+  const bothArrived = Promise.withResolvers<void>();
   const gateway = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
       payloads.push(JSON.stringify(await req.json()));
+      // Neither answers until both have asked, so the two runs are open at the same time.
+      if (payloads.length === 2) bothArrived.resolve();
+      await bothArrived.promise;
       return new Response(
         "data: " +
           JSON.stringify({
@@ -396,7 +400,11 @@ test("concurrent customer streams keep authorized guidance isolated", async () =
             "content-type": "application/json",
             "x-fixture-customer": customer,
           },
-          body: run(`thread-${customer}`, `resource-${customer}`),
+          body: run(
+            `thread-${customer}`,
+            `resource-${customer}`,
+            `QUESTION_${customer}`,
+          ),
         });
         expect(res.status).toBe(200);
         await res.text();
@@ -408,6 +416,8 @@ test("concurrent customer streams keep authorized guidance isolated", async () =
         p.includes(`PRIVATE_ROLE_${customer}`),
       );
       expect(own.length).toBe(1);
+      // On this customer's own question, so swapped guidance fails too.
+      expect(own[0]).toContain(`QUESTION_${customer}`);
       expect(own[0]).not.toContain(
         `PRIVATE_ROLE_${customer === "A" ? "B" : "A"}`,
       );
@@ -433,5 +443,78 @@ test("native agent discovery works without a customer grant", async () => {
     const agent = path === PLANNER_PATH ? body : body[plannerId];
     expect(agent.name).toBe("Production Assistant");
     expect(agent.instructions).toContain("draft only");
+  }
+});
+
+test("stopping a run mid-draft cancels the read under way and starts no other", async () => {
+  const gateway = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch() {
+      const chunk = (delta: object, finish_reason: string | null) =>
+        `data: ${JSON.stringify({ id: "f", created: 1, model: "f", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+      const call = {
+        index: 0,
+        id: "call_1",
+        type: "function",
+        function: {
+          name: "composeShootPlan",
+          arguments: JSON.stringify({ channels: ["shopify"] }),
+        },
+      };
+      return new Response(
+        `${chunk({ role: "assistant", tool_calls: [call] }, null)}${chunk({}, "tool_calls")}data: [DONE]\n\n`,
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+  });
+  const reading = Promise.withResolvers<void>();
+  const stopped = Promise.withResolvers<void>();
+  let references = 0;
+  try {
+    const planner = createProductionPlanner(
+      createOpenAI({ baseURL: gateway.url.href, apiKey: "fixture" }).chat(
+        "fixture",
+      ),
+      () => ({
+        ...grant,
+        readers: {
+          loadChannelSpecs: async (_channels, signal) => {
+            signal?.addEventListener("abort", () => stopped.resolve(), {
+              once: true,
+            });
+            reading.resolve();
+            await stopped.promise;
+            return new Map();
+          },
+          loadTrustedShotReferences: () => {
+            references++;
+            return Promise.resolve([]);
+          },
+        },
+      }),
+    );
+    const app = await createHonoServer(
+      new Mastra({
+        agents: { [plannerId]: planner.agent },
+        server: { middleware: [planner.gate] },
+      }),
+      { tools: {}, browserStream: false },
+    );
+    const person = new AbortController();
+    const res = await app.request(`${PLANNER_PATH}/stream`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: run("thr-1", "res-1"),
+      signal: person.signal,
+    });
+    const text = res.text().catch(() => "");
+    await reading.promise;
+    person.abort();
+    await stopped.promise;
+    await text;
+    expect(references).toBe(0);
+  } finally {
+    await gateway.stop(true);
   }
 });
