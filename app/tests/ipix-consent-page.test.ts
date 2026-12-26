@@ -9,6 +9,7 @@ import {
   test,
 } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { refuseStorageWrites } from "./refused-storage";
 
 // The sign-in page itself, in a DOM, with only Supabase's replies faked.
 const origin = "https://consent.example.test";
@@ -123,23 +124,9 @@ describe("consent sign-in page with Google", () => {
 
   test("blocked browser storage fails safely", async () => {
     await open(login(request));
-    const real = window.sessionStorage;
-    const blocked = () => {
-      throw new Error("blocked");
-    };
-    Object.defineProperty(window, "sessionStorage", {
-      configurable: true,
-      value: { getItem: () => null, removeItem: () => {}, setItem: blocked },
-    });
-    try {
-      button("Continue with Google").click();
-      await settle();
-    } finally {
-      Object.defineProperty(window, "sessionStorage", {
-        configurable: true,
-        value: real,
-      });
-    }
+    refuseStorageWrites("sessionStorage");
+    button("Continue with Google").click();
+    await settle();
     expect(went).toEqual([]);
     expect(alertText()).toBe("Google sign-in failed. Try again.");
     expect(button("Continue with Google").disabled).toBe(false);
@@ -198,6 +185,14 @@ describe("consent sign-in page with Google", () => {
     expect(submitButton()?.disabled).toBe(true);
     expect(google.textContent).toBe("Signing in…");
     expect(submitButton()?.textContent).toBe("Sign in");
+  });
+
+  test("neither way can start while a Google return is being finished", async () => {
+    const back = await startGoogle();
+    reply = () => new Promise(() => {});
+    await open(`${back}&code=c`);
+    expect(submitButton()?.disabled).toBe(true);
+    expect(button("Signing in…").disabled).toBe(true);
   });
 
   test("coming back with the Back button offers Google again", async () => {
