@@ -11,6 +11,7 @@ import {
   ShootPlanSchema,
 } from "./plan-schema";
 import {
+  BudgetExpensesSchema,
   ChannelSchema,
   createPlanDeliverables,
   type EstimateShootBudgetOutput,
@@ -82,6 +83,7 @@ const ComposeShootPlanInputSchema = z
     shootDays: z.number().int().min(1).max(MAX_SHOOT_DAYS).optional(),
     currency: CurrencySchema.optional(),
     rates: RatesSchema.optional(),
+    expenses: BudgetExpensesSchema.optional(),
     budgetCeiling: z.number().finite().positive().optional(),
     location: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
     lighting: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
@@ -330,7 +332,7 @@ export async function composeShootPlan(
     }
   }
 
-  const budgetResult = await run<EstimateShootBudgetOutput>(
+  const estimatedBudget = await run<EstimateShootBudgetOutput>(
     "estimateShootBudget",
     EstimateShootBudgetOutputSchema,
     estimateShootBudget.execute(
@@ -341,13 +343,26 @@ export async function composeShootPlan(
         totalAssets: positiveCount(deliverablesResult.totalAssets),
         shootDays: input.shootDays,
         currency: input.currency,
-        // Model-supplied rates are suggestions, not supplied facts; only an
-        // operator request may provide the explicit non-USD rate set.
-        rates: origin === "operator" ? input.rates : undefined,
+        // Model rates are forwarded with expenses only to reject mixed modes.
+        // Otherwise only operator rates are accepted.
+        rates:
+          origin === "operator" || input.expenses ? input.rates : undefined,
+        expenses: input.expenses,
       },
       NO_CONTEXT,
     ),
   );
+
+  const budgetResult =
+    origin === "operator" && estimatedBudget.expenses
+      ? {
+          ...estimatedBudget,
+          expensesSource: "operator" as const,
+          assumptions: estimatedBudget.assumptions.filter(
+            (assumption) => assumption.key !== "expenses",
+          ),
+        }
+      : estimatedBudget;
 
   function provided<T>(value: T) {
     return origin === "model"
@@ -428,6 +443,9 @@ export async function composeShootPlan(
     ...(shotListResult?.missingInputs ?? []),
     ...referenceGapWarnings,
     ...budgetResult.missingInputs,
+    ...(budgetResult.expenses && origin === "model"
+      ? ["Review proposed itemized expenses with the operator"]
+      : []),
     ...localMissingInputs,
   ];
   if (
