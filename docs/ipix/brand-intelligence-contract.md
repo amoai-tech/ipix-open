@@ -1,6 +1,6 @@
 # Brand Intelligence database contract
 
-**Status:** part of PR #47 / IPI-1518. Local database candidate only; not deployed.
+**Status:** part of PR #130 / IPI-1518. Local database candidate only; not deployed.
 
 This document fixes the boundary between the Supabase database, the trusted server, OpenBot and Mastra. The database owns the approved truth; OpenBot owns the human review experience; Mastra may research and propose, but it may not approve its own work.
 
