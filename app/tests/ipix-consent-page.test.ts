@@ -1,0 +1,211 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  spyOn,
+  test,
+} from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+
+// The sign-in page itself, in a DOM, with only Supabase's replies faked.
+const origin = "https://consent.example.test";
+const request = "/oauth/consent?authorization_id=a";
+const login = (next: string) =>
+  `${origin}/oauth/login?${new URLSearchParams({ next })}`;
+
+const realFetch = globalThis.fetch;
+let tokenCalls = 0;
+let reply: () => Promise<Response>;
+let went: string[] = [];
+let pages = 0;
+
+beforeAll(() => GlobalRegistrator.register());
+afterAll(() => GlobalRegistrator.unregister());
+
+beforeEach(() => {
+  tokenCalls = 0;
+  went = [];
+  reply = async () => Response.json({ access_token: "token" });
+  window.sessionStorage.clear();
+});
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+/** Loads the page at an address, as a fresh navigation in the same tab does. */
+async function open(url: string) {
+  (
+    window as unknown as { happyDOM: { setURL(url: string): void } }
+  ).happyDOM.setURL(url);
+  document.body.innerHTML = '<main id="root"></main>';
+  Object.assign(window, {
+    __IPIX_CONSENT__: {
+      url: "https://project.example.test",
+      key: "sb_publishable_test",
+      allowedRedirectOrigins: [],
+    },
+  });
+  globalThis.fetch = (async () => {
+    tokenCalls += 1;
+    return reply();
+  }) as unknown as typeof fetch;
+  spyOn(window.location, "assign").mockImplementation((to) => {
+    went.push(String(to));
+  });
+  await import(`../../services/ipix-consent/browser.ts?page=${pages++}`);
+  await settle();
+}
+
+const settle = () => new Promise((done) => setTimeout(done, 10));
+const button = (text: string) => {
+  const found = [...document.querySelectorAll("button")].find(
+    (node) => node.textContent === text,
+  );
+  if (!found) throw new Error(`No button "${text}"`);
+  return found;
+};
+const submitButton = () =>
+  document.querySelector<HTMLButtonElement>('button[type="submit"]');
+const alertText = () => document.querySelector('[role="alert"]')?.textContent;
+
+/** Presses Google and returns the address Google would send the person back to. */
+async function startGoogle(next = request) {
+  await open(login(next));
+  button("Continue with Google").click();
+  await settle();
+  const sent = went.pop();
+  if (!sent) throw new Error("Google sign-in did not start");
+  return new URL(sent).searchParams.get("redirect_to") as string;
+}
+
+const storedToken = () => window.sessionStorage.getItem("ipix-consent-session");
+const submitForm = () =>
+  document
+    .querySelector("form")
+    ?.dispatchEvent(new Event("submit", { cancelable: true }));
+const refused = async () => Response.json({ msg: "no" }, { status: 401 });
+
+describe("consent sign-in page with a password", () => {
+  test("stores the session and returns to the request", async () => {
+    await open(login(request));
+    submitForm();
+    await settle();
+    expect(storedToken()).toBe("token");
+    expect(went).toEqual([request]);
+  });
+
+  test("a refused password stores nothing and can be retried", async () => {
+    await open(login(request));
+    reply = refused;
+    submitForm();
+    await settle();
+    expect(storedToken()).toBeNull();
+    expect(went).toEqual([]);
+    expect(alertText()).toBe("Sign-in failed. Check your email and password.");
+    expect(submitButton()?.disabled).toBe(false);
+  });
+});
+
+describe("consent sign-in page with Google", () => {
+  test("a refused code stores nothing and can be retried", async () => {
+    const back = await startGoogle();
+    reply = refused;
+    await open(`${back}&code=c`);
+    expect(storedToken()).toBeNull();
+    expect(went).toEqual([]);
+    expect(alertText()).toBe("Google sign-in failed. Try again.");
+    expect(button("Continue with Google").disabled).toBe(false);
+    expect(submitButton()?.disabled).toBe(false);
+  });
+
+  test("blocked browser storage fails safely", async () => {
+    await open(login(request));
+    const real = window.sessionStorage;
+    const blocked = () => {
+      throw new Error("blocked");
+    };
+    Object.defineProperty(window, "sessionStorage", {
+      configurable: true,
+      value: { getItem: () => null, removeItem: () => {}, setItem: blocked },
+    });
+    try {
+      button("Continue with Google").click();
+      await settle();
+    } finally {
+      Object.defineProperty(window, "sessionStorage", {
+        configurable: true,
+        value: real,
+      });
+    }
+    expect(went).toEqual([]);
+    expect(alertText()).toBe("Google sign-in failed. Try again.");
+    expect(button("Continue with Google").disabled).toBe(false);
+  });
+
+  test("a return finishes the request that started it, once", async () => {
+    const back = await startGoogle();
+    await open(`${back}&code=c`);
+    expect(storedToken()).toBe("token");
+    expect(went).toEqual([request]);
+    expect(window.location.search).not.toContain("code=");
+
+    await open(`${back}&code=c`);
+    expect(tokenCalls).toBe(1);
+    expect(alertText()).toBe("Google sign-in failed. Try again.");
+  });
+
+  test("a return naming another request signs nobody in", async () => {
+    await startGoogle();
+    await open(`${login("/oauth/consent?authorization_id=b")}&code=c`);
+    expect(tokenCalls).toBe(0);
+    expect(went).toEqual([]);
+    expect(storedToken()).toBeNull();
+    expect(alertText()).toBe("Google sign-in failed. Try again.");
+  });
+
+  test("a stray return leaves the sign-in in progress usable", async () => {
+    const back = await startGoogle();
+    await open(`${login("/oauth/consent?authorization_id=b")}&code=x`);
+    await open(`${back}&code=c`);
+    expect(went).toEqual([request]);
+  });
+
+  test.each(["&error=access_denied", "#error=access_denied"])(
+    "a cancelled return (%s) offers both ways again",
+    async (failure) => {
+      const back = await startGoogle();
+      await open(`${back}${failure}`);
+      expect(alertText()).toBe("Google sign-in failed. Try again.");
+      expect(button("Continue with Google").disabled).toBe(false);
+      expect(submitButton()?.disabled).toBe(false);
+    },
+  );
+
+  test("only one way of signing in runs at a time", async () => {
+    await open(login(request));
+    reply = () => new Promise(() => {});
+    document
+      .querySelector("form")
+      ?.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(button("Continue with Google").disabled).toBe(true);
+
+    await open(login(request));
+    const google = button("Continue with Google");
+    google.click();
+    expect(submitButton()?.disabled).toBe(true);
+    expect(google.textContent).toBe("Signing in…");
+    expect(submitButton()?.textContent).toBe("Sign in");
+  });
+
+  test("coming back with the Back button offers Google again", async () => {
+    await startGoogle();
+    window.dispatchEvent(
+      Object.assign(new Event("pageshow"), { persisted: true }),
+    );
+    expect(button("Continue with Google").disabled).toBe(false);
+    expect(submitButton()?.disabled).toBe(false);
+  });
+});
