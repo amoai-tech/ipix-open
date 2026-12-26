@@ -13,6 +13,7 @@ export function planningTool<
   inputSchema: Input;
   outputSchema: Output;
   execute: (
+    // eslint-disable-next-line no-unused-vars -- a parameter name in a type
     input: z.output<Input>,
   ) => z.input<Output> | Promise<z.input<Output>>;
 }) {
