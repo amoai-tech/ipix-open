@@ -123,7 +123,11 @@ processor time under load, storage growth and the Railway plan fee.
 | Check separation inside one company | A member cannot open another's chats, memory or files |
 | Template the per-company deployment | A second company is set up from the list above with no code change |
 
-Known gaps: the consent page signs in with email and password only, not Google. It has no password
+The consent page signs in with email and password, or with Google when the Supabase project has that
+provider on. Google returns to `/oauth/login` on the Site URL, so no extra redirect address is needed
+while the Site URL is the consent page.
+
+Known gaps: the consent page has no password
 reset or email confirmation page, and answers 404 on any other path, so settle where those links land
 before changing the Site URL.
 
