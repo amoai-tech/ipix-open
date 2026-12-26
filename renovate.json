@@ -5,6 +5,7 @@
     "enabled": true
   },
   "enabledManagers": ["github-actions", "bun"],
+  "constraints": { "bun": "1.4.5" },
   "automerge": false,
   "packageRules": [
     {
@@ -30,6 +31,21 @@
       "minimumReleaseAge": "3 days",
       "automerge": false,
       "internalChecksFilter": "strict"
+    },
+    {
+      "description": "The iPix Planner's own AG-UI pins: one reviewed pull request, three days old at least. The CopilotKit and AG-UI pins in OpenBot's own files move with the OpenBot upgrade instead (docs/ipix/17-openbot-v1.3.0-upgrade.md), so the next upgrade does not conflict with them.",
+      "matchManagers": ["bun"],
+      "matchFileNames": [
+        "services/ipix-planner/package.json",
+        "services/ipix-planner/bun.lock"
+      ],
+      "matchPackageNames": ["@ag-ui/**"],
+      "enabled": true,
+      "groupName": "iPix Planner AG-UI",
+      "rangeStrategy": "pin",
+      "ignoreUnstable": true,
+      "minimumReleaseAge": "3 days",
+      "automerge": false
     }
   ]
 }

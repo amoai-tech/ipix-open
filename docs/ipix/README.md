@@ -2,41 +2,83 @@
 
 Start here. iPix is an AI-native fashion workspace built on OpenBot. The first milestone is a secure six-look photoshoot: select a brand, ask for a shot list and budget, edit, approve the exact revision and save one production record. This index separates product plans, mandatory engineering rules, operating runbooks and historical evidence.
 
-## 1. Numbered reading order
+## 1. Documentation by topic
 
-New iPix planning documents use a stable two-digit prefix and a descriptive kebab-case filename. Existing rule/runbook/ADR filenames are deliberately kept at their original paths (including the already-numbered 03 database plan) because scripts, agent skills, open PRs, bookmarks and Linear refer to them. Their navigation numbers below establish reading order without breaking those consumers. Do not renumber published links just for sorting.
+Numbers identify navigation categories, not filenames or release order. Keep published paths stable.
 
-| No. | Document | Purpose / status |
-| --- | --- | --- |
-| 00 | [Engineering rules](engineering-rules.md) | Mandatory — worktrees, security, reuse, release rules. Read first. |
-| 01 | [OpenBot feature catalog](01-openbot-feature-catalog.md) | Research — current and candidate native capabilities, core/MVP/advanced use cases, scores, sources and proof. |
-| 02 | [iPix implementation roadmap](02-openbot-implementation-roadmap.md) | Proposed — first secure journey, task impact, reuse, gates and roadmap. |
-| 03 | [Supabase business schema plan](supa/03-Supabase-business-schema-plan.md) | Proposed — first 10 candidate business tables, expand toward 27 after dependency closure; RLS, grants and saves ([PR #31](https://github.com/amoai-tech/ipix-open/pull/31)). |
-| 04 | [ADR 001 — OpenBot-first architecture](adr/001-migrate-ipix-into-openbot.md) | Decision record — service and data ownership; downstream certification pending. |
-| 05 | [Phase 2 — Upgradeable architecture](phase-2-upgradeable-architecture.md) | Proposed — service isolation, upgrade strategy and implementation sequence ([PR #30](https://github.com/amoai-tech/ipix-open/pull/30)). |
-| 06 | [Upstream upgrade automation](upstream-automation.md) | Operating runbook — protected paths, review, publication and recovery. |
-| 07 | [Managed Mastra upgrades](mastra-upgrades.md) | Operating runbook — Renovate, pins, CI and generic harness smoke; not Planner registration. |
-| 08 | [Development workflow](development.md) | Operating rules — Linear, shared PRs, independent workstreams and safe integration. |
-| 09 | [OpenBot v1.2.7 upgrade](upgrade-v1.2.7.md) | Release evidence — recheck current pins and deployed revision. |
-| 10 | [Clean v1.2.2 foundation](clean-v122-foundation.md) | Historical foundation; not a current release instruction. |
-| 11 | [Native OpenBot, PostgreSQL, Supabase and Mastra plan](11-openbot-postgres-supabase-mastra-plan.md) | Proposed integration guide — current release baseline, Chief of Staff, native UI and tools, fashion journeys, isolated SaaS rollout and release gates. |
-| 12 | [Chief of Staff and fashion AI team](12-chief-of-staff-agent-plan.md) | Proposed — agent roles, shot/content planning, stakeholder journeys, native features, approvals and phased verification ([IPI-1541](https://linear.app/amo100/issue/IPI-1541)). |
-| 13 | [Production Planner compute core](13-planner-core.md) | Implemented draft service — private Mastra `production-planner`, deterministic compute and synthetic native-stream evidence; real readers, identity, approval/save, Chief of Staff handoff and staging remain unverified dependencies. |
-| 14 | [Roadmap V2 and progress tracker](14-roadmap-v2.md) | Historical delivery snapshot — IPI-1488; Dec 15, 2026, with Dec 16 evidence, Dec 18 addendum and Dec 19 update; Linear authoritative. |
-| 15 | [AI-native dashboards](15-dashboards.md) | Proposed — shared dashboard foundation and fourteen module plans; IPI-1509/1508; [PR #57](https://github.com/amoai-tech/ipix-open/pull/57), source snapshot 2026-12-16. |
-| 16 | [Secure customer and Mastra pilot](16-secure-customer-mastra-pilot.md) | Proposed execution roadmap — IPI-1553; security gates, evidence and tracker, 2026-12-19. |
+### 00 — Governance
 
-The owner accepted the dedicated Planner destination `services/ipix-planner/` on 2026-12-07 (IPI-1489). The ADR, engineering rules and Mastra skill record the same decision; implementation, independent review, identity, memory and tool isolation remain separate gates. Keep config/ipix/ canonical and upstream examples unchanged. OpenBot owns its operational database; Supabase owns business records and membership. No approved schema, customer-data transfer or hosted migration is implied by a merged plan.
+| Document | Purpose / authority |
+| --- | --- |
+| [engineering-rules](engineering-rules.md) | Mandatory engineering rules |
+| [development](development.md) | Development workflow |
+
+### 10 — Product
+
+| Document | Purpose / authority |
+| --- | --- |
+| [01-openbot-feature-catalog](01-openbot-feature-catalog.md) | Feature research |
+| [02-openbot-implementation-roadmap](02-openbot-implementation-roadmap.md) | Canonical proposed product roadmap |
+
+### 20 — Architecture
+
+| Document | Purpose / authority |
+| --- | --- |
+| [001-migrate-ipix-into-openbot](adr/001-migrate-ipix-into-openbot.md) | Accepted decision and recorded corrections |
+| [11-openbot-postgres-supabase-mastra-plan](11-openbot-postgres-supabase-mastra-plan.md) | Proposed integration guide |
+| [phase-2-upgradeable-architecture](phase-2-upgradeable-architecture.md) | Supporting proposal; ADR takes precedence |
+
+### 30 — AI agents
+
+| Document | Purpose / authority |
+| --- | --- |
+| [20-mastra-completion-plan](20-mastra-completion-plan.md) | Primary Mastra implementation guide; proposed |
+| [12-chief-of-staff-agent-plan](12-chief-of-staff-agent-plan.md) | Role and delegation plan |
+| [13-planner-core](13-planner-core.md) | Compute implementation evidence |
+| [18-mastra-master-plan](18-mastra-master-plan.md) | Supporting reference; use completion plan for execution |
+
+### 40 — Database
+
+| Document | Purpose / authority |
+| --- | --- |
+| [README](database/README.md) | Schema planning and migration evidence |
+| [local-supabase](local-supabase.md) | Local QA runbook |
+| [README](../../supabase/README.md) | SQL implementation and tests |
+
+### 50 — Dashboards
+
+| Document | Purpose / authority |
+| --- | --- |
+| [15-dashboards](15-dashboards.md) | Dashboard master plan |
+| [README](dashboards/README.md) | Module plans |
+| [19-openbot-copilotkit-plan](19-openbot-copilotkit-plan.md) | UI integration reference |
+
+### 60 — Operations
+
+| Document | Purpose / authority |
+| --- | --- |
+| [railway](railway.md) | Deployment runbook |
+| [upstream-automation](upstream-automation.md) | Upgrade procedures |
+| [mastra-upgrades](mastra-upgrades.md) | Dependency and runtime upgrade runbook |
+
+### 90 — Historical evidence
+
+| Document | Purpose / authority |
+| --- | --- |
+| [14-roadmap-v2](14-roadmap-v2.md) | Master progress tracker (IPI-1488), plus dated historical sections; Linear owns current status |
+| [17-openbot-v1.3.0-upgrade](17-openbot-v1.3.0-upgrade.md) | Historical reconciliation; not current release instructions |
+| [upgrade-v1.2.7](upgrade-v1.2.7.md) | Historical release evidence |
+| [clean-v122-foundation](clean-v122-foundation.md) | Historical foundation |
+| [ipi-1552-native-planner-registry](upstream-patches/ipi-1552-native-planner-registry.md) | Patch provenance |
 
 ## 2. Quick path by role
 
 | Reader | Read in order |
 | --- | --- |
-| Product / coordinator | 00 → 01 → 02 → 03 → 04 → 14 → live Linear |
-| AI/UI engineer | 00 → 01 → 02 → 04 → 05 → CopilotKit and Mastra skills |
-| Database/security engineer | 00 → [API/migration rules](../api-and-migrations.md) → 03 → 04 → 02 |
-| Release operator | 00 → 06 → 07 → 09 → native deployment guide |
-| Agent executing a task | 00 → 08 → owning task/PR → relevant plan |
+| Product | 00 → 10 → live Linear |
+| AI engineer | 00 → 20 → 30 → 50 |
+| Database/security | 00 → [API and migration rules](../api-and-migrations.md) → 20 → 40 |
+| Release operator | 00 → 20 → 60 |
 
 ## 3. Native and engineering references
 
@@ -69,7 +111,10 @@ Use [live Linear](https://linear.app/amo100/view/ipix-open-e511a4531c9d) for req
 
 ## 5. Maintain this index
 
-- Add new numbered planning docs using the next unused navigation number that no merged document or open PR claims (11–13 are merged; 14 is reserved by PR #58 and 15 by PR #57; 16 is the secure customer pilot roadmap; next candidate 17, recheck live inventory), with purpose, status, owner, source snapshot and exact reference links. Maintain one canonical document per topic.
+- Assign new documents to an existing topic category. Use descriptive stable filenames, purpose, status, owner, source snapshot and exact reference links. Maintain one canonical document per topic.
 - Add or move links in the same PR; preserve compatibility paths and all external references. Numbered navigation is preferred over renaming a stable runbook.
 - Classify current policy, proposed plan, historical evidence and runtime status. Use current Linear and GitHub rather than duplicating stale task status. Refresh the feature catalog only when a release changes a relevant capability.
 - Validate tracked relative links, code fences and staged whitespace; preserve upstream docs, avoid publishing credentials/customer records or local-only notes. Root README onboarding remains owned by its existing PR.
+
+- Separate proposed decisions from accepted ADRs; record owner acceptance before changing mandatory policy. Use [Diátaxis](https://diataxis.fr/) as a guide to reader needs, not a mandate to move every file.
+- Read the configured release manifest and live Linear before using dated release or progress evidence. Native LangGraph certification is proposed under [IPI-1561](https://linear.app/amo100/issue/IPI-1561); do not infer runtime acceptance.

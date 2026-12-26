@@ -32,6 +32,12 @@ export function withFixture(
   try {
     mkdirSync(join(cwd, "bin"));
     mkdirSync(join(cwd, "scripts"));
+    // The real retry wrappers the scripts and workflow steps call (scripts/ci-downloads.test.ts).
+    for (const wrapper of ["gh.sh", "retry.sh", "pull-image.sh"])
+      copyFileSync(
+        new URL(`../scripts/${wrapper}`, import.meta.url),
+        join(cwd, "scripts", wrapper),
+      );
     const env = {
       PATH: `${cwd}/bin:${process.env.PATH}`,
       HOME: cwd,

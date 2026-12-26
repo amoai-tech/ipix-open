@@ -4,7 +4,7 @@
  * Mastra brings its own HTTP server, so unlike the Python harnesses this one is not a FastAPI app
  * with a route bolted on: it is a plain Mastra server, and that is the whole point. Mastra already
  * serves its agents over its own API, and OpenBot dials that API through `@ag-ui/mastra`, the bridge
- * Mastra and AG-UI maintain between them. See `remoteTransport` in server/src/copilot.ts.
+ * Mastra and AG-UI maintain between them. See `remoteTransport` in the server.
  *
  * SO THERE IS NO AG-UI ROUTE HERE, deliberately. An earlier version mounted `registerCopilotKit`
  * from `@ag-ui/mastra/copilotkit`, which serves the CopilotKit Runtime protocol rather than AG-UI:
@@ -15,15 +15,29 @@
 import "./provider-env";
 import { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
+import {
+  isMalformedFunctionCallError,
+  StreamErrorRetryProcessor,
+} from "@mastra/core/processors";
 import { registerApiRoute } from "@mastra/core/server";
 import { listenPort } from "../../../shared/listen-port";
+import { passFetch, RunPass } from "../../../shared/model-pass";
 import {
   apiKeyOrPlaceholder,
   botSettings,
   providerSpec,
+  requiresResponsesApi,
 } from "../../../shared/model-providers";
+import { reasoningTagsFetch } from "../../../shared/reasoning-tags";
 import { signingFetch } from "./gemini-signatures";
-import { progressReminder } from "./progress-reminder";
+import { createProductionPlanner, plannerId } from "./ipix/planner";
+import { withPromptCache } from "./prompt-cache";
+import { requestOptionsFromEnv, withRequestOptions } from "./request-options";
+import {
+  routeAt,
+  withStatelessReasoning,
+  withThinkingBinding,
+} from "./reasoning-carry";
 import { withDefaultToolCallIndexes } from "./tool-call-index";
 
 /** The providers this Bot can drive: the ones whose SDK modules it loads below. */
@@ -39,7 +53,8 @@ const SUPPORTED_PROVIDERS = new Set(["openai", "anthropic"]);
  * and one it has that this harness has no module for, used to fall through to the OpenAI branch
  * below and answer with a model the deployment never chose.
  */
-async function buildModel(runKey?: string) {
+async function buildModel(runPass?: RunPass) {
+  const requestOptions = requestOptionsFromEnv();
   const settings = botSettings("agent-mastra");
   const providerName = settings.provider;
   const spec = providerSpec(providerName);
@@ -60,22 +75,51 @@ async function buildModel(runKey?: string) {
   // Provider modules create default clients at import, which reject Compose's empty overrides.
   if (!baseURL) delete process.env[baseVariable];
 
-  // The run's own gateway token, only where the address is OpenBot's model gateway.
-  const key = runKey && baseURL && onTheGateway(baseURL) ? runKey : undefined;
+  // The run's own gateway pass, only where the address is OpenBot's model gateway. Its fetch sends
+  // each call on the run's newest pass, and renews it once when the gateway says it ran out
+  // (shared/model-pass.ts).
+  const pass =
+    runPass && baseURL && onTheGateway(baseURL) ? runPass : undefined;
+  const key = pass?.token;
+  const passing = pass ? passFetch(pass) : undefined;
+
+  // The provider-table row this model is called on, for how its reasoning goes back to it
+  // (reasoning-carry.ts).
+  const viaGateway = Boolean(baseURL) && onTheGateway(baseURL ?? "");
 
   if (spec.id === "anthropic") {
     const { createAnthropic } = await import("@ai-sdk/anthropic");
     // Other harnesses accept an Anthropic origin; AI SDK expects the /v1 API prefix.
     const origin = (baseURL || "https://api.anthropic.com").replace(/\/+$/, "");
-    return createAnthropic({
-      baseURL: origin.endsWith("/v1") ? origin : `${origin}/v1`,
-      ...(key ? { apiKey: key } : {}),
-    })(model);
+    // Each step reads the prefix the step before it wrote from Anthropic's prompt cache
+    // (prompt-cache.ts), and on a model that binds each thinking block to the history before it,
+    // a block whose prefix changed is dropped rather than the request refused (reasoning-carry.ts).
+    return withPromptCache(
+      withThinkingBinding(
+        createAnthropic({
+          baseURL: origin.endsWith("/v1") ? origin : `${origin}/v1`,
+          ...(key ? { apiKey: key } : {}),
+          ...(passing ? { fetch: passing } : {}),
+        })(model),
+        routeAt("anthropic", model, baseURL, viaGateway),
+        origin,
+      ),
+      origin,
+    );
   }
   const { createOpenAI } = await import("@ai-sdk/openai");
   const compatible =
     Boolean(baseURL) &&
     baseURL?.replace(/\/+$/, "") !== "https://api.openai.com/v1";
+  // OpenAI's own address answers on the Responses API. So does OpenBot's model gateway for a model
+  // OpenAI serves only there (GPT-5.4 on, GPT-6): the gateway sends the call on to OpenAI's API,
+  // the provider table's row for it (reasoning-carry.ts). On Chat Completions such a model hands
+  // no reasoning back, and OpenAI refuses its tools at a reasoning effort (live, 11 Dec 2026:
+  // "Function tools with reasoning_effort are not supported for gpt-6.1-sol in
+  // /v1/chat/completions"). Any other compatible endpoint, and any other model on the gateway
+  // (Gemini, Grok), keeps Chat Completions, as the table's row for such an address says.
+  const responsesApi =
+    !compatible || (viaGateway && requiresResponsesApi(model));
   const openai = createOpenAI({
     baseURL: baseURL || "https://api.openai.com/v1",
     apiKey:
@@ -84,14 +128,31 @@ async function buildModel(runKey?: string) {
         ? apiKeyOrPlaceholder(process.env[spec.keyVariable])
         : undefined),
     // A compatible address may stream tool calls without the index the SDK requires
-    // (tool-call-index.ts), and may serve Gemini, which refuses a handed-back call without its
-    // thought signature (gemini-signatures.ts). OpenAI's own Responses path needs neither.
-    ...(compatible
-      ? { fetch: withDefaultToolCallIndexes(signingFetch()) }
-      : {}),
+    // (tool-call-index.ts), may serve Gemini, which refuses a handed-back call without its
+    // thought signature (gemini-signatures.ts), and may serve a model that writes its reasoning
+    // into its answer text, as Gemma 4 does on Google's endpoint (shared/reasoning-tags.ts). Each
+    // is a Chat Completions repair; the Responses path needs none of them. The run's pass is the
+    // innermost, so a call sent again after a renewal is the signed one.
+    ...(compatible && !responsesApi
+      ? {
+          fetch: withRequestOptions(
+            requestOptions,
+            withDefaultToolCallIndexes(
+              reasoningTagsFetch(signingFetch(passing)),
+            ),
+          ),
+        }
+      : passing
+        ? { fetch: passing }
+        : {}),
   });
-  // Compatible endpoints commonly expose Chat Completions; OpenAI keeps its Responses default.
-  return compatible ? openai.chat(model) : openai(model);
+  if (!responsesApi) return openai.chat(model);
+  // Stateless, each step's reasoning handed back with its encrypted content, where the route
+  // carries it so (reasoning-carry.ts).
+  return withStatelessReasoning(
+    openai.responses(model),
+    routeAt("openai", model, baseURL, viaGateway),
+  );
 }
 const port = listenPort(process.env.PORT, 4213);
 if (!port.ok) throw new Error(port.reason);
@@ -142,16 +203,16 @@ function isContextEntry(entry: unknown): entry is ContextEntry {
 }
 
 /**
- * What the model is told: the base line, OpenBot's three model-visible entries in a fixed order,
+ * What the model is told: the base line, OpenBot's five model-visible entries in a fixed order,
  * then whatever the calling surface sent, as `description: value`.
  * Role and tool guidance come from this request only. Blank or duplicate entries add no guidance.
  *
  * Every other `OpenBot …` entry is for this process, not the model: the Bot id, the deployment's
  * tool list, and the signed run assertion, which is a credential. The server keeps callers out of
- * that namespace (`RESERVED_MASTRA_CONTEXT_DESCRIPTIONS` in server/src/copilot.ts), so the prefix
+ * that namespace (`RESERVED_MASTRA_CONTEXT_DESCRIPTIONS` in the server), so the prefix
  * is a safe line to draw. `OpenBot personal memory` is for the model, but as untrusted data, not
  * as an instruction: the server sends the same records as a quoted conversation row
- * (`quotedConversationRow` in server/src/copilot.ts), so it stays out of here too. Caller context
+ * (`quotedConversationRow` in the server), so it stays out of here too. Caller context
  * used to be dropped here altogether, although the server forwards it and every other harness puts
  * it in front of the model.
  */
@@ -177,6 +238,15 @@ export function buildOpenBotInstructions({
   const learnedSkills = nonBlankContext
     .filter((entry) => entry.description === "OpenBot learned skills")
     .map((entry) => entry.value.trim());
+  // Who the person is, which every Bot is told so it calls them "you" (`PERSON_CONTEXT`).
+  const person = nonBlankContext
+    .filter((entry) => entry.description === "OpenBot person")
+    .map((entry) => entry.value.trim());
+  // In a conversation the person imported, that its earlier replies are this Bot's own
+  // (`IMPORTED_CONVERSATION_CONTEXT`).
+  const imported = nonBlankContext
+    .filter((entry) => entry.description === "OpenBot imported conversation")
+    .map((entry) => entry.value.trim());
   const callerInstructions = nonBlankContext
     .filter((entry) => !entry.description.startsWith("OpenBot "))
     .map((entry) =>
@@ -185,7 +255,13 @@ export function buildOpenBotInstructions({
         : entry.value.trim(),
     );
 
-  const instructions = [...guidance, ...learnedSkills, ...callerInstructions];
+  const instructions = [
+    ...guidance,
+    ...learnedSkills,
+    ...person,
+    ...imported,
+    ...callerInstructions,
+  ];
   if (instructions.length === 0) return openbotBaseInstructions;
   return [openbotBaseInstructions, ...instructions].join("\n\n");
 }
@@ -213,6 +289,15 @@ function onTheGateway(baseURL: string): boolean {
 export function runKeyFrom(
   requestContext?: OpenBotInstructionArgs["requestContext"],
 ): string | undefined {
+  return runRouteFrom(requestContext)?.token;
+}
+
+/**
+ * The route's pass and, when the server sent one, the credential that renews it (`"refresh"`).
+ */
+function runRouteFrom(
+  requestContext?: OpenBotInstructionArgs["requestContext"],
+): { token: string; refresh: string } | undefined {
   const entry = agUiContextEntries(requestContext).find(
     (candidate): candidate is ContextEntry =>
       isContextEntry(candidate) &&
@@ -221,51 +306,122 @@ export function runKeyFrom(
   );
   if (!entry) return undefined;
   try {
-    const route = JSON.parse(entry.value) as { via?: unknown; token?: unknown };
+    const route = JSON.parse(entry.value) as {
+      via?: unknown;
+      token?: unknown;
+      refresh?: unknown;
+    };
     if (route.via !== "openai" && route.via !== "anthropic") return undefined;
-    return typeof route.token === "string" && route.token.trim()
-      ? route.token.trim()
-      : undefined;
+    if (typeof route.token !== "string" || !route.token.trim())
+      return undefined;
+    return {
+      token: route.token.trim(),
+      refresh: typeof route.refresh === "string" ? route.refresh.trim() : "",
+    };
   } catch {
     return undefined;
   }
 }
 
+/** Each run's pass, kept with its request context so every step of the run sends the newest. */
+const runPasses = new WeakMap<object, RunPass>();
+
+function runPassFrom(
+  requestContext?: OpenBotInstructionArgs["requestContext"],
+): RunPass | undefined {
+  const route = runRouteFrom(requestContext);
+  if (!route || !requestContext) return undefined;
+  let pass = runPasses.get(requestContext);
+  if (!pass) {
+    // The renewal carries this engine's own secret; an engine without one does not renew.
+    pass = new RunPass(
+      route.token,
+      route.refresh,
+      process.env.MANAGED_AGENT_TOKEN ?? "",
+    );
+    runPasses.set(requestContext, pass);
+  }
+  return pass;
+}
+
 // Built at start, so a provider this Bot cannot drive is refused before it serves anything.
 const deploymentModel = await buildModel();
+
+// A run that brought its own gateway token answers on a model that calls with it.
+const runModel = async ({
+  requestContext,
+}: OpenBotInstructionArgs): Promise<Awaited<ReturnType<typeof buildModel>>> => {
+  const pass = runPassFrom(requestContext);
+  return pass ? buildModel(pass) : deploymentModel;
+};
 
 const openbot = new Agent({
   id: "openbot",
   name: "openbot",
   instructions: buildOpenBotInstructions,
-  // A run that brought its own gateway token answers on a model that calls with it.
-  model: async ({ requestContext }) => {
-    const key = runKeyFrom(requestContext);
-    return key ? buildModel(key) : deploymentModel;
-  },
-  // A line now and then on a long job (progress-reminder.ts). An error processor, so the hook that
-  // adds the reminder to a model call also sees that call refused; Mastra keeps its own stability
-  // error processors alongside it.
-  errorProcessors: [progressReminder],
+  model: runModel,
+  /*
+   * Mastra keeps its own stability error processors alongside this one, except its stream retry,
+   * which this one takes the place of (the same id).
+   *
+   * NO RETRY BENEATH OPENBOT'S. Mastra and the AI SDK each ask a 429 or 5xx again by status alone
+   * (Mastra's stream retry twice more after 3 s, the AI SDK twice more), and neither reads
+   * `x-should-retry: false`. On OpenBot's model gateway, which has already asked as often as
+   * OpenBot's one retry policy allows (shared/model-retry.ts), each final answer was asked three
+   * times. So both are off: the stream retry keeps only a malformed tool call, which is the model's
+   * answer asked for again, not a provider's failure.
+   */
+  errorProcessors: [
+    new StreamErrorRetryProcessor({
+      maxRetries: 0,
+      // retry-policy: a malformed tool call is the model's answer asked again, never a provider failure
+      matchers: [{ match: isMalformedFunctionCallError, maxRetries: 2 }],
+    }),
+  ],
   // Mastra's own cap once error processors are configured, said here so it is not a warning.
   maxProcessorRetries: 3,
+  // The AI SDK's own retries, said on the agent: Mastra reads an agent's own value, 0 included,
+  // over a call's.
+  maxRetries: 0,
 });
 
-/** The one header OpenBot's server sends, compared without leaking length through timing. */
+/** Accept managed and documented connected-Bot credentials without bypassing the Planner gate. */
 function carriesTheServerToken(request: Request): boolean {
-  const expected = (process.env.MANAGED_AGENT_TOKEN ?? "").trim();
-  const offered = (request.headers.get("x-openbot-agent-token") ?? "").trim();
-  // Unset means unconfigured, not open.
-  if (!expected || offered.length !== expected.length) return false;
-  let difference = 0;
-  for (let index = 0; index < offered.length; index += 1) {
-    difference |= offered.charCodeAt(index) ^ expected.charCodeAt(index);
-  }
-  return difference === 0;
+  const engine = (process.env.MANAGED_AGENT_TOKEN ?? "").trim();
+  const connected = (process.env.CONNECTED_BOT_TOKEN ?? "").trim();
+  const matches = (offered: string, expected: string): boolean => {
+    if (!expected || offered.length !== expected.length) return false;
+    let difference = 0;
+    for (let index = 0; index < offered.length; index += 1) {
+      difference |= offered.charCodeAt(index) ^ expected.charCodeAt(index);
+    }
+    return difference === 0;
+  };
+  const managed = request.headers.get("x-openbot-agent-token");
+  const authorization = request.headers.get("authorization");
+  const bearer = authorization?.match(/^Bearer ([^\s,]+)$/i)?.[1];
+  // If both credentials are supplied, both must be valid. Never ignore a conflicting header.
+  return (
+    (managed !== null || authorization !== null) &&
+    (managed === null || matches(managed.trim(), engine)) &&
+    (authorization === null ||
+      (bearer !== undefined &&
+        connected !== engine &&
+        matches(bearer.trim(), connected)))
+  );
 }
 
+// IPI-1552: the Production Planner shares this server. Customer runs stay refused until a trusted
+// identity authorizer replaces the default (IPI-1504). OpenBot's New Bot form connects to a Mastra
+// server that runs one agent, so the Planner is registered only when IPIX_PLANNER_ENABLED is "true".
+const planner = createProductionPlanner(runModel);
+const plannerRegistered = process.env.IPIX_PLANNER_ENABLED?.trim() === "true";
+
 export const mastra = new Mastra({
-  agents: { openbot },
+  agents: {
+    openbot,
+    ...(plannerRegistered ? { [plannerId]: planner.agent } : {}),
+  },
   server: {
     port: port.port,
     host: "0.0.0.0",
@@ -278,6 +434,7 @@ export const mastra = new Mastra({
         }
         return next();
       },
+      planner.gate,
     ],
     apiRoutes: [
       registerApiRoute("/health", {

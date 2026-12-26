@@ -4,9 +4,12 @@
  * These tests do NOT measure actual Claude skill triggering or user-journey correctness.
  * For behavioral comparisons use .claude/skills/evals/README.md.
  */
-import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { expect, setDefaultTimeout, test } from "bun:test";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+
+// Reads directory trees, which can exceed bun's 5 second default on a busy runner.
+setDefaultTimeout(15_000);
 
 const root = resolve(import.meta.dir, "..");
 const skillsRoot = join(root, ".claude", "skills");
@@ -20,7 +23,7 @@ const adapted = [
   "ipix-wireframe",
   "mastra",
   "mermaid-diagrams",
-  "ponytail",
+  "ponytail-openbot",
   "qa-review",
   "refactor-plan",
   "task-verifier",
@@ -92,9 +95,21 @@ test("shared ownership contract explicitly distinguishes proposal and implementa
   expect(guide).toContain("idempotent");
   const mastra = read(".claude/skills/mastra/SKILL.md");
   expect(mastra).toContain("agent-mastra/src/mastra/index.ts");
-  expect(mastra).toContain("server/src/copilot.ts");
+  expect(mastra).toContain("packaged server's Copilot endpoint");
   expect(mastra).toContain("verify against the shipped interface");
-  expect(mastra).toContain("isolated iPix Planner service");
+  expect(mastra).toContain("canonical shared iPix Mastra runtime");
+  expect(mastra).toContain("temporary rollback");
+  const adr = read("docs/ipix/adr/001-migrate-ipix-into-openbot.md");
+  for (const gate of [
+    "managedMastraImage",
+    "immutable digest",
+    "MANAGED_AGENT_TOKEN",
+    "transport only",
+    "Org A/B isolation",
+    "STOP and keep Planner disabled",
+  ]) {
+    expect(adr).toContain(gate);
+  }
   expect(mastra).toContain("nonproduction Supabase");
   const copilot = read(".claude/skills/copilotkit/SKILL.md");
   expect(copilot).toContain("@copilotkit/react-core/v2");
@@ -135,7 +150,7 @@ test("critical routing fixtures provide realistic positive and near-miss cases",
     }[];
   };
   expect(fixtures.version).toBe(1);
-  expect(fixtures.cases.length).toBe(14);
+  expect(fixtures.cases.length).toBe(22);
   const ids = new Set<string>();
   const bySkill = new Map<string, Set<boolean>>();
   for (const fixture of fixtures.cases) {
@@ -154,10 +169,10 @@ test("critical routing fixtures provide realistic positive and near-miss cases",
     (entry) => entry.id === "mastra-migration",
   );
   expect(planner?.prompt).toContain(
-    "bundled generic Mastra harness as a reference",
+    "separate iPix module in the native agent-mastra/ runtime",
   );
-  expect(planner?.expected).toContain("isolated iPix Planner service");
-  expect(planner?.expected).toContain("REFERENCE ONLY");
+  expect(planner?.expected).toContain("native shared Mastra runtime");
+  expect(planner?.expected).toContain("STOP gates");
   expect(bySkill.size).toBe(7);
   for (const flags of bySkill.values())
     expect([...flags].sort()).toEqual([false, true]);
@@ -245,4 +260,116 @@ test("shared PR changes retain exact-head approval and security safeguards", asy
   expect(skill).toContain("fresh exact-head approval and CI");
   expect(skill).toContain("No automatic merge");
   expect(tasks).toContain("Done only after combined acceptance");
+});
+
+test("Supabase tasks always route through iPix overrides and retain upstream licenses", () => {
+  for (const path of ["AGENTS.md", "CLAUDE.md"]) {
+    const source = read(path);
+    expect(source).toContain("For every Supabase task");
+    expect(source).toContain(".claude/skills/ipix-supabase/SKILL.md");
+  }
+  const skill = read(".claude/skills/ipix-supabase/SKILL.md");
+  expect(skill).toContain("Use for every Supabase task");
+  expect(skill).toContain("Project rules override generic examples");
+  expect(skill).toContain(
+    "No hosted mutation, credential disclosure, or feedback submission without authorization",
+  );
+  const license = read(".claude/skills/ipix-supabase/UPSTREAM-LICENSE");
+  expect(license).toContain("MIT License");
+  for (const name of ["supabase", "supabase-postgres-best-practices"]) {
+    expect(read(`.claude/skills/${name}/LICENSE`)).toBe(license);
+  }
+});
+
+test("consolidated motion skills stay retired while their guidance remains available", () => {
+  for (const name of [
+    "write-swift",
+    "animation-vocabulary",
+    "ask-emil",
+    "find-animation-opportunities",
+    "improve-animations",
+    "remove-animations",
+  ]) {
+    expect(existsSync(join(skillsRoot, name, "SKILL.md"))).toBe(false);
+  }
+  for (const name of [
+    "animate-expo",
+    "review-animations",
+    "choreograph",
+    "gestures",
+  ]) {
+    expect(existsSync(join(skillsRoot, name, "SKILL.md"))).toBe(true);
+  }
+  const motion = read(".claude/skills/better-motion/SKILL.md");
+  for (const name of [
+    "vocabulary.md",
+    "routing.md",
+    "opportunities.md",
+    "audit-workflow.md",
+    "AUDIT.md",
+    "PLAN-TEMPLATE.md",
+    "subtraction.md",
+  ]) {
+    expect(motion).toContain(`references/${name}`);
+    expect(
+      existsSync(join(skillsRoot, "better-motion", "references", name)),
+    ).toBe(true);
+  }
+  expect(existsSync(join(skillsRoot, "EMIL-SKILLS-LICENSE"))).toBe(true);
+});
+
+function hasMarkdownFragment(document: string, fragment: string): boolean {
+  const headings = [...document.matchAll(/^#{1,6}\s+(.+)$/gm)].map((heading) =>
+    heading[1]
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N} _-]/gu, "")
+      .replace(/ /g, "-"),
+  );
+  const anchors = [
+    ...document.matchAll(/<(?:a|span)\s+[^>]*(?:id|name)=["']([^"']+)["']/g),
+  ].map((anchor) => anchor[1]);
+  return [...headings, ...anchors].includes(decodeURIComponent(fragment));
+}
+
+test("Markdown fragment validation rejects missing headings and anchors", () => {
+  const document = '# Valid Heading\n<a id="explicit-anchor"></a>';
+  expect(hasMarkdownFragment(document, "valid-heading")).toBe(true);
+  expect(hasMarkdownFragment(document, "explicit-anchor")).toBe(true);
+  expect(hasMarkdownFragment(document, "not-a-heading")).toBe(false);
+  expect(hasMarkdownFragment(document, "missing-anchor")).toBe(false);
+});
+
+test("motion reference links resolve and handoffs name the active skill", () => {
+  const directory = join(skillsRoot, "better-motion", "references");
+  for (const name of readdirSync(directory)) {
+    if (!name.endsWith(".md")) continue;
+    const source = readFileSync(join(directory, name), "utf8");
+    for (const match of source.matchAll(/\]\(([^)]+)\)/g)) {
+      const target = match[1];
+      if (/^(https?:|mailto:)/.test(target)) continue;
+      const [relative, fragment] = target.split("#");
+      const path = resolve(directory, relative || name);
+      expect(existsSync(path) && statSync(path).isFile()).toBe(true);
+      if (fragment) {
+        const document = readFileSync(path, "utf8");
+        expect(hasMarkdownFragment(document, fragment)).toBe(true);
+      }
+    }
+    expect(source).not.toMatch(/audit-workflow\.md (plan|execute)/);
+  }
+});
+
+test("LangChain skills require iPix security guidance at both entrypoints", () => {
+  for (const path of ["AGENTS.md", "CLAUDE.md"]) {
+    expect(read(path)).toContain(".claude/skills/README-ipix-langchain.md");
+  }
+  const policy = read(".claude/skills/README-ipix-langchain.md");
+  for (const requirement of [
+    "no customer traffic",
+    "No external data transfers",
+    "Never automatically install or upgrade CLI tools",
+    "langchain-managed-agents and langchain-eval-engineering are intentionally not installed",
+  ]) {
+    expect(policy).toContain(requirement);
+  }
 });

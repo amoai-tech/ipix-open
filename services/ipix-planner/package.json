@@ -9,10 +9,10 @@
     "zod": "4.6.7",
     "@ag-ui/client": "1.0.5",
     "@ag-ui/core": "1.0.5",
-    "@ag-ui/mastra": "2.1.0",
+    "@ag-ui/mastra": "2.1.1",
     "@mastra/client-js": "1.65.0"
   },
-  "packageManager": "bun@1.4.3",
+  "packageManager": "bun@1.4.5",
   "scripts": {
     "build": "bun node_modules/mastra/dist/index.js build --dir src/mastra",
     "start": "bun node_modules/mastra/dist/index.js start",

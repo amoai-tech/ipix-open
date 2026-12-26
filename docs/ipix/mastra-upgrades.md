@@ -1,6 +1,6 @@
 # Managed Mastra upgrades (IPI-1514)
 
-Renovate proposes changes; GitHub Actions validates them; people approve merges and separately authorize deployment. This is the managed harness, not the vendor OpenBot image. It does not register the iPix Planner or change production routing.
+Renovate proposes changes; GitHub Actions validates them; people approve merges and separately authorize deployment. This is the managed harness, not the vendor OpenBot image. It does not register the iPix Planner or change production routing. This describes the current harness, not the approved target. For future native iPix registration follow [ADR 001](adr/001-migrate-ipix-into-openbot.md): preserve the separate iPix module and minimal registry imports across Renovate and upstream sync; certify the signed extended image and all agent isolation gates before changing the runtime pin.
 
 ## How it works
 

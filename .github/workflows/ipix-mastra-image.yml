@@ -1,0 +1,138 @@
+name: iPix Mastra image
+
+# Builds, publishes and signs the iPix Mastra image (agent-mastra/Dockerfile: the vendor's native
+# Mastra server plus the Production Planner). Run by hand, from main only, for a commit that is on
+# main. It never publishes code from a pull request. Nothing here deploys or changes a pin: the
+# digest it prints is for a reviewed config/openbot-runtime.json change (docs/ipix/railway.md).
+#
+# Signing is keyless: a Sigstore-signed build provenance attestation with this workflow's GitHub OIDC
+# identity, made through .github/actions/attest and verified with gh. No signing key exists. The package stays private until a person makes it public.
+on:
+  workflow_dispatch:
+    inputs:
+      # A full commit SHA, not a branch or a tag: a name can move between choosing and checkout.
+      ref:
+        description: "Full commit SHA on main to build"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipix-mastra-image
+  cancel-in-progress: false
+
+# Every run: step as `bash --noprofile --norc -eo pipefail {0}` (scripts/shell-parse.test.ts).
+defaults:
+  run:
+    shell: bash
+
+env:
+  IMAGE: ghcr.io/amoai-tech/ipix-mastra
+
+jobs:
+  publish:
+    name: publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40 # one image on one architecture, plus both provider smoke tests
+    permissions:
+      contents: read
+      packages: write
+      # Keyless signing and the build provenance attestation.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: The commit is the one this run was started from, on main
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]]
+          test "$REF" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$REF"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: agent-mastra/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE }}:sha-${{ inputs.ref }}
+          cache-from: type=gha,scope=ipix-mastra
+          cache-to: type=gha,mode=max,ignore-error=true,scope=ipix-mastra
+          provenance: true
+      - name: The digest is a digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: '[[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]'
+      # Keyless: the attestation is signed by Sigstore with this workflow's GitHub OIDC identity, through
+      # the repository's own action (scripts/attest.test.ts forbids a bare `cosign sign`), and tried
+      # again when Sigstore fails for a moment (.github/actions/attest).
+      - uses: $/.github/actions/attest
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: "true"
+      # The attestation is a Sigstore bundle pushed as an OCI referrer, which gh reads; it is checked
+      # against this workflow's identity, the source commit and ref, and then shown to fail for a wrong
+      # commit, so a pass cannot be a check that accepts anything.
+      - name: Verify the signature, workflow identity, source commit and digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          REF: ${{ inputs.ref }}
+          REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          verify() {
+            bash scripts/gh.sh attestation verify "oci://$IMAGE@$DIGEST" --repo "$REPOSITORY" \
+              --signer-workflow "$REPOSITORY/.github/workflows/ipix-mastra-image.yml" \
+              --source-digest "$1" --source-ref refs/heads/main
+          }
+          verify "$REF" >/dev/null
+          # Only gh's own verification failure counts as a rejection: not a rate limit (exit 75), a
+          # registry error or a network error, which would pass without proving anything.
+          set +e
+          wrong="$(verify 0000000000000000000000000000000000000000 2>&1)"
+          status=$?
+          set -e
+          [ "$status" -ne 75 ]
+          if [ "$status" -eq 0 ]; then
+            echo "Verification accepted a wrong source commit" >&2
+            exit 1
+          fi
+          grep -qi "digest" <<<"$wrong"
+      - name: Pull by digest and run the smoke test for both providers
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          bash scripts/pull-image.sh "$IMAGE@$DIGEST"
+          bash scripts/ipix-mastra-docker-smoke.sh "$IMAGE@$DIGEST"
+      - name: Record the digest and the rollback
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          rollback="$(jq -er .managedMastraImage config/openbot-runtime.json)"
+          {
+            echo "### iPix Mastra image"
+            echo "- Image: \`$IMAGE@$DIGEST\`"
+            echo "- Source commit: \`$REF\`"
+            echo "- Keyless signed provenance attestation (Sigstore, this workflow identity); verified with gh by workflow identity, source commit and digest (and shown to reject a wrong commit); smoke tests passed for both providers."
+            echo "- For review: set \`managedMastraImage\` in config/openbot-runtime.json to the digest above. Do not change it here."
+            echo "- Rollback: the pin at this commit, \`$rollback\`. If that is the vendor image, rolling back removes the specialist Planner."
+          } >> "$GITHUB_STEP_SUMMARY"
