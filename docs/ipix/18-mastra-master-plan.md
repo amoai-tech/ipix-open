@@ -1,6 +1,6 @@
 # iPix OpenBot — Mastra Master Plan
 
-> Supporting planning reference. For current execution and gates use [Mastra completion plan](20-mastra-completion-plan.md); accepted ADR and engineering rules take precedence.
+> Supporting planning reference. For current execution and gates use [Mastra completion plan](20-mastra-completion-plan.md); accepted ADR and engineering rules take precedence. Option A in Plan 20 is a conditional connector trial; retain the existing Mastra registry and specialist runtime until the trial passes and the owner approves an architecture change.
 
 
 Status: proposed roadmap, not production verification. Related: [IPI-1548](https://linear.app/amo100/issue/IPI-1548/epic-upgrade-ipix-openbot-and-mastra), [IPI-1489](https://linear.app/amo100/issue/IPI-1489). Linear remains the task source of truth.

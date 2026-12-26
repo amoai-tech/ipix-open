@@ -2,7 +2,7 @@
 
 Status: staging integration partially accepted; production not certified. Evidence snapshot 2026-12-24 (including December 23 QA recorded in Linear IPI-1552). GitHub merge state and current source checked; runtime measurements below are from the supplied staging QA report, not a fresh replay. Nothing here changes code, data, credentials or deployments.
 Builds on [18-mastra-master-plan.md](18-mastra-master-plan.md), [19-openbot-copilotkit-plan.md](19-openbot-copilotkit-plan.md) and
-[adr/001-migrate-ipix-into-openbot.md](adr/001-migrate-ipix-into-openbot.md). Where they disagree with this file, they win until reconciled.
+[adr/001-migrate-ipix-into-openbot.md](adr/001-migrate-ipix-into-openbot.md). This is the authoritative execution roadmap for IPI-1553, subject to accepted ADR 001, engineering rules and approved Linear requirements. Plans [11](11-openbot-postgres-supabase-mastra-plan.md), [18](18-mastra-master-plan.md) and [16](16-secure-customer-mastra-pilot.md) are supporting architecture, AI and historical security references; their older execution sequences do not override this roadmap. Conflicts with accepted decisions require owner resolution.
 
 ## 1. Answer first
 
@@ -84,6 +84,47 @@ Use [AI SDK streamText](https://ai-sdk.dev/docs/reference/ai-sdk-core/stream-tex
 This proposal under IPI-1561 does not supersede sections 1–8 or authorize a role migration. Read-only Railway SSH confirmed native TypeScript LangGraph health on port 4215 in staging and production. Staging capability authentication accepted the existing managed token and denied missing/wrong tokens. This is not user authorization. See [PR #102](https://github.com/amoai-tech/ipix-open/pull/102) and IPI-1561. Native general assistants are the proposed reuse-first path; preserve the existing Mastra diagnostic assistant and specialist Planner, without a second router or memory system. No role migration is approved by this document.
 
 Cross-engine delegation is NOT VERIFIED. Keep Planner disabled until trusted identity, exact discovery and tenant gates pass. Verify native OpenBot delegation using synthetic inputs, denied access, deterministic budget validation and exact revision approval. Do not forward shared harness credentials as user identity. Prior Mastra QA remains reported evidence; no new authenticated replay or production deployment was performed.
+
+### 2e. Option A — conditional local connector trial (IPI-1493)
+
+The accepted baseline remains the private native Mastra Planner in `agent-mastra/`. Do not migrate, register or retire it on the strength of this document. Reuse the existing user-authorized Supabase MCP brand connector for a small local experiment, not a second connector or a new agent runtime. OpenBot owns chat and native delegation; Mastra owns AI reasoning and complex workflows; Supabase owns authorized business records. Native Mastra integration uses its native API; do not add a generic AG-UI endpoint or duplicate gateway solely for this trial.
+
+**Local compatibility trial: reported PASS (26 Dec 2026; audit baseline `724924111`).** Evidence supplied by the owner in the updated audit, section 14; not independently replayed in this PR. No trial code is committed here.
+
+| Local check | Reported result |
+| --- | --- |
+| Deterministic parity | 309/309 inputs (275 plans, 34 refusals) |
+| Budget total parity | 114/114; not proof of budget enforcement |
+| Slowest calculation / cold start | Under 8 ms / 95–247 ms |
+| JavaScript memory | 24–29 MB under a 256 MB worker cap |
+| Compressed rules | 0.7 MB, versus 10.4 MB with Mastra attached |
+| Connector experiment | Valid synthetic draft returned; invalid channel refused |
+| Existing tests / build | 151/151 passed; Mastra image build step passed |
+
+The experiment reportedly replaces two Mastra helpers with a small validator and retains one copy of the rules. Hosted behavior, real user authorization, CPU accounting and budget enforcement are not certified. Obtain the trial diff, commands and logs; replay focused tests against current main before accepting the architecture change. Do not repeat unrelated experiments.
+
+**Execution order (overrides older sequences where inconsistent; accepted ADR remains binding):**
+
+1. Restore green main CI; reproduce the reported Chromium timeout. Reconcile live PR/Linear status before acting. PR 127 merged; verify deployed oversized-body protection (IPI-1529). Resolve budget enforcement (PR 108, IPI-1564); verify current status rather than assume historical findings remain open. Prove existing connector A/B isolation, no membership and token refresh (IPI-1492). Update staging Mastra image/timeout under IPI-1552 with separate deployment approval.
+2. Owner conditional approval received 26 Dec 2026; ADR 001 and `approval-and-save.md` record it. Review/replay trial evidence and pass security gates before activation. Until then retain the accepted Mastra Planner. Reuse existing PR 128 under IPI-1493 using the tested diff, not a second copy of the rules. Reuse `compose-shoot-plan.ts`, schemas and `registerBrandTool` in `supabase/functions/mcp/tool.ts`.
+3. Resolve reported reference mismatch: `list_shoot_references()` returns up to 500 while `MAX_TRUSTED_REFERENCES` permits 200. PR 128 raises the bound to 500 and reports 500 accepted/501 refused; review performance and channel relevance before accepting this approach. Test 200, 201 and 500, including relevant references beyond the first 200. Do not silently truncate required coverage. Channel specifications remain IPI-1494; label assumptions.
+4. Add read-only `draft_shoot_plan` only after the preceding security, budget and architecture gates. Verify user OAuth, membership, RLS, revoked membership, expired token, forged organization and denied writes. Shared bot credentials and AI output are never user authorization. Configure native Chief of Staff delegation under IPI-1541; no duplicate agent runtime.
+5. Under IPI-1495, stage a pending proposal with server-recalculated totals and immutable revision. Evaluate native OpenBot approval for sending for review. The audit reports that app-issued connector tokens cannot decide/save; verify the token contract and use the existing `services/ipix-consent/` first-party human session for final approval if confirmed. Require request-origin protection, exact revision, current membership, rejection/no-save, stale revision denial, idempotent save and restart recovery. Do not broaden service-role grants.
+6. Certify authenticated staging ask/draft/propose/approve/save and recovery with two companies (IPI-1497). Verify model production rights (IPI-1557), signed Railway image, health and rollback (IPI-1542). Production Mastra is required only if the approved launch journey depends on it. Keep legacy Planner until replacement and rollback are proven. Use fallback only if funded and tested; inspect unique security work before closing older PRs. Production release requires separate approval.
+
+```mermaid
+flowchart TD
+    A[Reported local parity PASS] --> B[Review evidence and security gates]
+    B --> C{Owner approves ADR change?}
+    C -->|No| D[Retain accepted Mastra Planner]
+    C -->|Yes| E[Shared rules and bounded references]
+    E --> F[Authorized draft and proposal]
+    F --> G[First-party human approval]
+    G --> H[Exact revision saved once]
+    H --> I[Two-company staging certification]
+```
+
+References (verify installed versions): [native OpenBot Mastra guide](https://open.bot/guides/mastra-agents-openbot), [OpenBot agent frameworks](https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md), [Supabase MCP OAuth](https://supabase.com/docs/guides/auth/oauth-server/mcp-authentication), [Edge Function limits](https://supabase.com/docs/guides/functions/limits). Sections 3–8 retain baseline technical detail and security gates. This update records reported evidence, not deployment or migration approval.
 
 ## 3. Gap table: legacy iPix vs iPix Open
 

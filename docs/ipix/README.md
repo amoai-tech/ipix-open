@@ -32,7 +32,8 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 
 | Document | Purpose / authority |
 | --- | --- |
-| [20-mastra-completion-plan](20-mastra-completion-plan.md) | Primary Mastra implementation guide; proposed |
+| [20-mastra-completion-plan](20-mastra-completion-plan.md) | Authoritative execution roadmap; subject to accepted ADR and engineering rules |
+| [16-secure-customer-mastra-pilot](16-secure-customer-mastra-pilot.md) | Historical security evidence and supporting checklist |
 | [12-chief-of-staff-agent-plan](12-chief-of-staff-agent-plan.md) | Role and delegation plan |
 | [13-planner-core](13-planner-core.md) | Compute implementation evidence |
 | [18-mastra-master-plan](18-mastra-master-plan.md) | Supporting reference; use completion plan for execution |

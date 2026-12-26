@@ -1,5 +1,10 @@
 # iPix Open ADR 001 — Migrate iPix into OpenBot
 
+## Owner decision — 26 Dec 2026: conditional Option A target
+
+The owner approves the existing user-authorized Supabase MCP connector as the target for shoot drafting and pending proposals, conditional on review/replay of the local trial and all security gates in [Plan 20](../20-mastra-completion-plan.md). This supersedes earlier Planner placement instructions only after those gates pass. The existing fail-closed Mastra Planner remains the runtime baseline until then; Mastra remains the private specialist runtime for reasoning and complex workflows. Reuse one portable computation implementation (PR 128), not a second connector or agent runtime. Native OpenBot approval may guard sending for review; final decide/save requires the verified first-party human session, exact revision and current membership. Reuse the existing consent service if the native path cannot supply that session. No permission expansion, activation, merge or deployment is authorized by this decision. Earlier sections are retained as historical decisions and baseline security requirements.
+
+
 **Status:** Owner accepted the runtime-first architecture on 2026-12-07 (IPI-1489). Implementation and synthetic verification first; independent review, exact-head merge, live customer data and production cutover remain separate gates.
 **Date:** 2026-11-23
 **Task:** [IPI-1489](https://linear.app/amo100/issue/IPI-1489)
