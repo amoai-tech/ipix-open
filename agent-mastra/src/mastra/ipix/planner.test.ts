@@ -37,8 +37,8 @@ const call = async (
   await gate(
     {
       req: { raw: new Request(`http://x${path}`, { method, body }) },
-      json: (_b, s = 200) => {
-        status = s;
+      json: (_b, s) => {
+        status = s ?? 200;
         return new Response(null, { status: s });
       },
     },

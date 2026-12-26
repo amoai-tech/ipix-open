@@ -786,7 +786,7 @@ test("motion quantity uses the selected reference format", async () => {
   });
 });
 
-test("accepts 200 trusted reference rows and rejects excessive rows with an actionable error", async () => {
+test("accepts every reference row the database returns and rejects more with an actionable error", async () => {
   const references = Array.from({ length: MAX_TRUSTED_REFERENCES }, (_, i) =>
     referenceFor(i),
   );
@@ -807,7 +807,7 @@ test("accepts 200 trusted reference rows and rejects excessive rows with an acti
         Promise.resolve([...references, referenceFor(MAX_TRUSTED_REFERENCES)]),
     }),
   ).rejects.toThrow(
-    "Too many trusted references: received 201, maximum is 200",
+    "Too many trusted references: received 501, maximum is 500",
   );
 });
 

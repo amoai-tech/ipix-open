@@ -84,7 +84,7 @@ describe("OpenBot Mastra request options", () => {
   test("normalizes a non-Error cancellation while waiting for renewal", async () => {
     const caller = new AbortController();
     const { promise, resolve } = Promise.withResolvers<Response>();
-    const hang = (() => promise) as typeof fetch;
+    const hang = (() => promise) as unknown as typeof fetch;
     const pending = withRequestOptions(
       { thinking: "default", timeoutMs: 60_000 },
       hang,
@@ -135,7 +135,7 @@ describe("OpenBot Mastra request options", () => {
     const inner = ((_input: unknown, init?: RequestInit) => {
       signal = init?.signal ?? undefined;
       return new Response("{}");
-    }) as typeof fetch;
+    }) as unknown as typeof fetch;
     await withRequestOptions({ thinking: "default", timeoutMs: 60_000 }, inner)(
       "https://example.test/",
       { signal: caller.signal },
