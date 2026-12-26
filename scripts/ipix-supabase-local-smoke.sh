@@ -105,8 +105,37 @@ assert c["db"]["migrations"]["enabled"] and not c["db"]["seed"]["enabled"]
 assert not c.get("remotes")
 assert c["auth"]["site_url"] == "http://127.0.0.1:3010"
 assert c["auth"]["additional_redirect_urls"] == ["http://127.0.0.1:3010", "http://localhost:3010"]
-Path(dst).write_text(s.replace('project_id = "ipixcore"', f'project_id = "{project}"', 1))
+s = s.replace('project_id = "ipixcore"', f'project_id = "{project}"', 1)
+# The brand MCP test needs what the hosted project has: asymmetric tokens, the OAuth
+# server, the audience hook and Edge Runtime. Scratch config only.
+import base64, json, subprocess
+pem = Path(dst).with_name("signing_key.pem")
+subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(pem)], check=True)
+der = subprocess.check_output(["openssl", "ec", "-in", str(pem), "-outform", "DER"], stderr=subprocess.DEVNULL)
+b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+Path(dst).with_name("signing_keys.json").write_text(json.dumps([{
+    "kty": "EC", "crv": "P-256", "alg": "ES256", "use": "sig", "kid": "local-smoke", "key_ops": ["sign", "verify"],
+    "d": b64(der[7:39]), "x": b64(der[-64:-32]), "y": b64(der[-32:])}]))
+def swap(old, new):
+    global s
+    assert s.count(old) == 1, f"config.toml changed near {old!r}"
+    s = s.replace(old, new)
+swap('# signing_keys_path = "./signing_keys.json"', 'signing_keys_path = "./signing_keys.json"')
+swap('[auth.oauth_server]\n# Enable OAuth server functionality\nenabled = false', '[auth.oauth_server]\nenabled = true')
+swap('allow_dynamic_registration = false', 'allow_dynamic_registration = true')
+swap('[edge_runtime]\nenabled = false', '[edge_runtime]\nenabled = true')
+url = "http://127.0.0.1:56321"
+s += f'''
+[auth.hook.custom_access_token]
+enabled = true
+uri = "pg-functions://postgres/ipix_private/mcp_audience_hook"
+[edge_runtime.secrets]
+MCP_RESOURCE_URL = "{url}/functions/v1/mcp"
+MCP_AUTH_ISSUER = "{url}/auth/v1"
+'''
+Path(dst).write_text(s)
 PY
+cp -R "$root/supabase/functions" "$scratch/supabase/"
 # On workstations with exhausted Docker default pools, an explicit private
 # subnet may be selected without pruning or modifying any unrelated network.
 network_args=()
@@ -143,7 +172,7 @@ cli --network-id "$network" db schema declarative sync --no-apply --strict-cover
 [[ "$(find "$scratch/supabase/migrations" -type f -name '*.sql' -printf '%P\n' | sort)" == "$expected_files" ]] || { echo "Declarative schema drift detected." >&2; exit 1; }
 grep -Fq 'No schema changes found' "$scratch/declarative.log"
 echo "PASS: strict pg-delta declarative migration parity."
-cli start --network-id "$network" -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >"$scratch/start.log" 2>&1
+cli start --network-id "$network" -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,logflare,vector,supavisor >"$scratch/start.log" 2>&1
 # Actual container bindings matter; a network setting alone is not proof.
 for svc in db kong auth rest; do
   name="supabase_${svc}_$project"
@@ -261,4 +290,6 @@ cli db lint --schema public,ipix_private,shoot --level warning --fail-on warning
 cli db advisors --type security --level warn --fail-on error
 cli gen types --schema public 2>"$scratch/types.log" | python3 -I "$root/supabase/tests/normalize_types.py" >"$scratch/database.types.ts"
 cmp "$scratch/database.types.ts" "$root/supabase/database.types.ts"
-echo "PASS: four local services, loopback only, the exact business tables, exact migration ledger, strict declarative parity, lint and generated types."
+local_psql "insert into ipix_private.mcp_oauth_clients values ('http://127.0.0.1:3010/mcp-callback','http://127.0.0.1:56321/functions/v1/mcp');" >/dev/null
+python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem"
+echo "PASS: five local services, loopback only, the exact business tables, exact migration ledger, strict declarative parity, lint and generated types."
