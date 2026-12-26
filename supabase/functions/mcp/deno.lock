@@ -2,9 +2,9 @@
   "version": "5",
   "specifiers": {
     "jsr:@supabase/functions-js@2.108.2": "2.108.2",
-    "npm:@modelcontextprotocol/server@2.0.0": "2.0.0",
-    "npm:@supabase/middleware@1": "1.0.0",
-    "npm:@supabase/server@1": "1.10.0_@supabase+supabase-js@2.108.2",
+    "npm:@modelcontextprotocol/server@2.6.0": "2.6.0",
+    "npm:@supabase/middleware@1.0.0": "1.0.0",
+    "npm:@supabase/server@1.10.0": "1.10.0_@supabase+supabase-js@2.108.2",
     "npm:@supabase/supabase-js@2.108.2": "2.108.2",
     "npm:openai@^4.52.5": "4.104.0"
   },
@@ -17,18 +17,22 @@
     }
   },
   "npm": {
-    "@modelcontextprotocol/core@2.0.0": {
-      "integrity": "sha512-pJCEwGG7Lfr/+PQp9ZTwKXNeO5wzbfKL7H3MYpCorM4oFBoQrdjnBgEoqG+RjhsvS1FKrDbKux+M1HhlnGWqcA==",
+    "@modelcontextprotocol/core@2.6.0": {
+      "integrity": "sha512-FQ6rdYfD52Nn+wQCUYi+QpHNvFfiBobEcWyUYsWCo4gbmwHoaDwaTTjRQccRW7d4MtfQgdG1JlNlkGh5OzR5bA==",
       "dependencies": [
         "zod"
       ]
     },
-    "@modelcontextprotocol/server@2.0.0": {
-      "integrity": "sha512-YhHWdHfpFMQfd0prsEnxKeS3Qz3ytIGmsS0sth4KDjnacIT7hxk6hXHkJ9KysxlkvTM+WZAtQbbcUhdoP4Hvtw==",
+    "@modelcontextprotocol/server@2.6.0": {
+      "integrity": "sha512-pNAHpwuJ7EhB70XxG3EQOiRSe7/LMA70OaHzK38xnoUaSl/tVxTlqE2OR3fHDcwJsPyS6wNqLMlT4pvWiG7iFg==",
       "dependencies": [
         "@modelcontextprotocol/core",
+        "@opentelemetry/api",
         "zod"
       ]
+    },
+    "@opentelemetry/api@1.9.1": {
+      "integrity": "sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q=="
     },
     "@supabase/auth-js@2.108.2": {
       "integrity": "sha512-tNaQmBgodDZwgB40mRwVbxFy8IDYwjdpcZ0BYrWiwlULCSQoJj4QoG4zgJT7QRPXcqipefNOzvO/qAu4dF98ag==",
