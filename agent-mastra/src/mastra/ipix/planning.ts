@@ -752,10 +752,3 @@ export const estimateShootBudget = planningTool({
     };
   },
 });
-
-export const createPlanningTools = (loadChannelSpecs: LoadChannelSpecs) => ({
-  recommendShootType,
-  planDeliverables: createPlanDeliverables(loadChannelSpecs),
-  generateShotListDraft,
-  estimateShootBudget,
-});

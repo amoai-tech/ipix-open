@@ -13,6 +13,7 @@ import {
   generateShotListDraft,
   TrustedReferenceShotTypeSchema,
 } from "./planning";
+import { planningTool } from "./planning-tool";
 import {
   AssumptionSchema,
   MAX_PLAN_WARNINGS,
@@ -1095,4 +1096,18 @@ test("model-origin rates are not treated as operator-supplied facts", async () =
       message.includes("Provide all rates in EUR"),
     ),
   ).toBe(true);
+});
+
+test("a planning step refuses a result that breaks its output rules", async () => {
+  const step = planningTool({
+    id: "countShots",
+    description: "Counts shots",
+    inputSchema: z.object({ shots: z.number() }),
+    outputSchema: z.object({ total: z.number().max(10) }),
+    execute: ({ shots }) => ({ total: shots }),
+  });
+  expect(await step.execute({ shots: 10 })).toEqual({ total: 10 });
+  await expect(step.execute({ shots: 11 })).rejects.toThrow(
+    "countShots rejected its output",
+  );
 });
