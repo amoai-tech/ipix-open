@@ -5,6 +5,8 @@
 **Owner task:** [IPI-1489](https://linear.app/amo100/issue/IPI-1489). Existing implementation tasks retain their scope, dependencies and acceptance criteria.
 **Reviewed source:** [main 716a7bb0](https://github.com/amoai-tech/ipix-open/commit/716a7bb0e099e9e40d417ea6f553ed3879a85f4f); runtime v1.2.22, source baseline v1.2.7. Official release source [73e904ce](https://github.com/CopilotKit/OpenBot/commit/73e904cee35dc2b8fe6c3a24f1500d073848ba38). Deployment and schema observations below are dated prior audit evidence, not independently rerun in this documentation PR.
 
+> Supporting architecture reference. Follow [Plan 20](20-mastra-completion-plan.md) for execution order and gates. ADR 001 and engineering rules remain binding; Option A is a conditional local trial, not a replacement for the accepted Mastra Planner runtime.
+
 ## Current execution summary — 2026-12-24
 
 Source baseline: iPix main `cc8d03c0b`, configured OpenBot v1.3.1. Older release and catalog observations below are historical, not current runtime evidence. IPI-1560 owns the separate v1.3.3 upgrade.

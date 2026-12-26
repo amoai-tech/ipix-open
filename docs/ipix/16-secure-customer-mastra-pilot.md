@@ -2,6 +2,8 @@
 
 Owner: [IPI-1553](https://linear.app/amo100/issue/IPI-1553). Status: proposed execution plan, not production certification. Snapshot: 2026-12-19, main b5c87f2af91599ef1983a9f2190b30d0b70c0b6d. Linear remains authoritative. Read [architecture](11-openbot-postgres-supabase-mastra-plan.md), [Planner](13-planner-core.md), [engineering rules](engineering-rules.md) and [roadmap](14-roadmap-v2.md) first.
 
+> Historical security evidence and supporting checklist. [Plan 20](20-mastra-completion-plan.md) governs current execution and the conditional Option A trial. The snapshot below is not current readiness evidence; accepted ADR and engineering rules remain binding.
+
 ## Outcome and evidence
 
 One customer signs in, delegates a fashion shoot to the existing private Planner, reads only their own brand records, reviews a draft and saves exactly one approved revision. No new auth service, database, agent runtime or gateway by default. Local reports 10 (customer security test results), 11 (customer security summary), 12 (security integration) under local docs/ipix/updgrades/ were reviewed; retain them locally rather than publishing duplicated reports and broken rendered CSS. Report 10 records 2/2 local QA runs, 250 HTTP requests (172 auth/data, 78 shoot); report 11 identifies missing identity/gateway; report 12 incorrectly generalizes forwardedProps to native Mastra. Corrected below. These are historical local results, not hosted proof.
