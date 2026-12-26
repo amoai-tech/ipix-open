@@ -1,0 +1,29 @@
+agent-mastra/src/mastra/ipix/compose-shoot-plan.test.ts
+  s_d0f497018e9467::t_59735cd9a0ff14 736-747,749,891-893,1050-1056
+agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
+  s_d0f497018e9467::t_aa89cb52823d0e 11,23,35-36,40,110,158-163,197-209,253-262,267-277
+agent-mastra/src/mastra/ipix/plan-schema.ts
+  s_d0f497018e9467::t_1ba9557eddf688 9,21-22
+agent-mastra/src/mastra/ipix/planning-tool.ts
+  s_d0f497018e9467::t_ddf1db58d38d26 1-39
+agent-mastra/src/mastra/ipix/planning.ts
+  s_d0f497018e9467::t_f278a4d2a035c3 6,18,44,161,294,471,600
+agent-mastra/src/mastra/ipix/shot-list-from-references.ts
+  s_d0f497018e9467::t_028a1a051bf0a5 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "56bd05c0049ff090ea0b5b7a0256ea4cd15c1ae5",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
