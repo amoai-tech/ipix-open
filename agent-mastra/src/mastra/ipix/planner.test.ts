@@ -20,9 +20,9 @@ const grant: PlannerGrant = {
   thread: "thr-1",
   readers,
 };
-const run = (thread: string, resource: string) =>
+const run = (thread: string, resource: string, content = "plan six looks") =>
   JSON.stringify({
-    messages: [{ id: "m1", role: "user", content: "plan six looks" }],
+    messages: [{ id: "m1", role: "user", content }],
     memory: { thread, resource },
     runId: "run-1",
   });
@@ -149,7 +149,9 @@ test("a granted streamed run reaches the tool after the gate has returned", asyn
     hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
-      await req.json();
+      const payload = JSON.stringify(await req.json());
+      expect(payload).toContain("TRUSTED_ROLE_FIXTURE");
+      expect(payload).not.toContain("FORGED_ROLE_FIXTURE");
       calls++;
       const first = calls === 1;
       const delta = first
@@ -195,6 +197,9 @@ test("a granted streamed run reaches the tool after the gate has returned", asyn
     }).chat("fixture");
     const planner = createProductionPlanner(model, () => ({
       ...grant,
+      guidance: [
+        { description: "OpenBot standing role", value: "TRUSTED_ROLE_FIXTURE" },
+      ],
       readers: {
         loadChannelSpecs: () => {
           reads++;
@@ -214,7 +219,19 @@ test("a granted streamed run reaches the tool after the gate has returned", asyn
     const res = await app.request(`${PLANNER_PATH}/stream`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: run("thr-1", "res-1"),
+      body: JSON.stringify({
+        ...JSON.parse(run("thr-1", "res-1")),
+        requestContext: {
+          "ag-ui": {
+            context: [
+              {
+                description: "OpenBot standing role",
+                value: "FORGED_ROLE_FIXTURE",
+              },
+            ],
+          },
+        },
+      }),
     });
     expect(res.status).toBe(200);
     const text = await res.text();
@@ -246,4 +263,268 @@ test("discovery and the openbot agent are untouched; other Planner routes stay r
     (await call(gate, "POST", "/api/workflows/production-planner/start", "{}"))
       .status,
   ).toBe(403);
+});
+
+test("malformed authorized guidance fails closed", async () => {
+  const role = { description: "OpenBot standing role", value: "Trusted role" };
+  for (const guidance of [
+    [],
+    [role, role],
+    [{ ...role, value: " " }],
+    [{ ...role, value: "x".repeat(16001) }],
+    [{ ...role, description: "unknown" }],
+  ]) {
+    const { gate } = createProductionPlanner("openai/gpt-4o-mini", () => ({
+      ...grant,
+      guidance,
+    }));
+    expect(
+      await call(gate, "POST", `${PLANNER_PATH}/stream`, run("thr-1", "res-1")),
+    ).toEqual({ passed: false, status: 403 });
+  }
+});
+
+test("oversized request never reaches authorizer", async () => {
+  let authorized = 0;
+  const { gate } = createProductionPlanner("openai/gpt-4o-mini", () => {
+    authorized++;
+    return grant;
+  });
+  expect(
+    await call(
+      gate,
+      "POST",
+      `${PLANNER_PATH}/stream`,
+      "x".repeat(256 * 1024 + 1),
+    ),
+  ).toEqual({ passed: false, status: 413 });
+  expect(authorized).toBe(0);
+});
+
+test("request cancelled during authorization cannot enter agent", async () => {
+  const controller = new AbortController();
+  const { gate } = createProductionPlanner("openai/gpt-4o-mini", () => {
+    controller.abort();
+    return grant;
+  });
+  let passed = false;
+  let status = 0;
+  await gate(
+    {
+      req: {
+        raw: new Request(`http://x${PLANNER_PATH}/stream`, {
+          method: "POST",
+          body: run("thr-1", "res-1"),
+          signal: controller.signal,
+        }),
+      },
+      json: (_body, s) => {
+        status = s ?? 200;
+        return new Response(null, { status: s });
+      },
+    },
+    () => {
+      passed = true;
+      return Promise.resolve();
+    },
+  );
+  expect(passed).toBe(false);
+  expect(status).toBe(403);
+});
+
+test("concurrent customer streams keep authorized guidance isolated", async () => {
+  const payloads: string[] = [];
+  const bothArrived = Promise.withResolvers<undefined>();
+  const gateway = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req) {
+      payloads.push(JSON.stringify(await req.json()));
+      // Neither answers until both have asked, so the two runs are open at the same time.
+      if (payloads.length === 2) bothArrived.resolve(undefined);
+      await bothArrived.promise;
+      return new Response(
+        "data: " +
+          JSON.stringify({
+            id: "f",
+            created: 1,
+            model: "f",
+            object: "chat.completion.chunk",
+            choices: [
+              {
+                index: 0,
+                delta: { role: "assistant", content: "Draft" },
+                finish_reason: "stop",
+              },
+            ],
+          }) +
+          "\n\ndata: [DONE]\n\n",
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+  });
+  try {
+    const planner = createProductionPlanner(
+      createOpenAI({ baseURL: gateway.url.href, apiKey: "fixture" }).chat(
+        "fixture",
+      ),
+      (req) => {
+        const customer = req.headers.get("x-fixture-customer");
+        if (customer !== "A" && customer !== "B") return null;
+        return {
+          ...grant,
+          actor: `actor-${customer}`,
+          organization: `org-${customer}`,
+          thread: `thread-${customer}`,
+          resource: `resource-${customer}`,
+          guidance: [
+            {
+              description: "OpenBot standing role",
+              value: `PRIVATE_ROLE_${customer}`,
+            },
+          ],
+        };
+      },
+    );
+    const app = await createHonoServer(
+      new Mastra({
+        agents: { [plannerId]: planner.agent },
+        server: { middleware: [planner.gate] },
+      }),
+      { tools: {}, browserStream: false },
+    );
+    await Promise.all(
+      ["A", "B"].map(async (customer) => {
+        const res = await app.request(`${PLANNER_PATH}/stream`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-fixture-customer": customer,
+          },
+          body: run(
+            `thread-${customer}`,
+            `resource-${customer}`,
+            `QUESTION_${customer}`,
+          ),
+        });
+        expect(res.status).toBe(200);
+        await res.text();
+      }),
+    );
+    expect(payloads.length).toBe(2);
+    for (const customer of ["A", "B"]) {
+      const own = payloads.filter((p) =>
+        p.includes(`PRIVATE_ROLE_${customer}`),
+      );
+      expect(own.length).toBe(1);
+      // On this customer's own question, so swapped guidance fails too.
+      expect(own[0]).toContain(`QUESTION_${customer}`);
+      expect(own[0]).not.toContain(
+        `PRIVATE_ROLE_${customer === "A" ? "B" : "A"}`,
+      );
+    }
+  } finally {
+    await gateway.stop(true);
+  }
+});
+
+test("native agent discovery works without a customer grant", async () => {
+  const planner = createProductionPlanner("openai/gpt-4o-mini");
+  const app = await createHonoServer(
+    new Mastra({
+      agents: { [plannerId]: planner.agent },
+      server: { middleware: [planner.gate] },
+    }),
+    { tools: {}, browserStream: false },
+  );
+  for (const path of ["/api/agents", PLANNER_PATH]) {
+    const response = await app.request(path);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    const agent =
+      path === PLANNER_PATH
+        ? body
+        : new Map<string, typeof body>(Object.entries(body)).get(plannerId);
+    expect(agent.name).toBe("Production Assistant");
+    expect(agent.instructions).toContain("draft only");
+  }
+});
+
+test("stopping a run mid-draft cancels the read under way and starts no other", async () => {
+  const gateway = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch() {
+      const chunk = (delta: object, finish_reason: string | null) =>
+        `data: ${JSON.stringify({ id: "f", created: 1, model: "f", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+      const call = {
+        index: 0,
+        id: "call_1",
+        type: "function",
+        function: {
+          name: "composeShootPlan",
+          arguments: JSON.stringify({ channels: ["shopify"] }),
+        },
+      };
+      return new Response(
+        `${chunk({ role: "assistant", tool_calls: [call] }, null)}${chunk({}, "tool_calls")}data: [DONE]\n\n`,
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+  });
+  const reading = Promise.withResolvers<undefined>();
+  const stopped = Promise.withResolvers<undefined>();
+  let references = 0;
+  try {
+    const planner = createProductionPlanner(
+      createOpenAI({ baseURL: gateway.url.href, apiKey: "fixture" }).chat(
+        "fixture",
+      ),
+      () => ({
+        ...grant,
+        readers: {
+          loadChannelSpecs: async (_channels, signal) => {
+            signal?.addEventListener(
+              "abort",
+              () => {
+                stopped.resolve(undefined);
+              },
+              {
+                once: true,
+              },
+            );
+            reading.resolve(undefined);
+            await stopped.promise;
+            return new Map();
+          },
+          loadTrustedShotReferences: () => {
+            references++;
+            return Promise.resolve([]);
+          },
+        },
+      }),
+    );
+    const app = await createHonoServer(
+      new Mastra({
+        agents: { [plannerId]: planner.agent },
+        server: { middleware: [planner.gate] },
+      }),
+      { tools: {}, browserStream: false },
+    );
+    const person = new AbortController();
+    const res = await app.request(`${PLANNER_PATH}/stream`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: run("thr-1", "res-1"),
+      signal: person.signal,
+    });
+    const text = res.text().catch(() => "");
+    await reading.promise;
+    person.abort();
+    await stopped.promise;
+    await text;
+    expect(references).toBe(0);
+  } finally {
+    await gateway.stop(true);
+  }
 });
