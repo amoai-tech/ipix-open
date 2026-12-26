@@ -1,10 +1,9 @@
-import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import {
   buildShotListFromReferences,
   type SelectedDeliverable,
   type TrustedReferenceShotType,
-} from "./shot-list-from-references";
+} from "./shot-list-from-references.ts";
 // Reference data must be supplied by an authorized server-side reader.
 export type ChannelSpec = {
   aspectRatioLabel: string;
@@ -16,6 +15,7 @@ export type LoadChannelSpecs = (
   signal?: AbortSignal,
 ) => Promise<Map<string, ChannelSpec>>;
 
+import { planningTool } from "./planning-tool.ts";
 import {
   type Assumption,
   CurrencySchema,
@@ -41,7 +41,7 @@ import {
   MAX_TOTAL_ASSETS,
   MAX_TRUSTED_REFERENCES,
   planningResultFields,
-} from "./planning-types";
+} from "./planning-types.ts";
 
 /**
  * IPI-1049 · TOOL-001 — four compute-only Planner tools, adapted from Lumina
@@ -158,7 +158,7 @@ export type RecommendShootTypeOutput = z.infer<
   typeof RecommendShootTypeOutputSchema
 >;
 
-export const recommendShootType = createTool({
+export const recommendShootType = planningTool({
   id: "recommendShootType",
   description:
     "Recommend a shoot type (ecommerce_pdp, editorial, ugc_style, lookbook, campaign, packshot) from " +
@@ -291,7 +291,7 @@ export type PlanDeliverablesOutput = z.infer<
 >;
 
 export const createPlanDeliverables = (loadChannelSpecs: LoadChannelSpecs) =>
-  createTool({
+  planningTool({
     id: "planDeliverables",
     description:
       "Derive a reviewable deliverable set (format + quantity per channel) from target channels and " +
@@ -468,7 +468,7 @@ export type GenerateShotListDraftOutput = z.infer<
   typeof GenerateShotListDraftOutputSchema
 >;
 
-export const generateShotListDraft = createTool({
+export const generateShotListDraft = planningTool({
   id: "generateShotListDraft",
   description:
     "Generate a shot list draft from selected deliverables and trusted reference shot types. Requires " +
@@ -597,7 +597,7 @@ export type EstimateShootBudgetOutput = z.infer<
   typeof EstimateShootBudgetOutputSchema
 >;
 
-export const estimateShootBudget = createTool({
+export const estimateShootBudget = planningTool({
   id: "estimateShootBudget",
   description:
     "Calculate a transparent line-item budget estimate (crew/studio/equipment/post/total) from validated " +

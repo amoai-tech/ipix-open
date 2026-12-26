@@ -733,25 +733,20 @@ test("EUR estimate uses four explicit rates and never relabels USD defaults", as
 });
 
 test("fractional equipment cost is preserved exactly", async () => {
-  const execute = estimateShootBudget.execute;
-  if (!execute) throw new Error("estimateShootBudget must be executable");
-  const result = await execute(
-    {
-      crewCount: 1,
-      studioType: "rental",
-      shotCount: 1,
-      totalAssets: 1,
-      shootDays: 1,
-      currency: "USD",
-      rates: {
-        crewDayRate: 0,
-        studioDayRate: 0,
-        equipmentDayRate: 1.49,
-        postPerAsset: 0,
-      },
+  const result = await estimateShootBudget.execute({
+    crewCount: 1,
+    studioType: "rental",
+    shotCount: 1,
+    totalAssets: 1,
+    shootDays: 1,
+    currency: "USD",
+    rates: {
+      crewDayRate: 0,
+      studioDayRate: 0,
+      equipmentDayRate: 1.49,
+      postPerAsset: 0,
     },
-    {} as never,
-  );
+  });
   expect(result).toMatchObject({
     status: "ok",
     currency: "USD",
@@ -893,10 +888,9 @@ test("excessive projected shots are rejected before generation", async () => {
       selectedDeliverables: selectedDeliverables.slice(0, 29),
     }).success,
   ).toBe(true);
-  const execute = generateShotListDraft.execute;
-  if (!execute) throw new Error("generateShotListDraft must be executable");
-  const result = await execute(shotListInput as never, {} as never);
-  expect(result).toMatchObject({ error: true });
+  await expect(
+    generateShotListDraft.execute(shotListInput as never),
+  ).rejects.toThrow("generateShotListDraft rejected its input");
 });
 
 test("whitespace-only confirmed fields are rejected before any reader runs", async () => {
@@ -1053,18 +1047,13 @@ test("empty deliverable ids are rejected and direct construction uses index fall
 });
 
 test("maximum-length product names remain valid shot notes", async () => {
-  const execute = generateShotListDraft.execute;
-  if (!execute) throw new Error("generateShotListDraft must be executable");
-  const result = await execute(
-    {
-      selectedDeliverables: [
-        { id: "d-0", channel: "shopify", format: "1:1 JPG", quantity: 3 },
-      ],
-      trustedReferenceShotTypes: [referenceFor(0)],
-      productNames: ["x".repeat(MAX_TEXT_LENGTH)],
-    },
-    {} as never,
-  );
+  const result = await generateShotListDraft.execute({
+    selectedDeliverables: [
+      { id: "d-0", channel: "shopify", format: "1:1 JPG", quantity: 3 },
+    ],
+    trustedReferenceShotTypes: [referenceFor(0)],
+    productNames: ["x".repeat(MAX_TEXT_LENGTH)],
+  });
   expect(result).toMatchObject({ status: "ok" });
 });
 
