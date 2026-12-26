@@ -1,0 +1,21 @@
+agent-mastra/src/mastra/ipix/planner.test.ts
+  s_d0f497018e9467::t_1f305078fcf93b 306,326,328,337,344,371,444-447,475-476,487-496
+agent-mastra/test/qa/qa-nvidia.test.ts
+  s_d0f497018e9467::t_2fef4b8be4eb18 4,16,28,41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4074e11e22df1c04a4bb8c5fb01f4807d7fbd4c9",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
