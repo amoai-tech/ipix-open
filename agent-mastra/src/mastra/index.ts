@@ -13,6 +13,11 @@
  * way — not in each harness.
  */
 import "./provider-env";
+import {
+  mastraRunGuidanceProcessor,
+  registerMastraRunGuidanceCapabilities,
+  withMastraRunGuidanceAuthority,
+} from "@ag-ui/mastra/run-guidance";
 import { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
 import {
@@ -30,14 +35,19 @@ import {
 } from "../../../shared/model-providers";
 import { reasoningTagsFetch } from "../../../shared/reasoning-tags";
 import { signingFetch } from "./gemini-signatures";
-import { createProductionPlanner, plannerId } from "./ipix/planner";
+import {
+  BodyTooLargeError,
+  createProductionPlanner,
+  plannerId,
+  readBoundedText,
+} from "./ipix/planner";
 import { withPromptCache } from "./prompt-cache";
-import { requestOptionsFromEnv, withRequestOptions } from "./request-options";
 import {
   routeAt,
   withStatelessReasoning,
   withThinkingBinding,
 } from "./reasoning-carry";
+import { requestOptionsFromEnv, withRequestOptions } from "./request-options";
 import { withDefaultToolCallIndexes } from "./tool-call-index";
 
 /** The providers this Bot can drive: the ones whose SDK modules it loads below. */
@@ -160,14 +170,6 @@ if (!port.ok) throw new Error(port.reason);
 export const openbotBaseInstructions =
   "Answer the question you are asked, briefly and correctly.";
 
-const RUN_GUIDANCE_DESCRIPTIONS = [
-  "OpenBot standing role",
-  "OpenBot granted tools guidance",
-] as const;
-const RUN_GUIDANCE_CAPABILITIES = {
-  custom: { "openbot.runGuidance": { version: 1 } },
-} as const;
-
 type OpenBotInstructionArgs = {
   requestContext?: {
     get(key: string): unknown;
@@ -203,9 +205,9 @@ function isContextEntry(entry: unknown): entry is ContextEntry {
 }
 
 /**
- * What the model is told: the base line, OpenBot's five model-visible entries in a fixed order,
+ * What the model is told: the base line, OpenBot's remaining model-visible entries in a fixed order,
  * then whatever the calling surface sent, as `description: value`.
- * Role and tool guidance come from this request only. Blank or duplicate entries add no guidance.
+ * Role and tool guidance are handled by the official request-scoped processor.
  *
  * Every other `OpenBot …` entry is for this process, not the model: the Bot id, the deployment's
  * tool list, and the signed run assertion, which is a credential. The server keeps callers out of
@@ -221,19 +223,6 @@ export function buildOpenBotInstructions({
 }: OpenBotInstructionArgs = {}) {
   const contextEntries =
     agUiContextEntries(requestContext).filter(isContextEntry);
-  const guidance = RUN_GUIDANCE_DESCRIPTIONS.flatMap((description) => {
-    const matches = contextEntries.filter(
-      (entry) => entry.description === description,
-    );
-    if (matches.length > 1) {
-      console.warn(
-        `Ignoring duplicate OpenBot run guidance entry: ${description}`,
-      );
-      return [];
-    }
-    const value = matches[0]?.value.trim();
-    return value ? [value] : [];
-  });
   const nonBlankContext = contextEntries.filter((entry) => entry.value.trim());
   const learnedSkills = nonBlankContext
     .filter((entry) => entry.description === "OpenBot learned skills")
@@ -256,7 +245,6 @@ export function buildOpenBotInstructions({
     );
 
   const instructions = [
-    ...guidance,
     ...learnedSkills,
     ...person,
     ...imported,
@@ -359,6 +347,7 @@ const openbot = new Agent({
   id: "openbot",
   name: "openbot",
   instructions: buildOpenBotInstructions,
+  inputProcessors: [mastraRunGuidanceProcessor],
   model: runModel,
   /*
    * Mastra keeps its own stability error processors alongside this one, except its stream retry,
@@ -384,6 +373,21 @@ const openbot = new Agent({
   // over a call's.
   maxRetries: 0,
 });
+
+/** Mastra's own default body limit, said here because the guidance below reads a run before Mastra does. */
+const MAX_RUN_BODY_BYTES = 4_718_592;
+
+/** Whether this is a run of the OpenBot agent. Decoded, as the router decodes before it matches. */
+function runsOpenBot(request: Request): boolean {
+  if (request.method !== "POST") return false;
+  try {
+    return decodeURIComponent(new URL(request.url).pathname).startsWith(
+      `/api/agents/${openbot.id}/`,
+    );
+  } catch {
+    return false;
+  }
+}
 
 /** Accept managed and documented connected-Bot credentials without bypassing the Planner gate. */
 function carriesTheServerToken(request: Request): boolean {
@@ -425,12 +429,37 @@ export const mastra = new Mastra({
   server: {
     port: port.port,
     host: "0.0.0.0",
+    bodySizeLimit: MAX_RUN_BODY_BYTES,
     middleware: [
       // Everything but `/health`, which Compose polls before any token exists.
       async (context, next) => {
         if (new URL(context.req.url).pathname === "/health") return next();
         if (!carriesTheServerToken(context.req.raw)) {
           return context.json({ error: "unauthorised" }, 401);
+        }
+        // Establish authority only after both credential checks have passed.
+        if (runsOpenBot(context.req.raw)) {
+          let text: string;
+          try {
+            text = await readBoundedText(
+              context.req.raw.clone(),
+              MAX_RUN_BODY_BYTES,
+            );
+          } catch (error) {
+            if (!(error instanceof BodyTooLargeError)) throw error;
+            return context.json({ error: "Request body too large" }, 413);
+          }
+          let body: { requestContext?: Record<string, unknown> } | null = null;
+          try {
+            body = JSON.parse(text);
+          } catch {
+            // Not JSON: Mastra's own route answers it with its error, and it carries no guidance.
+          }
+          return withMastraRunGuidanceAuthority(
+            true,
+            next,
+            body?.requestContext,
+          );
         }
         return next();
       },
@@ -443,11 +472,7 @@ export const mastra = new Mastra({
           context.json({ ok: true, harness: "mastra" }),
       }),
       // Native Mastra discovery uses a per-agent route outside the built-in `/api` namespace.
-      registerApiRoute(`/${encodeURIComponent(openbot.id)}/capabilities`, {
-        method: "GET",
-        requiresAuth: true,
-        handler: async (context) => context.json(RUN_GUIDANCE_CAPABILITIES),
-      }),
+      registerMastraRunGuidanceCapabilities(openbot.id),
     ],
   },
 });

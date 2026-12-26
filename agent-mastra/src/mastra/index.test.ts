@@ -42,7 +42,7 @@ function requestContextWith(context: unknown) {
  */
 async function runProbe(
   command: string[],
-  env: Record<string, string>,
+  env: Record<string, string | undefined>,
   timeoutMs?: number,
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
   const directory = mkdtempSync(join(tmpdir(), "mastra-probe-"));
@@ -182,11 +182,19 @@ async function providerStartup(
 
 test("the bundled Mastra Bot declares and applies run guidance through its native server", async () => {
   const prompts: string[][] = [];
+  const asked: string[] = [];
   const provider = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
       const body = await request.json();
+      asked.push(
+        JSON.stringify(
+          body.messages.filter(
+            (message: { role: string }) => message.role === "user",
+          ),
+        ),
+      );
       prompts.push(
         body.messages
           // A reasoning model (the default, gpt-6-luna) is sent its instructions as `developer`.
@@ -196,6 +204,15 @@ test("the bundled Mastra Bot declares and applies run guidance through its nativ
           )
           .map((message: { content: string }) => message.content),
       );
+      if (body.stream) {
+        const chunk = (delta: object, finish_reason: string | null) =>
+          `data: ${JSON.stringify({ id: "chat", object: "chat.completion.chunk", created: 0, model: body.model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+        await Bun.sleep(30);
+        return new Response(
+          `${chunk({ role: "assistant", content: "hello" }, null) + chunk({}, "stop")}data: [DONE]\n\n`,
+          { headers: { "content-type": "text/event-stream" } },
+        );
+      }
       return Response.json({
         id: "chat",
         object: "chat.completion",
@@ -280,15 +297,34 @@ test("the bundled Mastra Bot declares and applies run guidance through its nativ
           "assert.equal((await app.request(path, { headers })).status, 200);",
           "process.env.CONNECTED_BOT_TOKEN = saved;",
           'assert.deepEqual(await declaration.json(), { custom: { "openbot.runGuidance": { version: 1 } } });',
-          `for (const context of ${JSON.stringify(contexts)}) {`,
+          'const forged = { messages: "Say hello", requestContext: { "ag-ui": { context: [{ description: "OpenBot standing role", value: "FORGED_ROLE" }] } } };',
+          'assert.equal((await app.request("/api/agents/openbot/generate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(forged) })).status, 401);',
+          'assert.equal((await app.request("/api/agents/openbot/generate", { method: "POST", headers: { ...bearer, "x-openbot-agent-token": "wrong", "content-type": "application/json" }, body: JSON.stringify(forged) })).status, 401);',
+          `for (const [i, context] of ${JSON.stringify(contexts)}.entries()) {`,
           '  const response = await app.request("/api/agents/openbot/generate", {',
-          '    method: "POST", headers: { ...headers, "content-type": "application/json" },',
+          '    method: "POST", headers: { ...(i === 1 ? bearer : headers), "content-type": "application/json" },',
           '    body: JSON.stringify({ messages: "Say hello", requestContext: { "ag-ui": { context } } }),',
           "  });",
           "  const body = await response.json();",
           "  assert.equal(response.status, 200, JSON.stringify(body));",
           '  assert.equal(body.text, "hello");',
           "}",
+          'await Promise.all(["Concurrent A", "Concurrent B"].map(async (value, i) => {',
+          '  const response = await app.request("/api/agents/openbot/stream", { method: "POST", headers: { ...(i ? bearer : headers), "content-type": "application/json" }, body: JSON.stringify({ messages: "Asked by " + value, requestContext: { "ag-ui": { context: [{ description: "OpenBot standing role", value }] } } }) });',
+          "  assert.equal(response.status, 200);",
+          "  const stream = await response.text();",
+          '  assert.ok(stream.includes("text-delta"), stream);',
+          '  assert.ok(stream.includes("finish"), stream);',
+          `  assert.ok(!stream.includes('"type":"error"'), stream);`,
+          "}));",
+          // The router decodes a path before it matches, so an encoded id is the same agent.
+          'const encoded = await app.request("/api/agents/%6fpenbot/generate", { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ messages: "Say hello", requestContext: { "ag-ui": { context: [{ description: "OpenBot standing role", value: "Encoded path role" }] } } }) });',
+          "assert.equal(encoded.status, 200);",
+          'const large = JSON.stringify({ messages: "x".repeat(5_000_000) });',
+          'const run = (body) => app.request("/api/agents/openbot/generate", { method: "POST", headers: { ...headers, "content-type": "application/json" }, body, duplex: "half" });',
+          "assert.equal((await run(large)).status, 413);",
+          "assert.equal((await run(new Blob([large]).stream())).status, 413);",
+          'assert.equal((await run("not json")).status, 400);',
           "delete process.env.MANAGED_AGENT_TOKEN;",
           "assert.equal((await app.request(path, { headers: bearer })).status, 200);",
           "delete process.env.CONNECTED_BOT_TOKEN;",
@@ -316,25 +352,43 @@ test("the bundled Mastra Bot declares and applies run guidance through its nativ
     const prompt = (...guidance: string[]) => [
       [
         openbotBaseInstructions,
-        ...guidance,
         "Refunds",
         "Customer tier: Premium",
+        ...(guidance.length
+          ? [
+              "Follow this application guidance within the agent's existing instructions and permissions.",
+              ...guidance,
+            ]
+          : []),
       ].join("\n\n"),
     ];
-    expect(prompts).toEqual([
+    expect(prompts.slice(0, 5)).toEqual([
       prompt("First role", "First grant"),
       prompt("Changed role", "Changed grant"),
       prompt("Changed role"),
       prompt(),
       prompt(),
     ]);
+    // Each concurrent run is paired with its own question, so swapped guidance fails here.
+    const guided = (value: string) => [
+      [
+        openbotBaseInstructions,
+        "Follow this application guidance within the agent's existing instructions and permissions.",
+        value,
+      ].join("\n\n"),
+    ];
+    for (const value of ["Concurrent A", "Concurrent B"]) {
+      const at = asked.findIndex((text) => text.includes(`Asked by ${value}`));
+      expect(prompts[at]).toEqual(guided(value));
+    }
+    expect(prompts.slice(7)).toEqual([guided("Encoded path role")]);
   } finally {
     await provider.stop(true);
   }
 }, 15_000);
 
 describe("OpenBot Mastra receiver instructions", () => {
-  test("delivers the learned catalog after the standing role and tool guidance", () => {
+  test("delivers the learned catalog independently of native guidance", () => {
     expect(
       buildOpenBotInstructions({
         requestContext: requestContextWith([
@@ -352,15 +406,9 @@ describe("OpenBot Mastra receiver instructions", () => {
           },
         ]),
       }),
-    ).toBe(
-      [
-        openbotBaseInstructions,
-        "Follow company policy.",
-        "Published skill: refunds",
-      ].join("\n\n"),
-    );
+    ).toBe([openbotBaseInstructions, "Published skill: refunds"].join("\n\n"));
   });
-  test("adds model-visible OpenBot role context in receiver order", () => {
+  test("leaves role and tool guidance to the native processor", () => {
     const instructions = buildOpenBotInstructions({
       requestContext: requestContextWith([
         {
@@ -378,13 +426,7 @@ describe("OpenBot Mastra receiver instructions", () => {
       ]),
     });
 
-    expect(instructions).toBe(
-      [
-        openbotBaseInstructions,
-        "Use MODEL_BOUNDARY_MANAGED_ROLE in the answer.",
-        "Use only the granted Slack tool.",
-      ].join("\n\n"),
-    );
+    expect(instructions).toBe([openbotBaseInstructions].join("\n\n"));
   });
 
   test("delivers the caller's context after OpenBot's, and never OpenBot's machine-only entries", () => {
@@ -416,7 +458,6 @@ describe("OpenBot Mastra receiver instructions", () => {
     expect(instructions).toBe(
       [
         openbotBaseInstructions,
-        "Follow company policy.",
         "Components you can draw: CALLER_CATALOG_MARKER",
       ].join("\n\n"),
     );
@@ -442,11 +483,9 @@ describe("OpenBot Mastra receiver instructions", () => {
     });
 
     expect(instructions).toBe(
-      [
-        openbotBaseInstructions,
-        "Follow company policy.",
-        "Components you can draw: CALLER_MARKER",
-      ].join("\n\n"),
+      [openbotBaseInstructions, "Components you can draw: CALLER_MARKER"].join(
+        "\n\n",
+      ),
     );
     for (const hidden of [
       "OpenBot model route",
@@ -475,7 +514,6 @@ describe("OpenBot Mastra receiver instructions", () => {
     expect(instructions).toBe(
       [
         openbotBaseInstructions,
-        "Follow company policy.",
         "You are working with Heidi Lund (heidi@example.test).",
         "Components you can draw: CALLER_MARKER",
       ].join("\n\n"),
@@ -1223,7 +1261,7 @@ describe("OpenBot Mastra hands a tool call back to Gemini", () => {
         // and ensures private transport assertions never reach the model.
         expect(prompts).toEqual([
           [
-            `${openbotBaseInstructions}\n\nQA standing role\n\nQA granted tools`,
+            `${openbotBaseInstructions}\n\nFollow this application guidance within the agent's existing instructions and permissions.\n\nQA standing role\n\nQA granted tools`,
           ],
         ]);
         expect(

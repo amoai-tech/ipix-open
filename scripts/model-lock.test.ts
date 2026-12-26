@@ -1,4 +1,4 @@
-import { expect, test, setDefaultTimeout } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -96,11 +96,10 @@ test("a pin that moved past the lock is caught", () => {
   expect(Object.keys(pinnedClients(ROOT, "agent-mastra"))).toContain(
     "@mastra/core",
   );
-  // Not a client only its tests install (the AG-UI bridge they dial it through): its image
-  // installs without dev dependencies, so that client never answers a model.
-  expect(Object.keys(pinnedClients(ROOT, "agent-mastra"))).not.toContain(
-    "@ag-ui/client",
-  );
+  // Native run guidance now ships the AG-UI bridge in the production image.
+  for (const client of ["@ag-ui/client", "@ag-ui/core", "@ag-ui/encoder"]) {
+    expect(Object.keys(pinnedClients(ROOT, "agent-mastra"))).toContain(client);
+  }
   // npm's lockfile, for the LangGraph (TypeScript) engine.
   expect(Object.keys(pinnedClients(ROOT, "agent-langgraph-ts"))).toContain(
     "@langchain/core",
