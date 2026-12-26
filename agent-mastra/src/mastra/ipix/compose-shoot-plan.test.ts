@@ -1181,22 +1181,6 @@ test("itemized budget provenance and mixed modes", async () => {
   );
   expect(model.status).toBe("needs_input");
   expect(model.budgetResult.expensesSource).toBe("model");
-  // Dropping the model's assumption does not turn its expenses into the operator's.
-  const { expensesSource: _source, ...unsourced } = operator.budgetResult;
-  for (const budgetResult of [
-    unsourced,
-    { ...operator.budgetResult, expensesSource: "model" as const },
-  ])
-    expect(
-      ShootPlanSchema.safeParse({ ...operator, budgetResult }).success,
-    ).toBe(false);
-  // Nor does the model claiming so in its request.
-  const claimed = await composeShootPlan(
-    { ...request, expensesSource: "operator" } as typeof request,
-    fixtureReaders,
-    "model",
-  );
-  expect(claimed.budgetResult.expensesSource).toBe("model");
   const mixed = await composeShootPlan(
     { ...request, rates: { crewDayRate: 100 } },
     fixtureReaders,
@@ -1258,4 +1242,31 @@ test("budget totals stop where the database column does", async () => {
   );
   expect(rates.budgetResult.status).toBe("needs_input");
   expect(rates.budgetResult.total).toBeUndefined();
+});
+
+test("only the server can say the operator supplied the expenses", async () => {
+  const request = {
+    ...completeRequest,
+    currency: "USD" as const,
+    rates: undefined,
+    expenses: [{ label: "Photographer", amountMinor: 480_000 }],
+    budgetCeiling: 5000,
+  };
+  const plan = await composeShootPlan(request, fixtureReaders, "operator");
+  expect(plan.status).toBe("complete");
+  // Leaving the source out, or the model's own, is not the operator's word.
+  for (const expensesSource of [undefined, "model" as const])
+    expect(
+      ShootPlanSchema.safeParse({
+        ...plan,
+        budgetResult: { ...plan.budgetResult, expensesSource },
+      }).success,
+    ).toBe(false);
+  // Nor is the model claiming so in its request.
+  const claimed = await composeShootPlan(
+    { ...request, expensesSource: "operator" } as typeof request,
+    fixtureReaders,
+    "model",
+  );
+  expect(claimed.budgetResult.expensesSource).toBe("model");
 });
