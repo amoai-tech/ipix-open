@@ -16,6 +16,9 @@ declare global {
 }
 
 const SESSION_KEY = "ipix-consent-session";
+// The verifier and the consent request it was started for.
+const PENDING_KEY = "ipix-consent-pkce";
+const BAD_DESTINATION = "Invalid consent destination.";
 function pageConfig(): PageConfig {
   const value = window.__IPIX_CONSENT__;
   if (!value) throw new Error("Missing iPix consent configuration");
@@ -51,6 +54,77 @@ function labelledInput(
   return { wrapper, input };
 }
 
+/** The consent request to go back to, or null when the address is not one. */
+function consentTarget(): string | null {
+  const nextParam = new URLSearchParams(window.location.search).get("next");
+  const next = safeNextPath(
+    nextParam ?? "/oauth/consent",
+    "/oauth/login",
+    window.location.origin,
+  );
+  const target = new URL(next, window.location.origin);
+  return target.origin === window.location.origin &&
+    target.pathname === "/oauth/consent"
+    ? `${target.pathname}${target.search}${target.hash}`
+    : null;
+}
+
+/** Spends the verifier only on a return for the request it was started for. */
+function takeVerifier(target: string): string | null {
+  const stored = window.sessionStorage.getItem(PENDING_KEY);
+  const pending = stored ? JSON.parse(stored) : null;
+  if (pending?.target !== target) return null;
+  window.sessionStorage.removeItem(PENDING_KEY);
+  return pending.verifier;
+}
+
+function finishSignIn(accessToken: string, target: string) {
+  window.sessionStorage.setItem(SESSION_KEY, accessToken);
+  window.location.assign(target);
+}
+
+/** Google returns here with `?code=`, or with `error` in the query or fragment. */
+async function finishGoogle(
+  error: HTMLElement,
+  showBusy: VoidFunction,
+  showIdle: VoidFunction,
+) {
+  const query = new URLSearchParams(window.location.search);
+  const code = query.get("code");
+  const failed =
+    query.has("error") ||
+    new URLSearchParams(window.location.hash.slice(1)).has("error");
+  if (!code && !failed) return;
+  // Keep the code and the error out of history; a reload must not replay them.
+  const next = query.get("next");
+  window.history.replaceState(
+    null,
+    "",
+    next
+      ? `?${new URLSearchParams({ next }).toString()}`
+      : window.location.pathname,
+  );
+  const target = consentTarget();
+  if (!target) {
+    error.textContent = BAD_DESTINATION;
+    return;
+  }
+  showBusy();
+  try {
+    // Supabase ties a request to the first account that opens it, so only the
+    // request this sign-in started for may be opened.
+    const verifier = takeVerifier(target);
+    if (!code || !verifier) throw new Error("No Google sign-in to finish");
+    finishSignIn(
+      (await client.exchangeCode(code, verifier)).accessToken,
+      target,
+    );
+  } catch {
+    error.textContent = "Google sign-in failed. Try again.";
+    showIdle();
+  }
+}
+
 function renderLogin() {
   const root = rootElement();
   root.replaceChildren();
@@ -70,39 +144,36 @@ function renderLogin() {
   const form = element("form");
   form.append(email.wrapper, password.wrapper, error, submit);
 
+  const google = element("button", "Continue with Google");
+  google.type = "button";
+  // One way of signing in at a time.
+  const setBusy = (active: HTMLButtonElement | null) => {
+    submit.disabled = active !== null;
+    google.disabled = active !== null;
+    submit.textContent = "Sign in";
+    google.textContent = "Continue with Google";
+    if (active) active.textContent = "Signing in…";
+  };
+
   async function submitLogin(event: SubmitEvent) {
     event.preventDefault();
-    const nextParam = new URLSearchParams(window.location.search).get("next");
-    const next = safeNextPath(
-      nextParam ?? "/oauth/consent",
-      "/oauth/login",
-      window.location.origin,
-    );
-    const target = new URL(next, window.location.origin);
-    if (
-      target.origin !== window.location.origin ||
-      target.pathname !== "/oauth/consent"
-    ) {
-      error.textContent = "Invalid consent destination.";
+    const target = consentTarget();
+    if (!target) {
+      error.textContent = BAD_DESTINATION;
       return;
     }
 
     error.textContent = "";
-    submit.disabled = true;
-    submit.textContent = "Signing in…";
+    setBusy(submit);
     try {
       const result = await client.signInWithPassword(
         email.input.value,
         password.input.value,
       );
-      window.sessionStorage.setItem(SESSION_KEY, result.accessToken);
-      window.location.assign(
-        `${target.pathname}${target.search}${target.hash}`,
-      );
+      finishSignIn(result.accessToken, target);
     } catch {
       error.textContent = "Sign-in failed. Check your email and password.";
-      submit.disabled = false;
-      submit.textContent = "Sign in";
+      setBusy(null);
     }
   }
 
@@ -110,7 +181,47 @@ function renderLogin() {
     void submitLogin(event);
   });
 
-  root.append(form);
+  async function startGoogle() {
+    const target = consentTarget();
+    if (!target) {
+      error.textContent = BAD_DESTINATION;
+      return;
+    }
+    error.textContent = "";
+    setBusy(google);
+    try {
+      const back = new URL("/oauth/login", window.location.origin);
+      back.searchParams.set("next", target);
+      const { url, verifier } = await client.startGoogleSignIn(back.href);
+      window.sessionStorage.setItem(
+        PENDING_KEY,
+        JSON.stringify({ verifier, target }),
+      );
+      window.location.assign(url);
+    } catch {
+      error.textContent = "Google sign-in failed. Try again.";
+      setBusy(null);
+    }
+  }
+
+  google.addEventListener("click", () => {
+    void startGoogle();
+  });
+  // The Back button can restore this page as it was left, still busy.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) setBusy(null);
+  });
+
+  root.append(form, google);
+  void finishGoogle(
+    error,
+    () => {
+      setBusy(google);
+    },
+    () => {
+      setBusy(null);
+    },
+  );
 }
 
 function renderConsentPage() {
