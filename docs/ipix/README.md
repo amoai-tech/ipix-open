@@ -36,6 +36,7 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 | [12-chief-of-staff-agent-plan](12-chief-of-staff-agent-plan.md) | Role and delegation plan |
 | [13-planner-core](13-planner-core.md) | Compute implementation evidence |
 | [18-mastra-master-plan](18-mastra-master-plan.md) | Supporting reference; use completion plan for execution |
+| [16-nvidia-nemotron-plan](16-nvidia-nemotron-plan.md) | NVIDIA Nemotron model plan for the Planner; proposed ([PR #63](https://github.com/amoai-tech/ipix-open/pull/63)) |
 
 ### 40 — Database
 
