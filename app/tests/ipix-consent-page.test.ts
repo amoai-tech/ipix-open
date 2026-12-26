@@ -200,6 +200,14 @@ describe("consent sign-in page with Google", () => {
     expect(submitButton()?.textContent).toBe("Sign in");
   });
 
+  test("neither way can start while a Google return is being finished", async () => {
+    const back = await startGoogle();
+    reply = () => new Promise(() => {});
+    await open(`${back}&code=c`);
+    expect(submitButton()?.disabled).toBe(true);
+    expect(button("Signing in…").disabled).toBe(true);
+  });
+
   test("coming back with the Back button offers Google again", async () => {
     await startGoogle();
     window.dispatchEvent(
