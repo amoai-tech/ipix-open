@@ -58,6 +58,12 @@ begin
     or public.save_approved_shoot(missing)->>'code' is distinct from 'FORBIDDEN' then
     raise exception 'App reached approval or save';
   end if;
+  if public.approve_brand_intelligence_draft(
+      (select id from public.brands where org_id=o limit 1),repeat('0',64))->>'code' is distinct from 'FORBIDDEN'
+    or public.reject_brand_intelligence_draft(
+      (select id from public.brands where org_id=o limit 1),repeat('0',64))->>'code' is distinct from 'FORBIDDEN' then
+    raise exception 'App reached brand approval';
+  end if;
   -- The same person without an app in between still writes.
   perform set_config('request.jwt.claims',
     (current_setting('request.jwt.claims')::jsonb - 'client_id')::text,true);
