@@ -1023,6 +1023,13 @@ async function startDockerReplay(fixtures: string) {
   const fixtureDirectory = resolve(fixtures);
   if (!existsSync(fixtureDirectory))
     throw new Error(`Replay fixtures not found: ${fixtureDirectory}`);
+  const pulled = await exec([
+    "bash",
+    join(ROOT, "scripts/pull-image.sh"),
+    AIMOCK_IMAGE,
+  ]);
+  if (pulled.code !== 0)
+    throw new Error(`Could not pull aimock: ${oneLine(pulled.stderr)}`);
   const network = `model-compat-${process.pid}-${randomBytes(4).toString("hex")}`;
   const mock = `${network}-aimock`;
   const created = await exec([
@@ -1038,16 +1045,50 @@ async function startDockerReplay(fixtures: string) {
       `Could not create replay network: ${oneLine(created.stderr)}`,
     );
   const stop = async () => {
-    await exec(["docker", "stop", "-t", "1", mock]);
-    const removed = await exec(["docker", "network", "rm", network]);
-    if (removed.code !== 0)
-      console.error(`Replay network cleanup: ${oneLine(removed.stderr)}`);
+    for (const [signal, handler] of interrupts)
+      process.removeListener(signal, handler);
+    // Everything on the network goes, then the network. A container whose start was already under way
+    // can still join it, so this goes round until the network is gone and nothing more can.
+    let error = "";
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const attached = await exec([
+        "docker",
+        "ps",
+        "-aq",
+        "--filter",
+        `network=${network}`,
+      ]);
+      const ids = attached.stdout.split("\n").filter(Boolean);
+      if (ids.length) await exec(["docker", "rm", "-f", ...ids]);
+      const removed = await exec(["docker", "network", "rm", network]);
+      if (removed.code === 0) return;
+      error = oneLine(removed.stderr);
+      await Bun.sleep(500);
+    }
+    console.error(`Replay network cleanup: ${error}`);
   };
+  // The containers are detached, so they outlive this process unless an interruption stops them.
+  const codes: [NodeJS.Signals, number][] = [
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+  ];
+  const interrupts = codes.map(
+    ([signal, code]) =>
+      [
+        signal,
+        () => {
+          interrupted = true;
+          void stop().finally(() => process.exit(code));
+        },
+      ] as const,
+  );
+  for (const [signal, handler] of interrupts) process.once(signal, handler);
   try {
     const started = await exec([
       "docker",
       "run",
       "-d",
+      "--pull=never",
       "--rm",
       "--name",
       mock,
@@ -1085,6 +1126,7 @@ async function startDockerReplay(fixtures: string) {
           "docker",
           "run",
           "--rm",
+          "--pull=never",
           "--network",
           network,
           "--entrypoint",
@@ -1113,6 +1155,8 @@ async function startDockerReplay(fixtures: string) {
 }
 
 let serial = 0;
+/** Set when a replay is interrupted, so the runs still queued start no more containers. */
+let interrupted = false;
 
 /** Starts the harness on one provider and model, sends one run, and stops it. */
 async function runOne(
@@ -1121,6 +1165,7 @@ async function runOne(
   scrub: (text: string) => string,
   replayNetwork?: string,
 ): Promise<Outcome> {
+  if (interrupted) return { status: "fail", detail: "interrupted" };
   const harness = row.harness;
   const name = `model-compat-${process.pid}-${++serial}`;
   const env = { ...providerEnv, BOT_MODEL: row.model };

@@ -63,7 +63,8 @@ const RAW_SCANNED =
   /^(\.github|scripts|desktop\/scripts|tests)\/.+\.(ya?ml|sh|ts)$/;
 const SELF = "scripts/ci-downloads.test.ts";
 
-const LOCAL = /127\.0\.0\.1|localhost|\[::1\]|0\.0\.0\.0/;
+// `aimock:4010` is the replay's own container, on this machine's Docker bridge (model-compat.ts).
+const LOCAL = /aimock:4010|127\.0\.0\.1|localhost|\[::1\]|0\.0\.0\.0/;
 const MARK = /(#|\/\/)\s*not a download: \S/;
 const VALUE = String.raw`(\d+|"?\$\{?[A-Z_]+\}?"?)`;
 const CURL_FLAGS = [

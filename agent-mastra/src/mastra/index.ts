@@ -35,7 +35,12 @@ import {
 } from "../../../shared/model-providers";
 import { reasoningTagsFetch } from "../../../shared/reasoning-tags";
 import { signingFetch } from "./gemini-signatures";
-import { createProductionPlanner, plannerId } from "./ipix/planner";
+import {
+  BodyTooLargeError,
+  createProductionPlanner,
+  plannerId,
+  readBoundedText,
+} from "./ipix/planner";
 import { withPromptCache } from "./prompt-cache";
 import {
   routeAt,
@@ -369,6 +374,21 @@ const openbot = new Agent({
   maxRetries: 0,
 });
 
+/** Mastra's own default body limit, said here because the guidance below reads a run before Mastra does. */
+const MAX_RUN_BODY_BYTES = 4_718_592;
+
+/** Whether this is a run of the OpenBot agent. Decoded, as the router decodes before it matches. */
+function runsOpenBot(request: Request): boolean {
+  if (request.method !== "POST") return false;
+  try {
+    return decodeURIComponent(new URL(request.url).pathname).startsWith(
+      `/api/agents/${openbot.id}/`,
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Accept managed and documented connected-Bot credentials without bypassing the Planner gate. */
 function carriesTheServerToken(request: Request): boolean {
   const engine = (process.env.MANAGED_AGENT_TOKEN ?? "").trim();
@@ -409,6 +429,7 @@ export const mastra = new Mastra({
   server: {
     port: port.port,
     host: "0.0.0.0",
+    bodySizeLimit: MAX_RUN_BODY_BYTES,
     middleware: [
       // Everything but `/health`, which Compose polls before any token exists.
       async (context, next) => {
@@ -417,14 +438,23 @@ export const mastra = new Mastra({
           return context.json({ error: "unauthorised" }, 401);
         }
         // Establish authority only after both credential checks have passed.
-        if (
-          context.req.method === "POST" &&
-          new URL(context.req.url).pathname.startsWith("/api/agents/openbot/")
-        ) {
-          const body = await context.req.raw
-            .clone()
-            .json()
-            .catch(() => undefined);
+        if (runsOpenBot(context.req.raw)) {
+          let text: string;
+          try {
+            text = await readBoundedText(
+              context.req.raw.clone(),
+              MAX_RUN_BODY_BYTES,
+            );
+          } catch (error) {
+            if (!(error instanceof BodyTooLargeError)) throw error;
+            return context.json({ error: "Request body too large" }, 413);
+          }
+          let body: { requestContext?: Record<string, unknown> } | null = null;
+          try {
+            body = JSON.parse(text);
+          } catch {
+            // Not JSON: Mastra's own route answers it with its error, and it carries no guidance.
+          }
           return withMastraRunGuidanceAuthority(
             true,
             next,

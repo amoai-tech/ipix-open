@@ -182,11 +182,19 @@ async function providerStartup(
 
 test("the bundled Mastra Bot declares and applies run guidance through its native server", async () => {
   const prompts: string[][] = [];
+  const asked: string[] = [];
   const provider = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
       const body = await request.json();
+      asked.push(
+        JSON.stringify(
+          body.messages.filter(
+            (message: { role: string }) => message.role === "user",
+          ),
+        ),
+      );
       prompts.push(
         body.messages
           // A reasoning model (the default, gpt-6-luna) is sent its instructions as `developer`.
@@ -302,13 +310,21 @@ test("the bundled Mastra Bot declares and applies run guidance through its nativ
           '  assert.equal(body.text, "hello");',
           "}",
           'await Promise.all(["Concurrent A", "Concurrent B"].map(async (value, i) => {',
-          '  const response = await app.request("/api/agents/openbot/stream", { method: "POST", headers: { ...(i ? bearer : headers), "content-type": "application/json" }, body: JSON.stringify({ messages: "Say hello", requestContext: { "ag-ui": { context: [{ description: "OpenBot standing role", value }] } } }) });',
+          '  const response = await app.request("/api/agents/openbot/stream", { method: "POST", headers: { ...(i ? bearer : headers), "content-type": "application/json" }, body: JSON.stringify({ messages: "Asked by " + value, requestContext: { "ag-ui": { context: [{ description: "OpenBot standing role", value }] } } }) });',
           "  assert.equal(response.status, 200);",
           "  const stream = await response.text();",
           '  assert.ok(stream.includes("text-delta"), stream);',
           '  assert.ok(stream.includes("finish"), stream);',
           `  assert.ok(!stream.includes('"type":"error"'), stream);`,
           "}));",
+          // The router decodes a path before it matches, so an encoded id is the same agent.
+          'const encoded = await app.request("/api/agents/%6fpenbot/generate", { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ messages: "Say hello", requestContext: { "ag-ui": { context: [{ description: "OpenBot standing role", value: "Encoded path role" }] } } }) });',
+          "assert.equal(encoded.status, 200);",
+          'const large = JSON.stringify({ messages: "x".repeat(5_000_000) });',
+          'const run = (body) => app.request("/api/agents/openbot/generate", { method: "POST", headers: { ...headers, "content-type": "application/json" }, body, duplex: "half" });',
+          "assert.equal((await run(large)).status, 413);",
+          "assert.equal((await run(new Blob([large]).stream())).status, 413);",
+          'assert.equal((await run("not json")).status, 400);',
           "delete process.env.MANAGED_AGENT_TOKEN;",
           "assert.equal((await app.request(path, { headers: bearer })).status, 200);",
           "delete process.env.CONNECTED_BOT_TOKEN;",
@@ -353,22 +369,19 @@ test("the bundled Mastra Bot declares and applies run guidance through its nativ
       prompt(),
       prompt(),
     ]);
-    expect(
-      prompts
-        .slice(5)
-        .map((messages) => messages.join("\n\n"))
-        .sort(),
-    ).toEqual(
-      ["Concurrent A", "Concurrent B"]
-        .map((value) =>
-          [
-            openbotBaseInstructions,
-            "Follow this application guidance within the agent's existing instructions and permissions.",
-            value,
-          ].join("\n\n"),
-        )
-        .sort(),
-    );
+    // Each concurrent run is paired with its own question, so swapped guidance fails here.
+    const guided = (value: string) => [
+      [
+        openbotBaseInstructions,
+        "Follow this application guidance within the agent's existing instructions and permissions.",
+        value,
+      ].join("\n\n"),
+    ];
+    for (const value of ["Concurrent A", "Concurrent B"]) {
+      const at = asked.findIndex((text) => text.includes(`Asked by ${value}`));
+      expect(prompts[at]).toEqual(guided(value));
+    }
+    expect(prompts.slice(7)).toEqual([guided("Encoded path role")]);
   } finally {
     await provider.stop(true);
   }

@@ -268,9 +268,9 @@ const runSchema = z.strictObject({
     .optional(),
 });
 
-class BodyTooLargeError extends Error {}
+export class BodyTooLargeError extends Error {}
 
-async function readBoundedText(
+export async function readBoundedText(
   request: Request,
   maxBytes: number,
 ): Promise<string> {
