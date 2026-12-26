@@ -1,0 +1,20 @@
+docs/ipix/20-mastra-completion-plan.md
+  h_d6ab5cbf015cfa 108-110
+docs/ipix/adr/001-migrate-ipix-into-openbot.md
+  h_d6ab5cbf015cfa 3-7
+docs/ipix/approval-and-save.md
+  h_d6ab5cbf015cfa 3-5
+docs/ipix/engineering-rules.md
+  h_d6ab5cbf015cfa 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0c4da3972d480e58c34485e73c842ddb5f5c74a0",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
