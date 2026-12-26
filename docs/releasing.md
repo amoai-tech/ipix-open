@@ -1569,6 +1569,14 @@ the harness is hidden, and a conversation already set to one runs on the default
   provider's address and key as a deployment writes them, takes the right path for each model and
   turns the provider's recorded answer into a reply. It does not prove the provider still serves
   the model today: that is Model lifecycle, and the next `--live` refresh.
+- **Offline replay networking.** `scripts/model-compat.ts` starts an ephemeral Docker
+  bridge network and a pinned `ghcr.io/copilotkit/aimock` container containing the
+  read-only recorded fixtures. Harness containers reach it as `http://aimock:4010`;
+  the mock publishes no host ports. A second-container health probe must pass before
+  certification begins. The network and mock are cleaned up when the runner exits.
+  This avoids local firewall rules for `host.docker.internal` and consumes no inference
+  credits. Offline replay does **not** authorize refreshing model-client pins: follow
+  the separate `--live` certification process for that.
 - **The lock matches the pins.** The lock records the clients it was proven on, and
   `scripts/model-lock.test.ts` fails when a harness pins a different version (an exact
   `requirements.in` pin, `agent-mastra/bun.lock`, or the Codex client version): write it again
