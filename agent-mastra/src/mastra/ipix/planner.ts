@@ -22,6 +22,7 @@ export type PlannerGrant = {
   resource: string;
   thread: string;
   readers: ShootPlanReaders;
+  guidance?: readonly { description: string; value: string }[];
 };
 type Authorize = (
   request: Request,
@@ -316,6 +317,7 @@ function validIdentifier(value: unknown): value is string {
 function validGrant(grant: PlannerGrant | null): grant is PlannerGrant {
   if (!grant || typeof grant !== "object") return false;
   return (
+    validGuidance(grant.guidance) &&
     validIdentifier(grant.actor) &&
     validIdentifier(grant.organization) &&
     validIdentifier(grant.thread) &&
@@ -328,22 +330,24 @@ function validGrant(grant: PlannerGrant | null): grant is PlannerGrant {
 const PLANNER_INSTRUCTIONS =
   "Use composeShootPlan for a draft only. Report its missing inputs, assumptions, costs and source references. Never claim approval, complete coverage or a save.";
 
-/** Standing role and granted-tools guidance from this run's OpenBot context, nothing else. */
-function guidanceFrom(requestContext?: { get(key: string): unknown }) {
-  const agUi = requestContext?.get("ag-ui") as
-    | { context?: unknown }
-    | undefined;
-  const entries = Array.isArray(agUi?.context) ? agUi.context : [];
-  return [GUIDANCE_ROLE, GUIDANCE_TOOLS].flatMap((description) => {
-    const matches = entries.filter(
-      (e): e is { description: string; value: string } =>
-        typeof e?.description === "string" &&
-        typeof e?.value === "string" &&
-        e.description === description,
-    );
-    const value = matches.length === 1 ? matches[0].value.trim() : "";
-    return value && value.length <= 16_000 ? [value] : [];
-  });
+/** Only the trusted authorizer may supply guidance. */
+function validGuidance(entries: PlannerGrant["guidance"]): boolean {
+  if (entries === undefined) return true;
+  if (!Array.isArray(entries) || entries.length < 1 || entries.length > 2)
+    return false;
+  return (
+    entries.every(
+      (entry) =>
+        entry &&
+        [GUIDANCE_ROLE, GUIDANCE_TOOLS].includes(entry.description) &&
+        typeof entry.value === "string" &&
+        entry.value.trim().length > 0 &&
+        entry.value.length <= 16_000,
+    ) &&
+    entries.filter((entry) => entry.description === GUIDANCE_ROLE).length ===
+      1 &&
+    entries.filter((entry) => entry.description === GUIDANCE_TOOLS).length <= 1
+  );
 }
 
 type ModelFactory = ConstructorParameters<typeof Agent>[0]["model"];
@@ -381,8 +385,13 @@ export function createProductionPlanner(
   const agent = new Agent({
     id: plannerId,
     name: "Production Assistant",
-    instructions: ({ requestContext }) =>
-      [PLANNER_INSTRUCTIONS, ...guidanceFrom(requestContext)].join("\n\n"),
+    instructions: () =>
+      [
+        PLANNER_INSTRUCTIONS,
+        ...(scope.getStore()?.guidance ?? []).map((entry) =>
+          entry.value.trim(),
+        ),
+      ].join("\n\n"),
     model,
     maxRetries: 0,
     defaultOptions: { maxSteps: 3 },
@@ -446,7 +455,8 @@ export function createProductionPlanner(
     } catch {
       return c.json({ error: "Forbidden" }, 403);
     }
-    if (!validGrant(grant)) return c.json({ error: "Forbidden" }, 403);
+    if (req.signal.aborted || !validGrant(grant))
+      return c.json({ error: "Forbidden" }, 403);
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
@@ -461,7 +471,14 @@ export function createProductionPlanner(
     ) {
       return c.json({ error: "Forbidden" }, 403);
     }
-    return scope.run({ ...grant, signal: req.signal }, next);
+    return scope.run(
+      {
+        ...grant,
+        guidance: grant.guidance?.map((entry) => ({ ...entry })),
+        signal: req.signal,
+      },
+      next,
+    );
   };
   return { agent, gate };
 }
