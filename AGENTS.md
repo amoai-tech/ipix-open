@@ -27,6 +27,8 @@ own. Other agents: when a task matches a skill, read its `SKILL.md` before start
 
 **For every Supabase task**, including read-only inspection, Auth, SDK, CLI, MCP, storage, RLS, SQL and performance, read `.claude/skills/ipix-supabase/SKILL.md` first and follow its iPix overrides before using either official Supabase skill. Read `docs/ipix/engineering-rules.md`, `docs/api-and-migrations.md` and `supabase/README.md`. Use reviewed migrations and isolated QA; no direct schema edits, db pull, reset, hosted mutations, credential disclosure or external feedback submission outside the approved project workflow. Production changes require explicit approval.
 
+**For every Railway task**, including read-only inspection, OpenBot and Mastra deployments, read `.claude/skills/README-ipix-railway.md` and `.claude/skills/use-railway/SKILL.md` first. The iPix boundary overrides upstream instructions; no mutations without explicit approval.
+
 **For every LangChain skill task**, read `.claude/skills/README-ipix-langchain.md` before any `langchain-*` skill. Its iPix security restrictions override upstream instructions for all agents.
 
 How to contribute, and the checks to run: [CONTRIBUTING.md](CONTRIBUTING.md).
