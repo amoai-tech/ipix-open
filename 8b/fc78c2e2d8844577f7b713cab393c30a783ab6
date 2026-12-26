@@ -1,0 +1,32 @@
+scripts/ipix-supabase-local-smoke.sh
+  s_e5939c5a747104::t_2d8ff700cb3635 117
+  s_e5939c5a747104::t_678e65638bae03 293-295
+  s_e5939c5a747104::t_ef7ec6d063d567 175
+  s_e5939c5a747104::t_aff7615f2a85b1 108-116,118-136,138
+supabase/functions/mcp/index.ts
+  s_e5939c5a747104::t_2185b4c66ac301 6
+  s_e5939c5a747104::t_b02861c10a3f66 11
+  s_e5939c5a747104::t_542f47d9629fcd 7
+supabase/tests/mcp_http.py
+  s_e5939c5a747104::t_360d44b1300c9e 1-221
+supabase/functions/mcp/tool.ts
+  s_e5939c5a747104::t_5db4e8f9d68d95 1
+supabase/functions/mcp/deno.lock
+  s_e5939c5a747104::t_bc2d14b7801155 5-7,20-21,26-27,30,34-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8bfc78c2e2d8844577f7b713cab393c30a783ab6",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
