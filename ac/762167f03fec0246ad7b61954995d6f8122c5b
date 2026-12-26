@@ -1,0 +1,35 @@
+.github/workflows/ci.yml
+  s_d0f497018e9467::t_77cc7e3c8194aa 538-541
+agent-mastra/src/mastra/index.test.ts
+  s_d0f497018e9467::t_5b8529f36cf5c6 45
+agent-mastra/src/mastra/ipix/compose-shoot-plan.test.ts
+  s_d0f497018e9467::t_27db303b244263 789,810
+agent-mastra/src/mastra/ipix/planner.test.ts
+  s_d0f497018e9467::t_0f47e091f4271c 40-41
+agent-mastra/src/mastra/ipix/planning-types.ts
+  s_d0f497018e9467::t_91c96b4aa993b9 36-37
+agent-mastra/src/mastra/reasoning-carry.ts
+  s_d0f497018e9467::t_af7cbd6cb304b9 302
+agent-mastra/src/mastra/request-options.test.ts
+  s_d0f497018e9467::t_8239f762b67041 87,138
+agent-mastra/test/reasoning-turns.ts
+  s_d0f497018e9467::t_3265dd1b2810ba 31
+agent-mastra/tsconfig.json
+  s_d0f497018e9467::t_83cd5a6e816c8d 1-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac762167f03fec0246ad7b61954995d6f8122c5b",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
