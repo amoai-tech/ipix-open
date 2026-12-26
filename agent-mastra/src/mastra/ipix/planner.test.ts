@@ -303,7 +303,7 @@ test("oversized request never reaches authorizer", async () => {
 
 test("request cancelled during authorization cannot enter agent", async () => {
   const controller = new AbortController();
-  const { gate } = createProductionPlanner("openai/gpt-4o-mini", async () => {
+  const { gate } = createProductionPlanner("openai/gpt-4o-mini", () => {
     controller.abort();
     return grant;
   });
@@ -323,8 +323,9 @@ test("request cancelled during authorization cannot enter agent", async () => {
         return new Response(null, { status: s });
       },
     },
-    async () => {
+    () => {
       passed = true;
+      return Promise.resolve();
     },
   );
   expect(passed).toBe(false);
@@ -333,14 +334,14 @@ test("request cancelled during authorization cannot enter agent", async () => {
 
 test("concurrent customer streams keep authorized guidance isolated", async () => {
   const payloads: string[] = [];
-  const bothArrived = Promise.withResolvers<void>();
+  const bothArrived = Promise.withResolvers<undefined>();
   const gateway = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
       payloads.push(JSON.stringify(await req.json()));
       // Neither answers until both have asked, so the two runs are open at the same time.
-      if (payloads.length === 2) bothArrived.resolve();
+      if (payloads.length === 2) bothArrived.resolve(undefined);
       await bothArrived.promise;
       return new Response(
         "data: " +
@@ -367,7 +368,7 @@ test("concurrent customer streams keep authorized guidance isolated", async () =
       createOpenAI({ baseURL: gateway.url.href, apiKey: "fixture" }).chat(
         "fixture",
       ),
-      async (req) => {
+      (req) => {
         const customer = req.headers.get("x-fixture-customer");
         if (customer !== "A" && customer !== "B") return null;
         return {
@@ -440,7 +441,10 @@ test("native agent discovery works without a customer grant", async () => {
     const response = await app.request(path);
     expect(response.status).toBe(200);
     const body = await response.json();
-    const agent = path === PLANNER_PATH ? body : body[plannerId];
+    const agent =
+      path === PLANNER_PATH
+        ? body
+        : new Map<string, typeof body>(Object.entries(body)).get(plannerId);
     expect(agent.name).toBe("Production Assistant");
     expect(agent.instructions).toContain("draft only");
   }
@@ -468,8 +472,8 @@ test("stopping a run mid-draft cancels the read under way and starts no other", 
       );
     },
   });
-  const reading = Promise.withResolvers<void>();
-  const stopped = Promise.withResolvers<void>();
+  const reading = Promise.withResolvers<undefined>();
+  const stopped = Promise.withResolvers<undefined>();
   let references = 0;
   try {
     const planner = createProductionPlanner(
@@ -480,10 +484,16 @@ test("stopping a run mid-draft cancels the read under way and starts no other", 
         ...grant,
         readers: {
           loadChannelSpecs: async (_channels, signal) => {
-            signal?.addEventListener("abort", () => stopped.resolve(), {
-              once: true,
-            });
-            reading.resolve();
+            signal?.addEventListener(
+              "abort",
+              () => {
+                stopped.resolve(undefined);
+              },
+              {
+                once: true,
+              },
+            );
+            reading.resolve(undefined);
             await stopped.promise;
             return new Map();
           },
