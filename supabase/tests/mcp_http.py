@@ -183,8 +183,9 @@ def remove_member(uid):
     """In the disposable database container this run started."""
     docker = shutil.which("docker")
     assert docker, "docker is required"
-    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args, python_exec_rule-subprocess-call-array
     subprocess.run(  # nosec B603
+        # Fixed command, no shell: the container name comes from the smoke script, not a person.
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args, python_exec_rule-subprocess-call-array
         [docker, "exec", "-i", sys.argv[3], "psql", "-qU", "postgres", "-d", "postgres",
          "-v", "ON_ERROR_STOP=1", "-v", f"uid={uid}"],
         input=b"delete from public.org_members where user_id = :'uid';", check=True)
