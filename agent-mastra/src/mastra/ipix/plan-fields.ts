@@ -123,7 +123,7 @@ export const PLAN_FIELDS = {
     extra: true,
   },
   shootDays: {
-    label: "Shoot days, to estimate costs",
+    label: "Shoot days, to estimate costs (counted from the dates if empty)",
     kind: "count",
     extra: true,
   },

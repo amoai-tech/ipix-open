@@ -1,5 +1,8 @@
 # Approve and save a photoshoot (IPI-1495)
 
+> **Conditional owner decision (26 Dec 2026):** [ADR 001](adr/001-migrate-ipix-into-openbot.md) and [Plan 20](20-mastra-completion-plan.md) govern the proposed Option A connector draft/proposal route. The native Mastra prototype below is historical baseline guidance, not the target after gates pass. Use native approval for review submission where supported; final decide/save must use a verified first-party human session (existing consent service if necessary). Preserve all exact-revision, membership and idempotency gates. No activation or deployment authorized.
+
+
 **Purpose:** A producer reviews the exact AI-generated shoot revision, explicitly approves it, and saves one canonical shoot. AI can propose and explain; it cannot approve or execute the save.
 
 **Example:** A producer reviews a six-look, 24-image Maaji shoot with a USD 5,000 ceiling. The producer may edit or reject it. Only the exact approved revision may be saved, once.
