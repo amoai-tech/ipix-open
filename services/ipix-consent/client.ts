@@ -57,10 +57,16 @@ function errorMessage(body: unknown, response: Response): string {
   return `HTTP ${response.status}`;
 }
 
+const base64url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
+
 export function createAuthClient(
   config: AuthConfig,
   fetchImpl: (input: string, init?: RequestInit) => Promise<Response> = fetch,
-): OAuthClient {
+) {
   const authBase = `${config.url.replace(/\/+$/, "")}/auth/v1`;
   const baseHeaders = {
     apikey: config.key,
@@ -133,20 +139,39 @@ export function createAuthClient(
     };
   }
 
-  return {
-    async signInWithPassword(email, password) {
-      const result = await request("/token?grant_type=password", {
-        method: "POST",
-        body: { email, password },
-      });
-      if (!result.ok) throw new Error(result.message);
-      if (
-        !isRecord(result.body) ||
-        typeof result.body.access_token !== "string"
-      )
-        throw new Error("Missing access token");
-      return { accessToken: result.body.access_token };
-    },
+  async function accessToken(path: string, body: unknown) {
+    const result = await request(path, { method: "POST", body });
+    if (!result.ok) throw new Error(result.message);
+    if (!isRecord(result.body) || typeof result.body.access_token !== "string")
+      throw new Error("Missing access token");
+    return { accessToken: result.body.access_token };
+  }
+
+  // PKCE: the code Google sends back is useless without this tab's verifier.
+  async function startGoogleSignIn(redirectTo: string) {
+    const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(verifier),
+    );
+    const query = new URLSearchParams({
+      provider: "google",
+      redirect_to: redirectTo,
+      code_challenge: base64url(new Uint8Array(digest)),
+      code_challenge_method: "s256",
+    });
+    return { url: `${authBase}/authorize?${query.toString()}`, verifier };
+  }
+
+  const exchangeCode = (code: string, verifier: string) =>
+    accessToken("/token?grant_type=pkce", {
+      auth_code: code,
+      code_verifier: verifier,
+    });
+
+  const oauthClient: OAuthClient = {
+    signInWithPassword: (email, password) =>
+      accessToken("/token?grant_type=password", { email, password }),
     async getUser(token) {
       const result = await request("/user", { token });
       if (
@@ -203,4 +228,6 @@ export function createAuthClient(
         postConsent(authorizationId, token, "deny"),
     },
   };
+
+  return { ...oauthClient, startGoogleSignIn, exchangeCode };
 }

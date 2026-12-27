@@ -18,6 +18,9 @@ bf499e9ca97ebd557d35e2b3b37ee15f842697ef3c16842bf989dbe0529aa6d8  20261224170000
 93103013a9d5d94918f5bd56662a50179f5f3c188007c2d98c8ab35564257a13  20261224180000_bind_shoot_replay_to_saver.sql
 a26ec52a1cdc1ee88018cf77656fd7e2e88ba04869efdd2b87d0996469b303f4  20261224224545_block_app_token_writes.sql
 cfc20dc509eb5b9778245eb14e525bbf15b8abdee1ae2bca72794574c60dac1b  20261225012314_mcp_audience_hook.sql
+b4710848da7cd680ca1f8bbee28cb8ff19f4d8bc6e7abae64f73c78b141f41a0  20261225014300_validate_itemized_shoot_budget.sql
+2b9329fb3cdd3a8169f249f21231b76a236bd3fb7fa0757376121fac53765ab6  20261226231242_core_brand_intelligence.sql
+368723248d1fc73d03cf3a0be3aeac9fc405245475eb808a0ec970771ac2dc4f  20261227002838_brand_stage_null_input.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -105,8 +108,37 @@ assert c["db"]["migrations"]["enabled"] and not c["db"]["seed"]["enabled"]
 assert not c.get("remotes")
 assert c["auth"]["site_url"] == "http://127.0.0.1:3010"
 assert c["auth"]["additional_redirect_urls"] == ["http://127.0.0.1:3010", "http://localhost:3010"]
-Path(dst).write_text(s.replace('project_id = "ipixcore"', f'project_id = "{project}"', 1))
+s = s.replace('project_id = "ipixcore"', f'project_id = "{project}"', 1)
+# The brand MCP test needs what the hosted project has: asymmetric tokens, the OAuth
+# server, the audience hook and Edge Runtime. Scratch config only.
+import base64, json, subprocess
+pem = Path(dst).with_name("signing_key.pem")
+subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(pem)], check=True)
+der = subprocess.check_output(["openssl", "ec", "-in", str(pem), "-outform", "DER"], stderr=subprocess.DEVNULL)
+b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+Path(dst).with_name("signing_keys.json").write_text(json.dumps([{
+    "kty": "EC", "crv": "P-256", "alg": "ES256", "use": "sig", "kid": "local-smoke", "key_ops": ["sign", "verify"],
+    "d": b64(der[7:39]), "x": b64(der[-64:-32]), "y": b64(der[-32:])}]))
+def swap(old, new):
+    global s
+    assert s.count(old) == 1, f"config.toml changed near {old!r}"
+    s = s.replace(old, new)
+swap('# signing_keys_path = "./signing_keys.json"', 'signing_keys_path = "./signing_keys.json"')
+swap('[auth.oauth_server]\n# Enable OAuth server functionality\nenabled = false', '[auth.oauth_server]\nenabled = true')
+swap('allow_dynamic_registration = false', 'allow_dynamic_registration = true')
+swap('[edge_runtime]\nenabled = false', '[edge_runtime]\nenabled = true')
+url = "http://127.0.0.1:56321"
+s += f'''
+[auth.hook.custom_access_token]
+enabled = true
+uri = "pg-functions://postgres/ipix_private/mcp_audience_hook"
+[edge_runtime.secrets]
+MCP_RESOURCE_URL = "{url}/functions/v1/mcp"
+MCP_AUTH_ISSUER = "{url}/auth/v1"
+'''
+Path(dst).write_text(s)
 PY
+cp -R "$root/supabase/functions" "$scratch/supabase/"
 # On workstations with exhausted Docker default pools, an explicit private
 # subnet may be selected without pruning or modifying any unrelated network.
 network_args=()
@@ -143,9 +175,9 @@ cli --network-id "$network" db schema declarative sync --no-apply --strict-cover
 [[ "$(find "$scratch/supabase/migrations" -type f -name '*.sql' -printf '%P\n' | sort)" == "$expected_files" ]] || { echo "Declarative schema drift detected." >&2; exit 1; }
 grep -Fq 'No schema changes found' "$scratch/declarative.log"
 echo "PASS: strict pg-delta declarative migration parity."
-cli start --network-id "$network" -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >"$scratch/start.log" 2>&1
+cli start --network-id "$network" -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,logflare,vector,supavisor >"$scratch/start.log" 2>&1
 # Actual container bindings matter; a network setting alone is not proof.
-for svc in db kong auth rest; do
+for svc in db kong auth rest edge_runtime; do
   name="supabase_${svc}_$project"
   [[ "$(docker_local inspect "$name" --format '{{index .Config.Labels "com.supabase.cli.workdir"}}')" == "$scratch" ]]
   [[ "$(docker_local inspect "$name" --format '{{index .Config.Labels "com.supabase.cli.project"}}')" == "$project" ]]
@@ -164,7 +196,7 @@ local_psql() {
 }
 # Enforce the approved exact inventory, including schema names; never ignore extras.
 expected_tables="$(printf '%s\n' \
-  ipix_private.mcp_oauth_clients public.brands public.org_members public.organizations public.profiles \
+  ipix_private.mcp_oauth_clients public.brands public.org_members public.organizations public.profiles public.brand_intake_drafts public.brand_profile_approvals public.brand_scores \
   shoot.shoot_deliverables shoot.shoot_plan_approvals shoot.shoots \
   shoot.shot_deliverable_links shoot.shot_list shoot.shot_type_references shoot.shot_type_reference_media | LC_ALL=C sort)"
 tables="$(local_psql "select n.nspname || '.' || c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','ipix_private','planner','talent');" | LC_ALL=C sort)"
@@ -250,6 +282,15 @@ docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v O
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/app_token.sql"
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/mcp_oauth.sql"
 docker_local exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/identity.sql"
+python3 -I "$root/supabase/tests/brand_intelligence_fixture.py" | docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
+local_psql "select jsonb_object_agg(workflow_run_id,jsonb_build_object('brand_id',brand_id,'revision',revision,'hash',draft_hash)) from public.brand_intake_drafts where workflow_run_id like 'brand-qa-%';" >"$scratch/brand-fixtures.json"
+python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" brand "$scratch/identity-session.json" "$scratch/brand-fixtures.json"
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/brand_intelligence_finalized.sql"
+echo "PASS: superseded same/cross-run and finalized stage replays rejected."
+[[ "$(local_psql 'select count(*) from public.brand_intake_drafts;')" == 4 ]]
+[[ "$(local_psql 'select count(*) from public.brand_profile_approvals;')" == 2 ]]
+[[ "$(local_psql 'select count(*) from public.brand_scores;')" == 5 ]]
+echo "PASS: four synthetic revisions, two final decisions, five approved score rows."
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/shoot.sql"
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/shoot_http_fixture.sql"
 local_psql "select jsonb_object_agg(workflow_run_id,jsonb_build_object('id',id,'revision',revision,'plan_hash',plan_hash)) from shoot.shoot_plan_approvals where workflow_run_id like 'http-%';" >"$scratch/shoot-fixtures.json"
@@ -261,4 +302,6 @@ cli db lint --schema public,ipix_private,shoot --level warning --fail-on warning
 cli db advisors --type security --level warn --fail-on error
 cli gen types --schema public 2>"$scratch/types.log" | python3 -I "$root/supabase/tests/normalize_types.py" >"$scratch/database.types.ts"
 cmp "$scratch/database.types.ts" "$root/supabase/database.types.ts"
-echo "PASS: four local services, loopback only, the exact business tables, exact migration ledger, strict declarative parity, lint and generated types."
+local_psql "insert into ipix_private.mcp_oauth_clients values ('http://127.0.0.1:3010/mcp-callback','http://127.0.0.1:56321/functions/v1/mcp');" >/dev/null
+python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem"
+echo "PASS: five local services, loopback only, the exact business tables, exact migration ledger, strict declarative parity, lint and generated types."

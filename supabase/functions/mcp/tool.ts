@@ -1,4 +1,4 @@
-import type { McpServer } from "npm:@modelcontextprotocol/server@2.0.0";
+import type { McpServer } from "npm:@modelcontextprotocol/server@2.6.0";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.108.2";
 
 const failed = (text: string) => ({

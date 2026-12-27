@@ -3,12 +3,12 @@ import "jsr:@supabase/functions-js@2.108.2/edge-runtime.d.ts";
 import {
   createMcpHandler,
   McpServer,
-} from "npm:@modelcontextprotocol/server@2.0.0";
-import { pipeline } from "npm:@supabase/middleware@1";
+} from "npm:@modelcontextprotocol/server@2.6.0";
+import { pipeline } from "npm:@supabase/middleware@1.0.0";
 import {
   withOAuthProtectedResource,
   withSupabase,
-} from "npm:@supabase/server@1";
+} from "npm:@supabase/server@1.10.0";
 
 import { boundedFetch, unavailable, withDeadline } from "./deadline.ts";
 import { acceptsMcpToken, sessionFailureStatus } from "./policy.ts";
