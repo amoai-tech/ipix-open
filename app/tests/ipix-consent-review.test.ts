@@ -324,6 +324,11 @@ test("a change that comes second is withdrawn", async () => {
   expect(form.root.querySelector('[role="status"]')?.textContent).toContain(
     "was not sent for review",
   );
+  // Nothing is left to replace, so sending again proposes it as a plan of its own.
+  await form.send();
+  expect(form.sent[1]?.idempotencyKey).not.toBe(form.sent[0]?.idempotencyKey);
+  expect(form.decisions).toHaveLength(2);
+  expect(form.root.querySelector("form")).toBeNull();
 });
 
 test("a lost answer while replacing is finished by sending again", async () => {

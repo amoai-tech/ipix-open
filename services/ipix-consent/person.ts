@@ -21,7 +21,7 @@ export const MESSAGES: Record<string, string> = {
   IDEMPOTENCY_CONFLICT: "This plan has already been decided.",
   RATE_LIMITED: "You have sent many plans this hour. Try again later.",
   DECIDED_MEANWHILE:
-    "Someone decided the earlier version while you were changing it, so your version was not sent for review.",
+    "Someone decided the earlier version while you were changing it, so your version was not sent for review. Send it again to propose it as a separate plan.",
 };
 export const LOST =
   "iPix did not answer. Try again: nothing is sent or saved twice.";

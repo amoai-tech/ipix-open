@@ -249,6 +249,9 @@ export async function renderPlanForm(
       // An expired plan can no longer be approved, so there is nothing to close.
       if (error.code === "EXPIRED") return;
       await supabase(decide, decision(sent, "cancelled"));
+      // The next send is a plan of its own, with a new key.
+      draft.replaces = draft.sent = undefined;
+      keepDraft(page, current());
       throw new Refusal("DECIDED_MEANWHILE");
     }
   }
