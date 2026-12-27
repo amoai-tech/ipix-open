@@ -618,3 +618,15 @@ test("a second Ctrl+C waits for the cleanup the first one started", async () => 
   expect(code).toBe(130);
   expect(calls.slice(-3)).toEqual(["ps -aq", "rm -f", "network rm"]);
 });
+
+test("a third Ctrl+C leaves a stuck cleanup and names what is left", async () => {
+  const interrupt =
+    'process.kill(process.pid, "SIGINT"); await Bun.sleep(100);';
+  const { calls, code, stderr } = await replayWith(
+    "exit 0",
+    interrupt.repeat(3),
+  );
+  expect(code).toBe(130);
+  expect(calls).not.toContain("network rm");
+  expect(stderr).toMatch(/Left the replay network model-compat-\S+ behind/);
+});

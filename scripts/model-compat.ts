@@ -1091,8 +1091,14 @@ export async function startDockerReplay(fixtures: string) {
   );
   let created: Promise<void> | undefined;
   // The containers are detached, so they outlive this process unless an interruption stops them.
+  let signals = 0;
   const onSignal = (signal: NodeJS.Signals) => {
     interrupted = true;
+    // The second waits for the cleanup; a third leaves one that is stuck.
+    if (++signals > 2) {
+      console.error(`Left the replay network ${network} behind`);
+      process.exit(signal === "SIGINT" ? 130 : 143);
+    }
     void stop()
       .catch((error) => console.error(String(error)))
       .finally(() => process.exit(signal === "SIGINT" ? 130 : 143));
