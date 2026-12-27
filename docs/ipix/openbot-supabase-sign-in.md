@@ -134,7 +134,7 @@ before changing the Site URL.
 ## Show my brand profile (MCP tool)
 
 `supabase/functions/mcp` is a read-only MCP server. Its one active tool is `show_brand_profile`. A person adds
-its address in **Apps → Add custom MCP** and presses **Connect**; OpenBot registers itself and every call
+its address in **Apps → Add custom MCP**, named **iPix brands**, and presses **Connect**; OpenBot registers itself and every call
 runs on that person's token. The tool returns their company's brand basics, not
 its profile. Only the drafting tool below, while switched on, returns profile contents: the Brand DNA a
 person approved ([format](brand-intelligence-contract.md)), without its evidence or scores.
@@ -162,7 +162,7 @@ before the security gates of IPI-1493 pass and the owner approves.
 After switching it on, an OpenBot admin opens the app's page, presses **Refresh tools** and grants
 `draft_shoot_plan` to the Production Assistants. Until then the assistant cannot draft: the
 Photoshoot plan skill has it say so rather than write a plan of its own. That skill names the tool as
-`ipix-brands/draft_shoot_plan`, so add the app under the name **iPix brands**. The last part of the
+`ipix-brands/draft_shoot_plan`, which is why the app is named **iPix brands**. The last part of the
 address of its page in Apps (`/connections/ipix-brands`) is the ID; with any other ID the skill's
 declaration has no effect.
 
