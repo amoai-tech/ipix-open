@@ -42,6 +42,13 @@ export function registerDraftTool(
       },
     },
     async ({ brand, ...request }) => {
+      // The Planner's cross-field rules, which the listed schema cannot carry.
+      const input = ComposeShootPlanInputSchema.safeParse(request);
+      if (!input.success) {
+        return failed(
+          input.error.issues.map((issue) => issue.message).join(". "),
+        );
+      }
       const company = await companyOf(supabase, userId);
       if (company.refusal) return company.refusal;
       const found = await supabase
@@ -61,7 +68,7 @@ export function registerDraftTool(
       try {
         // "model": an assistant fills these in, so nothing counts as confirmed by the person.
         const plan = await composeShootPlan(
-          request,
+          input.data,
           {
             // shortcut: no channel specifications yet, add their reader with IPI-1494.
             loadChannelSpecs: () => Promise.resolve(new Map()),
@@ -85,9 +92,9 @@ export function registerDraftTool(
           structuredContent: result,
         };
       } catch (error) {
-        return failed(
-          error instanceof Error ? error.message : "Unable to draft this plan.",
-        );
+        // The detail can describe internal reference rows, so it stays in the log.
+        console.error("draft_shoot_plan failed", error);
+        return failed("Unable to draft this plan. Try again later.");
       }
     },
   );

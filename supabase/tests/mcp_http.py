@@ -211,8 +211,11 @@ def check_drafting():
     assert draft(b, "Bravo")["brand"] == "Bravo"
     assert "membership" in draft(lone, "Maaji", True)
     for forged in ({"org_id": str(uuid.uuid4())}, {"brandDnaSummary": "Approved"},
-                   {"budgetCeiling": 5000}, {"channels": ["billboard"]}):
+                   {"channels": ["billboard"]}):
         draft(a, "Maaji", True, **forged)
+    assert draft(a, "Maaji", True, budgetCeiling=5000) == "Specify a currency for the ceiling"
+    assert draft(a, "Maaji", True, scheduleStartDate="2027-06-02", scheduleEndDate="2027-06-01"
+                 ) == "Schedule end date cannot precede start date"
     mixed = draft(a, "Maaji", **budget(480_000, rates={"crewDayRate": 100}))["plan"]["budgetResult"]
     assert "total" not in mixed and mixed["status"] == "needs_input", "two budget methods at once"
     code, _, _ = mcp(None, "tools/call", {"name": "draft_shoot_plan", "arguments": {}})
