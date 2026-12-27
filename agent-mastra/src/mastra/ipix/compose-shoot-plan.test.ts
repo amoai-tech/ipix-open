@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { z } from "zod";
+import { brandDnaFrom, brandDnaSummary } from "./brand-dna";
 import {
   type ComposeShootPlanInput,
   ComposeShootPlanInputSchema,
@@ -1290,4 +1291,134 @@ test("only the server can say the operator supplied the expenses", async () => {
     "model",
   );
   expect(claimed.budgetResult.expensesSource).toBe("model");
+});
+
+const channelLibrary = {
+  loadChannelSpecs,
+  loadTrustedShotReferences: () =>
+    Promise.resolve([
+      {
+        id: "00000000-0000-4000-8000-000000000001",
+        angle: "Front",
+        description: "Full outfit",
+        channelFit: ["instagram_feed", "instagram_reel", "shopify_pdp"],
+      },
+    ]),
+};
+const quantities = (plan: Awaited<ReturnType<typeof composeShootPlan>>) =>
+  plan.deliverablesResult.deliverables.map((d) => [d.channel, d.quantity]);
+
+test("the numbers a person asks for are planned exactly and priced", async () => {
+  const request = {
+    channels: ["instagram_feed", "instagram_reel"] as const,
+    crewCount: 2,
+    studioType: "rental" as const,
+    currency: "USD" as const,
+    imageCount: 30,
+    videoCount: 5,
+  };
+  const ask = (changes: object, origin?: "operator" | "model") =>
+    composeShootPlan(
+      { ...request, channels: [...request.channels], ...changes },
+      channelLibrary,
+      origin,
+    );
+  const plan = await ask({});
+  expect(quantities(plan)).toEqual([
+    ["instagram_feed", 30],
+    ["instagram_reel", 5],
+  ]);
+  expect(plan.deliverablesResult.totalAssets).toBe(35);
+  expect(plan.deliverablesResult.deliverables[0]).toMatchObject({
+    source: "operator",
+    assumed: false,
+  });
+  // Three assets to a shot: ten for the images, two for the videos.
+  expect(plan.shotListResult?.totalShots).toBe(12);
+  const fewer = await ask({ imageCount: 10 });
+  expect(quantities(fewer)[0]).toEqual(["instagram_feed", 10]);
+  expect((plan.budgetResult.post ?? 0) - (fewer.budgetResult.post ?? 0)).toBe(
+    20 * 45,
+  );
+  // An assistant's number is met too, but stays unconfirmed.
+  expect(
+    (await ask({}, "model")).deliverablesResult.deliverables[0],
+  ).toMatchObject({ quantity: 30, source: "model", assumed: true });
+  for (const count of [-1, 0, 1.5, 501]) {
+    await expect(ask({ imageCount: count })).rejects.toThrow();
+    await expect(ask({ videoCount: count })).rejects.toThrow();
+  }
+});
+
+test("a number is shared over several formats without changing the total", async () => {
+  const total = async (imageCount: number) => {
+    const plan = await composeShootPlan(
+      { channels: ["shopify", "instagram_feed"], imageCount },
+      channelLibrary,
+    );
+    return plan.deliverablesResult;
+  };
+  for (const count of [1, 2, 7, 30, 500]) {
+    expect((await total(count)).totalAssets).toBe(count);
+  }
+  expect((await total(1)).warnings.join()).toContain(
+    "Too few were requested to cover",
+  );
+});
+
+test("videos no channel takes are a gap, and defaults are always announced", async () => {
+  const plan = await composeShootPlan(
+    { channels: ["instagram_feed"], imageCount: 30, videoCount: 5 },
+    channelLibrary,
+  );
+  expect(quantities(plan)).toEqual([["instagram_feed", 30]]);
+  expect(plan.shotListResult?.totalShots).toBe(10);
+  expect(plan.missingInputs.join()).toContain("5 videos requested");
+  expect(plan.status).toBe("needs_input");
+  const unasked = await composeShootPlan(
+    { channels: ["instagram_feed"] },
+    channelLibrary,
+  );
+  expect(unasked.warnings.join()).toContain("10 × instagram_feed");
+});
+
+test("approved Brand DNA reaches the rules without its evidence", async () => {
+  const claim = (value: string) => ({
+    value,
+    evidence: [{ sourceUrl: "https://a.test", quote: "private quote" }],
+  });
+  const dna = brandDnaFrom({
+    ok: true,
+    revision: 3,
+    scores: [{ score: 90 }],
+    profile: {
+      schemaVersion: 2,
+      name: "Maaji",
+      category: claim("Swimwear"),
+      targetAudience: claim("Women who travel"),
+      tagline: claim("A new collection every season"),
+      visualIdentity: { mood: "sunlit coast", colors: ["#00AACC"] },
+    },
+  });
+  expect(dna).toEqual({
+    revision: 3,
+    category: "Swimwear",
+    targetAudience: "Women who travel",
+    tagline: "A new collection every season",
+    mood: "sunlit coast",
+    colors: "#00AACC",
+  });
+  // Pinterest alone ties lookbook with editorial; the brand's own words settle it.
+  const plan = (summary?: string) =>
+    composeShootPlan(
+      { channels: ["pinterest"], brandDnaSummary: summary },
+      channelLibrary,
+    );
+  expect((await plan()).shootTypeResult.status).toBe("needs_input");
+  expect((await plan(brandDnaSummary(dna))).shootTypeResult.shootType).toBe(
+    "lookbook",
+  );
+  expect(brandDnaFrom({ ok: true, revision: null, profile: null })).toBeNull();
+  expect(brandDnaSummary(null)).toBeUndefined();
+  expect(() => brandDnaFrom({ ok: false, code: "NOT_FOUND" })).toThrow();
 });
