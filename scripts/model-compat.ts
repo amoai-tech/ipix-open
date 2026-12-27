@@ -1081,9 +1081,14 @@ export async function startDockerReplay(fixtures: string) {
     throw new Error(`Replay fixtures not found: ${fixtureDirectory}`);
   const network = `model-compat-${process.pid}-${randomBytes(4).toString("hex")}`;
   const mock = `${network}-aimock`;
+  // A busy CI machine can take over 30 s to start the first container.
+  const start = (...args: string[]) => exec(["docker", ...args], {}, 180_000);
   const must = async (what: string, ran: ReturnType<typeof exec>) => {
     const { code, stderr } = await ran;
-    if (code !== 0) throw new Error(`Could not ${what}: ${oneLine(stderr)}`);
+    if (code !== 0)
+      throw new Error(
+        `Could not ${what}: ${oneLine(stderr) || "Docker did not answer in time"}`,
+      );
   };
   await must(
     "pull aimock",
@@ -1096,7 +1101,10 @@ export async function startDockerReplay(fixtures: string) {
     interrupted = true;
     // The second waits for the cleanup; a third leaves one that is stuck.
     if (++signals > 2) {
-      console.error(`Left the replay network ${network} behind`);
+      console.error(
+        `Left the replay network ${network} behind. To remove it:\n` +
+          `docker rm -f $(docker ps -aq --filter network=${network}); docker network rm ${network}`,
+      );
       process.exit(signal === "SIGINT" ? 130 : 143);
     }
     void stop()
@@ -1129,7 +1137,7 @@ export async function startDockerReplay(fixtures: string) {
     // port is still published to this machine, which `--internal` would stop.
     created = must(
       "create the replay network",
-      docker(
+      start(
         ...["network", "create", "--opt"],
         "com.docker.network.bridge.enable_ip_masquerade=false",
         network,
@@ -1138,7 +1146,7 @@ export async function startDockerReplay(fixtures: string) {
     await created;
     await must(
       "start the replay",
-      docker(
+      start(
         ...["run", "-d", "--name", mock, "--pull=never"],
         ...["--network", network, "--network-alias", "aimock"],
         "--mount",
