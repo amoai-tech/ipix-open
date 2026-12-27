@@ -74,7 +74,7 @@ describe("explicit iPix tenant package", () => {
     const { system_prompt, skills: held } = agents.find(
       (a: { id: string }) => a.id === "general-assistant",
     );
-    // A run is offered only the chosen skills' tools, so each of its skills must bring the planner.
+    // A tool a skill names is offered only when such a skill is chosen, so all of them name the planner.
     for (const slug of held) {
       expect(skill(slug).tools, slug).toContain("ipix-brands/draft_shoot_plan");
     }

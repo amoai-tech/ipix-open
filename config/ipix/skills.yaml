@@ -33,7 +33,8 @@ skills:
     tools:
       - "@research/search"
       - "@research/fetch"
-      # A run gets only its chosen skills' tools; without this, a shoot request matched here has no planner.
+      # A tool that a skill names is offered only when such a skill is chosen, so each skill the
+      # Production Assistant holds names the planner. show_brand_profile is in none: always offered.
       - ipix-brands/draft_shoot_plan
 
   - slug: find-a-document
