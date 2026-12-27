@@ -297,6 +297,8 @@ def check_send_and_save():
     assert answers[0][0] == 200, answers[0]
     assert all(answer == answers[0] for answer in answers), "a repeated send made a second proposal"
     sent = answers[0][1]
+    psql("update shoot.shot_type_references set description = description || ' (new)';")
+    assert send(person, body) == answers[0], "a retry must survive a change to the library"
     changed = body | {"request": body["request"] | {"location": "Elsewhere"}}
     assert send(person, changed) == (409, {"code": "IDEMPOTENCY_CONFLICT"})
 

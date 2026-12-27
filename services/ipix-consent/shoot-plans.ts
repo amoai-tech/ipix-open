@@ -43,7 +43,12 @@ export function shootPlanHandler(
   config: ConsentConfig,
   allowedOrigins: string[],
 ) {
-  async function supabase(path: string, token: string, body?: unknown) {
+  async function supabase(
+    path: string,
+    token: string,
+    signal: AbortSignal,
+    body?: unknown,
+  ) {
     const response = await fetch(`${config.url}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: {
@@ -53,10 +58,12 @@ export function shootPlanHandler(
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       redirect: "error",
-      signal: AbortSignal.timeout(8_000),
+      signal,
     });
     if (response.ok) return response.json();
-    if ([400, 401, 403].includes(response.status)) {
+    // Auth answers 400 or 403 for a token it does not accept; from the database those are our fault.
+    const signedOut = path.startsWith("/auth/") ? [400, 401, 403] : [401];
+    if (signedOut.includes(response.status)) {
       throw new Refused(401, { code: "UNAUTHENTICATED" });
     }
     throw new Error(`Supabase answered ${response.status} on ${path}`);
@@ -67,7 +74,9 @@ export function shootPlanHandler(
       request.headers.get("authorization") ?? "",
     )?.[1];
     if (!token) throw new Refused(401, { code: "UNAUTHENTICATED" });
-    await supabase("/auth/v1/user", token);
+    // One deadline for the whole request, inside the server's own 10-second idle limit.
+    const signal = AbortSignal.timeout(8_000);
+    await supabase("/auth/v1/user", token, signal);
 
     const body = BodySchema.safeParse(await request.json().catch(() => null));
     if (!body.success) {
@@ -78,18 +87,28 @@ export function shootPlanHandler(
         ),
       });
     }
-    const plan = await composeShootPlan(body.data.request, {
-      // shortcut: no channel specifications yet, add their reader with IPI-1494.
-      loadChannelSpecs: () => Promise.resolve(new Map()),
-      loadTrustedShotReferences: async () => {
-        const references = trustedReferencesFrom(
-          await supabase("/rest/v1/rpc/list_shoot_references", token, {}),
-        );
-        // The library is only empty to someone who is in no company or whose session ended.
-        if (!references.length) throw new Refused(403, { code: "FORBIDDEN" });
-        return references;
+    const plan = await composeShootPlan(
+      body.data.request,
+      {
+        // shortcut: no channel specifications yet, add their reader with IPI-1494.
+        loadChannelSpecs: () => Promise.resolve(new Map()),
+        loadTrustedShotReferences: async () => {
+          const references = trustedReferencesFrom(
+            await supabase(
+              "/rest/v1/rpc/list_shoot_references",
+              token,
+              signal,
+              {},
+            ),
+          );
+          // The library is only empty to someone who is in no company or whose session ended.
+          if (!references.length) throw new Refused(403, { code: "FORBIDDEN" });
+          return references;
+        },
       },
-    });
+      "operator",
+      signal,
+    );
     if (plan.status !== "complete") {
       throw new Refused(422, {
         code: "INCOMPLETE_PLAN",
@@ -100,8 +119,10 @@ export function shootPlanHandler(
     const result = await supabase(
       "/rest/v1/rpc/submit_shoot_plan_proposal",
       token,
+      signal,
       {
         p_brand_id: body.data.brandId,
+        p_request: body.data.request,
         p_plan: plan,
         p_idempotency_key: body.data.idempotencyKey,
       },

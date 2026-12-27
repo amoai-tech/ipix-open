@@ -19,7 +19,7 @@ bf499e9ca97ebd557d35e2b3b37ee15f842697ef3c16842bf989dbe0529aa6d8  20261224170000
 a26ec52a1cdc1ee88018cf77656fd7e2e88ba04869efdd2b87d0996469b303f4  20261224224545_block_app_token_writes.sql
 cfc20dc509eb5b9778245eb14e525bbf15b8abdee1ae2bca72794574c60dac1b  20261225012314_mcp_audience_hook.sql
 b4710848da7cd680ca1f8bbee28cb8ff19f4d8bc6e7abae64f73c78b141f41a0  20261225014300_validate_itemized_shoot_budget.sql
-93e4ea6f9718b525ed30dca1b534ccfba4372aa876ed0fb700c6fe9c462e9246  20261227005511_submit_shoot_plan_proposal.sql
+6a00d2f9159b4bf1512216476b3aebf1c454653a1d1a454d413d33071a770111  20261227005511_submit_shoot_plan_proposal.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -303,6 +303,7 @@ python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/s
 # The consent service's own image on this stack: first with sending for review off, then on.
 publishable_key="$(python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); print(s["PUBLISHABLE_KEY"])' "$scratch/status.json")"
 docker_local build -q -f "$root/services/ipix-consent/Dockerfile" -t "$project-consent" "$root" >"$scratch/consent-build.log" 2>&1 || { tail -n 20 "$scratch/consent-build.log" >&2; exit 1; }
+docker_local run --rm "$project-consent" bun test ./services/ipix-consent/shoot-plans.check.ts >"$scratch/consent-check.log" 2>&1 || { tail -n 30 "$scratch/consent-check.log" >&2; exit 1; }
 consent() {
   docker_local rm -f "$project-consent" >/dev/null 2>&1 || true
   docker_local run -d --name "$project-consent" --network host -e HOST=127.0.0.1 -e PORT=56330 \

@@ -57,7 +57,7 @@ begin
   if public.decide_shoot_plan_revision(missing,1,'h','approved','k')->>'code' is distinct from 'FORBIDDEN'
     or public.save_approved_shoot(missing)->>'code' is distinct from 'FORBIDDEN'
     or public.submit_shoot_plan_proposal((select id from public.brands where org_id=o limit 1),
-      '{"status":"complete"}'::jsonb,'app-key')->>'code' is distinct from 'FORBIDDEN' then
+      '{}'::jsonb,'{"status":"complete"}'::jsonb,'app-key')->>'code' is distinct from 'FORBIDDEN' then
     raise exception 'App reached submit, approval or save';
   end if;
   -- The same person without an app in between still writes.

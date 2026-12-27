@@ -168,6 +168,15 @@ applies the Planner's rules. Another company's brand gets the same answer as one
   (migration `20261225014300`).
 - Channel specifications (IPI-1494) are not read yet, and the library has no Facebook or YouTube shots.
 
+A hung Supabase Auth or database call is cancelled after 8 seconds, and the whole request answers
+503 after 10.
+
+A ban or sign-out stops the tool at once. Direct database reads with the same token continue until it
+expires (up to an hour); removing the person from the company stops both at once.
+
+On a local stack also set `MCP_AUTH_ISSUER` to the public `/auth/v1` address, start OpenBot with
+`OPENBOT_ALLOW_LOOPBACK_MCP=1`, and run `supabase functions serve`.
+
 ### Send a shoot plan for review (switched off)
 
 `POST /oauth/shoot-plans` on the consent service (IPI-1495) stores a plan as a pending proposal. It
@@ -185,12 +194,5 @@ approved and applied there.
   409. Each person can send twenty an hour. A proposal expires after seven days.
 - Sending approves and saves nothing. Approving and saving use the existing database functions with
   the person's own sign-in. There is no review page yet, and no way to replace a sent proposal.
-
-A hung Supabase Auth or database call is cancelled after 8 seconds, and the whole request answers
-503 after 10.
-
-A ban or sign-out stops the tool at once. Direct database reads with the same token continue until it
-expires (up to an hour); removing the person from the company stops both at once.
-
-On a local stack also set `MCP_AUTH_ISSUER` to the public `/auth/v1` address, start OpenBot with
-`OPENBOT_ALLOW_LOOPBACK_MCP=1`, and run `supabase functions serve`.
+- A request that cannot finish within 8 seconds answers 503 and is safe to send again with the same
+  key.
