@@ -1,0 +1,49 @@
+agent-mastra/src/mastra/ipix/brand-dna.ts
+  s_d0f497018e9467::t_f45f37cfa2d3b0 1-54
+agent-mastra/src/mastra/ipix/compose-shoot-plan.test.ts
+  s_d0f497018e9467::t_fef181e7370f3b 3,1295-1424
+agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
+  s_d0f497018e9467::t_9c25464c64d91e 13,74-79,208-209,222-228,254-255
+agent-mastra/src/mastra/ipix/plan-fields.ts
+  s_d0f497018e9467::t_ed9893777a69f1 1-219
+agent-mastra/src/mastra/ipix/planning.ts
+  s_d0f497018e9467::t_57af7e8f0e7ca8 267,269,272-293,297-298,323-324,341,364,368,373-404,406-421
+app/tests/ipix-consent-plan.test.ts
+  s_d0f497018e9467::t_15c96c01c7c06e 1-213
+docs/ipix/openbot-supabase-sign-in.md
+  s_d0f497018e9467::t_fa4f5492b6eec1 166-170,187-193,209-210
+scripts/ipix-supabase-local-smoke.sh
+  s_d0f497018e9467::t_fa5730e170b7c1 328,331,333
+services/ipix-consent/browser.ts
+  s_d0f497018e9467::t_b56298ec627220 3-4,59,69,254-260
+services/ipix-consent/person.ts
+  s_d0f497018e9467::t_9e0ee9f7572573 1-56
+services/ipix-consent/plan-form.ts
+  s_d0f497018e9467::t_ed80563cb4fdf9 1-261
+services/ipix-consent/server.ts
+  s_d0f497018e9467::t_7ce3d03c731713 3,27,30-32,65-69
+services/ipix-consent/shoot-plans.ts
+  s_d0f497018e9467::t_e5c2117565d03b 4-7,22-23,98-111,113,141-146
+supabase/functions/mcp/draft.ts
+  s_d0f497018e9467::t_b5ac0c2a347cf0 5-8,13,17-18,28,34,61,74-78,81,96-108
+supabase/functions/mcp/index.ts
+  s_d0f497018e9467::t_3d649c5c260618 84-89
+supabase/tests/mcp_http.py
+  s_d0f497018e9467::t_a3ab0e7ec3d67c 215-261,271,293,334-335,417
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "df0645f4f37478b0a7c320c4aca97815497c803f",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
