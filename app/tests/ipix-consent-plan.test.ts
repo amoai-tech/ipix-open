@@ -178,6 +178,8 @@ test("what is missing is said in the form's own words", async () => {
     {
       code: "INCOMPLETE_PLAN",
       problems: [
+        "crewCount",
+        "studioType",
         "location",
         "schedule",
         "request.imageCount: Too big",
@@ -192,6 +194,7 @@ test("what is missing is said in the form's own words", async () => {
   expect(
     [...page.root.querySelectorAll("li")].map((node) => node.textContent),
   ).toEqual([
+    "Costs are needed, or a crew size and studio type to estimate them",
     "Location is needed",
     "First day and last day are needed",
     "Number of images: Too big",
