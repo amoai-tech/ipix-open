@@ -1,0 +1,14 @@
+agent-mastra/test/qa/qa-timeout.test.ts
+  h_d6ab5cbf015cfa 57-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "75396bfccbf4c489a550b286b3c8e15b0852ebc1",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
