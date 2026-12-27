@@ -52,17 +52,9 @@ test("disposing global deadline prevents cleanup on success", async () => {
 test("only the live run and these tests use the clock-bound helper", async () => {
   const root = resolve(import.meta.dir, "../../..");
   const helper = resolve(import.meta.dir, "qa-timeout");
+  // git grep reads the tree far faster than reading thousands of files here would.
   const listed = Bun.spawnSync(
-    [
-      "git",
-      "ls-files",
-      "--cached",
-      "--others",
-      "--exclude-standard",
-      "*.[cm][jt]s",
-      "*.[jt]s",
-      "*.[jt]sx",
-    ],
+    ["git", "grep", "-l", "--untracked", "qa-timeout", "--", "*.[cm][jt]s", "*.[jt]s", "*.[jt]sx"],
     { cwd: root },
   );
   expect(listed.exitCode).toBe(0);
