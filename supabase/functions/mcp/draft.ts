@@ -103,7 +103,7 @@ export function registerDraftTool(
           // After "#", so the plan stays out of server logs. The person checks it before sending.
           sendLink:
             formUrl &&
-            `${formUrl}#${new URLSearchParams({ brand, ...toFieldValues(input.data) })}`,
+            `${formUrl}#${new URLSearchParams({ brand: found.data[0].id, ...toFieldValues(input.data) })}`,
           plan,
         };
         return {

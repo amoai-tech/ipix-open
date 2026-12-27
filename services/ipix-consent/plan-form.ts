@@ -26,6 +26,7 @@ const FIELDS = Object.entries<PlanField>(PLAN_FIELDS) as [
 
 /** What the page keeps in this tab, so a reload, a new sign-in or a lost answer loses nothing. */
 export type Draft = {
+  /** Its ID: another company can have a brand with the same name. */
   brand?: string;
   values: PlanFieldValues;
   /** The last thing sent and its key: the same plan sent again is the same proposal. */
@@ -41,16 +42,20 @@ export function keepDraft(page: Pick<Page, "sessionStorage">, draft: Draft) {
 
 /** A link from chat carries the plan after "#", which browsers never send to a server. */
 function openDraft(page: Page): Draft {
+  const kept = JSON.parse(
+    page.sessionStorage.getItem(DRAFT_KEY) ?? '{"values":{}}',
+  ) as Draft;
   if (page.location.hash.length > 1) {
     const { brand, ...values } = Object.fromEntries(
       new URLSearchParams(page.location.hash.slice(1)),
     );
-    keepDraft(page, { brand, values });
+    // An unanswered send keeps its key, so opening its link again does not send it twice.
+    const draft = { brand, values, sent: kept.sent };
+    keepDraft(page, draft);
     page.history.replaceState(null, "", page.location.pathname);
+    return draft;
   }
-  return JSON.parse(
-    page.sessionStorage.getItem(DRAFT_KEY) ?? '{"values":{}}',
-  ) as Draft;
+  return kept;
 }
 
 function labelled(name: string, label: string, input: HTMLElement) {
@@ -197,9 +202,10 @@ export async function renderPlanForm(
 
   const brand = select(brands.map(({ id, name }) => [id, name]));
   brand.required = true;
-  const named = brands.filter(({ name }) => name === draft.brand);
-  // Two brands with one name are for the person to tell apart.
-  if (named.length === 1) brand.value = named[0]?.id ?? "";
+  // One this account cannot see is left for the person to choose.
+  if (brands.some(({ id }) => id === draft.brand)) {
+    brand.value = draft.brand ?? "";
+  }
   const controls = FIELDS.map(
     ([name, field]) =>
       [name, field, control(name, field, draft.values[name] ?? "")] as const,
@@ -219,7 +225,7 @@ export async function renderPlanForm(
 
   const current = (): Draft => ({
     ...draft,
-    brand: brands.find(({ id }) => id === brand.value)?.name,
+    brand: brand.value,
     values: Object.fromEntries(
       controls.map(([name, , { read }]) => [name, read()]),
     ),
@@ -251,11 +257,12 @@ export async function renderPlanForm(
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    send.disabled = true;
+    // Success clears the page, so nothing may be changed meanwhile.
+    send.disabled = form.inert = true;
     root.querySelector("[data-problems]")?.remove();
     status.textContent = "Sending…";
     await submit().catch(explain);
-    send.disabled = false;
+    send.disabled = form.inert = false;
     status.focus();
   });
 

@@ -256,7 +256,8 @@ def check_quantities_and_brand_dna(a, b, profile):
     form, _, fields = draft(a, "Maaji", channels=both, imageCount=30)["sendLink"].partition("#")
     fields = dict(urllib.parse.parse_qsl(fields))
     assert form == "http://127.0.0.1:56330/oauth/plan"
-    assert fields == {"brand": "Maaji", "channels": "\n".join(both), "imageCount": "30"}
+    brand = api("/rest/v1/brands?select=id&name=eq.Maaji", a)[0]["id"]
+    assert fields == {"brand": brand, "channels": "\n".join(both), "imageCount": "30"}
 
 
 def check_drafting():
@@ -336,7 +337,7 @@ def check_drafting():
           "removed member, forged input and tokens, refreshed sign-in, empty library, no writes.")
 
 
-ORIGIN = "http://127.0.0.1:3010"
+ORIGIN = "http://127.0.0.1:56330"  # the form's own page
 
 
 def send(token, body, origin=ORIGIN, method="POST"):
