@@ -1,5 +1,12 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { cancelOnce, cancelProviderReader, requireLiveQA } from "./qa-guards";
+
+// Stopped here, not in the test's `finally`: a test that times out never reaches that.
+let server: ReturnType<typeof Bun.serve> | undefined;
+afterEach(() => {
+  server?.stop(true);
+  server = undefined;
+});
 
 test("live QA requires explicit opt-in and credential", () => {
   expect(() => requireLiveQA({ NVIDIA_API_KEY: "nvapi-fixture" })).toThrow(
@@ -38,7 +45,7 @@ test("aborted fetch reader closes and loopback peer disconnects before shutdown"
   const stop = new AbortController();
   const upstream = AbortSignal.any([stop.signal]);
   const disconnected = Promise.withResolvers<boolean>();
-  const server = Bun.serve({
+  server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch() {
@@ -54,18 +61,15 @@ test("aborted fetch reader closes and loopback peer disconnects before shutdown"
       );
     },
   });
-  try {
-    const response = await fetch(server.url, { signal: upstream });
-    if (!response.body) throw new Error("Missing fixture body");
-    const reader = response.body.getReader();
-    expect((await reader.read()).done).toBe(false);
-    stop.abort();
-    await cancelProviderReader(reader, upstream, stop.signal);
-    expect(await disconnected.promise).toBe(true);
-  } finally {
-    server.stop(true);
-  }
+  const response = await fetch(server.url, { signal: upstream });
+  if (!response.body) throw new Error("Missing fixture body");
+  const reader = response.body.getReader();
+  expect((await reader.read()).done).toBe(false);
+  stop.abort();
+  await cancelProviderReader(reader, upstream, stop.signal);
+  expect(await disconnected.promise).toBe(true);
 });
+
 test("unrelated abort and unexpected cancellation errors fail closed", async () => {
   const stop = new AbortController();
   const upstream = new AbortController();
