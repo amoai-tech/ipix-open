@@ -431,6 +431,42 @@ def check_send_and_save():
     return uid, person, other, app_token, brand
 
 
+def check_change(person, brand):
+    """What "Change this plan" does: send the new version, then close the earlier one."""
+    def sent(images, minor=480_000):
+        code, answer = send(person, plan_request(brand, minor, imageCount=images))
+        assert code == 200, answer
+        return answer
+
+    def decide(plan, decision, note=None):
+        return rpc("decide_shoot_plan_revision", person, p_approval_id=plan["approvalId"],
+                   p_revision=plan["revision"], p_plan_hash=plan["planHash"], p_decision=decision,
+                   p_idempotency_key="review-" + decision, p_note=note)
+
+    first = sent(30)
+    # Two changes to the same plan at once: exactly one closes it, the other is withdrawn.
+    versions = [sent(20), sent(24)]
+    with ThreadPoolExecutor(2) as pool:
+        closed = list(pool.map(lambda new: decide(
+            first, "changes_requested", "Replaced by " + new["approvalId"]), versions))
+    assert sorted(answer["ok"] for answer in closed) == [False, True], closed
+    kept, late = versions if closed[0]["ok"] else versions[::-1]
+    assert decide(late, "cancelled")["ok"]
+    for old in (first, late):
+        assert not decide(old, "approved")["ok"], "an earlier version was approved"
+        assert rpc("save_approved_shoot", person,
+                   p_approval_id=old["approvalId"])["code"] == "NOT_APPROVED"
+    assert decide({**kept, "planHash": first["planHash"]}, "approved")["code"] == "STALE_REVISION"
+    assert decide(kept, "approved")["ok"]
+    with ThreadPoolExecutor(4) as pool:
+        saves = list(pool.map(lambda _: rpc(
+            "save_approved_shoot", person, p_approval_id=kept["approvalId"]), range(4)))
+    assert len({save["shootId"] for save in saves}) == 1, "one approval saved two shoots"
+    shoot = rpc("get_saved_shoot", person, p_shoot_id=saves[0]["shootId"])
+    images = 20 if kept is versions[0] else 24
+    assert sum(row["quantity"] for row in shoot["deliverables"]) == images
+
+
 def check_send_refusals(uid, person, other, app_token, brand):
     code, answer = send(person, plan_request(brand, 550_000))
     assert code == 422 and any("above ceiling" in gap for gap in answer["problems"]), answer
@@ -462,14 +498,16 @@ def check_send_refusals(uid, person, other, app_token, brand):
          uid=viewer, brand=brand)
     assert send(viewer_token, plan_request(brand))[0] == 403, "a viewer sent a plan"
 
-    # One went through above; the hour allows twenty.
-    codes = [send(person, plan_request(brand))[0] for _ in range(20)]
-    assert codes == [200] * 19 + [429], codes
+    check_change(person, brand)
+    # One went through before that, three in it; the hour allows twenty.
+    codes = [send(person, plan_request(brand))[0] for _ in range(17)]
+    assert codes == [200] * 16 + [429], codes
     remove_member(uid)
     assert send(person, plan_request(brand))[0] == 403, "a removed member sent a plan"
     api("/auth/v1/logout?scope=global", person, "POST", expected=(204,))
     assert send(person, plan_request(brand))[0] == 401, "a signed-out person sent a plan"
     print("PASS: send for review on the real consent image: direct database calls, repeat, approve, save and read back, "
+          "change by two people at once, "
           "ceiling, forged input, app token, viewer, other company, removed member, origins, limit.")
 
 

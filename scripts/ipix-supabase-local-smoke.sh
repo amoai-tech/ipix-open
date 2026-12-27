@@ -325,9 +325,11 @@ consent() {
 }
 consent
 [[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: http://127.0.0.1:3010' http://127.0.0.1:56330/oauth/shoot-plans)" == 404 ]]
+[[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:56330/oauth/review)" == 404 ]]
 [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:56330/oauth/plan)" == 404 ]]
 signing_key="$(openssl rand -hex 32)"
 consent -e SHOOT_ACTION_ALLOWED_ORIGINS=http://127.0.0.1:56330 -e SHOOT_PLAN_SIGNING_KEY="$signing_key"
+[[ "$(curl -fsS http://127.0.0.1:56330/oauth/review)" == *'/consent.js'* ]]
 [[ "$(curl -fsS http://127.0.0.1:56330/oauth/plan)" == *'/consent.js'* ]]
 # Everything above ran with the drafting tool off. Serve the same function again with it on.
 printf 'MCP_DRAFT_SHOOT_PLAN=true\nMCP_SHOOT_FORM_URL=http://127.0.0.1:56330/oauth/plan\n' >"$scratch/draft.env"

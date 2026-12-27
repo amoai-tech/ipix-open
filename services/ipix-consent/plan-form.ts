@@ -10,11 +10,14 @@ import {
 import type { AuthConfig } from "./client";
 import {
   asPerson,
+  decision,
   LOST,
   PLAN_PATH,
   REVIEW_PATH,
   Refusal,
+  type Revision,
   signInLink,
+  supabaseAs,
 } from "./person";
 import { element } from "./view";
 
@@ -31,6 +34,8 @@ export type Draft = {
   values: PlanFieldValues;
   /** The last thing sent and its key: the same plan sent again is the same proposal. */
   sent?: { body: string; key: string };
+  /** The plan being changed, closed once the new one is in. */
+  replaces?: Revision;
 };
 type Page = Pick<Window, "sessionStorage" | "history"> & {
   location: Pick<Location, "hash" | "pathname">;
@@ -164,6 +169,7 @@ export async function renderPlanForm(
     body,
   );
   const call = asPerson(config, getToken);
+  const supabase = supabaseAs(config, getToken);
 
   function explain(error: unknown) {
     root.querySelector("[data-problems]")?.remove();
@@ -189,12 +195,7 @@ export async function renderPlanForm(
 
   let brands: { id: string; name: string }[];
   try {
-    const answer = await call(
-      `${config.url}/rest/v1/brands?select=id,name&order=name`,
-    );
-    if (answer.status === 401) throw new Refusal("UNAUTHENTICATED");
-    if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
-    brands = await answer.json();
+    brands = await supabase("brands?select=id,name&order=name");
   } catch (error) {
     explain(error);
     return;
@@ -232,6 +233,35 @@ export async function renderPlanForm(
   });
   form.addEventListener("input", () => keepDraft(page, current()));
 
+  /**
+   * Closes the earlier version, which only one person can do. Whoever comes second withdraws the
+   * version just sent, so one plan never leaves two behind to approve.
+   */
+  async function replace(earlier: Revision, sent: Revision) {
+    const decide = "rpc/decide_shoot_plan_revision";
+    try {
+      await supabase(
+        decide,
+        decision(
+          earlier,
+          "changes_requested",
+          `Replaced by ${sent.approvalId}`,
+        ),
+      );
+    } catch (error) {
+      if (!(error instanceof Refusal) || error.code === "UNAUTHENTICATED") {
+        throw error;
+      }
+      // An expired plan can no longer be approved, so there is nothing to close.
+      if (error.code === "EXPIRED") return;
+      await supabase(decide, decision(sent, "cancelled"));
+      // The next send is a plan of its own, with a new key.
+      draft.replaces = draft.sent = undefined;
+      keepDraft(page, current());
+      throw new Refusal("DECIDED_MEANWHILE");
+    }
+  }
+
   async function submit() {
     const { request, problems } = fromFieldValues(current().values);
     if (problems.length) throw new Refusal("INVALID_INPUT", problems);
@@ -248,6 +278,7 @@ export async function renderPlanForm(
     const answer = await response.json();
     if (response.status >= 500) throw new Error(answer.code);
     if (!response.ok) throw new Refusal(answer.code, answer.problems);
+    if (draft.replaces) await replace(draft.replaces, answer);
     page.sessionStorage.removeItem(DRAFT_KEY);
     status.textContent = "Sent for review. Nothing is approved or saved yet.";
     const link = element("a", "Open the plan to review it");
@@ -267,7 +298,9 @@ export async function renderPlanForm(
   });
 
   status.textContent = brands.length
-    ? "Check every field: the plan is worked out from exactly what is here."
+    ? draft.replaces
+      ? "Change what you need. Sending this replaces the version you opened."
+      : "Check every field: the plan is worked out from exactly what is here."
     : "Your company has no brands yet.";
   body.replaceChildren(...(brands.length ? [form] : []));
 }
