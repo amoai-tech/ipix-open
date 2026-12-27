@@ -1,0 +1,23 @@
+config/ipix/skills.yaml
+  s_d0f497018e9467::t_7c518cc7e2a2de 36-37,256,265-266,274-275
+docs/ipix/openbot-supabase-sign-in.md
+  s_d0f497018e9467::t_38bfb455d77843 163-164,166-169
+tests/ipix-tenant-package.test.ts
+  s_d0f497018e9467::t_0ea91607e3503f 74,77-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "46af6cd7e15b96884c564b935c616f309a35971c",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
