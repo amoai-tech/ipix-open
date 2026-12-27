@@ -1,0 +1,35 @@
+agent-mastra/src/mastra/ipix/compose-shoot-plan.test.ts
+  s_d0f497018e9467::t_9503dcd047e00b 1110-1289
+agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
+  s_d0f497018e9467::t_dfb34ef7006b0a 14,86,335,346-350,356-366,446-448
+agent-mastra/src/mastra/ipix/plan-schema.ts
+  s_d0f497018e9467::t_4b8cbde090e6f8 337-339
+agent-mastra/src/mastra/ipix/planning.ts
+  s_d0f497018e9467::t_022feecee0ebf0 573-593,595,608-637,645,662-692,815-817
+scripts/ipix-supabase-local-smoke.sh
+  s_d0f497018e9467::t_d11709c878f53b 21
+supabase/migrations/20261225014300_validate_itemized_shoot_budget.sql
+  s_d0f497018e9467::t_c5f09133a174e9 1-118
+supabase/schemas/05_shoot_functions.sql
+  s_d0f497018e9467::t_96ffd0dc2df5d6 614-725
+supabase/schemas/06_shoot_security.sql
+  s_d0f497018e9467::t_666890b9e66f3d 34-35
+supabase/tests/shoot.sql
+  s_d0f497018e9467::t_2c3231fedaf466 35-220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d76907aab8b6206ef9dcd8a4311266f27d142b35",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
