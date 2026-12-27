@@ -264,13 +264,38 @@ const DeliverableSchema = z.object({
   // the quantity can have different provenance on the same line.
   formatSource: z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH),
   quantity: z.number().int().positive().max(MAX_DELIVERABLE_QUANTITY),
+  // "operator" or "model" when the request named the number, otherwise the default it came from.
   source: z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH),
-  assumed: z.literal(true),
+  assumed: z.boolean(),
 });
+
+/** How many finished images or videos were asked for, across every chosen channel. */
+export const AssetCountSchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(MAX_DELIVERABLE_QUANTITY);
+
+const isVideoFormat = (format: string) => /MP4|video/i.test(format);
+
+/** Splits an exact total over lines in proportion to their usual amounts; the parts add up to it. */
+function shareOut(total: number, usual: number[]): number[] {
+  const all = usual.reduce((sum, amount) => sum + amount, 0);
+  let seen = 0;
+  let given = 0;
+  return usual.map((amount) => {
+    seen += amount;
+    const part = Math.round((total * seen) / all) - given;
+    given += part;
+    return part;
+  });
+}
 
 export const PlanDeliverablesInputSchema = z.object({
   channels: z.array(ChannelSchema).min(1).max(MAX_CHANNELS_INPUT),
   shootType: ShootTypeSchema.optional(),
+  imageCount: AssetCountSchema.optional(),
+  videoCount: AssetCountSchema.optional(),
   brandDna: z
     .object({
       productCategory: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
@@ -295,8 +320,8 @@ export const createPlanDeliverables = (loadChannelSpecs: LoadChannelSpecs) =>
     id: "planDeliverables",
     description:
       "Derive a reviewable deliverable set (format + quantity per channel) from target channels and " +
-      "optional shoot type / brand context. Every quantity is an explicit ipix_default assumption, not " +
-      "confirmed business truth.",
+      "optional shoot type / brand context. imageCount and videoCount are met exactly; any other quantity " +
+      "is an explicit ipix_default assumption, not confirmed business truth.",
     inputSchema: PlanDeliverablesInputSchema,
     outputSchema: PlanDeliverablesOutputSchema,
     execute: async (input) => {
@@ -313,7 +338,7 @@ export const createPlanDeliverables = (loadChannelSpecs: LoadChannelSpecs) =>
       // every channel falls back to its own hardcoded default below.
       const channelSpecs = await loadChannelSpecs(channels);
 
-      const deliverables = channels.flatMap((channel) => {
+      const usual = channels.flatMap((channel) => {
         const defaults = CHANNEL_DELIVERABLE_DEFAULTS.get(channel);
         if (!defaults) throw new Error("No defaults for validated channel");
         const spec = channelSpecs.get(channel);
@@ -336,17 +361,64 @@ export const createPlanDeliverables = (loadChannelSpecs: LoadChannelSpecs) =>
             quantity:
               isPackshot && isWhiteBg
                 ? d.quantity + 2
-                : isVideoHeavy && /MP4|video/i.test(format)
+                : isVideoHeavy && isVideoFormat(format)
                   ? d.quantity + 1
                   : d.quantity,
             source: DEFAULT_SOURCE,
-            assumed: true as const,
+            assumed: true,
           };
         });
       });
 
+      const missingInputs: string[] = [];
+      const requested = new Map<(typeof usual)[number], number>();
+      for (const [kind, count, video] of [
+        ["images", input.imageCount, false],
+        ["videos", input.videoCount, true],
+      ] as const) {
+        if (count === undefined) continue;
+        const lines = usual.filter((d) => isVideoFormat(d.format) === video);
+        if (!lines.length) {
+          missingInputs.push(
+            `${count} ${kind} requested, but none of the chosen channels takes ${kind}: add a channel that does`,
+          );
+        }
+        const parts = shareOut(
+          count,
+          lines.map((d) => d.quantity),
+        );
+        for (const [index, line] of lines.entries()) {
+          requested.set(line, parts[index] as number);
+        }
+      }
+      const deliverables = usual.flatMap((line) => {
+        const quantity = requested.get(line);
+        if (quantity === undefined) return [line];
+        // "model" until the caller knows a person asked for it.
+        return quantity > 0 ? [{ ...line, quantity, source: "model" }] : [];
+      });
+
+      const defaulted = deliverables.filter((d) => d.source === DEFAULT_SOURCE);
+      const dropped = channels.filter(
+        (channel) => !deliverables.some((d) => d.channel === channel),
+      );
       return {
-        ...emptyResult("ok"),
+        ...emptyResult(
+          missingInputs.length ? "needs_input" : "ok",
+          missingInputs,
+        ),
+        warnings: [
+          ...(defaulted.length
+            ? [
+                `Usual amounts are used where no number was given: ${defaulted
+                  .map((d) => `${d.quantity} × ${d.channel} ${d.format}`)
+                  .join(", ")}`,
+              ]
+            : []),
+          ...(dropped.length
+            ? [`Too few were requested to cover: ${dropped.join(", ")}`]
+            : []),
+        ],
         deliverables,
         totalAssets: deliverables.reduce((sum, d) => sum + d.quantity, 0),
       };
