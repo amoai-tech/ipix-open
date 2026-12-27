@@ -189,6 +189,9 @@ consent service signed it with that key, for that person, and Supabase Vault hol
 the name `shoot_plan_signing_key`. Without the Vault entry every submission is refused. To switch
 submission off at once, delete the entry.
 
+To change the key, update the Vault entry first, then the service's setting. Submissions between the two
+answer 503 and store nothing; sending again with the same `idempotencyKey` afterwards is safe.
+
 - The person sends it, with their own sign-in. An assistant's token is refused, by the database too.
 - The body is `{ brandId, idempotencyKey, request }`: what the person confirmed, never a finished
   plan. The service works out the plan and totals with the Planner's rules and refuses one that is
