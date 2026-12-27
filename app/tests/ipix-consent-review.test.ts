@@ -31,6 +31,17 @@ const text = Object.fromEntries(
     "equipment",
   ].map((name) => [name, `Agreed ${name}`]),
 );
+const references = {
+  loadChannelSpecs: async () => new Map(),
+  loadTrustedShotReferences: async () => [
+    {
+      id: "11111111-1111-4111-8111-111111111111",
+      angle: "front",
+      description: "Front view",
+      channelFit: ["shopify"],
+    },
+  ],
+};
 const plan = await composeShootPlan(
   {
     channels: ["shopify"],
@@ -43,17 +54,7 @@ const plan = await composeShootPlan(
     expenses: [{ label: "Crew", amountMinor: 480_000 }],
     ...text,
   },
-  {
-    loadChannelSpecs: async () => new Map(),
-    loadTrustedShotReferences: async () => [
-      {
-        id: "11111111-1111-4111-8111-111111111111",
-        angle: "front",
-        description: "Front view",
-        channelFit: ["shopify"],
-      },
-    ],
-  },
+  references,
   "operator",
 );
 
@@ -151,6 +152,31 @@ test("approving sends the exact revision on screen, saves it and reads it back",
   ]);
   expect(page.status()).toBe("Saved: Summer, 2 shots, $4,800.00.");
   expect(page.buttons()).toEqual([]);
+});
+
+test("rates nobody supplied are shown as assumed before approval", async () => {
+  const assumed = await composeShootPlan(
+    {
+      channels: ["shopify"],
+      shootType: "ecommerce_pdp",
+      mediaType: "photo",
+      scheduleStartDate: "2027-06-01",
+      scheduleEndDate: "2027-06-02",
+      currency: "USD",
+      budgetCeiling: 5000,
+      crewCount: 2,
+      studioType: "rental",
+      ...text,
+    },
+    references,
+    "operator",
+  );
+  database({ plan: assumed });
+  const page = await open();
+  page.root.querySelector("details")?.remove();
+  expect(page.root.textContent).toContain("Assumed values");
+  expect(page.root.textContent).toMatch(/crew day rate: \$[\d,.]+/);
+  expect(page.root.textContent).toContain("Estimate only");
 });
 
 test("rejecting saves nothing", async () => {

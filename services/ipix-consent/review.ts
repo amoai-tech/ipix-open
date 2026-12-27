@@ -99,6 +99,18 @@ function planDetails(plan: ShootPlan) {
       ["Studio", said(plan.studio)],
       ["Equipment", said(plan.equipment)],
     ]),
+    ...(budget.disclaimer ? [element("p", budget.disclaimer)] : []),
+    ...bullets(
+      "Assumed values — nobody confirmed these",
+      plan.assumptions.map(({ key, value, currency }) => {
+        const name = key.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
+        const shown =
+          currency && typeof value === "number"
+            ? money(value, currency)
+            : value;
+        return `${name}: ${shown}`;
+      }),
+    ),
     ...bullets("Check before approving", [...plan.warnings, ...plan.risks]),
     ...bullets(
       "Costs",
