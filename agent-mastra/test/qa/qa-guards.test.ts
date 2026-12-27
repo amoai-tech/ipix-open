@@ -66,7 +66,7 @@ test("aborted fetch reader closes and loopback peer disconnects before shutdown"
   } finally {
     server.stop(true);
   }
-});
+}, 5_000);
 test("unrelated abort and unexpected cancellation errors fail closed", async () => {
   const stop = new AbortController();
   const upstream = new AbortController();

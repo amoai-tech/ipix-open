@@ -45,3 +45,18 @@ test("disposing global deadline prevents cleanup on success", async () => {
   expect(deadline.signal.aborted).toBe(false);
   expect(cleaned).toBe(0);
 });
+
+// The guard's exception names the helper, not who calls it, so the callers are pinned here.
+test("only the live run and these tests use the clock-bound helper", async () => {
+  const users: string[] = [];
+  for await (const path of new Bun.Glob("**/*.ts").scan(
+    `${import.meta.dir}/..`,
+  )) {
+    const source = await Bun.file(`${import.meta.dir}/../${path}`).text();
+    if (/from "[^"]*qa-timeout"/.test(source)) users.push(path);
+  }
+  expect(users.sort()).toEqual([
+    "qa/nvidia-live.qa.ts",
+    "qa/qa-timeout.test.ts",
+  ]);
+});
