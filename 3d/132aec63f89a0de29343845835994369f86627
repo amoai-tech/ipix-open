@@ -1,0 +1,21 @@
+app/tests/ipix-consent-review.test.ts
+  s_d0f497018e9467::t_46127b9c1d710e 53,142,144
+services/ipix-consent/review.ts
+  s_d0f497018e9467::t_12f6ad55fa4609 81-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d132aec63f89a0de29343845835994369f86627",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
