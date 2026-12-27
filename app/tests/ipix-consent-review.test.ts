@@ -50,6 +50,7 @@ const request = {
   imageCount: 30,
   scheduleStartDate: "2027-06-01",
   scheduleEndDate: "2027-06-02",
+  scheduleNotes: "Start at sunrise",
   currency: "USD",
   budgetCeiling: 5000,
   expenses: [{ label: "Crew", amountMinor: 480_000 }],
@@ -138,7 +139,9 @@ async function open(token: string | null = "person") {
 test("approving sends the exact revision on screen, saves it and reads it back", async () => {
   const db = database();
   const page = await open();
+  page.root.querySelector("details")?.remove();
   expect(page.root.textContent).toContain("Maaji: Agreed shootName");
+  expect(page.root.textContent).toContain("Start at sunrise");
   expect(page.root.textContent).toContain("$4,800.00");
   expect(db.calls("decide_shoot_plan_revision")).toEqual([]);
 

@@ -78,6 +78,10 @@ function planDetails(plan: Stored["plan"]) {
           ? undefined
           : `${schedule.value.startDate} to ${schedule.value.endDate}`,
       ],
+      [
+        "Production notes",
+        schedule.status === "needs_input" ? undefined : schedule.value.notes,
+      ],
       ["Total cost", cost(budget.total)],
       ["Budget ceiling", cost(plan.budgetCeiling)],
       [
