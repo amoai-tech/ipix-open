@@ -65,7 +65,7 @@ function service(...answers: [number, Record<string, unknown>][]) {
   return sent;
 }
 
-const link = (brand = "Maaji") =>
+const link = (brand = "m1") =>
   `#${new URLSearchParams({ brand, ...toFieldValues(request) })}`;
 async function open(token: string | null = "person") {
   const root = document.createElement("main");
@@ -162,6 +162,28 @@ test("a lost answer is sent again as the same proposal, a changed plan as anothe
   expect(page.status()).toContain("did not answer");
 });
 
+test("another plan opened in between does not lose the key of an unanswered send", async () => {
+  const sent = service([503, { code: "UNAVAILABLE" }]);
+  window.location.hash = link();
+  await (await open()).send();
+  window.location.hash = link("b1");
+  await open();
+  window.location.hash = link();
+  await (await open()).send();
+  expect(sent[1]?.idempotencyKey).toBe(sent[0]?.idempotencyKey);
+});
+
+test("nothing can be changed while a plan is being sent", async () => {
+  service([503, { code: "UNAVAILABLE" }]);
+  window.location.hash = link();
+  const page = await open();
+  const form = page.root.querySelector("form") as HTMLFormElement;
+  const sending = page.send();
+  expect(form.inert).toBe(true);
+  await sending;
+  expect(form.inert).toBe(false);
+});
+
 test("an ended sign-in keeps the plan and comes back to it", async () => {
   service(ok);
   window.location.hash = link();
@@ -187,7 +209,8 @@ test("what is missing is said in the form's own words", async () => {
       ],
     },
   ]);
-  window.location.hash = link("Unknown brand");
+  // A brand this account cannot see, even one named like its own, is never picked for the person.
+  window.location.hash = link("other-company-maaji");
   const page = await open();
   expect(page.field("brand").value).toBe("");
   await page.send();

@@ -229,7 +229,7 @@ export function renderReview(
       node.type = "button";
       node.addEventListener("click", () => {
         keepDraft(window, {
-          brand: brand?.name,
+          brand: stored.brandId,
           values: toFieldValues(request),
           replaces: replaces && {
             approvalId: replaces.approvalId,

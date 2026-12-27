@@ -260,7 +260,7 @@ async function change(
   const decisions: Record<string, unknown>[] = [];
   globalThis.fetch = (async (url: string, init: RequestInit) => {
     if (String(url).includes("/brands")) {
-      return Response.json([{ id: "m1", name: "Maaji" }]);
+      return Response.json([{ id: "b", name: "Maaji" }]);
     }
     const body = JSON.parse(String(init.body));
     if (url === "/oauth/shoot-plans") {
@@ -282,6 +282,7 @@ async function change(
   );
   const images = root.querySelector("#plan-imageCount") as HTMLInputElement;
   expect(images.value).toBe("30");
+  expect(root.querySelector<HTMLSelectElement>("#plan-brand")?.value).toBe("b");
   images.value = "20";
   const send = async () => {
     root

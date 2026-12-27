@@ -197,9 +197,9 @@ that tab until then, through a reload or a new sign-in. The page's own address m
 `SHOOT_ACTION_ALLOWED_ORIGINS`.
 
 `POST /oauth/shoot-plans` on the consent service (IPI-1495) stores a plan as a pending proposal. It
-answers 404 unless the service has `SHOOT_ACTION_ALLOWED_ORIGINS`, the exact page addresses allowed
-to call it, comma-separated, and `SHOOT_PLAN_SIGNING_KEY`, at least 32 random characters. Do not set
-them on a hosted project before migration `20261227005511` is approved and applied there.
+answers 404 until the service has `SHOOT_ACTION_ALLOWED_ORIGINS`, the exact page addresses allowed to
+call it, comma-separated. With that set, `SHOOT_PLAN_SIGNING_KEY` must be at least 32 random
+characters, or the whole service, sign-in included, refuses to start. Do not set them on a hosted project before migration `20261227005511` is approved and applied there.
 
 The database has its own switch, so calling it directly skips nothing. It stores a plan only when the
 consent service signed it with that key, for that person, and Supabase Vault holds the same key under
