@@ -1,0 +1,23 @@
+scripts/ci-downloads.test.ts
+  s_d0f497018e9467::t_358761830a8e60 66
+scripts/model-compat.ts
+  s_d0f497018e9467::t_961c21c8985337 848,852,1042-1043,1047,1052-1064,1066,1069,1086,1090-1092,1097-1098,1104-1111,1123
+docs/releasing.md
+  s_d0f497018e9467::t_aa3287db1be0cf 1572-1577
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "368c56d26b3d789d98022e099fce4b574c316df5",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
