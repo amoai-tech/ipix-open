@@ -179,19 +179,21 @@ def tools_once_drafting(token):
     raise SystemExit("Drafting tool did not appear")
 
 
-def psql(statement, uid):
+def psql(statement, **values):
     """In the disposable database container this run started."""
     docker = shutil.which("docker")
     assert docker, "docker is required"
-    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args, python_exec_rule-subprocess-call-array
+    named = [part for name, value in values.items() for part in ("-v", f"{name}={value}")]
     subprocess.run(  # nosec B603
+        # Fixed command, no shell: the container name comes from the smoke script, not a person.
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args, python_exec_rule-subprocess-call-array
         [docker, "exec", "-i", sys.argv[3], "psql", "-qU", "postgres", "-d", "postgres",
-         "-v", "ON_ERROR_STOP=1", "-v", f"uid={uid}"],
+         "-v", "ON_ERROR_STOP=1", *named],
         input=statement.encode(), check=True)
 
 
 def remove_member(uid):
-    psql("delete from public.org_members where user_id = :'uid';", uid)
+    psql("delete from public.org_members where user_id = :'uid';", uid=uid)
 
 
 def check_drafting():
@@ -340,9 +342,9 @@ def check_send_refusals(uid, person, other, app_token, brand):
     assert send(person, None, method="GET")[0] == 405
 
     viewer, viewer_token = signup("send-viewer")
-    psql(f"insert into public.org_members(org_id, user_id, role) "  # nosec B608 - this run's own ids
-         f"select org_id, :'uid', 'viewer' from public.brands where id = '{uuid.UUID(brand)}';",
-         viewer)
+    psql("insert into public.org_members(org_id, user_id, role) "
+         "select org_id, :'uid', 'viewer' from public.brands where id = :'brand';",
+         uid=viewer, brand=brand)
     assert send(viewer_token, plan_request(brand))[0] == 403, "a viewer sent a plan"
 
     # One went through above; the hour allows twenty.
