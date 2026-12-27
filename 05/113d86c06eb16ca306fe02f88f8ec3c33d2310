@@ -1,0 +1,31 @@
+agent-mastra/src/mastra/ipix/brand-dna.ts
+  s_d0f497018e9467::t_f3e44a8d6ac55d 1-54
+agent-mastra/src/mastra/ipix/compose-shoot-plan.test.ts
+  s_d0f497018e9467::t_9906fa16190c36 3,1295-1424
+agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
+  s_d0f497018e9467::t_e48d21d6120e9b 13,74-79,208-209,222-228,254-255
+agent-mastra/src/mastra/ipix/planning.ts
+  s_d0f497018e9467::t_6b581c0249f02a 267,269,272-293,297-298,323-324,341,364,368,373-404,406-421
+docs/ipix/openbot-supabase-sign-in.md
+  s_d0f497018e9467::t_5dd5949ae3c891 166-170
+supabase/functions/mcp/draft.ts
+  s_d0f497018e9467::t_31df5eb2abb160 5-8,15-16,31,58,71-75,78,99-107
+supabase/tests/mcp_http.py
+  s_d0f497018e9467::t_244b0cfb9349c4 210-250,260,282,323-324
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "05113d86c06eb16ca306fe02f88f8ec3c33d2310",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
