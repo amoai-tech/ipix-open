@@ -1,0 +1,53 @@
+agent-mastra/src/mastra/ipix/brand-dna.ts
+  s_d0f497018e9467::t_b2175b16b5edad 1-54
+agent-mastra/src/mastra/ipix/compose-shoot-plan.test.ts
+  s_d0f497018e9467::t_3aee73ea4fa9df 3,1295-1424
+agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
+  s_d0f497018e9467::t_7c08360617d556 13,74-79,208-209,222-228,254-255
+agent-mastra/src/mastra/ipix/plan-fields.ts
+  s_d0f497018e9467::t_4bef31f47b64f8 1-219
+agent-mastra/src/mastra/ipix/planning.ts
+  s_d0f497018e9467::t_f456e8b8c09269 267,269,272-293,297-298,323-324,341,364,368,373-404,406-421
+app/tests/ipix-consent-plan.test.ts
+  s_d0f497018e9467::t_54c7b25dd046e8 1-213
+app/tests/ipix-consent-review.test.ts
+  s_d0f497018e9467::t_7602082060a840 11,46-58,112,118,124,244-356
+docs/ipix/openbot-supabase-sign-in.md
+  s_d0f497018e9467::t_4b626a38523277 166-170,187-193,209-210
+scripts/ipix-supabase-local-smoke.sh
+  s_d0f497018e9467::t_03e2876023e6a3 329,333,335
+services/ipix-consent/browser.ts
+  s_d0f497018e9467::t_e18abcf6e8dc83 3-5,60,70,262-268
+services/ipix-consent/person.ts
+  s_d0f497018e9467::t_2dead5180f2774 1-105
+services/ipix-consent/plan-form.ts
+  s_d0f497018e9467::t_92d1c0d3c40deb 1-291
+services/ipix-consent/review.ts
+  s_d0f497018e9467::t_5526d4b5b303f9 3-5,8-18,30-35,62,83-88,142,151,161,184-189,220-243,253-254,257,260,264,267-268,270
+services/ipix-consent/server.ts
+  s_d0f497018e9467::t_480b0386bd3bb2 3,28,32-34,70
+services/ipix-consent/shoot-plans.ts
+  s_d0f497018e9467::t_071d6f1b77366e 4-7,22-23,98-111,113,141-146
+supabase/functions/mcp/draft.ts
+  s_d0f497018e9467::t_c72db044a75a88 5-8,13,17-18,28,34,61,74-78,81,96-108
+supabase/functions/mcp/index.ts
+  s_d0f497018e9467::t_2870b0be9e0e42 84-89
+supabase/tests/mcp_http.py
+  s_d0f497018e9467::t_aa31617d08d575 215-261,271,293,334-335,417,433-468,500-503,509
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dac4d65bb53025eb1eddbe7234e28e3050ca5f87",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
