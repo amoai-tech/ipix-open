@@ -1,0 +1,23 @@
+config/ipix/skills.yaml
+  s_d0f497018e9467::t_58928e03c913db 266,268-274,276-277
+tests/ipix-default-package.test.ts
+  s_d0f497018e9467::t_ca21e5859eeba5 77-83
+tests/ipix-tenant-package.test.ts
+  s_d0f497018e9467::t_45364a46dcac0f 67-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e7b006f31beb880ff4aa67230b200070a3c1b3fe",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
