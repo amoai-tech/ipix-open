@@ -74,7 +74,8 @@ export function registerDraftTool(
               const { data, error } = await supabase.rpc(
                 "list_shoot_references",
               );
-              if (error) throw new Error(READ_FAILED);
+              // The library is only empty to a session that has ended or left its company.
+              if (error || !data?.length) throw new Error(READ_FAILED);
               return trustedReferencesFrom(data);
             },
           },
