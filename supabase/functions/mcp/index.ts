@@ -11,6 +11,7 @@ import {
 } from "npm:@supabase/server@1.10.0";
 
 import { boundedFetch, unavailable, withDeadline } from "./deadline.ts";
+import { registerDraftTool } from "./draft.ts";
 import { acceptsMcpToken, sessionFailureStatus } from "./policy.ts";
 import { registerBrandTool } from "./tool.ts";
 
@@ -77,6 +78,11 @@ const serve = !resource
             version: "1.0.0",
           });
           registerBrandTool(server, supabase, userClaims.id);
+          // Off unless set, so the tool is neither listed nor callable. Not the access check:
+          // the tool checks the person's company and brand on every call.
+          if (Deno.env.get("MCP_DRAFT_SHOOT_PLAN") === "true") {
+            registerDraftTool(server, supabase, userClaims.id);
+          }
           return server;
         }).fetch(request);
       },
