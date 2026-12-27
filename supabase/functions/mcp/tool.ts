@@ -1,10 +1,26 @@
 import type { McpServer } from "npm:@modelcontextprotocol/server@2.6.0";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.108.2";
 
-const failed = (text: string) => ({
+export const READ_FAILED = "Unable to read authorized records.";
+
+export const failed = (text: string) => ({
   isError: true,
   content: [{ type: "text" as const, text }],
 });
+
+/** One organization per person; the membership row is the company boundary and RLS repeats it. */
+export async function companyOf(supabase: SupabaseClient, userId: string) {
+  const { data, error } = await supabase
+    .from("org_members")
+    .select("org_id")
+    .eq("user_id", userId)
+    .limit(2);
+  if (error) return { refusal: failed(READ_FAILED) };
+  if (data.length !== 1) {
+    return { refusal: failed("Current organization membership required.") };
+  }
+  return { id: data[0].org_id as string };
+}
 
 export function registerBrandTool(
   server: McpServer,
@@ -23,16 +39,8 @@ export function registerBrandTool(
       },
     },
     async () => {
-      // One organization per person; the membership row is the company boundary and RLS repeats it.
-      const member = await supabase
-        .from("org_members")
-        .select("org_id")
-        .eq("user_id", userId)
-        .limit(2);
-      if (member.error) return failed("Unable to read authorized records.");
-      if (member.data.length !== 1) {
-        return failed("Current organization membership required.");
-      }
+      const company = await companyOf(supabase, userId);
+      if (company.refusal) return company.refusal;
       // Profile contents are left out until an approved format exists; drafts never leave.
       const { data, error, count } = await supabase
         .from("brands")
@@ -40,10 +48,10 @@ export function registerBrandTool(
           "name,brand_url,instagram_handle,intake_status,approved_profile_at,approved_profile_version",
           { count: "exact" },
         )
-        .eq("org_id", member.data[0].org_id)
+        .eq("org_id", company.id)
         .order("name")
         .limit(50);
-      if (error) return failed("Unable to read authorized records.");
+      if (error) return failed(READ_FAILED);
       const notes = [];
       if (!data.length) notes.push("Your company has no brands yet.");
       else if (!data.some((brand) => brand.approved_profile_at)) {

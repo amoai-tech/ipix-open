@@ -1,0 +1,94 @@
+import type { McpServer } from "npm:@modelcontextprotocol/server@2.6.0";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2.108.2";
+import { z } from "zod";
+
+import {
+  ComposeShootPlanInputSchema,
+  composeShootPlan,
+} from "../../../agent-mastra/src/mastra/ipix/compose-shoot-plan.ts";
+import { companyOf, failed, READ_FAILED } from "./tool.ts";
+
+// Left out: product identities and brand DNA, which nothing here can check yet.
+const {
+  productRefs: _productRefs,
+  brandDnaSummary: _brandDnaSummary,
+  ...fields
+} = ComposeShootPlanInputSchema.shape;
+
+/** Drafts with the Planner's own rules. Reads as the signed-in person; saves and approves nothing. */
+export function registerDraftTool(
+  server: McpServer,
+  supabase: SupabaseClient,
+  userId: string,
+): void {
+  server.registerTool(
+    "draft_shoot_plan",
+    {
+      description:
+        "Draft a shoot plan for one of the signed-in person's company brands. Only brand and channels are required: leave out what the person has not said, never invent it. budgetCeiling is in whole currency units and needs currency; expense amounts are in minor units (cents). Show missingInputs and warnings to the person. This is a draft: nothing is saved or approved.",
+      inputSchema: z.strictObject({
+        brand: z
+          .string()
+          .trim()
+          .min(1)
+          .max(200)
+          .describe("Brand name exactly as show_brand_profile returns it"),
+        ...fields,
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ brand, ...request }) => {
+      const company = await companyOf(supabase, userId);
+      if (company.refusal) return company.refusal;
+      const found = await supabase
+        .from("brands")
+        .select("name")
+        .eq("org_id", company.id)
+        .eq("name", brand)
+        .limit(2);
+      if (found.error) return failed(READ_FAILED);
+      // The same answer for a brand that does not exist and one of another company.
+      if (!found.data.length) {
+        return failed("Your company has no brand with that name.");
+      }
+      if (found.data.length > 1) {
+        return failed("Your company has more than one brand with that name.");
+      }
+      try {
+        // "model": an assistant fills these in, so nothing counts as confirmed by the person.
+        const plan = await composeShootPlan(
+          request,
+          {
+            // shortcut: no channel specifications yet, add their reader with IPI-1494.
+            loadChannelSpecs: () => Promise.resolve(new Map()),
+            loadTrustedShotReferences: async () => {
+              const { data, error } = await supabase.rpc(
+                "list_shoot_references",
+              );
+              if (error || !Array.isArray(data)) throw new Error(READ_FAILED);
+              return data.map(({ channel_fit, model_type, ...row }) => ({
+                ...row,
+                channelFit: channel_fit,
+                modelType: model_type,
+              }));
+            },
+          },
+          "model",
+        );
+        const result = { brand, saved: false, plan };
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(result) }],
+          structuredContent: result,
+        };
+      } catch (error) {
+        return failed(
+          error instanceof Error ? error.message : "Unable to draft this plan.",
+        );
+      }
+    },
+  );
+}

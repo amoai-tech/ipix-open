@@ -133,7 +133,7 @@ before changing the Site URL.
 
 ## Show my brand profile (MCP tool)
 
-`supabase/functions/mcp` is a read-only MCP server with one tool, `show_brand_profile`. A person adds
+`supabase/functions/mcp` is a read-only MCP server. Its one active tool is `show_brand_profile`. A person adds
 its address in **Apps → Add custom MCP** and presses **Connect**; OpenBot registers itself and every call
 runs on that person's token. The tool returns their company's brand basics. Profile contents are not
 returned until an approved format exists.
@@ -151,6 +151,22 @@ It stays closed until all of these are set, each one a separately approved chang
 If the hook errors it passes the token through unchanged, so sign-in keeps working and only the tool
 closes. To roll back, turn the hook off in Auth settings first; a hook that is configured but missing
 fails every sign-in.
+
+### Draft a shoot plan (switched off)
+
+`draft_shoot_plan` is a second read-only tool in the same function. It is neither listed nor callable
+unless the function has the secret `MCP_DRAFT_SHOOT_PLAN=true`. Do not set it on a hosted project
+before the security gates of IPI-1493 pass and the owner approves.
+
+The person names a brand and channels, for example "a summer swimwear shoot for Maaji on Instagram,
+USD 5,000". The tool finds that brand in their own company, reads the shot reference library and
+applies the Planner's rules. Another company's brand gets the same answer as one that does not exist.
+
+- It is a draft. Nothing is saved, sent for review or approved.
+- What the assistant fills in counts as unconfirmed, so a draft always lists what the person must check.
+- A cost above the ceiling is flagged in the draft. The database refuses it when a plan is saved
+  (migration `20261225014300`).
+- Channel specifications (IPI-1494) are not read yet, and the library has no Facebook or YouTube shots.
 
 A hung Supabase Auth or database call is cancelled after 8 seconds, and the whole request answers
 503 after 10.

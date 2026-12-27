@@ -75,7 +75,7 @@ def company(label, names):
     for name in names:
         api("/rest/v1/brands", token, "POST",
             {"id": str(uuid.uuid4()), "name": name, "org_id": org, "user_id": uid}, (201,))
-    return token
+    return uid, token
 
 
 def b64(data):
@@ -129,7 +129,7 @@ def mcp(token, method, params=None, pad=0):
     text = body.decode()
     if "text/event-stream" in response_headers.get("Content-Type", ""):
         text = next(line[5:] for line in text.splitlines() if line.startswith("data:"))
-    return code, response_headers, json.loads(text)["result"]
+    return code, response_headers, json.loads(text).get("result")
 
 
 def brands(token):
@@ -157,11 +157,93 @@ def resign(token, **changes):
     return signed + "." + b64(raw)
 
 
+def draft(token, brand, expect_error=False, **request):
+    code, _, result = mcp(token, "tools/call", {
+        "name": "draft_shoot_plan",
+        "arguments": {"brand": brand, "channels": ["instagram_feed"], **request}})
+    assert code == 200, f"draft: HTTP {code}"
+    assert bool(result.get("isError")) == expect_error, result["content"][0]["text"][:300]
+    return result["content"][0]["text"] if expect_error else result["structuredContent"]
+
+
+def check_drafting():
+    """Run with the tool switched on: real sign-in, membership, RLS and reference library."""
+    uid, a_token = company("draft-a", ["Maaji", "Twice", "Twice"])
+    _, b_token = company("draft-b", ["Bravo"])
+    _, nobody = signup("draft-none")
+    app = register(CALLBACK)
+    a, b, lone = approve(app, a_token), approve(app, b_token), approve(app, nobody)
+
+    # The function restarts with the tool on.
+    for _ in range(60):
+        try:
+            code, _, result = mcp(a, "tools/list")
+            if code == 200 and len(result["tools"]) == 2:
+                break
+        except OSError:
+            pass
+        time.sleep(2)
+    else:
+        raise SystemExit("Drafting tool did not appear")
+    tool = next(row for row in result["tools"] if row["name"] == "draft_shoot_plan")
+    assert tool["annotations"]["readOnlyHint"] is True
+    assert sorted(tool["inputSchema"]["required"]) == ["brand", "channels"]
+
+    def budget(minor, **more):
+        return {"currency": "USD", "budgetCeiling": 5000,
+                "expenses": [{"label": "Crew", "amountMinor": minor}], **more}
+
+    for minor, over in ((480_000, False), (500_000, False), (550_000, True)):
+        answer = draft(a, "Maaji", brief="Summer swimwear campaign", **budget(minor))
+        plan = answer["plan"]
+        assert answer["brand"] == "Maaji" and answer["saved"] is False
+        assert plan["shotListResult"]["shots"], "no shots from the reference library"
+        assert plan["budgetResult"]["total"] == minor / 100
+        assert any("above ceiling" in gap for gap in plan["missingInputs"]) == over
+        # What an assistant supplies is never the person's confirmation.
+        assert plan["status"] == "needs_input"
+        assert plan["budgetResult"]["expensesSource"] == "model"
+
+    assert "more than one" in draft(a, "Twice", True)
+    unknown = draft(a, "Nobody's brand", True)
+    assert draft(b, "Maaji", True) == unknown, "another company's brand must look unknown"
+    assert draft(a, "Bravo", True) == unknown
+    assert draft(b, "Bravo")["brand"] == "Bravo"
+    assert "membership" in draft(lone, "Maaji", True)
+    for forged in ({"org_id": str(uuid.uuid4())}, {"brandDnaSummary": "Approved"},
+                   {"budgetCeiling": 5000}, {"channels": ["billboard"]}):
+        draft(a, "Maaji", True, **forged)
+    mixed = draft(a, "Maaji", **budget(480_000, rates={"crewDayRate": 100}))["plan"]["budgetResult"]
+    assert "total" not in mixed and mixed["status"] == "needs_input", "two budget methods at once"
+    code, _, _ = mcp(None, "tools/call", {"name": "draft_shoot_plan", "arguments": {}})
+    assert code == 401, f"no token: HTTP {code}"
+    code, _, _ = mcp(a_token, "tools/call", {"name": "draft_shoot_plan", "arguments": {}})
+    assert code == 401, f"ordinary sign-in token: HTTP {code}"
+
+    with ThreadPoolExecutor(8) as pool:
+        names = list(pool.map(lambda pair: draft(*pair)["brand"], [(a, "Maaji"), (b, "Bravo")] * 10))
+    assert names == ["Maaji", "Bravo"] * 10, "Cross-company answer"
+
+    docker = shutil.which("docker")
+    assert docker, "docker is required"
+    # The disposable database container this run started, and a user id this run created.
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args, python_exec_rule-subprocess-call-array
+    subprocess.check_call([docker, "exec", sys.argv[3], "psql", "-qU", "postgres", "-d", "postgres", "-c",  # nosec B603
+                           f"delete from public.org_members where user_id = '{uuid.UUID(uid)}'"])
+    assert "membership" in draft(a, "Maaji", True), "removed member still drafts"
+    print("PASS: drafting tool switched on: budget at, under and over the ceiling, two companies, "
+          "removed member, forged input and tokens.")
+
+
 def refused(token, why):
     code, headers, _ = mcp(token, "tools/list")
     assert code == 401, f"{why}: HTTP {code}, expected 401"
     assert "resource_metadata=" in headers.get("WWW-Authenticate", ""), f"{why}: no challenge"
 
+
+if len(sys.argv) > 3:
+    check_drafting()
+    raise SystemExit
 
 # The first request boots the function and fetches its packages.
 for _ in range(60):
@@ -174,8 +256,8 @@ for _ in range(60):
 else:
     raise SystemExit("MCP function did not start")
 
-majji = company("company-a", ["Majji", "Alpha"])
-other = company("company-b", ["Bravo"])
+_, majji = company("company-a", ["Majji", "Alpha"])
+_, other = company("company-b", ["Bravo"])
 _, nobody = signup("no-company")
 
 app = register(CALLBACK)
@@ -188,6 +270,9 @@ assert code == 200 and result["serverInfo"]["name"] == "ipix-brand", "initialize
 code, _, result = mcp(a, "tools/list")
 assert code == 200 and [tool["name"] for tool in result["tools"]] == ["show_brand_profile"]
 assert result["tools"][0]["annotations"]["readOnlyHint"] is True
+code, _, off = mcp(a, "tools/call", {
+    "name": "draft_shoot_plan", "arguments": {"brand": "Majji", "channels": ["instagram_feed"]}})
+assert not off or off.get("isError"), "the drafting tool answered while switched off"
 
 first = brands(a)
 assert set(first["structuredContent"]) <= {"brands", "note"}

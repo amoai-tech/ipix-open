@@ -137,6 +137,9 @@ MCP_AUTH_ISSUER = "{url}/auth/v1"
 Path(dst).write_text(s)
 PY
 cp -R "$root/supabase/functions" "$scratch/supabase/"
+# The brand MCP's drafting tool imports the Planner's rules from here.
+mkdir -p "$scratch/agent-mastra/src/mastra"
+cp -R "$root/agent-mastra/src/mastra/ipix" "$scratch/agent-mastra/src/mastra/"
 # On workstations with exhausted Docker default pools, an explicit private
 # subnet may be selected without pruning or modifying any unrelated network.
 network_args=()
@@ -293,4 +296,13 @@ cli gen types --schema public 2>"$scratch/types.log" | python3 -I "$root/supabas
 cmp "$scratch/database.types.ts" "$root/supabase/database.types.ts"
 local_psql "insert into ipix_private.mcp_oauth_clients values ('http://127.0.0.1:3010/mcp-callback','http://127.0.0.1:56321/functions/v1/mcp');" >/dev/null
 python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem"
+# Everything above ran with the drafting tool off. Serve the same function again with it on.
+printf 'MCP_DRAFT_SHOOT_PLAN=true\n' >"$scratch/draft.env"
+cli functions serve --network-id "$network" --env-file "$scratch/draft.env" >"$scratch/serve.log" 2>&1 &
+serve_pid=$!
+draft_code=0
+python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem" "supabase_db_$project" || draft_code=$?
+kill "$serve_pid" 2>/dev/null || true
+wait "$serve_pid" 2>/dev/null || true
+[[ "$draft_code" == 0 ]] || { tail -n 20 "$scratch/serve.log" >&2; exit 1; }
 echo "PASS: five local services, loopback only, the exact business tables, exact migration ledger, strict declarative parity, lint and generated types."
