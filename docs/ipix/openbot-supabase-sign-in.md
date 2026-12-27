@@ -163,6 +163,11 @@ USD 5,000". The tool finds that brand in their own company, reads the shot refer
 applies the Planner's rules. Another company's brand gets the same answer as one that does not exist.
 
 - It is a draft. Nothing is saved, sent for review or approved.
+- "30 images and 5 videos" is planned as exactly that, shared over the chosen channels, up to 500 of
+  each. Videos need a channel that takes them (`instagram_reel`, `tiktok`, `youtube`); without one the
+  draft says so. Where no number is given it uses the usual amounts and lists them as a warning.
+- The brand's approved Brand DNA comes back with the draft and informs the shoot type. A brand without
+  one still gets a draft, with a note saying so. Brand DNA has no field for brand restrictions yet.
 - What the assistant fills in counts as unconfirmed, so a draft always lists what the person must check.
 - A cost above the ceiling is flagged in the draft. The database refuses it when a plan is saved
   (migration `20261225014300`).
