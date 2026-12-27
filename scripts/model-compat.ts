@@ -60,20 +60,14 @@
 
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type {
   LockedEngine,
   LockProvider,
   ModelLock,
 } from "../shared/model-lock";
 import { fetchWithRetry } from "./fetch-retry";
-import {
-  inCi,
-  PROMPT,
-  REPLAY_DIR,
-  replayEnv,
-  startReplay,
-} from "./model-replay";
+import { inCi, PROMPT, REPLAY_DIR, replayEnv } from "./model-replay";
 
 const ROOT = join(import.meta.dir, "..");
 const REGISTRY = "ghcr.io/copilotkit/openbot-";
@@ -1020,14 +1014,119 @@ async function clientsIn(image: string): Promise<Record<string, string>> {
   return {};
 }
 
+/** Replay provider runs beside the harness on an ephemeral bridge, never via the host firewall.
+ * Pin the official aimock image to the exact installed version and digest (1.57.4). */
+const AIMOCK_IMAGE =
+  "ghcr.io/copilotkit/aimock:1.57.4@sha256:c98f10842cc3525399568cf5f90b9d40006dd14fba4b8873ff9672f6d104e9e6";
+
+/**
+ * Removes everything on the replay's network, then the network. A container whose start was already
+ * under way can still join it, so this goes round until the network is gone and nothing more can.
+ */
+async function removeReplayNetwork(network: string) {
+  let error = "";
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const attached = await exec([
+      "docker",
+      "ps",
+      "-aq",
+      "--filter",
+      `network=${network}`,
+    ]);
+    const ids = attached.stdout.split("\n").filter(Boolean);
+    if (ids.length) await exec(["docker", "rm", "-f", ...ids]);
+    const removed = await exec(["docker", "network", "rm", network]);
+    if (removed.code === 0) return;
+    error = oneLine(removed.stderr);
+    await Bun.sleep(500);
+  }
+  console.error(`Replay network cleanup: ${error}`);
+}
+
+/** Waits until a second container on the network can reach the mock, as a harness will. */
+async function waitForReplay(network: string) {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const probe = await exec([
+      "docker",
+      "run",
+      "--rm",
+      "--pull=never",
+      "--network",
+      network,
+      "--entrypoint",
+      "node",
+      AIMOCK_IMAGE,
+      "-e",
+      'fetch("http://aimock:4010/health",{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))',
+    ]);
+    if (probe.code === 0) return;
+    await Bun.sleep(500);
+  }
+  throw new Error("No container could reach the replay mock");
+}
+
+async function startDockerReplay(fixtures: string) {
+  const fixtureDirectory = resolve(fixtures);
+  if (!existsSync(fixtureDirectory))
+    throw new Error(`Replay fixtures not found: ${fixtureDirectory}`);
+  const network = `model-compat-${process.pid}-${randomBytes(4).toString("hex")}`;
+  const must = async (what: string, command: string[]) => {
+    const { code, stderr } = await exec(command);
+    if (code !== 0) throw new Error(`Could not ${what}: ${oneLine(stderr)}`);
+  };
+  await must("pull aimock", [
+    "bash",
+    join(ROOT, "scripts/pull-image.sh"),
+    AIMOCK_IMAGE,
+  ]);
+  await must("create the replay network", [
+    "docker",
+    "network",
+    "create",
+    network,
+  ]);
+  // The containers are detached, so they outlive this process unless an interruption stops them.
+  const onSignal = (signal: NodeJS.Signals) => {
+    interrupted = true;
+    void stop().finally(() => process.exit(signal === "SIGINT" ? 130 : 143));
+  };
+  const stop = async () => {
+    process.removeListener("SIGINT", onSignal);
+    process.removeListener("SIGTERM", onSignal);
+    await removeReplayNetwork(network);
+  };
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
+  try {
+    await must("start the replay", [
+      ...["docker", "run", "-d", "--rm", "--pull=never"],
+      ...["--network", network, "--network-alias", "aimock"],
+      "--mount",
+      `type=bind,source=${fixtureDirectory},target=/fixtures,readonly`,
+      AIMOCK_IMAGE,
+      ...["--fixtures", "/fixtures", "--host", "0.0.0.0", "--port", "4010"],
+      ...["--strict", "--log-level", "warn"],
+    ]);
+    await waitForReplay(network);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  return { url: "http://aimock:4010", network, [Symbol.asyncDispose]: stop };
+}
+
 let serial = 0;
+/** Set when a replay is interrupted, so the runs still queued start no more containers. */
+let interrupted = false;
 
 /** Starts the harness on one provider and model, sends one run, and stops it. */
 async function runOne(
   row: Extract<MatrixRow, { kind: "run" }>,
   providerEnv: Record<string, string>,
   scrub: (text: string) => string,
+  replayNetwork?: string,
 ): Promise<Outcome> {
+  if (interrupted) return { status: "fail", detail: "interrupted" };
   const harness = row.harness;
   const name = `model-compat-${process.pid}-${++serial}`;
   const env = { ...providerEnv, BOT_MODEL: row.model };
@@ -1043,9 +1142,9 @@ async function runOne(
       name,
       "-p",
       `127.0.0.1::${harness.port}`,
-      // A replay's aimock listens on the host; Docker Desktop names it already, Linux needs this.
-      "--add-host",
-      "host.docker.internal:host-gateway",
+      ...(replayNetwork
+        ? ["--network", replayNetwork]
+        : ["--add-host", "host.docker.internal:host-gateway"]),
       "-e",
       "MANAGED_AGENT_TOKEN",
       ...Object.keys(env).flatMap((variable) => ["-e", variable]),
@@ -1205,10 +1304,10 @@ async function check(argv: string[]): Promise<number> {
   ) as ModelLock;
   // A replay runs every model the lock verifies, each on the engines that verify it, against
   // aimock serving the providers' recorded answers.
-  const replay = options.live ? undefined : await startReplay(options.replay);
-  const replayBase = replay
-    ? `http://host.docker.internal:${new URL(replay.url).port}`
-    : "";
+  await using replay = options.live
+    ? undefined
+    : await startDockerReplay(options.replay);
+  const replayBase = replay?.url ?? "";
   if (replay)
     for (const id of wanted)
       listings.set(id, {
@@ -1382,6 +1481,7 @@ async function check(argv: string[]): Promise<number> {
               row.harness,
             ),
         scrub,
+        replay?.network,
       );
     /*
      * A failure is asked once more before it counts. A provider's refusal says the same thing
@@ -1413,8 +1513,6 @@ async function check(argv: string[]): Promise<number> {
       `[${done}/${runs.length}] ${row.harness.image}:${row.tag} ${row.provider} ${row.model}: ${outcome.status}`,
     );
   });
-  await replay?.stop();
-
   if (options.out)
     writeFileSync(
       options.out,
