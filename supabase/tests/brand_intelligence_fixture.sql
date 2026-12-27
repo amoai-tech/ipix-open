@@ -103,6 +103,15 @@ declare
   y jsonb := items->2;
   result jsonb;
 begin
+  if public.stage_brand_intelligence_draft(brand,'brand-qa-same-run',null,x->'score_rows',actor) is distinct from '{"ok":false,"code":"INVALID_INPUT"}'::jsonb
+    or public.stage_brand_intelligence_draft(brand,'brand-qa-same-run',x->'profile',null,actor) is distinct from '{"ok":false,"code":"INVALID_INPUT"}'::jsonb
+    or public.stage_brand_intelligence_draft(brand,'brand-qa-same-run',null,null,actor) is distinct from '{"ok":false,"code":"INVALID_INPUT"}'::jsonb then
+    raise exception 'Missing stage payload did not return INVALID_INPUT';
+  end if;
+  if public.stage_brand_intelligence_draft(brand,'brand-qa-same-run','null'::jsonb,x->'score_rows',actor)->>'code' is distinct from 'INVALID_DRAFT'
+    or public.stage_brand_intelligence_draft(brand,'brand-qa-same-run',x->'profile','null'::jsonb,actor)->>'code' is distinct from 'INVALID_DRAFT' then
+    raise exception 'JSON null payload did not return INVALID_DRAFT';
+  end if;
   result := public.stage_brand_intelligence_draft(brand,'brand-qa-same-run',
     jsonb_set(x->'profile','{scores,unknown_score}','9999'::jsonb),x->'score_rows',actor);
   if result->>'code' is distinct from 'INVALID_DRAFT' then

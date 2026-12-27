@@ -11,7 +11,7 @@ declare
   v_existing public.brand_intake_drafts%rowtype;
   v_decision text;
 begin
-  if p_brand_id is null or p_staged_by is null
+  if p_brand_id is null or p_staged_by is null or p_profile is null or p_scores is null
     or length(coalesce(p_workflow_run_id,'')) not between 1 and 256 or coalesce(p_workflow_run_id,'') !~ '[^[:space:]]'
     or length(p_workflow_run_id) > 256
   then return jsonb_build_object('ok',false,'code','INVALID_INPUT'); end if;
