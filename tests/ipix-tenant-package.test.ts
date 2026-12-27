@@ -64,11 +64,13 @@ describe("explicit iPix tenant package", () => {
     expect(
       readdirSync(join(dir, "agents")).filter((f) => f.endsWith(".yaml")),
     ).toEqual([]);
-    for (const slug of ["creative-brief", "shoot-plan"]) {
-      expect(
-        skills.find((s: { slug: string }) => s.slug === slug).tools,
-      ).toEqual([]);
-    }
+    const skill = (slug: string) =>
+      skills.find((s: { slug: string }) => s.slug === slug);
+    expect(skill("creative-brief").tools).toEqual([]);
+    // Without these the assistant writes its own budget and form link instead of drafting.
+    expect(skill("shoot-plan").tools).toEqual(["ipix-brands/draft_shoot_plan"]);
+    expect(skill("shoot-plan").instructions).toContain("draft_shoot_plan");
+    expect(skill("shoot-plan").instructions).toContain("sendLink");
   });
 
   test("default assistants have no authoring grants and knowledge metadata is not OneDrive", () => {
