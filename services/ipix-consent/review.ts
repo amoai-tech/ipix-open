@@ -1,10 +1,22 @@
 // The person reads the stored plan, then approves and saves exactly that revision, or rejects it
 // (IPI-1495). The database makes every check: the session, the role, the revision and its fingerprint.
+
+import type { ComposeShootPlanInput } from "../../agent-mastra/src/mastra/ipix/compose-shoot-plan.ts";
+import { toFieldValues } from "../../agent-mastra/src/mastra/ipix/plan-fields.ts";
 import type { ShootPlan } from "../../agent-mastra/src/mastra/ipix/plan-schema.ts";
 import type { AuthConfig } from "./client";
+import {
+  decision,
+  LOST,
+  MESSAGES,
+  PLAN_PATH,
+  REVIEW_PATH,
+  Refusal,
+  signInLink,
+  supabaseAs,
+} from "./person";
+import { keepDraft } from "./plan-form";
 import { element } from "./view";
-
-export const REVIEW_PATH = "/oauth/review";
 
 type Stored = {
   approvalId: string;
@@ -15,33 +27,13 @@ type Stored = {
   isCurrent: boolean;
   status: string;
   expiresAt: string | null;
-  plan: ShootPlan;
+  decisionNote?: string | null;
+  // The service keeps the request with the plan, so it can be opened in the form again.
+  plan: ShootPlan & {
+    request?: ComposeShootPlanInput;
+    brandDna?: { revision: number } | null;
+  };
 };
-
-const MESSAGES: Record<string, string> = {
-  UNAUTHENTICATED: "Your sign-in has ended. Sign in again to continue.",
-  FORBIDDEN: "This account cannot do that for this plan.",
-  NOT_FOUND: "This plan does not exist.",
-  EXPIRED:
-    "This plan expired before it was approved. Send it for review again.",
-  SUPERSEDED_REVISION: "There is a newer version of this plan.",
-  STALE_REVISION: "There is a newer version of this plan.",
-  HASH_MISMATCH: "This plan was changed after it was sent.",
-  NOT_APPROVED: "This plan has not been approved.",
-  INVALID_INPUT: "This address does not name a plan.",
-  ALREADY_DECIDED: "This plan has already been decided.",
-  // Someone else pressed the same button first.
-  IDEMPOTENCY_CONFLICT: "This plan has already been decided.",
-};
-const LOST = "iPix did not answer. Try again: nothing is saved twice.";
-
-class Refusal extends Error {
-  readonly code: string;
-  constructor(code: string) {
-    super(MESSAGES[code] ?? `The plan was refused (${code}).`);
-    this.code = code;
-  }
-}
 
 function money(amount: number, currency = "USD") {
   return new Intl.NumberFormat("en", { style: "currency", currency }).format(
@@ -67,7 +59,7 @@ function bullets(title: string, items: string[], tag: "ul" | "ol" = "ul") {
 const said = (field: { status: string; value?: string }) =>
   field.status === "assumed" ? `${field.value} (not confirmed)` : field.value;
 
-function planDetails(plan: ShootPlan) {
+function planDetails(plan: Stored["plan"]) {
   const { budgetResult: budget, schedule } = plan;
   const cost = (amount?: number) =>
     amount === undefined ? undefined : money(amount, budget.currency);
@@ -88,6 +80,12 @@ function planDetails(plan: ShootPlan) {
       ],
       ["Total cost", cost(budget.total)],
       ["Budget ceiling", cost(plan.budgetCeiling)],
+      [
+        "Brand DNA",
+        plan.brandDna
+          ? `Follows approved version ${plan.brandDna.revision}`
+          : "None approved, so none was followed",
+      ],
       ["Objective", said(plan.objective)],
       ["Brief", said(plan.brief)],
       ["Photo or video", said(plan.mediaType)],
@@ -141,6 +139,7 @@ export function renderReview(
   config: AuthConfig,
   getToken: () => string | null,
   location: { pathname: string; search: string },
+  go = (path: string) => window.location.assign(path),
 ) {
   const approvalId = new URLSearchParams(location.search).get("approval");
   // Stays in the page so screen readers hear it change.
@@ -149,26 +148,7 @@ export function renderReview(
   const body = element("div");
   root.replaceChildren(element("h1", "Review a shoot plan"), status, body);
 
-  async function supabase(path: string, data?: Record<string, unknown>) {
-    const token = getToken();
-    if (!token) throw new Refusal("UNAUTHENTICATED");
-    const response = await fetch(`${config.url}/rest/v1/${path}`, {
-      method: data ? "POST" : "GET",
-      headers: {
-        apikey: config.key,
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: data && JSON.stringify(data),
-      redirect: "error",
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (response.status === 401) throw new Refusal("UNAUTHENTICATED");
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const answer = await response.json();
-    if (answer.ok === false) throw new Refusal(answer.code);
-    return answer;
-  }
+  const supabase = supabaseAs(config, getToken);
 
   function explain(error: unknown) {
     status.textContent = error instanceof Refusal ? error.message : LOST;
@@ -177,12 +157,8 @@ export function renderReview(
       !["UNAUTHENTICATED", "FORBIDDEN"].includes(error.code)
     )
       return;
-    const link = element("a", "Sign in");
     body.querySelector("a")?.remove();
-    link.href = `/oauth/login?${new URLSearchParams({
-      next: `${location.pathname}${location.search}`,
-    })}`;
-    body.prepend(link);
+    body.prepend(signInLink(`${location.pathname}${location.search}`));
   }
 
   async function save() {
@@ -205,16 +181,12 @@ export function renderReview(
       `brands?select=name&id=eq.${encodeURIComponent(stored.brandId)}`,
     );
     const { plan } = stored;
-    const decide = async (decision: "approved" | "rejected") => {
-      await supabase("rpc/decide_shoot_plan_revision", {
-        p_approval_id: stored.approvalId,
-        p_revision: stored.revision,
-        p_plan_hash: stored.planHash,
-        p_decision: decision,
-        // The same press again, after a lost answer, gets the same decision back.
-        p_idempotency_key: `review-${decision}`,
-      });
-      if (decision === "approved") return save();
+    const decide = async (decided: "approved" | "rejected") => {
+      await supabase(
+        "rpc/decide_shoot_plan_revision",
+        decision(stored, decided),
+      );
+      if (decided === "approved") return save();
       status.textContent = "Rejected. Nothing was saved.";
       body.replaceChildren();
     };
@@ -245,6 +217,30 @@ export function renderReview(
       buttons.push(node);
     };
 
+    const { request } = plan;
+    /** Opens the form with this plan in it. Sending from there closes this one. */
+    const change = (label: string, replaces?: Stored) => {
+      if (!request) return;
+      const node = element("button", label);
+      node.type = "button";
+      node.addEventListener("click", () => {
+        keepDraft(window, {
+          brand: brand?.name,
+          values: toFieldValues(request),
+          replaces: replaces && {
+            approvalId: replaces.approvalId,
+            revision: replaces.revision,
+            planHash: replaces.planHash,
+          },
+        });
+        go(PLAN_PATH);
+      });
+      buttons.push(node);
+    };
+    const newer = /^Replaced by ([0-9a-f-]{36})$/.exec(
+      stored.decisionNote ?? "",
+    )?.[1];
+
     const expired =
       stored.expiresAt !== null && Date.parse(stored.expiresAt) < Date.now();
     if (!stored.hashMatches) {
@@ -254,16 +250,24 @@ export function renderReview(
     } else if (stored.status === "approved") {
       status.textContent = "Approved. If it is already saved, this opens it.";
       button("Save or open the shoot", save);
+    } else if (newer) {
+      status.textContent = MESSAGES.SUPERSEDED_REVISION as string;
     } else if (stored.status !== "pending") {
       status.textContent = MESSAGES.ALREADY_DECIDED as string;
+      change("Change and send again");
     } else if (expired) {
       status.textContent = MESSAGES.EXPIRED as string;
+      change("Change and send again");
     } else {
       status.textContent = "Nothing is saved until you approve.";
       button("Approve and save", () => decide("approved"));
+      change("Change this plan", stored);
       button("Reject", () => decide("rejected"));
     }
+    const link = element("a", "Open the newer version");
+    link.href = `${REVIEW_PATH}?${new URLSearchParams({ approval: newer ?? "" })}`;
     body.replaceChildren(
+      ...(newer ? [link] : []),
       element(
         "h2",
         `${brand?.name ?? "Unknown brand"}: ${said(plan.shootName)}`,

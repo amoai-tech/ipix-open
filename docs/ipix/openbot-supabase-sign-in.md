@@ -163,6 +163,11 @@ USD 5,000". The tool finds that brand in their own company, reads the shot refer
 applies the Planner's rules. Another company's brand gets the same answer as one that does not exist.
 
 - It is a draft. Nothing is saved, sent for review or approved.
+- "30 images and 5 videos" is planned as exactly that, shared over the chosen channels, up to 500 of
+  each. Videos need a channel that takes them (`instagram_reel`, `tiktok`, `youtube`); without one the
+  draft says so. Where no number is given it uses the usual amounts and lists them as a warning.
+- The brand's approved Brand DNA comes back with the draft and informs the shoot type. A brand without
+  one still gets a draft, with a note saying so. Brand DNA has no field for brand restrictions yet.
 - What the assistant fills in counts as unconfirmed, so a draft always lists what the person must check.
 - A cost above the ceiling is flagged in the draft. The database refuses it when a plan is saved
   (migration `20261225014300`).
@@ -179,6 +184,13 @@ On a local stack also set `MCP_AUTH_ISSUER` to the public `/auth/v1` address, st
 
 ### Send a shoot plan for review (switched off)
 
+The person sends a plan from `/oauth/plan` on the consent service. When the drafting function has
+`MCP_SHOOT_FORM_URL` set to that address, a draft comes with a `sendLink` that fills the form in. The
+plan travels after `#`, which browsers keep to themselves, and the page then removes it from the
+address. The person checks every field, changes what is wrong and sends it; the page keeps the plan in
+that tab until then, through a reload or a new sign-in. The page's own address must be in
+`SHOOT_ACTION_ALLOWED_ORIGINS`. The review page the form links to comes with the next change.
+
 `POST /oauth/shoot-plans` on the consent service (IPI-1495) stores a plan as a pending proposal. It
 answers 404 unless the service has `SHOOT_ACTION_ALLOWED_ORIGINS`, the exact page addresses allowed
 to call it, comma-separated, and `SHOOT_PLAN_SIGNING_KEY`, at least 32 random characters. Do not set
@@ -194,7 +206,8 @@ answer 503 and store nothing; sending again with the same `idempotencyKey` after
 
 - The person sends it, with their own sign-in. An assistant's token is refused, by the database too.
 - The body is `{ brandId, idempotencyKey, request }`: what the person confirmed, never a finished
-  plan. The service works out the plan and totals with the Planner's rules and refuses one that is
+  plan. The service reads the brand's approved Brand DNA, works out the plan and totals with the
+  Planner's rules, keeps the request with the plan, and refuses one that is
   incomplete or above its ceiling, saying why.
 - The person must be an owner or editor of the brand's company. A viewer, a removed member and
   another company are refused.

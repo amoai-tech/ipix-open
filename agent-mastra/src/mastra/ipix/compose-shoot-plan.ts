@@ -10,6 +10,7 @@ import {
   ShootPlanSchema,
 } from "./plan-schema.ts";
 import {
+  AssetCountSchema,
   BudgetExpensesSchema,
   ChannelSchema,
   createPlanDeliverables,
@@ -70,6 +71,12 @@ const ComposeShootPlanInputSchema = z
     productRefs: z.array(ProductRefSchema).max(MAX_PRODUCT_REFS).optional(),
     shootType: ShootTypeSchema.optional(),
     mediaType: z.enum(["photo", "video", "both"]).optional(),
+    imageCount: AssetCountSchema.optional().describe(
+      "Finished images wanted in total, across all channels",
+    ),
+    videoCount: AssetCountSchema.optional().describe(
+      "Finished videos wanted in total, across all channels",
+    ),
     crewCount: z.number().int().min(1).max(MAX_CREW_COUNT).optional(),
     studioType: z.enum(["rental", "owned", "location", "outdoor"]).optional(),
     shootDays: z.number().int().min(1).max(MAX_SHOOT_DAYS).optional(),
@@ -198,6 +205,8 @@ export async function composeShootPlan(
   signal?.throwIfAborted();
   const deliverablesResult = await planDeliverables.execute({
     channels,
+    imageCount: input.imageCount,
+    videoCount: input.videoCount,
     shootType: effectiveShootType as
       | z.infer<typeof ShootTypeSchema>
       | undefined,
@@ -209,6 +218,13 @@ export async function composeShootPlan(
           }
         : undefined,
   });
+
+  if (origin === "operator") {
+    deliverablesResult.deliverables = deliverablesResult.deliverables.map(
+      (d) =>
+        d.source === "model" ? { ...d, source: "operator", assumed: false } : d,
+    );
+  }
 
   // Trusted references: read-only, live table. Empty is a real reference
   // gap — surfaced as a missing input below, never invented shots.
@@ -235,10 +251,8 @@ export async function composeShootPlan(
   const referenceGapWarnings: string[] = [];
   let shotListResult: GenerateShotListDraftOutput | null = null;
 
-  if (
-    deliverablesResult.status === "ok" &&
-    deliverablesResult.deliverables.length > 0
-  ) {
+  // A request no channel can meet still gets shots for the rest of it.
+  if (deliverablesResult.deliverables.length > 0) {
     if (references.length === 0) {
       referenceGapWarnings.push(
         "No trusted shot references are currently available — the shot list cannot be generated yet.",

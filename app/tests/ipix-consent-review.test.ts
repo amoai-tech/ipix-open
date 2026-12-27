@@ -8,6 +8,7 @@ const { composeShootPlan } = await load(
   "agent-mastra/src/mastra/ipix/compose-shoot-plan.ts",
 );
 const { renderReview } = await load("services/ipix-consent/review.ts");
+const { renderPlanForm } = await load("services/ipix-consent/plan-form.ts");
 
 // The review page in a DOM, on a plan from the real rules, with only the database's replies faked.
 // The local Supabase smoke proves the same calls against the real functions.
@@ -42,21 +43,19 @@ const references = {
     },
   ],
 };
-const plan = await composeShootPlan(
-  {
-    channels: ["shopify"],
-    shootType: "ecommerce_pdp",
-    mediaType: "photo",
-    scheduleStartDate: "2027-06-01",
-    scheduleEndDate: "2027-06-02",
-    currency: "USD",
-    budgetCeiling: 5000,
-    expenses: [{ label: "Crew", amountMinor: 480_000 }],
-    ...text,
-  },
-  references,
-  "operator",
-);
+const request = {
+  channels: ["shopify"],
+  shootType: "ecommerce_pdp",
+  mediaType: "photo",
+  imageCount: 30,
+  scheduleStartDate: "2027-06-01",
+  scheduleEndDate: "2027-06-02",
+  currency: "USD",
+  budgetCeiling: 5000,
+  expenses: [{ label: "Crew", amountMinor: 480_000 }],
+  ...text,
+};
+const plan = await composeShootPlan(request, references, "operator");
 
 /** The database as the page sees it, holding one plan. */
 function database(stored: Record<string, unknown> = {}) {
@@ -110,16 +109,19 @@ const settle = () => new Promise((done) => setTimeout(done, 10));
 async function open(token: string | null = "person") {
   const root = document.createElement("main");
   document.body.replaceChildren(root);
+  const visited: string[] = [];
   await renderReview(
     root,
     { url: "https://project.example.test", key: "sb_publishable_test" },
     () => token,
     { pathname: "/oauth/review", search: "?approval=a" },
+    (path: string) => visited.push(path),
   );
   const buttons = () =>
     [...root.querySelectorAll("button")].map((node) => node.textContent);
   return {
     root,
+    visited,
     buttons,
     status: () => root.querySelector('[role="status"]')?.textContent,
     press: async (label: string) => {
@@ -238,4 +240,117 @@ test("a signed-out person is sent to sign in and back to this plan", async () =>
   expect(page.root.querySelector("a")?.getAttribute("href")).toBe(
     "/oauth/login?next=%2Foauth%2Freview%3Fapproval%3Da",
   );
+});
+
+/** The form after "Change this plan", with the service and the decisions of the database faked. */
+async function change(
+  answerTo: (decision: Record<string, unknown>) => object | null,
+) {
+  window.sessionStorage.clear();
+  window.history.replaceState(null, "", "/oauth/plan");
+  database({ plan: { ...plan, request } });
+  const review = await open();
+  await review.press("Change this plan");
+  expect(review.visited).toEqual(["/oauth/plan"]);
+
+  const sent: Record<string, unknown>[] = [];
+  const decisions: Record<string, unknown>[] = [];
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    if (String(url).includes("/brands")) {
+      return Response.json([{ id: "m1", name: "Maaji" }]);
+    }
+    const body = JSON.parse(String(init.body));
+    if (url === "/oauth/shoot-plans") {
+      sent.push(body);
+      return Response.json({ approvalId: "new", revision: 1, planHash: "h" });
+    }
+    decisions.push(body);
+    const answer = answerTo(body);
+    if (!answer) throw new TypeError("connection lost");
+    return Response.json(answer);
+  }) as unknown as typeof fetch;
+  const root = document.createElement("main");
+  document.body.replaceChildren(root);
+  await renderPlanForm(
+    root,
+    { url: "https://project.example.test", key: "sb_publishable_test" },
+    () => "person",
+    window,
+  );
+  const images = root.querySelector("#plan-imageCount") as HTMLInputElement;
+  expect(images.value).toBe("30");
+  images.value = "20";
+  const send = async () => {
+    root
+      .querySelector("form")
+      ?.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+  };
+  return { root, sent, decisions, send };
+}
+const closing = {
+  p_approval_id: "a",
+  p_revision: 3,
+  p_plan_hash: "exact",
+  p_decision: "changes_requested",
+  p_idempotency_key: "review-changes_requested",
+  p_note: "Replaced by new",
+};
+
+test("a changed plan is sent as a new version and closes the one it replaces", async () => {
+  const form = await change(() => ({ ok: true }));
+  await form.send();
+  expect(form.sent[0]?.request).toEqual({ ...request, imageCount: 20 });
+  expect(form.decisions).toEqual([closing]);
+  expect(form.root.querySelector("a")?.getAttribute("href")).toBe(
+    "/oauth/review?approval=new",
+  );
+});
+
+test("a change that comes second is withdrawn", async () => {
+  const form = await change(({ p_approval_id }) =>
+    p_approval_id === "a"
+      ? { ok: false, code: "ALREADY_DECIDED" }
+      : { ok: true },
+  );
+  await form.send();
+  expect(form.decisions[1]).toMatchObject({
+    p_approval_id: "new",
+    p_decision: "cancelled",
+  });
+  expect(form.root.querySelector('[role="status"]')?.textContent).toContain(
+    "was not sent for review",
+  );
+});
+
+test("a lost answer while replacing is finished by sending again", async () => {
+  let lost = true;
+  const form = await change(() => {
+    const answer = lost ? null : { ok: true };
+    lost = false;
+    return answer;
+  });
+  await form.send();
+  await form.send();
+  expect(form.sent[1]?.idempotencyKey).toBe(form.sent[0]?.idempotencyKey);
+  expect(form.decisions).toEqual([closing, closing]);
+  expect(form.root.querySelector("form")).toBeNull();
+});
+
+test("a replaced plan leads to its newer version; a rejected one can be sent again", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  database({
+    plan: { ...plan, request },
+    status: "changes_requested",
+    decisionNote: `Replaced by ${id}`,
+  });
+  const replaced = await open();
+  expect(replaced.buttons()).toEqual([]);
+  expect(replaced.root.querySelector("a")?.getAttribute("href")).toBe(
+    `/oauth/review?approval=${id}`,
+  );
+  database({ plan: { ...plan, request }, status: "rejected" });
+  expect((await open()).buttons()).toEqual(["Change and send again"]);
+  database({ plan: { ...plan, request }, status: "approved" });
+  expect((await open()).buttons()).toEqual(["Save or open the shoot"]);
 });

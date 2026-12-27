@@ -2,6 +2,10 @@
 import { createHmac } from "node:crypto";
 import { z } from "zod";
 import {
+  brandDnaFrom,
+  brandDnaSummary,
+} from "../../agent-mastra/src/mastra/ipix/brand-dna.ts";
+import {
   ComposeShootPlanInputSchema,
   composeShootPlan,
 } from "../../agent-mastra/src/mastra/ipix/compose-shoot-plan.ts";
@@ -15,7 +19,8 @@ const BodySchema = z.strictObject({
   // The same key with the same request returns the same proposal, so a lost reply is safe to retry.
   idempotencyKey: z.guid(),
   // What the person confirmed, never a finished plan: the plan and its totals are worked out here.
-  // Left out, as in the drafting tool: product identities and brand DNA, which nothing here can check.
+  // Left out, as in the drafting tool: product identities, which nothing here can check, and brand
+  // DNA, which is read from the approved profile.
   request: z
     .strictObject(ComposeShootPlanInputSchema.shape)
     .omit({ productRefs: true, brandDnaSummary: true })
@@ -90,8 +95,22 @@ export function shootPlanHandler(
         ),
       });
     }
+    const approved = await supabase(
+      "/rest/v1/rpc/get_approved_brand_intelligence",
+      token,
+      signal,
+      { p_brand_id: body.data.brandId },
+    );
+    // A brand of another company reads as one that does not exist.
+    if (approved.code === "NOT_FOUND") {
+      throw new Refused(403, { code: "FORBIDDEN" });
+    }
+    if (approved.code === "UNAUTHENTICATED") {
+      throw new Refused(401, { code: "UNAUTHENTICATED" });
+    }
+    const brandDna = brandDnaFrom(approved);
     const plan = await composeShootPlan(
-      body.data.request,
+      { ...body.data.request, brandDnaSummary: brandDnaSummary(brandDna) },
       {
         // shortcut: no channel specifications yet, add their reader with IPI-1494.
         loadChannelSpecs: () => Promise.resolve(new Map()),
@@ -119,7 +138,12 @@ export function shootPlanHandler(
       });
     }
     // The database checks the signature, the session, the company role and that this is not an app's token.
-    const payload = JSON.stringify({ actorId, ...body.data, plan });
+    const payload = JSON.stringify({
+      actorId,
+      ...body.data,
+      // Kept with the plan and under its fingerprint: what it was worked out from.
+      plan: { ...plan, request: body.data.request, brandDna },
+    });
     const result = await supabase(
       "/rest/v1/rpc/submit_shoot_plan_proposal",
       token,
