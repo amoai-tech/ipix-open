@@ -1,6 +1,6 @@
 # Secure customer identity and Mastra pilot — execution roadmap
 
-Owner: [IPI-1553](https://linear.app/amo100/issue/IPI-1553). Status: proposed execution plan, not production certification. Snapshot: 2026-12-19, main b5c87f2af91599ef1983a9f2190b30d0b70c0b6d. Linear remains authoritative. Read [architecture](11-openbot-postgres-supabase-mastra-plan.md), [Planner](13-planner-core.md), [engineering rules](engineering-rules.md) and [roadmap](14-roadmap-v2.md) first.
+Owner: [IPI-1553](https://linear.app/amo100/issue/IPI-1553). Status: historical evidence and supporting reference only; Plan 20 governs execution. Snapshot: 2026-12-19, main b5c87f2af91599ef1983a9f2190b30d0b70c0b6d. Linear remains authoritative. Read [architecture](11-openbot-postgres-supabase-mastra-plan.md), [Planner](13-planner-core.md), [engineering rules](engineering-rules.md) and [roadmap](14-roadmap-v2.md) first.
 
 > Historical security evidence and supporting checklist. [Plan 20](20-mastra-completion-plan.md) governs current execution and the conditional Option A trial. The snapshot below is not current readiness evidence; accepted ADR and engineering rules remain binding.
 
@@ -32,7 +32,7 @@ Four checkpoints per task: baseline implementation/evidence, focused proof, inte
 | [1496](https://linear.app/amo100/issue/IPI-1496) | Recovery | 🔵 | 0% | implementation not verified |
 | [1497](https://linear.app/amo100/issue/IPI-1497) | Secure pilot | 🔴 | 0% | blocked 1541/1495/1504/1509/1506/1496 |
 
-Checkpoint total 15/60 = 25% (conservative, unverified implementation gets zero; not production success rate). Local focused test success 100%; new identity/gateway and genuine staging E2E not run. Production release gate FAIL until all critical criteria pass.
+Historical checkpoint total 15/60 = 25% (listed tasks only; external blockers IPI-1541, IPI-1509 and IPI-1506 remain tracked in Linear and are excluded from this denominator) (conservative, unverified implementation gets zero; not production success rate). Local focused test success 100%; new identity/gateway and genuine staging E2E not run. Production release gate FAIL until all critical criteria pass.
 
 ## Architecture and dependencies
 
@@ -80,7 +80,9 @@ flowchart LR
  E --> F[Read back and recover]
 ```
 
-## Execution steps and stop conditions
+## Historical execution steps and stop conditions (do not execute)
+
+The following snapshot, including retired `services/ipix-planner/` paths, is preserved for evidence only. Use Plan 20 and ADR 001 for current implementation.
 
 1. **Foundation — 1489/1505/1490/1491/1514.** REFERENCE [signed release](https://github.com/CopilotKit/OpenBot/tree/e0fd8e72519c9cd28cda3f15e1651a509e409dc2), [CLI 3.2.0](https://github.com/supabase/cli/releases/tag/v3.2.0), [AG-UI adapter](https://github.com/ag-ui-protocol/ag-ui/blob/96caee88f5e441d4901d626b5d199a3e9de7c667/integrations/mastra/typescript/README.md). Inspect config/openbot-runtime.json, agent-mastra/bun.lock, services/ipix-planner/bun.lock, installed adapter and actual hosted version/ledger. Accept existing local QA only after evidence review; no redundant reruns unless relevant code changes. PASS signed runtime, tenant restart and exact installed versions. STOP on mismatch; do not upgrade both runtimes in one unverified change.
 2. **Identity — 1504.** REFERENCE [pinned agent framework](https://github.com/CopilotKit/OpenBot/blob/e0fd8e72519c9cd28cda3f15e1651a509e409dc2/docs/agent-frameworks.md), [Supabase getUser](https://supabase.com/docs/reference/javascript/auth-getuser). Inspect pinned issuer/receiver and PR #15 branch `scripts/ipix-oauth-qa/client.ts` (QA harness, not a production identity bridge; absent from main). Native Mastra receives reserved context entries OpenBot signed run assertion and OpenBot model route, not forwardedProps. Determine actual signed claims, trust keys, audience, expiry, replay and run binding; a signed run may not contain sufficient customer identity. Map verified canonical subject to Supabase UUID and current membership using supported host identity contract. Never map by email alone, browser orgId, thread ID or BOT_KEY. PASS genuine distinct sessions, logout/revocation, wrong issuer/audience/signature and replay denied. STOP if native contract insufficient; document smallest approved gap.
@@ -107,7 +109,7 @@ flowchart LR
 | P2 | CLI drift/deprecated signup config | Pin CLI; separate upgrade review 1506 |
 | P2 | Broken copied diagrams and duplicate reports | This canonical roadmap; retain original local notes |
 
-## Verification and customer example
+## Historical verification and customer example (do not execute)
 
 From the owning clean worktree run `cd services/ipix-planner && bun install --frozen-lockfile && bun test src && bun run build`. If DB/auth changes, from root run `bash scripts/ipix-supabase-local-smoke.sh` with verified isolated CLI 3.2.0 on PATH. Reuse existing identity_http.py, qa_customers.py and shoot.sql. Record exact SHA, command, exit, counts, environment, sanitized logs and negative cases. Do not claim local fixtures are live customers.
 
