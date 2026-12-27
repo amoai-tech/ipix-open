@@ -189,7 +189,7 @@ The person sends a plan from `/oauth/plan` on the consent service. When the draf
 plan travels after `#`, which browsers keep to themselves, and the page then removes it from the
 address. The person checks every field, changes what is wrong and sends it; the page keeps the plan in
 that tab until then, through a reload or a new sign-in. The page's own address must be in
-`SHOOT_ACTION_ALLOWED_ORIGINS`. The review page the form links to comes with the next change.
+`SHOOT_ACTION_ALLOWED_ORIGINS`.
 
 `POST /oauth/shoot-plans` on the consent service (IPI-1495) stores a plan as a pending proposal. It
 answers 404 unless the service has `SHOOT_ACTION_ALLOWED_ORIGINS`, the exact page addresses allowed
@@ -213,8 +213,7 @@ answer 503 and store nothing; sending again with the same `idempotencyKey` after
   another company are refused.
 - The same `idempotencyKey` with the same request returns the same proposal; with a changed request,
   409. Each person can send twenty an hour. A proposal expires after seven days.
-- Sending approves and saves nothing. That happens on the review page below. There is no way yet to
-  replace a sent proposal: reject it and send another.
+- Sending approves and saves nothing. That happens on the review page below.
 - A request that cannot finish within 8 seconds answers 503 and is safe to send again with the same
   key.
 
@@ -222,10 +221,18 @@ answer 503 and store nothing; sending again with the same `idempotencyKey` after
 
 `/oauth/review?approval=<approvalId>` on the consent service shows the stored plan and is served only
 while sending is switched on. The person signs in, reads the plan and its costs, and presses
-**Approve and save** or **Reject**.
+**Approve and save**, **Change this plan** or **Reject**.
 
 - The page calls the existing database functions as that person. They check the session, the role,
   the revision and its fingerprint, and refuse an assistant's token. The page itself is not a check.
+- **Change this plan** opens the plan in the form. Sending it stores a new proposal, worked out and
+  checked again, and then closes the earlier one as `changes_requested` with the note
+  `Replaced by <approvalId>`; its page then links to the newer version. An approval belongs to one
+  proposal, so it never covers changed content. When two people change the same plan, the second is
+  told and their version is withdrawn. If the page is closed between the two steps, both proposals
+  wait for a decision; sending again from that tab finishes it, and nothing is saved until one is
+  approved.
+- A rejected or expired plan offers **Change and send again**.
 - Pressing twice, or again after a lost answer, saves one shoot. Opening an approved plan again offers
   **Save or open the shoot**, which only the person who saved it can use once it is saved.
 - An OpenBot approval card cannot do this: its token carries the app's `client_id`, which these
