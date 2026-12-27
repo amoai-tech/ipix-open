@@ -1,0 +1,53 @@
+.github/real-clock-bounds.json
+  s_e5939c5a747104::t_a926e1731eb49f 228-233
+.github/workflows/ci.yml
+  s_e5939c5a747104::t_463afee444d0c8 538-541
+agent-mastra/src/mastra/index.test.ts
+  s_e5939c5a747104::t_d20de2f114c09b 45
+agent-mastra/src/mastra/ipix/compose-shoot-plan.test.ts
+  s_e5939c5a747104::t_668faaf8c523cf 16,737-748,750,789,810,892-894,1051-1057,1101-1114
+agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
+  s_e5939c5a747104::t_2241845ba724c7 11,24,36-37,41,112,160-165,199-211,255-264,269-280
+agent-mastra/src/mastra/ipix/plan-schema.ts
+  s_e5939c5a747104::t_63622d77b2e323 9,21-22
+agent-mastra/src/mastra/ipix/planner.test.ts
+  s_e5939c5a747104::t_3604bbca56f778 42,323
+agent-mastra/src/mastra/ipix/planning-tool.ts
+  s_e5939c5a747104::t_66a9a4f662a018 1-40
+agent-mastra/src/mastra/ipix/planning-types.ts
+  s_e5939c5a747104::t_2b628c306689e7 36-37
+agent-mastra/src/mastra/ipix/planning.ts
+  s_e5939c5a747104::t_432f04c11b07e2 6,18,44,161,294,471,642
+agent-mastra/src/mastra/ipix/shot-list-from-references.ts
+  s_e5939c5a747104::t_1c577fc565e9d6 1
+agent-mastra/src/mastra/reasoning-carry.ts
+  s_e5939c5a747104::t_20c4314a4c7fa2 302
+agent-mastra/src/mastra/request-options.test.ts
+  s_e5939c5a747104::t_6e68dc27a973c2 87,138
+agent-mastra/test/edge-runtime-parity.sh
+  s_e5939c5a747104::t_2b88c8ebd034bc 1-138
+agent-mastra/test/qa/qa-guards.test.ts
+  s_e5939c5a747104::t_eda421b3c68f61 1,4-10,48,64-72
+agent-mastra/test/qa/qa-timeout.ts
+  s_e5939c5a747104::t_866be9ccae5769 7-8
+agent-mastra/test/reasoning-turns.ts
+  s_e5939c5a747104::t_76257599869925 31
+agent-mastra/tsconfig.json
+  s_e5939c5a747104::t_c8d37c71d5c19a 1-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "994f300d83ac673651140f9a818a009df5105c24",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
