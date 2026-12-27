@@ -26,6 +26,9 @@ const MESSAGES: Record<string, string> = {
     "This plan expired before it was approved. Send it for review again.",
   SUPERSEDED_REVISION: "There is a newer version of this plan.",
   STALE_REVISION: "There is a newer version of this plan.",
+  HASH_MISMATCH: "This plan was changed after it was sent.",
+  NOT_APPROVED: "This plan has not been approved.",
+  INVALID_INPUT: "This address does not name a plan.",
   ALREADY_DECIDED: "This plan has already been decided.",
   // Someone else pressed the same button first.
   IDEMPOTENCY_CONFLICT: "This plan has already been decided.",
@@ -163,6 +166,7 @@ export function renderReview(
     )
       return;
     const link = element("a", "Sign in");
+    body.querySelector("a")?.remove();
     link.href = `/oauth/login?${new URLSearchParams({
       next: `${location.pathname}${location.search}`,
     })}`;
@@ -214,8 +218,15 @@ export function renderReview(
           await act();
         } catch (error) {
           // The answer may have been lost after the database acted, so show what it holds now.
-          await show().catch(() => {});
-          explain(error);
+          const shown = await show().then(
+            () => true,
+            () => false,
+          );
+          if (!shown) for (const each of buttons) each.disabled = false;
+          // With nothing left to press, what was just loaded says it better than "try again".
+          if (error instanceof Refusal || body.querySelector("button")) {
+            explain(error);
+          }
         }
         status.focus();
       });
@@ -225,7 +236,7 @@ export function renderReview(
     const expired =
       stored.expiresAt !== null && Date.parse(stored.expiresAt) < Date.now();
     if (!stored.hashMatches) {
-      status.textContent = "This plan was changed after it was sent.";
+      status.textContent = MESSAGES.HASH_MISMATCH as string;
     } else if (!stored.isCurrent) {
       status.textContent = MESSAGES.SUPERSEDED_REVISION as string;
     } else if (stored.status === "approved") {

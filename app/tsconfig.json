@@ -11,7 +11,6 @@
       "@ag-ui/core": ["./node_modules/@ag-ui/core"]
     },
     "jsx": "react-jsx",
-    "allowImportingTsExtensions": true,
     "lib": ["ES2024", "DOM", "DOM.Iterable"]
   },
   "include": ["src", "tests", "vite.config.ts"],

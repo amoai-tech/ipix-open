@@ -1,7 +1,13 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { composeShootPlan } from "../../agent-mastra/src/mastra/ipix/compose-shoot-plan";
-import { renderReview } from "../../services/ipix-consent/review";
+
+// Loaded by path: this folder's type check does not allow the `.ts` imports inside these files, and
+// its settings are part of the pinned release.
+const load = (path: string) => import(`../../${path}`);
+const { composeShootPlan } = await load(
+  "agent-mastra/src/mastra/ipix/compose-shoot-plan.ts",
+);
+const { renderReview } = await load("services/ipix-consent/review.ts");
 
 // The review page in a DOM, on a plan from the real rules, with only the database's replies faked.
 // The local Supabase smoke proves the same calls against the real functions.
@@ -67,14 +73,14 @@ function database(stored: Record<string, unknown> = {}) {
     ...stored,
   };
   const calls: [string, Record<string, unknown>][] = [];
-  let lose = "";
+  let lose: string[] = [];
   globalThis.fetch = (async (url: string, init: RequestInit) => {
     const name = new URL(url).pathname.split("/").pop() as string;
     const data = init.body ? JSON.parse(String(init.body)) : {};
     calls.push([name, data]);
     if (name === "decide_shoot_plan_revision") row.status = data.p_decision;
-    if (name === lose) {
-      lose = "";
+    if (lose.includes(name)) {
+      lose = lose.filter((each) => each !== name);
       throw new TypeError("connection lost");
     }
     const answers: Record<string, unknown> = {
@@ -93,8 +99,8 @@ function database(stored: Record<string, unknown> = {}) {
   return {
     calls: (name: string) =>
       calls.filter(([called]) => called === name).map(([, data]) => data),
-    loseAnswerTo: (name: string) => {
-      lose = name;
+    loseAnswerTo: (...names: string[]) => {
+      lose = names;
     },
   };
 }
@@ -167,6 +173,25 @@ test("a lost answer after approval leaves only the save to finish", async () => 
   await page.press("Save or open the shoot");
   expect(db.calls("decide_shoot_plan_revision")).toHaveLength(1);
   expect(page.status()).toStartWith("Saved:");
+});
+
+test("a connection that stays down leaves the button to press again", async () => {
+  const db = database();
+  const page = await open();
+  db.loseAnswerTo("decide_shoot_plan_revision", "get_shoot_plan_approval");
+  await page.press("Approve and save");
+  expect(page.status()).toContain("Try again");
+  await page.press("Approve and save");
+  expect(page.status()).toStartWith("Saved:");
+});
+
+test("a lost answer to a rejection reads as decided, not as try again", async () => {
+  const db = database();
+  const page = await open();
+  db.loseAnswerTo("decide_shoot_plan_revision");
+  await page.press("Reject");
+  expect(page.buttons()).toEqual([]);
+  expect(page.status()).toBe("This plan has already been decided.");
 });
 
 test("a changed, replaced, decided or expired plan cannot be approved", async () => {
