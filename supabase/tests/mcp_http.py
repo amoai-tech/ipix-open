@@ -212,6 +212,53 @@ def remove_member(uid):
     psql("delete from public.org_members where user_id = :'uid';", uid=uid)
 
 
+def approve_brand_dna(token):
+    """Stage the synthetic profile as the server would, then approve it as the person."""
+    fixture = json.loads((Path(__file__).parent / "fixtures/brand_intelligence.json").read_text())
+    fixture = fixture["fixtures"][0]
+    uid = api("/auth/v1/user", token)["id"]
+    brand = api("/rest/v1/brands?select=id", token)[0]["id"]
+    draft_hash = psql(
+        "select ipix_private.stage_brand_intelligence_draft("
+        ":'brand', 'draft-tool', :'profile', :'scores', :'uid')->>'draftHash';",
+        brand=brand, uid=uid, profile=json.dumps(fixture["profile"]),
+        scores=json.dumps(fixture["score_rows"])).decode().strip()
+    done = api("/rest/v1/rpc/approve_brand_intelligence_draft", token, "POST",
+               {"p_brand_id": brand, "p_expected_draft_hash": draft_hash})
+    assert done["ok"], done
+    return fixture["profile"]
+
+
+def check_quantities_and_brand_dna(a, b, profile):
+    """What the person asked for is planned, and the brand's approved profile comes with it."""
+    def lines(**request):
+        plan = draft(a, "Maaji", **request)["plan"]
+        return [row["quantity"] for row in plan["deliverablesResult"]["deliverables"]], plan
+
+    both = ["instagram_feed", "instagram_reel"]
+    assert lines(imageCount=10)[0] == [10]
+    assert lines(channels=both, imageCount=30, videoCount=5)[0] == [30, 5]
+    counts, plan = lines(imageCount=30, videoCount=5)
+    assert counts == [30] and any("5 videos requested" in gap for gap in plan["missingInputs"])
+    assert any("10 \u00d7 instagram_feed" in warning for warning in lines()[1]["warnings"])
+    for wrong in (-5, 0, 501, 2.5):
+        draft(a, "Maaji", True, imageCount=wrong)
+
+    without = draft(a, "Maaji")
+    assert without["brandDna"] is None and "no approved Brand DNA" in without["note"]
+    answer = draft(b, "Bravo")
+    assert answer["brandDna"]["targetAudience"] == profile["targetAudience"]["value"]
+    assert answer["brandDna"]["mood"] == profile["visualIdentity"]["mood"] and "note" not in answer
+    assert "SYNTHETIC QA" not in json.dumps(answer), "evidence left the database"
+    assert draft(a, "Bravo", True) == "Your company has no brand with that name."
+
+    # The link carries what was asked to the form, after "#" so no server logs it.
+    form, _, fields = draft(a, "Maaji", channels=both, imageCount=30)["sendLink"].partition("#")
+    fields = dict(urllib.parse.parse_qsl(fields))
+    assert form == "http://127.0.0.1:56330/oauth/plan"
+    assert fields == {"brand": "Maaji", "channels": "\n".join(both), "imageCount": "30"}
+
+
 def check_drafting():
     """Run with the tool switched on: real sign-in, membership, RLS and reference library."""
     uid, a_token = company("draft-a", ["Maaji", "Twice", "Twice"])
@@ -221,6 +268,7 @@ def check_drafting():
     session = consent(app, b_token)
     a, b, lone = approve(app, a_token), session["access_token"], approve(app, nobody)
 
+    profile = approve_brand_dna(b_token)
     before = business_data()
     result = tools_once_drafting(a)
     tool = next(row for row in result["tools"] if row["name"] == "draft_shoot_plan")
@@ -242,6 +290,7 @@ def check_drafting():
         assert plan["status"] == "needs_input"
         assert plan["budgetResult"]["expensesSource"] == "model"
 
+    check_quantities_and_brand_dna(a, b, profile)
     assert "more than one" in draft(a, "Twice", True)
     unknown = draft(a, "Nobody's brand", True)
     assert draft(b, "Maaji", True) == unknown, "another company's brand must look unknown"
@@ -282,7 +331,8 @@ def check_drafting():
 
     remove_member(uid)
     assert "membership" in draft(a, "Maaji", True), "removed member still drafts"
-    print("PASS: drafting tool switched on: budget at, under and over the ceiling, two companies, "
+    print("PASS: drafting tool switched on: requested quantities, approved Brand DNA, "
+          "budget at, under and over the ceiling, two companies, "
           "removed member, forged input and tokens, refreshed sign-in, empty library, no writes.")
 
 
@@ -364,6 +414,7 @@ def check_send_and_save():
     assert stored["status"] == "pending" and stored["hashMatches"] and stored["isCurrent"]
     assert stored["plan"]["budgetResult"]["total"] == 5000
     assert stored["plan"]["budgetResult"]["expensesSource"] == "operator"
+    assert stored["plan"]["request"] == body["request"] and stored["plan"]["brandDna"] is None
     assert rpc("save_approved_shoot", person, **approval)["code"] == "NOT_APPROVED"
     assert rpc("get_shoot_plan_approval", other, **approval)["code"] == "FORBIDDEN"
 

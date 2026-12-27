@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { consentConfig, shootActions } from "./config";
+import { PLAN_PATH } from "./person";
 import { SHOOT_PLANS_PATH, shootPlanHandler } from "./shoot-plans";
 
 const config = consentConfig(process.env);
@@ -23,9 +24,12 @@ const page = `<!doctype html>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>iPix sign-in</title>
+    <title>iPix</title>
     <style>
       body { font: 16px/1.5 system-ui, sans-serif; max-width: 32rem; margin: 2rem auto; padding: 0 1rem; }
+      form input:not([type="checkbox"]), select, textarea { box-sizing: border-box; display: block; font: inherit; min-height: 2.5rem; width: 100%; }
+      form > div, details > div, fieldset { margin-bottom: 1rem; }
+      fieldset label { display: block; min-height: 2rem; }
       button { min-height: 2.5rem; margin: 0 0.5rem 0.5rem 0; }
     </style>
   </head>
@@ -58,7 +62,11 @@ const server = Bun.serve({
         },
       });
     }
-    if (pathname === "/oauth/login" || pathname === "/oauth/consent") {
+    if (
+      pathname === "/oauth/login" ||
+      pathname === "/oauth/consent" ||
+      (actions && pathname === PLAN_PATH)
+    ) {
       return new Response(page, {
         headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
       });
