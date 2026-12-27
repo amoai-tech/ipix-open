@@ -6,7 +6,7 @@ import {
   PlanDeliverablesOutputSchema,
   RecommendShootTypeOutputSchema,
   ShootTypeSchema,
-} from "./planning";
+} from "./planning.ts";
 import {
   AssumptionSchema,
   MAX_CHANNELS_INPUT,
@@ -18,8 +18,8 @@ import {
   MAX_SHORT_TEXT_LENGTH,
   MAX_SHOT_COUNT,
   MAX_TEXT_LENGTH,
-} from "./planning-types";
-import { MAX_PRODUCT_REFS, ProductRefSchema } from "./product-ref";
+} from "./planning-types.ts";
+import { MAX_PRODUCT_REFS, ProductRefSchema } from "./product-ref.ts";
 
 /**
  * IPI-1081 · PLAN-001 — the canonical ShootPlan contract.
