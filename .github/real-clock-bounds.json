@@ -18,7 +18,7 @@
       "file": "agent-mastra/test/qa/qa-timeout.ts",
       "context": [],
       "expression": "Promise.race([work,newPromise<never>((_,reject)=>{timer=setTimeout(()=>{reject(newError(label));},ms);})])",
-      "reason": "The deadline the live model QA run sets on a real model provider and its stream, so a stalled call fails the run with the step's name instead of spending on. No test asserts how fast anything is: the CI tests of this helper settle the work first with a 50 s deadline, or race a promise that never settles."
+      "reason": "The deadline the live model QA run sets on a real model provider and its stream, so a stalled call fails the run with the step's name instead of spending on. No test waits on anything through it: its only CI callers are its own tests in qa-timeout.test.ts, which settle the work first under a 50 s deadline or race a promise that never settles to see the deadline fire."
     },
     {
       "file": "tests/support/wait-until.ts",
