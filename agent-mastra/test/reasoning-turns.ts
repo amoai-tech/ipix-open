@@ -28,7 +28,7 @@ const TOOL = {
   },
 };
 
-const app = await createHonoServer(mastra, { browserStream: false });
+const app = await createHonoServer(mastra, { tools: {}, browserStream: false });
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
