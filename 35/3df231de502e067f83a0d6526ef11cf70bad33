@@ -1,0 +1,47 @@
+scripts/ipix-supabase-local-smoke.sh
+  s_d0f497018e9467::t_02e65bd4e37ce0 22,317-318,324
+services/ipix-consent/config.ts
+  s_d0f497018e9467::t_61940415d72e0d 22-26,28,30-40
+services/ipix-consent/server.ts
+  s_d0f497018e9467::t_8073a448553ebb 2,6
+supabase/database.types.ts
+  s_d0f497018e9467::t_b91b393976ce83 105
+supabase/migrations/20261227005511_submit_shoot_plan_proposal.sql
+  s_d0f497018e9467::t_9a7ae7fdee6f86 4-5,14-18,30-50,53-54,62-63,75-76,80,86-87,93,97,101,105,109,113,117
+supabase/schemas/05_shoot_functions.sql
+  s_d0f497018e9467::t_2ff7c93c4d534c 113-115,117-118,128-132,144-164,167-168,176-177,189-190,194
+supabase/schemas/06_shoot_security.sql
+  s_d0f497018e9467::t_8de2c7d3543d1b 51,53,56,58,60,62
+supabase/tests/app_token.sql
+  s_d0f497018e9467::t_af76ebc3e85ec9 59
+supabase/tests/mcp_http.py
+  s_d0f497018e9467::t_a5f1e9a32e06d8 7,289-311,317,362-365,388
+supabase/tests/shoot.sql
+  s_d0f497018e9467::t_77c11b7cc446e6 27
+tests/ipix-consent.test.ts
+  s_d0f497018e9467::t_c2bb405f7dac96 7,41-44,46-54,56,59-62
+docs/ipix/approval-and-save.md
+  s_d0f497018e9467::t_8fc86fa0617db7 88-89
+docs/ipix/openbot-supabase-sign-in.md
+  s_d0f497018e9467::t_04961e1b86d6bf 184-190
+services/ipix-consent/shoot-plans.check.ts
+  s_d0f497018e9467::t_4c66116bf8bd7c 7-8,12-17,27,43,46,48,60
+services/ipix-consent/shoot-plans.ts
+  s_d0f497018e9467::t_104a84a4494133 2,9,45,53-54,75,82,121-122,128-131,145,153,173-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "353df231de502e067f83a0d6526ef11cf70bad33",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
