@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { z } from "zod";
+import { brandDnaFrom, brandDnaSummary } from "./brand-dna";
 import {
   type ComposeShootPlanInput,
   ComposeShootPlanInputSchema,
@@ -13,6 +14,7 @@ import {
   generateShotListDraft,
   TrustedReferenceShotTypeSchema,
 } from "./planning";
+import { planningTool } from "./planning-tool";
 import {
   AssumptionSchema,
   MAX_PLAN_WARNINGS,
@@ -733,25 +735,20 @@ test("EUR estimate uses four explicit rates and never relabels USD defaults", as
 });
 
 test("fractional equipment cost is preserved exactly", async () => {
-  const execute = estimateShootBudget.execute;
-  if (!execute) throw new Error("estimateShootBudget must be executable");
-  const result = await execute(
-    {
-      crewCount: 1,
-      studioType: "rental",
-      shotCount: 1,
-      totalAssets: 1,
-      shootDays: 1,
-      currency: "USD",
-      rates: {
-        crewDayRate: 0,
-        studioDayRate: 0,
-        equipmentDayRate: 1.49,
-        postPerAsset: 0,
-      },
+  const result = await estimateShootBudget.execute({
+    crewCount: 1,
+    studioType: "rental",
+    shotCount: 1,
+    totalAssets: 1,
+    shootDays: 1,
+    currency: "USD",
+    rates: {
+      crewDayRate: 0,
+      studioDayRate: 0,
+      equipmentDayRate: 1.49,
+      postPerAsset: 0,
     },
-    {} as never,
-  );
+  });
   expect(result).toMatchObject({
     status: "ok",
     currency: "USD",
@@ -790,7 +787,7 @@ test("motion quantity uses the selected reference format", async () => {
   });
 });
 
-test("accepts 200 trusted reference rows and rejects excessive rows with an actionable error", async () => {
+test("accepts every reference row the database returns and rejects more with an actionable error", async () => {
   const references = Array.from({ length: MAX_TRUSTED_REFERENCES }, (_, i) =>
     referenceFor(i),
   );
@@ -811,7 +808,7 @@ test("accepts 200 trusted reference rows and rejects excessive rows with an acti
         Promise.resolve([...references, referenceFor(MAX_TRUSTED_REFERENCES)]),
     }),
   ).rejects.toThrow(
-    "Too many trusted references: received 201, maximum is 200",
+    "Too many trusted references: received 501, maximum is 500",
   );
 });
 
@@ -893,10 +890,9 @@ test("excessive projected shots are rejected before generation", async () => {
       selectedDeliverables: selectedDeliverables.slice(0, 29),
     }).success,
   ).toBe(true);
-  const execute = generateShotListDraft.execute;
-  if (!execute) throw new Error("generateShotListDraft must be executable");
-  const result = await execute(shotListInput as never, {} as never);
-  expect(result).toMatchObject({ error: true });
+  await expect(
+    generateShotListDraft.execute(shotListInput as never),
+  ).rejects.toThrow("generateShotListDraft rejected its input");
 });
 
 test("whitespace-only confirmed fields are rejected before any reader runs", async () => {
@@ -1053,18 +1049,13 @@ test("empty deliverable ids are rejected and direct construction uses index fall
 });
 
 test("maximum-length product names remain valid shot notes", async () => {
-  const execute = generateShotListDraft.execute;
-  if (!execute) throw new Error("generateShotListDraft must be executable");
-  const result = await execute(
-    {
-      selectedDeliverables: [
-        { id: "d-0", channel: "shopify", format: "1:1 JPG", quantity: 3 },
-      ],
-      trustedReferenceShotTypes: [referenceFor(0)],
-      productNames: ["x".repeat(MAX_TEXT_LENGTH)],
-    },
-    {} as never,
-  );
+  const result = await generateShotListDraft.execute({
+    selectedDeliverables: [
+      { id: "d-0", channel: "shopify", format: "1:1 JPG", quantity: 3 },
+    ],
+    trustedReferenceShotTypes: [referenceFor(0)],
+    productNames: ["x".repeat(MAX_TEXT_LENGTH)],
+  });
   expect(result).toMatchObject({ status: "ok" });
 });
 
@@ -1106,4 +1097,328 @@ test("model-origin rates are not treated as operator-supplied facts", async () =
       message.includes("Provide all rates in EUR"),
     ),
   ).toBe(true);
+});
+
+test("a planning step refuses a result that breaks its output rules", async () => {
+  const step = planningTool({
+    id: "countShots",
+    description: "Counts shots",
+    inputSchema: z.object({ shots: z.number() }),
+    outputSchema: z.object({ total: z.number().max(10) }),
+    execute: ({ shots }) => ({ total: shots }),
+  });
+  expect(await step.execute({ shots: 10 })).toEqual({ total: 10 });
+  await expect(step.execute({ shots: 11 })).rejects.toThrow(
+    "countShots rejected its output",
+  );
+});
+
+test("Ocean Bloom itemized budget totals and ceiling are deterministic", async () => {
+  const expenses = [1500, 1000, 500, 350, 300, 400, 300, 200, 200, 250].map(
+    (amount, index) => ({
+      label: `Expense ${index + 1}`,
+      amountMinor: amount * 100,
+    }),
+  );
+  const request = {
+    ...input,
+    shootName: "Ocean Bloom",
+    shootDays: 2,
+    budgetCeiling: 5000,
+    expenses,
+  };
+  const exact = await composeShootPlan(request, fixtureReaders, "model");
+  expect(exact.budgetResult.total).toBe(5000);
+  expect(exact.missingInputs).toContain(
+    "Review proposed itemized expenses with the operator",
+  );
+  const over = await composeShootPlan(
+    {
+      ...request,
+      expenses: [...expenses, { label: "Additional cost", amountMinor: 25000 }],
+    },
+    fixtureReaders,
+    "model",
+  );
+  expect(over.budgetResult.total).toBe(5250);
+  expect(over.status).toBe("needs_input");
+  expect(over.missingInputs).toContain(
+    "Revise estimate above ceiling of 5000 USD",
+  );
+  expect(
+    ShootPlanSchema.safeParse({
+      ...over,
+      budgetResult: { ...over.budgetResult, total: 5000 },
+    }).success,
+  ).toBe(false);
+  expect(
+    ComposeShootPlanInputSchema.safeParse({
+      ...request,
+      expenses: [{ label: "Invalid", amountMinor: -1 }],
+    }).success,
+  ).toBe(false);
+});
+
+test("itemized expenses keep who supplied them", async () => {
+  const expenses = [
+    { label: "Photographer", amountMinor: 499999 },
+    { label: "Contingency", amountMinor: 1 },
+  ];
+  const request = {
+    ...completeRequest,
+    currency: "USD" as const,
+    rates: undefined,
+    expenses,
+    budgetCeiling: 5000,
+  };
+  const operator = await composeShootPlan(request, fixtureReaders, "operator");
+  expect(operator.budgetResult.total).toBe(5000);
+  expect(operator.budgetResult.expenses).toEqual(expenses);
+  expect(operator.budgetResult.assumptions).toEqual([]);
+  expect(operator.budgetResult.expensesSource).toBe("operator");
+  const model = await composeShootPlan(request, fixtureReaders, "model");
+  expect(model.budgetResult.assumptions).toContainEqual(
+    expect.objectContaining({
+      key: "expenses",
+      source: "model",
+      assumed: true,
+    }),
+  );
+  expect(model.status).toBe("needs_input");
+  expect(model.budgetResult.expensesSource).toBe("model");
+});
+
+test("expenses and estimate rates cannot be mixed", async () => {
+  const request = {
+    ...completeRequest,
+    currency: "USD" as const,
+    rates: undefined,
+    expenses: [{ label: "Photographer", amountMinor: 500_000 }],
+    budgetCeiling: 5000,
+  };
+  const mixed = await composeShootPlan(
+    { ...request, rates: { crewDayRate: 100 } },
+    fixtureReaders,
+    "model",
+  );
+  expect(mixed.budgetResult.status).toBe("needs_input");
+  expect(mixed.budgetResult.total).toBeUndefined();
+  expect(mixed.budgetResult.missingInputs).toEqual([
+    "Use either itemized expenses or estimate rates, not both",
+  ]);
+  expect(mixed.missingInputs).not.toContain(
+    "Review proposed itemized expenses with the operator",
+  );
+});
+
+test("every expense needs a whole amount in minor units", () => {
+  expect(
+    ComposeShootPlanInputSchema.safeParse({
+      ...completeRequest,
+      currency: "USD" as const,
+      rates: undefined,
+      expenses: [{ label: "Missing" }],
+    }).success,
+  ).toBe(false);
+  expect(
+    ComposeShootPlanInputSchema.safeParse({
+      ...completeRequest,
+      currency: "USD" as const,
+      rates: undefined,
+      expenses: [{ label: "Fraction", amountMinor: 1.5 }],
+    }).success,
+  ).toBe(false);
+});
+
+test("budget totals stop where the database column does", async () => {
+  const request = {
+    ...completeRequest,
+    currency: "USD" as const,
+    rates: undefined,
+    budgetCeiling: undefined,
+  };
+  const full = Array.from({ length: 100 }, (_, i) => ({
+    label: `Expense ${i + 1}`,
+    amountMinor: 100_000_000,
+  }));
+  expect(
+    ComposeShootPlanInputSchema.safeParse({ ...request, expenses: full })
+      .success,
+  ).toBe(false);
+  const largest = await composeShootPlan(
+    {
+      ...request,
+      expenses: full.with(0, { label: "Expense 1", amountMinor: 99_999_999 }),
+    },
+    fixtureReaders,
+  );
+  expect(largest.budgetResult.total).toBe(99_999_999.99);
+  const rates = await composeShootPlan(
+    {
+      ...request,
+      crewCount: 200,
+      shootDays: 365,
+      rates: { crewDayRate: 1_000_000 },
+    },
+    fixtureReaders,
+  );
+  expect(rates.budgetResult.status).toBe("needs_input");
+  expect(rates.budgetResult.total).toBeUndefined();
+});
+
+test("only the server can say the operator supplied the expenses", async () => {
+  const request = {
+    ...completeRequest,
+    currency: "USD" as const,
+    rates: undefined,
+    expenses: [{ label: "Photographer", amountMinor: 480_000 }],
+    budgetCeiling: 5000,
+  };
+  const plan = await composeShootPlan(request, fixtureReaders, "operator");
+  expect(plan.status).toBe("complete");
+  // Leaving the source out, or the model's own, is not the operator's word.
+  for (const expensesSource of [undefined, "model" as const])
+    expect(
+      ShootPlanSchema.safeParse({
+        ...plan,
+        budgetResult: { ...plan.budgetResult, expensesSource },
+      }).success,
+    ).toBe(false);
+  // Nor is the model claiming so in its request.
+  const claimed = await composeShootPlan(
+    { ...request, expensesSource: "operator" } as typeof request,
+    fixtureReaders,
+    "model",
+  );
+  expect(claimed.budgetResult.expensesSource).toBe("model");
+});
+
+const channelLibrary = {
+  loadChannelSpecs,
+  loadTrustedShotReferences: () =>
+    Promise.resolve([
+      {
+        id: "00000000-0000-4000-8000-000000000001",
+        angle: "Front",
+        description: "Full outfit",
+        channelFit: ["instagram_feed", "instagram_reel", "shopify_pdp"],
+      },
+    ]),
+};
+const quantities = (plan: Awaited<ReturnType<typeof composeShootPlan>>) =>
+  plan.deliverablesResult.deliverables.map((d) => [d.channel, d.quantity]);
+
+test("the numbers a person asks for are planned exactly and priced", async () => {
+  const request = {
+    channels: ["instagram_feed", "instagram_reel"] as const,
+    crewCount: 2,
+    studioType: "rental" as const,
+    currency: "USD" as const,
+    imageCount: 30,
+    videoCount: 5,
+  };
+  const ask = (changes: object, origin?: "operator" | "model") =>
+    composeShootPlan(
+      { ...request, channels: [...request.channels], ...changes },
+      channelLibrary,
+      origin,
+    );
+  const plan = await ask({});
+  expect(quantities(plan)).toEqual([
+    ["instagram_feed", 30],
+    ["instagram_reel", 5],
+  ]);
+  expect(plan.deliverablesResult.totalAssets).toBe(35);
+  expect(plan.deliverablesResult.deliverables[0]).toMatchObject({
+    source: "operator",
+    assumed: false,
+  });
+  // Three assets to a shot: ten for the images, two for the videos.
+  expect(plan.shotListResult?.totalShots).toBe(12);
+  const fewer = await ask({ imageCount: 10 });
+  expect(quantities(fewer)[0]).toEqual(["instagram_feed", 10]);
+  expect((plan.budgetResult.post ?? 0) - (fewer.budgetResult.post ?? 0)).toBe(
+    20 * 45,
+  );
+  // An assistant's number is met too, but stays unconfirmed.
+  expect(
+    (await ask({}, "model")).deliverablesResult.deliverables[0],
+  ).toMatchObject({ quantity: 30, source: "model", assumed: true });
+  for (const count of [-1, 0, 1.5, 501]) {
+    await expect(ask({ imageCount: count })).rejects.toThrow();
+    await expect(ask({ videoCount: count })).rejects.toThrow();
+  }
+});
+
+test("a number is shared over several formats without changing the total", async () => {
+  const total = async (imageCount: number) => {
+    const plan = await composeShootPlan(
+      { channels: ["shopify", "instagram_feed"], imageCount },
+      channelLibrary,
+    );
+    return plan.deliverablesResult;
+  };
+  for (const count of [1, 2, 7, 30, 500]) {
+    expect((await total(count)).totalAssets).toBe(count);
+  }
+  expect((await total(1)).warnings.join()).toContain(
+    "Too few were requested to cover",
+  );
+});
+
+test("videos no channel takes are a gap, and defaults are always announced", async () => {
+  const plan = await composeShootPlan(
+    { channels: ["instagram_feed"], imageCount: 30, videoCount: 5 },
+    channelLibrary,
+  );
+  expect(quantities(plan)).toEqual([["instagram_feed", 30]]);
+  expect(plan.shotListResult?.totalShots).toBe(10);
+  expect(plan.missingInputs.join()).toContain("5 videos requested");
+  expect(plan.status).toBe("needs_input");
+  const unasked = await composeShootPlan(
+    { channels: ["instagram_feed"] },
+    channelLibrary,
+  );
+  expect(unasked.warnings.join()).toContain("10 × instagram_feed");
+});
+
+test("approved Brand DNA reaches the rules without its evidence", async () => {
+  const claim = (value: string) => ({
+    value,
+    evidence: [{ sourceUrl: "https://a.test", quote: "private quote" }],
+  });
+  const dna = brandDnaFrom({
+    ok: true,
+    revision: 3,
+    scores: [{ score: 90 }],
+    profile: {
+      schemaVersion: 2,
+      name: "Maaji",
+      category: claim("Swimwear"),
+      targetAudience: claim("Women who travel"),
+      tagline: claim("A new collection every season"),
+      visualIdentity: { mood: "sunlit coast", colors: ["#00AACC"] },
+    },
+  });
+  expect(dna).toEqual({
+    revision: 3,
+    category: "Swimwear",
+    targetAudience: "Women who travel",
+    tagline: "A new collection every season",
+    mood: "sunlit coast",
+    colors: "#00AACC",
+  });
+  // Pinterest alone ties lookbook with editorial; the brand's own words settle it.
+  const plan = (summary?: string) =>
+    composeShootPlan(
+      { channels: ["pinterest"], brandDnaSummary: summary },
+      channelLibrary,
+    );
+  expect((await plan()).shootTypeResult.status).toBe("needs_input");
+  expect((await plan(brandDnaSummary(dna))).shootTypeResult.shootType).toBe(
+    "lookbook",
+  );
+  expect(brandDnaFrom({ ok: true, revision: null, profile: null })).toBeNull();
+  expect(brandDnaSummary(null)).toBeUndefined();
+  expect(() => brandDnaFrom({ ok: false, code: "NOT_FOUND" })).toThrow();
 });

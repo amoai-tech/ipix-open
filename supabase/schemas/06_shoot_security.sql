@@ -31,6 +31,8 @@ revoke all on function ipix_private.protect_shoot_revision() from public,anon,au
 
 revoke all on function ipix_private.protect_saved_shoot() from public,anon,authenticated,service_role;
 
+revoke all on function ipix_private.validate_itemized_shoot_budget() from public,anon,authenticated,service_role;
+
 revoke all on function ipix_private.protect_reference_key() from public,anon,authenticated,service_role;
 
 create function public.stage_shoot_plan_revision(p_brand_id uuid, p_workflow_run_id text, p_plan jsonb, p_staged_by uuid, p_agent_thread_id text default null, p_expires_at timestamptz default null) returns jsonb

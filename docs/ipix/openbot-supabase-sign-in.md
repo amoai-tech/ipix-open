@@ -123,16 +123,21 @@ processor time under load, storage growth and the Railway plan fee.
 | Check separation inside one company | A member cannot open another's chats, memory or files |
 | Template the per-company deployment | A second company is set up from the list above with no code change |
 
-Known gaps: the consent page signs in with email and password only, not Google. It has no password
+The consent page signs in with email and password, or with Google when the Supabase project has that
+provider on. Google returns to `/oauth/login` on the Site URL, so no extra redirect address is needed
+while the Site URL is the consent page.
+
+Known gaps: the consent page has no password
 reset or email confirmation page, and answers 404 on any other path, so settle where those links land
 before changing the Site URL.
 
 ## Show my brand profile (MCP tool)
 
-`supabase/functions/mcp` is a read-only MCP server with one tool, `show_brand_profile`. A person adds
+`supabase/functions/mcp` is a read-only MCP server. Its one active tool is `show_brand_profile`. A person adds
 its address in **Apps → Add custom MCP** and presses **Connect**; OpenBot registers itself and every call
-runs on that person's token. The tool returns their company's brand basics. Profile contents are not
-returned until an approved format exists.
+runs on that person's token. The tool returns their company's brand basics, not
+its profile. Only the drafting tool below, while switched on, returns profile contents: the Brand DNA a
+person approved ([format](brand-intelligence-contract.md)), without its evidence or scores.
 
 It stays closed until all of these are set, each one a separately approved change on a hosted project:
 
@@ -147,6 +152,27 @@ It stays closed until all of these are set, each one a separately approved chang
 If the hook errors it passes the token through unchanged, so sign-in keeps working and only the tool
 closes. To roll back, turn the hook off in Auth settings first; a hook that is configured but missing
 fails every sign-in.
+
+### Draft a shoot plan (switched off)
+
+`draft_shoot_plan` is a second read-only tool in the same function. It is neither listed nor callable
+unless the function has the secret `MCP_DRAFT_SHOOT_PLAN=true`. Do not set it on a hosted project
+before the security gates of IPI-1493 pass and the owner approves.
+
+The person names a brand and channels, for example "a summer swimwear shoot for Maaji on Instagram,
+USD 5,000". The tool finds that brand in their own company, reads the shot reference library and
+applies the Planner's rules. Another company's brand gets the same answer as one that does not exist.
+
+- It is a draft. Nothing is saved, sent for review or approved.
+- "30 images and 5 videos" is planned as exactly that, shared over the chosen channels, up to 500 of
+  each. Videos need a channel that takes them (`instagram_reel`, `tiktok`, `youtube`); without one the
+  draft says so. Where no number is given it uses the usual amounts and lists them as a warning.
+- The brand's approved Brand DNA comes back with the draft and informs the shoot type. A brand without
+  one still gets a draft, with a note saying so. Brand DNA has no field for brand restrictions yet.
+- What the assistant fills in counts as unconfirmed, so a draft always lists what the person must check.
+- A cost above the ceiling is flagged in the draft. The database refuses it when a plan is saved
+  (migration `20261225014300`).
+- Channel specifications (IPI-1494) are not read yet, and the library has no Facebook or YouTube shots.
 
 A hung Supabase Auth or database call is cancelled after 8 seconds, and the whole request answers
 503 after 10.

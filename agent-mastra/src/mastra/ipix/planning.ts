@@ -1,10 +1,9 @@
-import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import {
   buildShotListFromReferences,
   type SelectedDeliverable,
   type TrustedReferenceShotType,
-} from "./shot-list-from-references";
+} from "./shot-list-from-references.ts";
 // Reference data must be supplied by an authorized server-side reader.
 export type ChannelSpec = {
   aspectRatioLabel: string;
@@ -16,6 +15,7 @@ export type LoadChannelSpecs = (
   signal?: AbortSignal,
 ) => Promise<Map<string, ChannelSpec>>;
 
+import { planningTool } from "./planning-tool.ts";
 import {
   type Assumption,
   CurrencySchema,
@@ -41,7 +41,7 @@ import {
   MAX_TOTAL_ASSETS,
   MAX_TRUSTED_REFERENCES,
   planningResultFields,
-} from "./planning-types";
+} from "./planning-types.ts";
 
 /**
  * IPI-1049 · TOOL-001 — four compute-only Planner tools, adapted from Lumina
@@ -158,7 +158,7 @@ export type RecommendShootTypeOutput = z.infer<
   typeof RecommendShootTypeOutputSchema
 >;
 
-export const recommendShootType = createTool({
+export const recommendShootType = planningTool({
   id: "recommendShootType",
   description:
     "Recommend a shoot type (ecommerce_pdp, editorial, ugc_style, lookbook, campaign, packshot) from " +
@@ -264,13 +264,38 @@ const DeliverableSchema = z.object({
   // the quantity can have different provenance on the same line.
   formatSource: z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH),
   quantity: z.number().int().positive().max(MAX_DELIVERABLE_QUANTITY),
+  // "operator" or "model" when the request named the number, otherwise the default it came from.
   source: z.string().trim().min(1).max(MAX_SHORT_TEXT_LENGTH),
-  assumed: z.literal(true),
+  assumed: z.boolean(),
 });
+
+/** How many finished images or videos were asked for, across every chosen channel. */
+export const AssetCountSchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(MAX_DELIVERABLE_QUANTITY);
+
+const isVideoFormat = (format: string) => /MP4|video/i.test(format);
+
+/** Splits an exact total over lines in proportion to their usual amounts; the parts add up to it. */
+function shareOut(total: number, usual: number[]): number[] {
+  const all = usual.reduce((sum, amount) => sum + amount, 0);
+  let seen = 0;
+  let given = 0;
+  return usual.map((amount) => {
+    seen += amount;
+    const part = Math.round((total * seen) / all) - given;
+    given += part;
+    return part;
+  });
+}
 
 export const PlanDeliverablesInputSchema = z.object({
   channels: z.array(ChannelSchema).min(1).max(MAX_CHANNELS_INPUT),
   shootType: ShootTypeSchema.optional(),
+  imageCount: AssetCountSchema.optional(),
+  videoCount: AssetCountSchema.optional(),
   brandDna: z
     .object({
       productCategory: z.string().trim().min(1).max(MAX_TEXT_LENGTH).optional(),
@@ -291,12 +316,12 @@ export type PlanDeliverablesOutput = z.infer<
 >;
 
 export const createPlanDeliverables = (loadChannelSpecs: LoadChannelSpecs) =>
-  createTool({
+  planningTool({
     id: "planDeliverables",
     description:
       "Derive a reviewable deliverable set (format + quantity per channel) from target channels and " +
-      "optional shoot type / brand context. Every quantity is an explicit ipix_default assumption, not " +
-      "confirmed business truth.",
+      "optional shoot type / brand context. imageCount and videoCount are met exactly; any other quantity " +
+      "is an explicit ipix_default assumption, not confirmed business truth.",
     inputSchema: PlanDeliverablesInputSchema,
     outputSchema: PlanDeliverablesOutputSchema,
     execute: async (input) => {
@@ -313,7 +338,7 @@ export const createPlanDeliverables = (loadChannelSpecs: LoadChannelSpecs) =>
       // every channel falls back to its own hardcoded default below.
       const channelSpecs = await loadChannelSpecs(channels);
 
-      const deliverables = channels.flatMap((channel) => {
+      const usual = channels.flatMap((channel) => {
         const defaults = CHANNEL_DELIVERABLE_DEFAULTS.get(channel);
         if (!defaults) throw new Error("No defaults for validated channel");
         const spec = channelSpecs.get(channel);
@@ -336,17 +361,64 @@ export const createPlanDeliverables = (loadChannelSpecs: LoadChannelSpecs) =>
             quantity:
               isPackshot && isWhiteBg
                 ? d.quantity + 2
-                : isVideoHeavy && /MP4|video/i.test(format)
+                : isVideoHeavy && isVideoFormat(format)
                   ? d.quantity + 1
                   : d.quantity,
             source: DEFAULT_SOURCE,
-            assumed: true as const,
+            assumed: true,
           };
         });
       });
 
+      const missingInputs: string[] = [];
+      const requested = new Map<(typeof usual)[number], number>();
+      for (const [kind, count, video] of [
+        ["images", input.imageCount, false],
+        ["videos", input.videoCount, true],
+      ] as const) {
+        if (count === undefined) continue;
+        const lines = usual.filter((d) => isVideoFormat(d.format) === video);
+        if (!lines.length) {
+          missingInputs.push(
+            `${count} ${kind} requested, but none of the chosen channels takes ${kind}: add a channel that does`,
+          );
+        }
+        const parts = shareOut(
+          count,
+          lines.map((d) => d.quantity),
+        );
+        for (const [index, line] of lines.entries()) {
+          requested.set(line, parts[index] as number);
+        }
+      }
+      const deliverables = usual.flatMap((line) => {
+        const quantity = requested.get(line);
+        if (quantity === undefined) return [line];
+        // "model" until the caller knows a person asked for it.
+        return quantity > 0 ? [{ ...line, quantity, source: "model" }] : [];
+      });
+
+      const defaulted = deliverables.filter((d) => d.source === DEFAULT_SOURCE);
+      const dropped = channels.filter(
+        (channel) => !deliverables.some((d) => d.channel === channel),
+      );
       return {
-        ...emptyResult("ok"),
+        ...emptyResult(
+          missingInputs.length ? "needs_input" : "ok",
+          missingInputs,
+        ),
+        warnings: [
+          ...(defaulted.length
+            ? [
+                `Usual amounts are used where no number was given: ${defaulted
+                  .map((d) => `${d.quantity} × ${d.channel} ${d.format}`)
+                  .join(", ")}`,
+              ]
+            : []),
+          ...(dropped.length
+            ? [`Too few were requested to cover: ${dropped.join(", ")}`]
+            : []),
+        ],
         deliverables,
         totalAssets: deliverables.reduce((sum, d) => sum + d.quantity, 0),
       };
@@ -468,7 +540,7 @@ export type GenerateShotListDraftOutput = z.infer<
   typeof GenerateShotListDraftOutputSchema
 >;
 
-export const generateShotListDraft = createTool({
+export const generateShotListDraft = planningTool({
   id: "generateShotListDraft",
   description:
     "Generate a shot list draft from selected deliverables and trusted reference shot types. Requires " +
@@ -570,7 +642,29 @@ export const RatesSchema = z.object({
     .optional(),
 });
 
+// shoot.shoots.estimated_budget is numeric(10,2).
+export const MAX_BUDGET_TOTAL_MINOR = 9_999_999_999;
+const BUDGET_TOTAL_TOO_LARGE = "Reduce the budget to 99,999,999.99 or less";
+
+// Integer minor units avoid floating-point rounding in supplied expense totals.
+export const BudgetExpensesSchema = z
+  .array(
+    z.object({
+      label: z.string().trim().min(1).max(120),
+      amountMinor: z.number().int().nonnegative().max(100_000_000),
+    }),
+  )
+  .min(1)
+  .max(100)
+  .refine(
+    (expenses) =>
+      expenses.reduce((sum, expense) => sum + expense.amountMinor, 0) <=
+      MAX_BUDGET_TOTAL_MINOR,
+    { message: BUDGET_TOTAL_TOO_LARGE },
+  );
+
 export const EstimateShootBudgetInputSchema = z.object({
+  expenses: BudgetExpensesSchema.optional(),
   crewCount: z.number().int().min(1).max(MAX_CREW_COUNT).optional(),
   studioType: z.enum(["rental", "owned", "location", "outdoor"]).optional(),
   shotCount: z.number().int().min(1).max(MAX_SHOT_COUNT).optional(),
@@ -583,24 +677,44 @@ export const EstimateShootBudgetInputSchema = z.object({
   currency: CurrencySchema.optional(),
   rates: RatesSchema.optional(),
 });
-export const EstimateShootBudgetOutputSchema = z.object({
-  ...planningResultFields,
-  crew: z.number().finite().nonnegative().optional(),
-  studio: z.number().finite().nonnegative().optional(),
-  equipment: z.number().finite().nonnegative().optional(),
-  post: z.number().finite().nonnegative().optional(),
-  total: z.number().finite().nonnegative().optional(),
-  currency: CurrencySchema.optional(),
-  disclaimer: z.string().max(MAX_TEXT_LENGTH).optional(),
-});
+export const EstimateShootBudgetOutputSchema = z
+  .object({
+    expenses: BudgetExpensesSchema.optional(),
+    // Set by the server from who made the request, never read from the request.
+    expensesSource: z.enum(["operator", "model"]).optional(),
+    ...planningResultFields,
+    crew: z.number().finite().nonnegative().optional(),
+    studio: z.number().finite().nonnegative().optional(),
+    equipment: z.number().finite().nonnegative().optional(),
+    post: z.number().finite().nonnegative().optional(),
+    total: z.number().finite().nonnegative().optional(),
+    currency: CurrencySchema.optional(),
+    disclaimer: z.string().max(MAX_TEXT_LENGTH).optional(),
+  })
+  .refine(
+    (result) =>
+      !result.expenses ||
+      (result.expensesSource !== undefined &&
+        result.currency !== undefined &&
+        result.total ===
+          result.expenses.reduce(
+            (sum, expense) => sum + expense.amountMinor,
+            0,
+          ) /
+            100),
+    {
+      message:
+        "Itemized budget needs a source and a total matching its expenses",
+    },
+  );
 export type EstimateShootBudgetOutput = z.infer<
   typeof EstimateShootBudgetOutputSchema
 >;
 
-export const estimateShootBudget = createTool({
+export const estimateShootBudget = planningTool({
   id: "estimateShootBudget",
   description:
-    "Calculate a transparent line-item budget estimate (crew/studio/equipment/post/total) from validated " +
+    "Calculate a transparent budget from itemized expenses (amountMinor in cents, contingency only if supplied, explicit currency) or crew/studio/equipment/post rates from validated " +
     "inputs. Returns needs_input when crewCount, studioType, or shotCount aren't decided yet. Any rate not " +
     "explicitly supplied is an ipix_default assumption, returned with provenance. Never presents the total " +
     "as confirmed production cost.",
@@ -616,6 +730,37 @@ export const estimateShootBudget = createTool({
       currency,
       rates,
     } = input;
+
+    if (input.expenses) {
+      const problems: string[] = [];
+      if (!currency) problems.push("Specify the currency of the expenses");
+      if (rates)
+        problems.push(
+          "Use either itemized expenses or estimate rates, not both",
+        );
+      if (problems.length > 0) return emptyResult("needs_input", problems);
+      return {
+        ...emptyResult("ok"),
+        assumptions: [
+          {
+            key: "expenses",
+            value: "Proposed itemized expenses; verify against operator inputs",
+            source: "model",
+            assumed: true as const,
+          },
+        ],
+        expenses: input.expenses,
+        expensesSource: "model" as const,
+        currency,
+        total:
+          input.expenses.reduce(
+            (sum, expense) => sum + expense.amountMinor,
+            0,
+          ) / 100,
+        disclaimer:
+          "Itemized draft estimate only; expense completeness and vendor quotes require human review.",
+      };
+    }
 
     const missingInputs: string[] = [];
     // Never relabel the USD starter rates as a foreign currency.
@@ -739,6 +884,9 @@ export const estimateShootBudget = createTool({
       );
     }
 
+    if (total * 100 > MAX_BUDGET_TOTAL_MINOR)
+      return emptyResult("needs_input", [BUDGET_TOTAL_TOO_LARGE]);
+
     return {
       ...emptyResult("ok"),
       assumptions,
@@ -751,11 +899,4 @@ export const estimateShootBudget = createTool({
       disclaimer: `Estimate only, based on ${assumptions.length > 0 ? "supplied and ipix_default" : "supplied"} assumptions — not a confirmed production cost. Rates and durations vary by market.`,
     };
   },
-});
-
-export const createPlanningTools = (loadChannelSpecs: LoadChannelSpecs) => ({
-  recommendShootType,
-  planDeliverables: createPlanDeliverables(loadChannelSpecs),
-  generateShotListDraft,
-  estimateShootBudget,
 });

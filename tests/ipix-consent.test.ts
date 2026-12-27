@@ -608,3 +608,42 @@ test("a recheck answering for another request is not offered again", async () =>
   await controller.decide("approve");
   expect(controller.state.details).toBeNull();
 });
+
+test("Google sign-in uses PKCE and returns to the pending request", async () => {
+  const calls: { url: string; body: unknown }[] = [];
+  const client = createAuthClient(
+    { url: "https://project.example.test", key: "sb_publishable_test" },
+    async (url, init) => {
+      calls.push({ url, body: JSON.parse(String(init?.body)) });
+      return Response.json({ access_token: "google-token" });
+    },
+  );
+  const redirectTo =
+    "https://consent.example.test/oauth/login?next=%2Foauth%2Fconsent%3Fauthorization_id%3Da";
+  const start = await client.startGoogleSignIn(redirectTo);
+  const url = new URL(start.url);
+  expect(url.origin + url.pathname).toBe(
+    "https://project.example.test/auth/v1/authorize",
+  );
+  expect(url.searchParams.get("provider")).toBe("google");
+  expect(url.searchParams.get("redirect_to")).toBe(redirectTo);
+  expect(url.searchParams.get("code_challenge_method")).toBe("s256");
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(start.verifier),
+  );
+  expect(url.searchParams.get("code_challenge")).toBe(
+    Buffer.from(digest).toString("base64url"),
+  );
+  expect(start.verifier.length).toBeGreaterThanOrEqual(43);
+
+  expect(await client.exchangeCode("auth-code", start.verifier)).toEqual({
+    accessToken: "google-token",
+  });
+  expect(calls).toEqual([
+    {
+      url: "https://project.example.test/auth/v1/token?grant_type=pkce",
+      body: { auth_code: "auth-code", code_verifier: start.verifier },
+    },
+  ]);
+});

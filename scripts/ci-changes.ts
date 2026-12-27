@@ -269,8 +269,12 @@ export const CI_RULES: Rule[] = [
     output: "ipix_supabase_local",
     checks: ["iPix Supabase local replay"],
     reads: (path) =>
-      matcher("supabase/**", "scripts/ipix-supabase-local-smoke.sh")(path) ||
-      ciInputs(path),
+      matcher(
+        "supabase/**",
+        "scripts/ipix-supabase-local-smoke.sh",
+        // The brand MCP's drafting tool runs these rules.
+        "agent-mastra/src/mastra/ipix/**",
+      )(path) || ciInputs(path),
   },
   {
     output: "ipix_mastra_docker",
