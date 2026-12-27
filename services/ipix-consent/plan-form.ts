@@ -134,6 +134,9 @@ function inWords(problem: string) {
   ) ?? [null, "", ""];
   const field = FIELDS.find(([each]) => each === name)?.[1];
   if (name === "schedule") return "First day and last day are needed";
+  if (!rest && (name === "crewCount" || name === "studioType")) {
+    return "Costs are needed, or a crew size and studio type to estimate them";
+  }
   if (!field) return problem;
   return rest ? `${field.label}${rest}` : `${field.label} is needed`;
 }
@@ -170,7 +173,9 @@ export async function renderPlanForm(
       status.textContent = "This plan cannot be sent yet:";
       const list = element("ul");
       list.append(
-        ...error.problems.map((each) => element("li", inWords(each))),
+        ...[...new Set(error.problems.map(inWords))].map((each) =>
+          element("li", each),
+        ),
       );
       more.append(list);
     }
