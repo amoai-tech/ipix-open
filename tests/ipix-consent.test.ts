@@ -4,7 +4,10 @@ import type {
   OAuthClient,
 } from "../services/ipix-consent/client";
 import { createAuthClient } from "../services/ipix-consent/client";
-import { consentConfig } from "../services/ipix-consent/config";
+import {
+  consentConfig,
+  shootActionOrigins,
+} from "../services/ipix-consent/config";
 import {
   type ConsentState,
   OAuthConsentController,
@@ -35,6 +38,21 @@ describe("consent page settings", () => {
   ])("refuses to start on %o", (override) => {
     expect(() => consentConfig({ ...settings, ...override })).toThrow();
   });
+});
+
+test("sending plans for review is off until exact addresses are allowed", () => {
+  expect(shootActionOrigins({})).toEqual([]);
+  expect(shootActionOrigins({ SHOOT_ACTION_ALLOWED_ORIGINS: " " })).toEqual([]);
+  expect(
+    shootActionOrigins({
+      SHOOT_ACTION_ALLOWED_ORIGINS: "https://openbot.example.test",
+    }),
+  ).toEqual(["https://openbot.example.test"]);
+  for (const value of ["*", "http://openbot.example.test", "https://a.test,"]) {
+    expect(() =>
+      shootActionOrigins({ SHOOT_ACTION_ALLOWED_ORIGINS: value }),
+    ).toThrow();
+  }
 });
 
 describe("consent return path", () => {

@@ -6,6 +6,7 @@ import {
   ComposeShootPlanInputSchema,
   composeShootPlan,
 } from "../../../agent-mastra/src/mastra/ipix/compose-shoot-plan.ts";
+import { trustedReferencesFrom } from "../../../agent-mastra/src/mastra/ipix/shot-list-from-references.ts";
 import { companyOf, failed, READ_FAILED } from "./tool.ts";
 
 // Left out: product identities and brand DNA, which nothing here can check yet.
@@ -73,12 +74,8 @@ export function registerDraftTool(
               const { data, error } = await supabase.rpc(
                 "list_shoot_references",
               );
-              if (error || !Array.isArray(data)) throw new Error(READ_FAILED);
-              return data.map(({ channel_fit, model_type, ...row }) => ({
-                ...row,
-                channelFit: channel_fit,
-                modelType: model_type,
-              }));
+              if (error) throw new Error(READ_FAILED);
+              return trustedReferencesFrom(data);
             },
           },
           "model",

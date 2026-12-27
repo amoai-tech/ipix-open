@@ -168,6 +168,24 @@ applies the Planner's rules. Another company's brand gets the same answer as one
   (migration `20261225014300`).
 - Channel specifications (IPI-1494) are not read yet, and the library has no Facebook or YouTube shots.
 
+### Send a shoot plan for review (switched off)
+
+`POST /oauth/shoot-plans` on the consent service (IPI-1495) stores a plan as a pending proposal. It
+answers 404 unless the service has `SHOOT_ACTION_ALLOWED_ORIGINS`, the exact page addresses allowed
+to call it, comma-separated. Do not set it on a hosted project before migration `20261227005511` is
+approved and applied there.
+
+- The person sends it, with their own sign-in. An assistant's token is refused, by the database too.
+- The body is `{ brandId, idempotencyKey, request }`: what the person confirmed, never a finished
+  plan. The service works out the plan and totals with the Planner's rules and refuses one that is
+  incomplete or above its ceiling, saying why.
+- The person must be an owner or editor of the brand's company. A viewer, a removed member and
+  another company are refused.
+- The same `idempotencyKey` with the same request returns the same proposal; with a changed request,
+  409. Each person can send twenty an hour. A proposal expires after seven days.
+- Sending approves and saves nothing. Approving and saving use the existing database functions with
+  the person's own sign-in. There is no review page yet, and no way to replace a sent proposal.
+
 A hung Supabase Auth or database call is cancelled after 8 seconds, and the whole request answers
 503 after 10.
 

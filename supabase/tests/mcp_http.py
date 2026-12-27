@@ -179,7 +179,7 @@ def tools_once_drafting(token):
     raise SystemExit("Drafting tool did not appear")
 
 
-def remove_member(uid):
+def psql(statement, uid):
     """In the disposable database container this run started."""
     docker = shutil.which("docker")
     assert docker, "docker is required"
@@ -187,7 +187,11 @@ def remove_member(uid):
     subprocess.run(  # nosec B603
         [docker, "exec", "-i", sys.argv[3], "psql", "-qU", "postgres", "-d", "postgres",
          "-v", "ON_ERROR_STOP=1", "-v", f"uid={uid}"],
-        input=b"delete from public.org_members where user_id = :'uid';", check=True)
+        input=statement.encode(), check=True)
+
+
+def remove_member(uid):
+    psql("delete from public.org_members where user_id = :'uid';", uid)
 
 
 def check_drafting():
@@ -247,6 +251,111 @@ def check_drafting():
           "removed member, forged input and tokens.")
 
 
+ORIGIN = "http://127.0.0.1:3010"
+
+
+def send(token, body, origin=ORIGIN, method="POST"):
+    """What the review page will do: the person's own sign-in, straight to the consent service."""
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    if origin:
+        headers["Origin"] = origin
+    code, answer, raw = http("http://127.0.0.1:56330/oauth/shoot-plans", headers,
+                             json.dumps(body).encode() if method == "POST" else None, method)
+    allowed = answer.get("Access-Control-Allow-Origin")
+    assert allowed == (ORIGIN if origin == ORIGIN else None), "cross-origin access"
+    return code, json.loads(raw) if raw else None
+
+
+def plan_request(brand, minor=480_000, **changes):
+    text = {name: "Confirmed " + name for name in (
+        "shootName", "objective", "location", "lighting", "setBackground", "talent", "crew",
+        "studio", "equipment")}
+    return {"brandId": brand, "idempotencyKey": str(uuid.uuid4()), "request": {
+        "channels": ["shopify"], "shootType": "ecommerce_pdp", "mediaType": "photo",
+        "scheduleStartDate": "2027-06-01", "scheduleEndDate": "2027-06-02", "currency": "USD",
+        "budgetCeiling": 5000, "expenses": [{"label": "Crew", "amountMinor": minor}],
+        **text, **changes}}
+
+
+def rpc(name, token, **data):
+    return api("/rest/v1/rpc/" + name, token, "POST", data)
+
+
+def check_send_and_save():
+    """The person sends a plan, then approves and saves exactly what was stored."""
+    uid, person = company("send-a", ["Maaji"])
+    _, other = company("send-b", ["Bravo"])
+    brand = api("/rest/v1/brands?select=id", person)[0]["id"]
+
+    body = plan_request(brand, 500_000)
+    with ThreadPoolExecutor(4) as pool:
+        answers = list(pool.map(lambda _: send(person, body), range(4)))
+    assert answers[0][0] == 200, answers[0]
+    assert all(answer == answers[0] for answer in answers), "a repeated send made a second proposal"
+    sent = answers[0][1]
+    changed = body | {"request": body["request"] | {"location": "Elsewhere"}}
+    assert send(person, changed) == (409, {"code": "IDEMPOTENCY_CONFLICT"})
+
+    approval = {"p_approval_id": sent["approvalId"]}
+    stored = rpc("get_shoot_plan_approval", person, **approval)
+    assert stored["status"] == "pending" and stored["hashMatches"] and stored["isCurrent"]
+    assert stored["plan"]["budgetResult"]["total"] == 5000
+    assert stored["plan"]["budgetResult"]["expensesSource"] == "operator"
+    assert rpc("save_approved_shoot", person, **approval)["code"] == "NOT_APPROVED"
+    assert rpc("get_shoot_plan_approval", other, **approval)["code"] == "FORBIDDEN"
+
+    decision = {**approval, "p_revision": sent["revision"], "p_plan_hash": sent["planHash"],
+                "p_decision": "approved", "p_idempotency_key": "send"}
+    app_token = approve(register(CALLBACK), person)
+    assert rpc("decide_shoot_plan_revision", app_token, **decision)["code"] == "FORBIDDEN"
+    assert rpc("decide_shoot_plan_revision", person, **decision)["ok"]
+    saved, again = (rpc("save_approved_shoot", person, **approval) for _ in range(2))
+    assert saved["ok"] and again["replayed"] and saved["shootId"] == again["shootId"]
+    shoot = rpc("get_saved_shoot", person, p_shoot_id=saved["shootId"])
+    assert shoot["shoot"]["estimated_budget"] == 5000 and shoot["shots"]
+    return uid, person, other, app_token, brand
+
+
+def check_send_refusals(uid, person, other, app_token, brand):
+    code, answer = send(person, plan_request(brand, 550_000))
+    assert code == 422 and any("above ceiling" in gap for gap in answer["problems"]), answer
+    code, answer = send(person, plan_request(brand, location=None))
+    assert code == 422 and answer["code"] == "INVALID_INPUT", answer
+    incomplete = plan_request(brand)
+    del incomplete["request"]["location"]
+    assert send(person, incomplete)[1] == {"code": "INCOMPLETE_PLAN", "problems": ["location"]}
+    for forged in ({"status": "complete"}, {"brandDnaSummary": "Approved"},
+                   {"budgetResult": {"status": "ok", "total": 1}}):
+        assert send(person, plan_request(brand, **forged))[1]["code"] == "INVALID_INPUT"
+    assert send(person, plan_request(brand) | {"plan": {}})[0] == 422
+
+    for token, status in ((app_token, 403), (other, 403), (None, 401), ("not-a-token", 401)):
+        assert send(token, plan_request(brand))[0] == status, "wrong caller was not refused"
+    assert send(person, plan_request(str(uuid.uuid4())))[0] == 403
+    for origin in (None, "https://example.test", "null"):
+        assert send(person, plan_request(brand), origin)[0] == 403, f"origin {origin}"
+    assert send(None, None, method="OPTIONS")[0] == 204
+    assert send(person, None, method="GET")[0] == 405
+
+    viewer, viewer_token = signup("send-viewer")
+    psql(f"insert into public.org_members(org_id, user_id, role) "  # nosec B608 - this run's own ids
+         f"select org_id, :'uid', 'viewer' from public.brands where id = '{uuid.UUID(brand)}';",
+         viewer)
+    assert send(viewer_token, plan_request(brand))[0] == 403, "a viewer sent a plan"
+
+    # One went through above; the hour allows twenty.
+    codes = [send(person, plan_request(brand))[0] for _ in range(20)]
+    assert codes == [200] * 19 + [429], codes
+    remove_member(uid)
+    assert send(person, plan_request(brand))[0] == 403, "a removed member sent a plan"
+    api("/auth/v1/logout?scope=global", person, "POST", expected=(204,))
+    assert send(person, plan_request(brand))[0] == 401, "a signed-out person sent a plan"
+    print("PASS: send for review on the real consent image: repeat, approve, save and read back, "
+          "ceiling, forged input, app token, viewer, other company, removed member, origins, limit.")
+
+
 def refused(token, why):
     code, headers, _ = mcp(token, "tools/list")
     assert code == 401, f"{why}: HTTP {code}, expected 401"
@@ -255,6 +364,7 @@ def refused(token, why):
 
 if len(sys.argv) > 3:
     check_drafting()
+    check_send_refusals(*check_send_and_save())
     raise SystemExit
 
 # The first request boots the function and fetches its packages.

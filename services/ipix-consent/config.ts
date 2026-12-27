@@ -19,6 +19,17 @@ function originOf(name: string, value: string | undefined): string {
   return url.origin;
 }
 
+/** Addresses whose pages may send a plan for review. None, the default, keeps that off. */
+export function shootActionOrigins(
+  env: Record<string, string | undefined>,
+): string[] {
+  const value = env.SHOOT_ACTION_ALLOWED_ORIGINS?.trim();
+  if (!value) return [];
+  return value
+    .split(",")
+    .map((origin) => originOf("SHOOT_ACTION_ALLOWED_ORIGINS", origin.trim()));
+}
+
 export function consentConfig(
   env: Record<string, string | undefined>,
 ): ConsentConfig {

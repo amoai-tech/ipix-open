@@ -1,7 +1,9 @@
 import { join } from "node:path";
-import { consentConfig } from "./config";
+import { consentConfig, shootActionOrigins } from "./config";
+import { SHOOT_PLANS_PATH, shootPlanHandler } from "./shoot-plans";
 
 const config = consentConfig(process.env);
+const sendForReview = shootPlanHandler(config, shootActionOrigins(process.env));
 
 const build = await Bun.build({
   entrypoints: [join(import.meta.dir, "browser.ts")],
@@ -44,6 +46,8 @@ const headers = {
 const server = Bun.serve({
   hostname: process.env.HOST ?? "127.0.0.1",
   port: Number(process.env.PORT ?? 4175),
+  // A plan request is small; anything larger is refused before it is read.
+  maxRequestBodySize: 256 * 1024,
   fetch(request) {
     const { pathname } = new URL(request.url);
     if (pathname === "/consent.js") {
@@ -59,6 +63,7 @@ const server = Bun.serve({
         headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
       });
     }
+    if (pathname === SHOOT_PLANS_PATH) return sendForReview(request);
     return new Response("Not found", { status: 404 });
   },
 });
