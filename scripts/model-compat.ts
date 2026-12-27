@@ -1018,8 +1018,11 @@ async function clientsIn(image: string): Promise<Record<string, string>> {
 
 /** Replay provider runs beside the harness on an ephemeral bridge, never via the host firewall.
  * Pin the official aimock image to the exact installed version and digest (1.57.4). */
-const AIMOCK_IMAGE =
+export const AIMOCK_IMAGE =
   "ghcr.io/copilotkit/aimock:1.57.4@sha256:c98f10842cc3525399568cf5f90b9d40006dd14fba4b8873ff9672f6d104e9e6";
+
+/** One Docker command, stopped after 30 s: a Docker that no longer answers must not hold the cleanup. */
+const docker = (...args: string[]) => exec(["docker", ...args], {}, 30_000);
 
 /**
  * Removes everything on the replay's network, then the network. A container whose start was already
@@ -1028,16 +1031,19 @@ const AIMOCK_IMAGE =
 async function removeReplayNetwork(network: string) {
   let error = "";
   for (let attempt = 0; attempt < 10; attempt++) {
-    const attached = await exec([
-      "docker",
+    const attached = await docker(
       "ps",
       "-aq",
       "--filter",
       `network=${network}`,
-    ]);
+    );
+    if (attached.code !== 0) {
+      error = oneLine(attached.stderr) || "Docker did not answer";
+      break;
+    }
     const ids = attached.stdout.split("\n").filter(Boolean);
-    if (ids.length) await exec(["docker", "rm", "-f", ...ids]);
-    const removed = await exec(["docker", "network", "rm", network]);
+    if (ids.length) await docker("rm", "-f", ...ids);
+    const removed = await docker("network", "rm", network);
     if (removed.code === 0) return;
     // Interrupted before it was made.
     if (/not found/.test(removed.stderr)) return;
@@ -1069,20 +1075,20 @@ async function waitForReplay(network: string) {
   throw new Error(`No container could reach the replay mock: ${error}`);
 }
 
-async function startDockerReplay(fixtures: string) {
+export async function startDockerReplay(fixtures: string) {
   const fixtureDirectory = resolve(fixtures);
   if (!existsSync(fixtureDirectory))
     throw new Error(`Replay fixtures not found: ${fixtureDirectory}`);
   const network = `model-compat-${process.pid}-${randomBytes(4).toString("hex")}`;
-  const must = async (what: string, command: string[]) => {
-    const { code, stderr } = await exec(command);
+  const mock = `${network}-aimock`;
+  const must = async (what: string, ran: ReturnType<typeof exec>) => {
+    const { code, stderr } = await ran;
     if (code !== 0) throw new Error(`Could not ${what}: ${oneLine(stderr)}`);
   };
-  await must("pull aimock", [
-    "bash",
-    join(ROOT, "scripts/pull-image.sh"),
-    AIMOCK_IMAGE,
-  ]);
+  await must(
+    "pull aimock",
+    exec(["bash", join(ROOT, "scripts/pull-image.sh"), AIMOCK_IMAGE]),
+  );
   let created: Promise<void> | undefined;
   // The containers are detached, so they outlive this process unless an interruption stops them.
   const onSignal = (signal: NodeJS.Signals) => {
@@ -1091,33 +1097,51 @@ async function startDockerReplay(fixtures: string) {
       .catch((error) => console.error(String(error)))
       .finally(() => process.exit(signal === "SIGINT" ? 130 : 143));
   };
-  const stop = async () => {
-    process.removeListener("SIGINT", onSignal);
-    process.removeListener("SIGTERM", onSignal);
+  const cleanUp = async () => {
     // A network still being made would outlive its removal.
     await created?.catch(() => {});
+    // Every run after a crash of the mock fails to connect, and only its own log says why.
+    const state = await docker("inspect", "-f", "{{.State.Running}}", mock);
+    if (state.stdout.trim() === "false") {
+      const { stdout, stderr } = await docker("logs", "--tail", "20", mock);
+      console.error(`The replay mock had stopped:\n${stdout}${stderr}`);
+    }
     await removeReplayNetwork(network);
+    process.removeListener("SIGINT", onSignal);
+    process.removeListener("SIGTERM", onSignal);
   };
-  process.once("SIGINT", onSignal);
-  process.once("SIGTERM", onSignal);
+  // Once, however often it is asked: a second Ctrl+C waits for the cleanup the first one started.
+  let stopping: Promise<void> | undefined;
+  const stop = () => {
+    stopping ??= cleanUp();
+    return stopping;
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
   try {
     // Without masquerading a container reaches its neighbours and not the internet, and the harness's
     // port is still published to this machine, which `--internal` would stop.
-    created = must("create the replay network", [
-      ...["docker", "network", "create", "--opt"],
-      "com.docker.network.bridge.enable_ip_masquerade=false",
-      network,
-    ]);
+    created = must(
+      "create the replay network",
+      docker(
+        ...["network", "create", "--opt"],
+        "com.docker.network.bridge.enable_ip_masquerade=false",
+        network,
+      ),
+    );
     await created;
-    await must("start the replay", [
-      ...["docker", "run", "-d", "--rm", "--pull=never"],
-      ...["--network", network, "--network-alias", "aimock"],
-      "--mount",
-      `type=bind,source=${fixtureDirectory},target=/fixtures,readonly`,
-      AIMOCK_IMAGE,
-      ...["--fixtures", "/fixtures", "--host", "0.0.0.0", "--port", "4010"],
-      ...["--strict", "--log-level", "warn"],
-    ]);
+    await must(
+      "start the replay",
+      docker(
+        ...["run", "-d", "--name", mock, "--pull=never"],
+        ...["--network", network, "--network-alias", "aimock"],
+        "--mount",
+        `type=bind,source=${fixtureDirectory},target=/fixtures,readonly`,
+        AIMOCK_IMAGE,
+        ...["--fixtures", "/fixtures", "--host", "0.0.0.0", "--port", "4010"],
+        ...["--strict", "--log-level", "warn"],
+      ),
+    );
     await waitForReplay(network);
   } catch (error) {
     await stop().catch((failed) => console.error(String(failed)));
