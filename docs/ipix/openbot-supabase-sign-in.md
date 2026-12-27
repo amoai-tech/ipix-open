@@ -169,6 +169,10 @@ applies the Planner's rules. Another company's brand gets the same answer as one
   draft says so. Where no number is given it uses the usual amounts and lists them as a warning.
 - The brand's approved Brand DNA comes back with the draft and informs the shoot type. A brand without
   one still gets a draft, with a note saying so. Brand DNA has no field for brand restrictions yet.
+- Without itemized costs, the estimate charges crew, studio and equipment per shoot day, and editing per
+  finished image or video. If nobody says how many shoot days, it counts every day from the first date
+  to the last and lists that as assumed: 1 to 2 June is two days. Say the number when some are travel
+  days.
 - What the assistant fills in counts as unconfirmed, so a draft always lists what the person must check.
 - A cost above the ceiling is flagged in the draft. The database refuses it when a plan is saved
   (migration `20261225014300`).
