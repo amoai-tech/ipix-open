@@ -160,8 +160,9 @@ unless the function has the secret `MCP_DRAFT_SHOOT_PLAN=true`. Do not set it on
 before the security gates of IPI-1493 pass and the owner approves.
 
 After switching it on, an OpenBot admin opens the app's page, presses **Refresh tools** and grants
-`draft_shoot_plan` to the Production Assistants. Until then the assistant cannot draft: the
-Photoshoot plan skill has it say so rather than write a plan of its own. That skill names the tool as
+`draft_shoot_plan` to the Production Assistants. Until then the assistant cannot draft: its
+own instructions and the Photoshoot plan skill have it say so rather than write a plan of its own.
+The rule is in both because the assistant does not open the skill in every chat. The skill names the tool as
 `ipix-brands/draft_shoot_plan`, which is why the app is named **iPix brands**. The last part of the
 address of its page in Apps (`/connections/ipix-brands`) is the ID; with any other ID the skill's
 declaration has no effect. Check it with a real draft: a connected app or the skill alone does not

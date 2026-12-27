@@ -71,6 +71,12 @@ describe("explicit iPix tenant package", () => {
     expect(skill("shoot-plan").tools).toEqual(["ipix-brands/draft_shoot_plan"]);
     expect(skill("shoot-plan").instructions).toContain("draft_shoot_plan");
     expect(skill("shoot-plan").instructions).toContain("Without a sendLink");
+    // The assistant may never open the skill, so the rule against made-up plans is always on.
+    const { system_prompt } = agents.find(
+      (a: { id: string }) => a.id === "general-assistant",
+    );
+    expect(system_prompt).toContain("draft_shoot_plan");
+    expect(system_prompt).toContain("give no plan");
   });
 
   test("default assistants have no authoring grants and knowledge metadata is not OneDrive", () => {
