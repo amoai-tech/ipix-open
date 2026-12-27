@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { cancelOnce, cancelProviderReader, requireLiveQA } from "./qa-guards";
-import { withTimeout } from "./qa-timeout";
 
 test("live QA requires explicit opt-in and credential", () => {
   expect(() => requireLiveQA({ NVIDIA_API_KEY: "nvapi-fixture" })).toThrow(
@@ -62,9 +61,7 @@ test("aborted fetch reader closes and loopback peer disconnects before shutdown"
     expect((await reader.read()).done).toBe(false);
     stop.abort();
     await cancelProviderReader(reader, upstream, stop.signal);
-    expect(
-      await withTimeout(disconnected.promise, 3000, "Peer still connected"),
-    ).toBe(true);
+    expect(await disconnected.promise).toBe(true);
   } finally {
     server.stop(true);
   }

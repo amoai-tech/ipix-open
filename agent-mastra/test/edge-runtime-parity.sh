@@ -104,6 +104,10 @@ for (const list of [...channels.map((c) => [c]), channels.slice(0, 3), channels]
 const base = { channels: [channels[0]], shootType: types[0], crewCount: 2, studioType: "rental", shootDays: 1, currency: "USD" };
 for (const count of [0, 1, 199, 200]) cases.push({ request: base, count, bad: false, origin: "operator" });
 cases.push({ request: base, count: 3, bad: true, origin: "operator" });
+// Itemized expenses: under, at and over a 5,000 ceiling, and mixed with rates.
+for (const [amountMinor, rates] of [[480_000], [500_000], [550_000], [480_000, { crewDayRate: 100 }]] as const)
+  for (const origin of ["operator", "model"])
+    cases.push({ request: { ...base, budgetCeiling: 5000, expenses: [{ label: "Photographer", amountMinor }], rates }, count: 3, bad: false, origin });
 let plans = 0, refused = 0, shots = new Set<string>(); const differ: string[] = [];
 for (const c of cases) {
   const a = await before(c), b = await after(c);
@@ -127,6 +131,8 @@ TS
 docker run -d --name "$name" -p "127.0.0.1:$port:9000" -v "$work/fn:/fn:ro" \
   public.ecr.aws/supabase/edge-runtime:v1.83.0 start --main-service /fn/main -p 9000 >/dev/null
 for _ in $(seq 60); do
-  code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/" || true); [ "$code" != 000 ] && [ "$code" != 500 ] && break; sleep 1
+  code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/" || true); [ "$code" != 000 ] && [ "$code" != 500 ] && break
+  # Jittered, as every wait here is (tests/retry-jitter-guard.test.ts).
+  sleep "$((1 + RANDOM % 2))"
 done
 bun "$work/compare.ts" "$old/$rules" "$new/$rules" "http://127.0.0.1:$port/" || { docker logs --tail 30 "$name"; exit 1; }
