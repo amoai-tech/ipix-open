@@ -184,12 +184,12 @@ def psql(statement, **values):
     docker = shutil.which("docker")
     assert docker, "docker is required"
     named = [part for name, value in values.items() for part in ("-v", f"{name}={value}")]
-    subprocess.run(  # nosec B603
-        # Fixed command, no shell: the container name comes from the smoke script, not a person.
-        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args, python_exec_rule-subprocess-call-array
-        [docker, "exec", "-i", sys.argv[3], "psql", "-qU", "postgres", "-d", "postgres",
-         "-v", "ON_ERROR_STOP=1", *named],
-        input=statement.encode(), check=True)
+    # Fixed command, no shell: the container name comes from the smoke script, not a person.
+    command = [docker, "exec", "-i", sys.argv[3], "psql", "-qU", "postgres", "-d", "postgres",
+               "-v", "ON_ERROR_STOP=1", *named]
+    sql = statement.encode()
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args, python_exec_rule-subprocess-call-array
+    subprocess.run(command, input=sql, check=True)  # nosec B603
 
 
 def remove_member(uid):
