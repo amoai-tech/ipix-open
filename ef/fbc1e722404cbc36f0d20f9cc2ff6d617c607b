@@ -1,0 +1,37 @@
+app/tests/ipix-consent-plan.test.ts
+  s_d0f497018e9467::t_41704b4b5e60c2 68,165-186,212-213
+app/tests/ipix-consent-review.test.ts
+  s_d0f497018e9467::t_c6d085f03070b3 263,285
+docs/ipix/openbot-supabase-sign-in.md
+  s_d0f497018e9467::t_991b388351cc88 200-202
+scripts/ci-changes.test.ts
+  s_d0f497018e9467::t_013b61e3d1e8d1 654
+scripts/ci-changes.ts
+  s_d0f497018e9467::t_5b63d035101a71 276-277
+scripts/ipix-supabase-local-smoke.sh
+  s_d0f497018e9467::t_f02194e3af7c2a 331
+services/ipix-consent/plan-form.ts
+  s_d0f497018e9467::t_5fe15c10dd5965 32,50-52,57-59,61,63,206-209,229,291-292,296
+services/ipix-consent/review.ts
+  s_d0f497018e9467::t_296213cebb0486 232
+supabase/functions/mcp/draft.ts
+  s_d0f497018e9467::t_d2b89d28f3a58e 106
+supabase/tests/mcp_http.py
+  s_d0f497018e9467::t_a33e52b54de9f0 259-260,340
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "effbc1e722404cbc36f0d20f9cc2ff6d617c607b",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
