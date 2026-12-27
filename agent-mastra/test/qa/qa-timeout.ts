@@ -4,8 +4,8 @@ export function withTimeout<T>(
   label: string,
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  // Clock-bound on purpose: bounds the live QA run, and the tests of the deadline itself
-  // (.github/real-clock-bounds.json).
+  // Clock-bound on purpose: the deadline of a live script run by hand, which has no test runner to
+  // end a hang (.github/real-clock-bounds.json).
   return Promise.race([
     work,
     new Promise<never>((_, reject) => {

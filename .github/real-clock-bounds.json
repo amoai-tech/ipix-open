@@ -15,12 +15,6 @@
   ],
   "allow": [
     {
-      "file": "agent-mastra/test/qa/qa-timeout.ts",
-      "context": [],
-      "expression": "Promise.race([work,newPromise<never>((_,reject)=>{timer=setTimeout(()=>{reject(newError(label));},ms);})])",
-      "reason": "The deadline the live model QA run sets on a real model provider and its stream, so a stalled call fails the run with the step's name instead of spending on. Its only callers, pinned by qa-timeout.test.ts, are nvidia-live.qa.ts and that test file. No test waits on anything through it: the tests settle the work first under a 50 s deadline or race a promise that never settles to see the deadline fire."
-    },
-    {
       "file": "tests/support/wait-until.ts",
       "context": [],
       "expression": "Promise.race([Bun.sleep(every),deadline])",
@@ -231,6 +225,12 @@
       ],
       "expression": "while(Date.now()<until)",
       "reason": "The orb's reaction must peak and be back at rest by itself within its own length (NOTICE_MS) and a margin: that window is what the test checks."
+    },
+    {
+      "file": "agent-mastra/test/qa/qa-timeout.ts",
+      "context": [],
+      "expression": "Promise.race([work,newPromise<never>((_,reject)=>{timer=setTimeout(()=>{reject(newError(label));},ms);})])",
+      "reason": "Not a bound in a test: the deadline of agent-mastra/test/qa/nvidia-live.qa.ts, a script a person runs by hand against the live provider, never in CI. It has no test runner to end a hang, and a stalled provider must stop the run and say at which step."
     }
   ]
 }
