@@ -1,0 +1,24 @@
+agent-mastra/test/qa/qa-timeout.test.ts
+  s_e5939c5a747104::t_6f23662b676d63 50-51,55-63,65-68,70-71,84-85
+  s_e5939c5a747104::t_376a7609479db0 53-54
+  s_e5939c5a747104::t_7647a574404041 2
+  s_e5939c5a747104::t_072bd12437df68 72-73,76-81
+  s_e5939c5a747104::t_2649b52988155a 64
+  s_e5939c5a747104::t_14fa24d1147932 74-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "82e5ceae7f922b827ec89dfdd3b5f422c5dc140b",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
