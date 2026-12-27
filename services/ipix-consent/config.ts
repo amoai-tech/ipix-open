@@ -19,6 +19,27 @@ function originOf(name: string, value: string | undefined): string {
   return url.origin;
 }
 
+/** Which pages may send a plan for review, and the key that proves to the database that it was checked. */
+export type ShootActions = { allowedOrigins: string[]; signingKey: string };
+
+/** Off, the default, while no address is allowed. */
+export function shootActions(
+  env: Record<string, string | undefined>,
+): ShootActions | null {
+  const value = env.SHOOT_ACTION_ALLOWED_ORIGINS?.trim();
+  if (!value) return null;
+  const signingKey = env.SHOOT_PLAN_SIGNING_KEY ?? "";
+  if (signingKey.length < 32) {
+    throw new Error("SHOOT_PLAN_SIGNING_KEY must be at least 32 characters");
+  }
+  return {
+    signingKey,
+    allowedOrigins: value
+      .split(",")
+      .map((origin) => originOf("SHOOT_ACTION_ALLOWED_ORIGINS", origin.trim())),
+  };
+}
+
 export function consentConfig(
   env: Record<string, string | undefined>,
 ): ConsentConfig {

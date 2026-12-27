@@ -169,6 +169,10 @@ applies the Planner's rules. Another company's brand gets the same answer as one
   draft says so. Where no number is given it uses the usual amounts and lists them as a warning.
 - The brand's approved Brand DNA comes back with the draft and informs the shoot type. A brand without
   one still gets a draft, with a note saying so. Brand DNA has no field for brand restrictions yet.
+- Without itemized costs, the estimate charges crew, studio and equipment per shoot day, and editing per
+  finished image or video. If nobody says how many shoot days, it counts every day from the first date
+  to the last and lists that as assumed: 1 to 2 June is two days. Say the number when some are travel
+  days.
 - What the assistant fills in counts as unconfirmed, so a draft always lists what the person must check.
 - A cost above the ceiling is flagged in the draft. The database refuses it when a plan is saved
   (migration `20261225014300`).
@@ -182,3 +186,39 @@ expires (up to an hour); removing the person from the company stops both at once
 
 On a local stack also set `MCP_AUTH_ISSUER` to the public `/auth/v1` address, start OpenBot with
 `OPENBOT_ALLOW_LOOPBACK_MCP=1`, and run `supabase functions serve`.
+
+### Send a shoot plan for review (switched off)
+
+The person sends a plan from `/oauth/plan` on the consent service. When the drafting function has
+`MCP_SHOOT_FORM_URL` set to that address, a draft comes with a `sendLink` that fills the form in. The
+plan travels after `#`, which browsers keep to themselves, and the page then removes it from the
+address. The person checks every field, changes what is wrong and sends it; the page keeps the plan in
+that tab until then, through a reload or a new sign-in. The page's own address must be in
+`SHOOT_ACTION_ALLOWED_ORIGINS`. The review page the form links to comes with the next change.
+
+`POST /oauth/shoot-plans` on the consent service (IPI-1495) stores a plan as a pending proposal. It
+answers 404 until the service has `SHOOT_ACTION_ALLOWED_ORIGINS`, the exact page addresses allowed to
+call it, comma-separated. With that set, `SHOOT_PLAN_SIGNING_KEY` must be at least 32 random
+characters, or the whole service, sign-in included, refuses to start. Do not set them on a hosted project before migration `20261227005511` is approved and applied there.
+
+The database has its own switch, so calling it directly skips nothing. It stores a plan only when the
+consent service signed it with that key, for that person, and Supabase Vault holds the same key under
+the name `shoot_plan_signing_key`. Without the Vault entry every submission is refused. To switch
+submission off at once, delete the entry.
+
+To change the key, update the Vault entry first, then the service's setting. Submissions between the two
+answer 503 and store nothing; sending again with the same `idempotencyKey` afterwards is safe.
+
+- The person sends it, with their own sign-in. An assistant's token is refused, by the database too.
+- The body is `{ brandId, idempotencyKey, request }`: what the person confirmed, never a finished
+  plan. The service reads the brand's approved Brand DNA, works out the plan and totals with the
+  Planner's rules, keeps the request with the plan, and refuses one that is
+  incomplete or above its ceiling, saying why.
+- The person must be an owner or editor of the brand's company. A viewer, a removed member and
+  another company are refused.
+- The same `idempotencyKey` with the same request returns the same proposal; with a changed request,
+  409. Each person can send twenty an hour. A proposal expires after seven days.
+- Sending approves and saves nothing. Approving and saving use the existing database functions with
+  the person's own sign-in. There is no review page yet, and no way to replace a sent proposal.
+- A request that cannot finish within 8 seconds answers 503 and is safe to send again with the same
+  key.
