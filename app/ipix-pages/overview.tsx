@@ -19,6 +19,8 @@ type State =
   | { status: "problem"; message: string }
   | { status: "ready"; brands: Brand[]; note?: string; at: Date };
 
+// The app's ID, the same one config/ipix/skills.yaml names. No other app can have it.
+const BRANDS_ACTION = "ipix-brands/show_brand_profile";
 const NO_APPS =
   "This page needs your iPix brands app. Open it while signed in to OpenBot, allow it to use your apps, and pick a Bot that has iPix brands.";
 
@@ -29,12 +31,10 @@ async function readBrands(): Promise<State> {
   ).openbot;
   const apps = await openbot?.use("apps");
   if (!apps) return problem(NO_APPS);
-  // The app's ID differs between deployments, so match the tool's own name.
-  const tool = (await apps.list()).find((a) =>
-    a.action.endsWith("/show_brand_profile"),
-  );
-  if (!tool) return problem(NO_APPS);
-  const { refused, result } = await apps.call(tool.action);
+  if (!(await apps.list()).some((a) => a.action === BRANDS_ACTION)) {
+    return problem(NO_APPS);
+  }
+  const { refused, result } = await apps.call(BRANDS_ACTION);
   if (refused) return problem(result);
   try {
     const data = JSON.parse(result);
@@ -112,7 +112,7 @@ function Overview() {
           </p>
           <div className="cards">
             <div className="card">
-              Brands shown<strong>{brands.length}</strong>
+              Brands loaded<strong>{brands.length}</strong>
             </div>
             <div className="card">
               Approved profiles
@@ -159,7 +159,8 @@ function Overview() {
               </thead>
               <tbody>
                 {shown.map((brand) => (
-                  <tr key={brand.name}>
+                  // Names can repeat and the tool sends no ID, so key on the place in the full list.
+                  <tr key={brands.indexOf(brand)}>
                     <td>{brand.name}</td>
                     <td>
                       {/^https?:\/\//i.test(brand.brand_url ?? "") ? (

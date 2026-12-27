@@ -77,3 +77,38 @@ test("says what it needs when apps are not allowed", async () => {
   await until("This page needs your iPix brands app.");
   expect(document.querySelector("table")).toBeNull();
 });
+
+test("keeps both brands that share a name apart when the filter changes", async () => {
+  // React reports a repeated key on the first draw, so listen before opening the page.
+  const errors: unknown[] = [];
+  const logError = console.error;
+  console.error = (...args) => errors.push(args);
+  await open(
+    answering({
+      refused: false,
+      result: JSON.stringify({
+        brands: [brand("Twin", true), brand("Twin", false)],
+      }),
+    }),
+  );
+  await until("Twin");
+  const select = document.querySelector("select") as HTMLSelectElement;
+  await act(async () => {
+    fireEvent.change(select, { target: { value: "approved" } });
+  });
+  console.error = logError;
+  expect(document.querySelectorAll("tbody tr")).toHaveLength(1);
+  expect(JSON.stringify(errors)).not.toContain("same key");
+});
+
+test("reads only from the iPix brands app, not another with the same tool name", async () => {
+  await open({
+    list: async () => [{ action: "other-app/show_brand_profile" }],
+    call: async () => ({
+      refused: false,
+      result: JSON.stringify({ brands: [brand("Impostor", true)] }),
+    }),
+  });
+  await until("This page needs your iPix brands app.");
+  expect(document.body.textContent).not.toContain("Impostor");
+});
