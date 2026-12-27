@@ -266,7 +266,8 @@ skills:
     summary: Draft a photoshoot plan for one of your brands with the iPix planner.
     instructions: >-
       Draft the plan with the iPix brands tool draft_shoot_plan, before any other research. Pass
-      only what the person said; when they name no brand, show_brand_profile lists theirs. Answer
+      only what the person said; when they name no brand, list theirs with show_brand_profile and ask
+      which one. Answer
       from the tool's result: show its deliverables, budget, missing inputs and warnings, and give
       its sendLink unchanged as the link to check and send the plan. The link only opens a form:
       nothing is sent for review until the person sends it there. Without a sendLink, say the draft
