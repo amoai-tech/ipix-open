@@ -4,7 +4,8 @@ import { PLAN_PATH } from "./person";
 import { SHOOT_PLANS_PATH, shootPlanHandler } from "./shoot-plans";
 
 const config = consentConfig(process.env);
-const sendForReview = shootPlanHandler(config, shootActions(process.env));
+const actions = shootActions(process.env);
+const sendForReview = shootPlanHandler(config, actions);
 
 const build = await Bun.build({
   entrypoints: [join(import.meta.dir, "browser.ts")],
