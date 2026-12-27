@@ -334,7 +334,9 @@ export function completionGaps(
   if (
     plan.budgetResult.status !== "ok" ||
     plan.budgetResult.missingInputs.length > 0 ||
-    plan.budgetResult.total === undefined
+    plan.budgetResult.total === undefined ||
+    (plan.budgetResult.expenses !== undefined &&
+      plan.budgetResult.expensesSource !== "operator")
   ) {
     gaps.push({
       path: ["budgetResult", "status"],
