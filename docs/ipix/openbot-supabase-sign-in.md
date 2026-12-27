@@ -135,8 +135,9 @@ before changing the Site URL.
 
 `supabase/functions/mcp` is a read-only MCP server. Its one active tool is `show_brand_profile`. A person adds
 its address in **Apps → Add custom MCP** and presses **Connect**; OpenBot registers itself and every call
-runs on that person's token. The tool returns their company's brand basics. Profile contents are not
-returned until an approved format exists.
+runs on that person's token. The tool returns their company's brand basics, not
+its profile. Only the drafting tool below, while switched on, returns profile contents: the Brand DNA a
+person approved ([format](brand-intelligence-contract.md)), without its evidence or scores.
 
 It stays closed until all of these are set, each one a separately approved change on a hosted project:
 
