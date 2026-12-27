@@ -1,0 +1,21 @@
+.github/real-clock-bounds.json
+  s_e5939c5a747104::t_e63ed336fe977d 21
+agent-mastra/test/qa/qa-guards.test.ts
+  s_e5939c5a747104::t_c3598a37eeb056 64-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f9b2342a489c1aba62f51f49a59e30b862fb5429",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
