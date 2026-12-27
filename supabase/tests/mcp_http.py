@@ -82,7 +82,20 @@ def b64(data):
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
+def grant(**form):
+    code, _, body = http(
+        BASE + "/auth/v1/oauth/token",
+        {"apikey": key, "Content-Type": "application/x-www-form-urlencoded"},
+        urllib.parse.urlencode(form).encode())
+    assert code == 200, f"token: HTTP {code}"
+    return json.loads(body)
+
+
 def approve(client_id, user_token):
+    return consent(client_id, user_token)["access_token"]
+
+
+def consent(client_id, user_token):
     """The person presses Allow: the same calls the consent page makes."""
     verifier = secrets.token_urlsafe(48)
     query = urllib.parse.urlencode({
@@ -96,15 +109,9 @@ def approve(client_id, user_token):
     api(f"/auth/v1/oauth/authorizations/{request_id}", user_token)
     back = api(f"/auth/v1/oauth/authorizations/{request_id}/consent", user_token, "POST",
                {"action": "approve"})["redirect_url"]
-    grant = urllib.parse.parse_qs(urllib.parse.urlsplit(back).query)["code"][0]
-    code, _, body = http(
-        BASE + "/auth/v1/oauth/token",
-        {"apikey": key, "Content-Type": "application/x-www-form-urlencoded"},
-        urllib.parse.urlencode({
-            "grant_type": "authorization_code", "code": grant, "client_id": client_id,
-            "redirect_uri": CALLBACK, "code_verifier": verifier}).encode())
-    assert code == 200, f"token: HTTP {code}"
-    return json.loads(body)["access_token"]
+    once = urllib.parse.parse_qs(urllib.parse.urlsplit(back).query)["code"][0]
+    return grant(grant_type="authorization_code", code=once, client_id=client_id,
+                 redirect_uri=CALLBACK, code_verifier=verifier)
 
 
 def register(redirect_uri):
@@ -179,16 +186,25 @@ def tools_once_drafting(token):
     raise SystemExit("Drafting tool did not appear")
 
 
-def remove_member(uid):
+def psql(statement, **values):
     """In the disposable database container this run started."""
     docker = shutil.which("docker")
     assert docker, "docker is required"
+    named = [part for name, value in values.items() for part in ("-v", f"{name}={value}")]
     # Fixed command, no shell: the container name comes from the smoke script, not a person.
-    command = [docker, "exec", "-i", sys.argv[3], "psql", "-qU", "postgres", "-d", "postgres",
-               "-v", "ON_ERROR_STOP=1", "-v", f"uid={uid}"]
-    sql = b"delete from public.org_members where user_id = :'uid';"
+    command = [docker, "exec", "-i", sys.argv[3], "psql", "-qAtU", "postgres", "-d", "postgres",
+               "-v", "ON_ERROR_STOP=1", *named]
+    sql = statement.encode()
     # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args, python_exec_rule-subprocess-call-array
-    subprocess.run(command, input=sql, check=True)  # nosec B603
+    return subprocess.run(command, input=sql, check=True, stdout=subprocess.PIPE).stdout  # nosec B603
+
+
+def business_data():
+    """A fingerprint of every row in the business tables, so an update shows too."""
+    return psql("""select tablename, query_to_xml(format(
+        'select count(*), md5(string_agg(t::text, chr(10) order by t::text)) from %I.%I t',
+        schemaname, tablename), true, true, '') from pg_tables
+        where schemaname in ('public', 'shoot') order by schemaname, tablename;""")
 
 
 def check_drafting():
@@ -197,8 +213,10 @@ def check_drafting():
     _, b_token = company("draft-b", ["Bravo"])
     _, nobody = signup("draft-none")
     app = register(CALLBACK)
-    a, b, lone = approve(app, a_token), approve(app, b_token), approve(app, nobody)
+    session = consent(app, b_token)
+    a, b, lone = approve(app, a_token), session["access_token"], approve(app, nobody)
 
+    before = business_data()
     result = tools_once_drafting(a)
     tool = next(row for row in result["tools"] if row["name"] == "draft_shoot_plan")
     assert tool["annotations"]["readOnlyHint"] is True
@@ -242,10 +260,25 @@ def check_drafting():
         names = list(pool.map(lambda pair: draft(*pair)["brand"], [(a, "Maaji"), (b, "Bravo")] * 10))
     assert names == ["Maaji", "Bravo"] * 10, "Cross-company answer"
 
-    remove_member(uid)
+    # A person stays connected for longer than one token lasts.
+    fresh = grant(grant_type="refresh_token", refresh_token=session["refresh_token"],
+                  client_id=app)["access_token"]
+    assert fresh != b and draft(fresh, "Bravo")["brand"] == "Bravo", "refreshed sign-in"
+    assert business_data() == before, "drafting changed a business record"
+
+    # A session that ends halfway reads an empty library: a failure, not a plan without shots.
+    psql("""alter table shoot.shot_type_references rename to kept;
+        create table shoot.shot_type_references (like shoot.kept);""")
+    empty = draft(a, "Maaji", True)
+    psql("""drop table shoot.shot_type_references;
+        alter table shoot.kept rename to shot_type_references;""")
+    assert empty == "Unable to draft this plan. Try again later."
+    assert draft(a, "Maaji")["plan"]["shotListResult"]["shots"], "library restored"
+
+    psql("delete from public.org_members where user_id = :'uid';", uid=uid)
     assert "membership" in draft(a, "Maaji", True), "removed member still drafts"
     print("PASS: drafting tool switched on: budget at, under and over the ceiling, two companies, "
-          "removed member, forged input and tokens.")
+          "removed member, forged input and tokens, refreshed sign-in, empty library, no writes.")
 
 
 def refused(token, why):

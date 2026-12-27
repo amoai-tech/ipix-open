@@ -73,7 +73,10 @@ export function registerDraftTool(
               const { data, error } = await supabase.rpc(
                 "list_shoot_references",
               );
-              if (error || !Array.isArray(data)) throw new Error(READ_FAILED);
+              // The library is only empty to a session that has ended or left its company.
+              if (error || !Array.isArray(data) || !data.length) {
+                throw new Error(READ_FAILED);
+              }
               return data.map(({ channel_fit, model_type, ...row }) => ({
                 ...row,
                 channelFit: channel_fit,
