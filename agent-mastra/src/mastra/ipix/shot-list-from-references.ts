@@ -1,4 +1,4 @@
-import { DEFAULT_ASSETS_PER_SHOT } from "./planning-types";
+import { DEFAULT_ASSETS_PER_SHOT } from "./planning-types.ts";
 
 /**
  * IPI-1049 · TOOL-001 — pure shot-list construction. Adapted from Lumina
