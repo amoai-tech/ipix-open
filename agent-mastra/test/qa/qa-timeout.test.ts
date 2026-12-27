@@ -1,6 +1,10 @@
-import { expect, test } from "bun:test";
+// ci-reads: **/*.ts, **/*.tsx, **/*.mts, **/*.cts, **/*.js, **/*.jsx, **/*.mjs, **/*.cjs
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { dirname, resolve } from "node:path";
 import { createDeadline, withTimeout } from "./qa-timeout";
+
+// It starts git, so bun's default of 5 s is too close on a loaded runner.
+setDefaultTimeout(15_000);
 
 test("early completion clears the deadline", async () => {
   expect(await withTimeout(Promise.resolve(42), 50000, "deadline")).toBe(42);
