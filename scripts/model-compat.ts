@@ -845,9 +845,11 @@ async function fetchJson(
 async function exec(
   args: string[],
   env: Record<string, string> = {},
+  timeout?: number,
 ): Promise<{ code: number; stdout: string; stderr: string }> {
   const child = Bun.spawn(args, {
     env: { ...process.env, ...env },
+    timeout,
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -1037,32 +1039,34 @@ async function removeReplayNetwork(network: string) {
     if (ids.length) await exec(["docker", "rm", "-f", ...ids]);
     const removed = await exec(["docker", "network", "rm", network]);
     if (removed.code === 0) return;
+    // Interrupted before it was made.
+    if (/not found/.test(removed.stderr)) return;
     error = oneLine(removed.stderr);
     await Bun.sleep(500);
   }
-  console.error(`Replay network cleanup: ${error}`);
+  throw new Error(`Could not remove the replay network ${network}: ${error}`);
 }
 
 /** Waits until a second container on the network can reach the mock, as a harness will. */
 async function waitForReplay(network: string) {
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const probe = await exec([
-      "docker",
-      "run",
-      "--rm",
-      "--pull=never",
-      "--network",
-      network,
-      "--entrypoint",
-      "node",
-      AIMOCK_IMAGE,
-      "-e",
-      'fetch("http://aimock:4010/health",{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))',
-    ]);
+  const deadline = Date.now() + 60_000;
+  let error = "";
+  while (Date.now() < deadline) {
+    const probe = await exec(
+      [
+        ...["docker", "run", "--rm", "--pull=never", "--network", network],
+        ...["--entrypoint", "node", AIMOCK_IMAGE, "-e"],
+        // not a download: the mock's readiness, polled by the loop around it.
+        'fetch("http://aimock:4010/health",{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1))',
+      ],
+      {},
+      15_000,
+    );
     if (probe.code === 0) return;
+    error = oneLine(probe.stderr);
     await Bun.sleep(500);
   }
-  throw new Error("No container could reach the replay mock");
+  throw new Error(`No container could reach the replay mock: ${error}`);
 }
 
 async function startDockerReplay(fixtures: string) {
@@ -1079,25 +1083,32 @@ async function startDockerReplay(fixtures: string) {
     join(ROOT, "scripts/pull-image.sh"),
     AIMOCK_IMAGE,
   ]);
-  await must("create the replay network", [
-    "docker",
-    "network",
-    "create",
-    network,
-  ]);
+  let created: Promise<void> | undefined;
   // The containers are detached, so they outlive this process unless an interruption stops them.
   const onSignal = (signal: NodeJS.Signals) => {
     interrupted = true;
-    void stop().finally(() => process.exit(signal === "SIGINT" ? 130 : 143));
+    void stop()
+      .catch((error) => console.error(String(error)))
+      .finally(() => process.exit(signal === "SIGINT" ? 130 : 143));
   };
   const stop = async () => {
     process.removeListener("SIGINT", onSignal);
     process.removeListener("SIGTERM", onSignal);
+    // A network still being made would outlive its removal.
+    await created?.catch(() => {});
     await removeReplayNetwork(network);
   };
   process.once("SIGINT", onSignal);
   process.once("SIGTERM", onSignal);
   try {
+    // Without masquerading a container reaches its neighbours and not the internet, and the harness's
+    // port is still published to this machine, which `--internal` would stop.
+    created = must("create the replay network", [
+      ...["docker", "network", "create", "--opt"],
+      "com.docker.network.bridge.enable_ip_masquerade=false",
+      network,
+    ]);
+    await created;
     await must("start the replay", [
       ...["docker", "run", "-d", "--rm", "--pull=never"],
       ...["--network", network, "--network-alias", "aimock"],
@@ -1109,7 +1120,7 @@ async function startDockerReplay(fixtures: string) {
     ]);
     await waitForReplay(network);
   } catch (error) {
-    await stop();
+    await stop().catch((failed) => console.error(String(failed)));
     throw error;
   }
   return { url: "http://aimock:4010", network, [Symbol.asyncDispose]: stop };
