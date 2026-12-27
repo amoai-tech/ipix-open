@@ -1,0 +1,190 @@
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { composeShootPlan } from "../../agent-mastra/src/mastra/ipix/compose-shoot-plan";
+import { renderReview } from "../../services/ipix-consent/review";
+
+// The review page in a DOM, on a plan from the real rules, with only the database's replies faked.
+// The local Supabase smoke proves the same calls against the real functions.
+const realFetch = globalThis.fetch;
+beforeAll(() => GlobalRegistrator.register());
+afterAll(() => GlobalRegistrator.unregister());
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+const text = Object.fromEntries(
+  [
+    "shootName",
+    "objective",
+    "location",
+    "lighting",
+    "setBackground",
+    "talent",
+    "crew",
+    "studio",
+    "equipment",
+  ].map((name) => [name, `Agreed ${name}`]),
+);
+const plan = await composeShootPlan(
+  {
+    channels: ["shopify"],
+    shootType: "ecommerce_pdp",
+    mediaType: "photo",
+    scheduleStartDate: "2027-06-01",
+    scheduleEndDate: "2027-06-02",
+    currency: "USD",
+    budgetCeiling: 5000,
+    expenses: [{ label: "Crew", amountMinor: 480_000 }],
+    ...text,
+  },
+  {
+    loadChannelSpecs: async () => new Map(),
+    loadTrustedShotReferences: async () => [
+      {
+        id: "11111111-1111-4111-8111-111111111111",
+        angle: "front",
+        description: "Front view",
+        channelFit: ["shopify"],
+      },
+    ],
+  },
+  "operator",
+);
+
+/** The database as the page sees it, holding one plan. */
+function database(stored: Record<string, unknown> = {}) {
+  const row = {
+    ok: true,
+    approvalId: "a",
+    brandId: "b",
+    revision: 3,
+    planHash: "exact",
+    hashMatches: true,
+    isCurrent: true,
+    status: "pending",
+    expiresAt: null,
+    plan,
+    ...stored,
+  };
+  const calls: [string, Record<string, unknown>][] = [];
+  let lose = "";
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    const name = new URL(url).pathname.split("/").pop() as string;
+    const data = init.body ? JSON.parse(String(init.body)) : {};
+    calls.push([name, data]);
+    if (name === "decide_shoot_plan_revision") row.status = data.p_decision;
+    if (name === lose) {
+      lose = "";
+      throw new TypeError("connection lost");
+    }
+    const answers: Record<string, unknown> = {
+      get_shoot_plan_approval: row,
+      brands: [{ name: "Maaji" }],
+      decide_shoot_plan_revision: { ok: true },
+      save_approved_shoot: { ok: true, shootId: "s" },
+      get_saved_shoot: {
+        ok: true,
+        shoot: { name: "Summer", estimated_budget: 4800, currency: "USD" },
+        shots: [{}, {}],
+      },
+    };
+    return Response.json(answers[name]);
+  }) as unknown as typeof fetch;
+  return {
+    calls: (name: string) =>
+      calls.filter(([called]) => called === name).map(([, data]) => data),
+    loseAnswerTo: (name: string) => {
+      lose = name;
+    },
+  };
+}
+
+const settle = () => new Promise((done) => setTimeout(done, 10));
+async function open(token: string | null = "person") {
+  const root = document.createElement("main");
+  document.body.replaceChildren(root);
+  await renderReview(
+    root,
+    { url: "https://project.example.test", key: "sb_publishable_test" },
+    () => token,
+    { pathname: "/oauth/review", search: "?approval=a" },
+  );
+  const buttons = () =>
+    [...root.querySelectorAll("button")].map((node) => node.textContent);
+  return {
+    root,
+    buttons,
+    status: () => root.querySelector('[role="status"]')?.textContent,
+    press: async (label: string) => {
+      const found = [...root.querySelectorAll("button")].find(
+        (node) => node.textContent === label,
+      );
+      if (!found) throw new Error(`No button "${label}"`);
+      found.click();
+      await settle();
+    },
+  };
+}
+
+test("approving sends the exact revision on screen, saves it and reads it back", async () => {
+  const db = database();
+  const page = await open();
+  expect(page.root.textContent).toContain("Maaji: Agreed shootName");
+  expect(page.root.textContent).toContain("$4,800.00");
+  expect(db.calls("decide_shoot_plan_revision")).toEqual([]);
+
+  await page.press("Approve and save");
+  expect(db.calls("decide_shoot_plan_revision")).toEqual([
+    {
+      p_approval_id: "a",
+      p_revision: 3,
+      p_plan_hash: "exact",
+      p_decision: "approved",
+      p_idempotency_key: "review-approved",
+    },
+  ]);
+  expect(page.status()).toBe("Saved: Summer, 2 shots, $4,800.00.");
+  expect(page.buttons()).toEqual([]);
+});
+
+test("rejecting saves nothing", async () => {
+  const db = database();
+  const page = await open();
+  await page.press("Reject");
+  expect(db.calls("decide_shoot_plan_revision")[0]?.p_decision).toBe(
+    "rejected",
+  );
+  expect(db.calls("save_approved_shoot")).toEqual([]);
+  expect(page.buttons()).toEqual([]);
+});
+
+test("a lost answer after approval leaves only the save to finish", async () => {
+  const db = database();
+  const page = await open();
+  db.loseAnswerTo("save_approved_shoot");
+  await page.press("Approve and save");
+  expect(page.buttons()).toEqual(["Save or open the shoot"]);
+  await page.press("Save or open the shoot");
+  expect(db.calls("decide_shoot_plan_revision")).toHaveLength(1);
+  expect(page.status()).toStartWith("Saved:");
+});
+
+test("a changed, replaced, decided or expired plan cannot be approved", async () => {
+  for (const stored of [
+    { hashMatches: false },
+    { isCurrent: false },
+    { status: "rejected" },
+    { expiresAt: "2020-01-01T00:00:00Z" },
+  ]) {
+    database(stored);
+    expect((await open()).buttons()).toEqual([]);
+  }
+});
+
+test("a signed-out person is sent to sign in and back to this plan", async () => {
+  database();
+  const page = await open(null);
+  expect(page.root.querySelector("a")?.getAttribute("href")).toBe(
+    "/oauth/login?next=%2Foauth%2Freview%3Fapproval%3Da",
+  );
+});

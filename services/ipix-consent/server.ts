@@ -1,9 +1,11 @@
 import { join } from "node:path";
 import { consentConfig, shootActions } from "./config";
+import { REVIEW_PATH } from "./review";
 import { SHOOT_PLANS_PATH, shootPlanHandler } from "./shoot-plans";
 
 const config = consentConfig(process.env);
-const sendForReview = shootPlanHandler(config, shootActions(process.env));
+const actions = shootActions(process.env);
+const sendForReview = shootPlanHandler(config, actions);
 
 const build = await Bun.build({
   entrypoints: [join(import.meta.dir, "browser.ts")],
@@ -26,6 +28,7 @@ const page = `<!doctype html>
     <title>iPix sign-in</title>
     <style>
       body { font: 16px/1.5 system-ui, sans-serif; max-width: 32rem; margin: 2rem auto; padding: 0 1rem; }
+      pre { overflow-x: auto; }
       button { min-height: 2.5rem; margin: 0 0.5rem 0.5rem 0; }
     </style>
   </head>
@@ -58,7 +61,11 @@ const server = Bun.serve({
         },
       });
     }
-    if (pathname === "/oauth/login" || pathname === "/oauth/consent") {
+    if (
+      pathname === "/oauth/login" ||
+      pathname === "/oauth/consent" ||
+      (actions && pathname === REVIEW_PATH)
+    ) {
       return new Response(page, {
         headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
       });

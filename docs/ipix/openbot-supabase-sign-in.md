@@ -200,7 +200,20 @@ answer 503 and store nothing; sending again with the same `idempotencyKey` after
   another company are refused.
 - The same `idempotencyKey` with the same request returns the same proposal; with a changed request,
   409. Each person can send twenty an hour. A proposal expires after seven days.
-- Sending approves and saves nothing. Approving and saving use the existing database functions with
-  the person's own sign-in. There is no review page yet, and no way to replace a sent proposal.
+- Sending approves and saves nothing. That happens on the review page below. There is no way yet to
+  replace a sent proposal: reject it and send another.
 - A request that cannot finish within 8 seconds answers 503 and is safe to send again with the same
   key.
+
+### Review, approve and save a shoot plan (switched off)
+
+`/oauth/review?approval=<approvalId>` on the consent service shows the stored plan and is served only
+while sending is switched on. The person signs in, reads the plan and its costs, and presses
+**Approve and save** or **Reject**.
+
+- The page calls the existing database functions as that person. They check the session, the role,
+  the revision and its fingerprint, and refuse an assistant's token. The page itself is not a check.
+- Pressing twice, or again after a lost answer, saves one shoot. Opening an approved plan again offers
+  **Save or open the shoot**, which only the person who saved it can use once it is saved.
+- An OpenBot approval card cannot do this: its token carries the app's `client_id`, which these
+  functions refuse.
