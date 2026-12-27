@@ -1,0 +1,24 @@
+app/tests/ipix-dashboard-catalog.test.ts
+  h_d6ab5cbf015cfa 1-25
+docs/ipix/15-dashboards.md
+  h_d6ab5cbf015cfa 226,230
+docs/ipix/dashboards/00-delivery-playbook.md
+  h_d6ab5cbf015cfa 70
+docs/ipix/dashboards/03-brand-intelligence.md
+  h_d6ab5cbf015cfa 35
+docs/ipix/dashboards/13-analytics.md
+  h_d6ab5cbf015cfa 35,77
+docs/ipix/dashboards/14-settings.md
+  h_d6ab5cbf015cfa 35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "106b486a13d167432d195c176802d51f667776c0",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
