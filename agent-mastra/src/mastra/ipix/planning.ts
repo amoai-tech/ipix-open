@@ -570,7 +570,29 @@ export const RatesSchema = z.object({
     .optional(),
 });
 
+// shoot.shoots.estimated_budget is numeric(10,2).
+export const MAX_BUDGET_TOTAL_MINOR = 9_999_999_999;
+const BUDGET_TOTAL_TOO_LARGE = "Reduce the budget to 99,999,999.99 or less";
+
+// Integer minor units avoid floating-point rounding in supplied expense totals.
+export const BudgetExpensesSchema = z
+  .array(
+    z.object({
+      label: z.string().trim().min(1).max(120),
+      amountMinor: z.number().int().nonnegative().max(100_000_000),
+    }),
+  )
+  .min(1)
+  .max(100)
+  .refine(
+    (expenses) =>
+      expenses.reduce((sum, expense) => sum + expense.amountMinor, 0) <=
+      MAX_BUDGET_TOTAL_MINOR,
+    { message: BUDGET_TOTAL_TOO_LARGE },
+  );
+
 export const EstimateShootBudgetInputSchema = z.object({
+  expenses: BudgetExpensesSchema.optional(),
   crewCount: z.number().int().min(1).max(MAX_CREW_COUNT).optional(),
   studioType: z.enum(["rental", "owned", "location", "outdoor"]).optional(),
   shotCount: z.number().int().min(1).max(MAX_SHOT_COUNT).optional(),
@@ -583,16 +605,36 @@ export const EstimateShootBudgetInputSchema = z.object({
   currency: CurrencySchema.optional(),
   rates: RatesSchema.optional(),
 });
-export const EstimateShootBudgetOutputSchema = z.object({
-  ...planningResultFields,
-  crew: z.number().finite().nonnegative().optional(),
-  studio: z.number().finite().nonnegative().optional(),
-  equipment: z.number().finite().nonnegative().optional(),
-  post: z.number().finite().nonnegative().optional(),
-  total: z.number().finite().nonnegative().optional(),
-  currency: CurrencySchema.optional(),
-  disclaimer: z.string().max(MAX_TEXT_LENGTH).optional(),
-});
+export const EstimateShootBudgetOutputSchema = z
+  .object({
+    expenses: BudgetExpensesSchema.optional(),
+    // Set by the server from who made the request, never read from the request.
+    expensesSource: z.enum(["operator", "model"]).optional(),
+    ...planningResultFields,
+    crew: z.number().finite().nonnegative().optional(),
+    studio: z.number().finite().nonnegative().optional(),
+    equipment: z.number().finite().nonnegative().optional(),
+    post: z.number().finite().nonnegative().optional(),
+    total: z.number().finite().nonnegative().optional(),
+    currency: CurrencySchema.optional(),
+    disclaimer: z.string().max(MAX_TEXT_LENGTH).optional(),
+  })
+  .refine(
+    (result) =>
+      !result.expenses ||
+      (result.expensesSource !== undefined &&
+        result.currency !== undefined &&
+        result.total ===
+          result.expenses.reduce(
+            (sum, expense) => sum + expense.amountMinor,
+            0,
+          ) /
+            100),
+    {
+      message:
+        "Itemized budget needs a source and a total matching its expenses",
+    },
+  );
 export type EstimateShootBudgetOutput = z.infer<
   typeof EstimateShootBudgetOutputSchema
 >;
@@ -600,7 +642,7 @@ export type EstimateShootBudgetOutput = z.infer<
 export const estimateShootBudget = createTool({
   id: "estimateShootBudget",
   description:
-    "Calculate a transparent line-item budget estimate (crew/studio/equipment/post/total) from validated " +
+    "Calculate a transparent budget from itemized expenses (amountMinor in cents, contingency only if supplied, explicit currency) or crew/studio/equipment/post rates from validated " +
     "inputs. Returns needs_input when crewCount, studioType, or shotCount aren't decided yet. Any rate not " +
     "explicitly supplied is an ipix_default assumption, returned with provenance. Never presents the total " +
     "as confirmed production cost.",
@@ -616,6 +658,37 @@ export const estimateShootBudget = createTool({
       currency,
       rates,
     } = input;
+
+    if (input.expenses) {
+      const problems: string[] = [];
+      if (!currency) problems.push("Specify the currency of the expenses");
+      if (rates)
+        problems.push(
+          "Use either itemized expenses or estimate rates, not both",
+        );
+      if (problems.length > 0) return emptyResult("needs_input", problems);
+      return {
+        ...emptyResult("ok"),
+        assumptions: [
+          {
+            key: "expenses",
+            value: "Proposed itemized expenses; verify against operator inputs",
+            source: "model",
+            assumed: true as const,
+          },
+        ],
+        expenses: input.expenses,
+        expensesSource: "model" as const,
+        currency,
+        total:
+          input.expenses.reduce(
+            (sum, expense) => sum + expense.amountMinor,
+            0,
+          ) / 100,
+        disclaimer:
+          "Itemized draft estimate only; expense completeness and vendor quotes require human review.",
+      };
+    }
 
     const missingInputs: string[] = [];
     // Never relabel the USD starter rates as a foreign currency.
@@ -738,6 +811,9 @@ export const estimateShootBudget = createTool({
         "estimateShootBudget produced a non-finite total — refusing to return a corrupted estimate",
       );
     }
+
+    if (total * 100 > MAX_BUDGET_TOTAL_MINOR)
+      return emptyResult("needs_input", [BUDGET_TOTAL_TOO_LARGE]);
 
     return {
       ...emptyResult("ok"),
