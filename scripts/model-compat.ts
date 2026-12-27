@@ -1053,9 +1053,12 @@ async function removeReplayNetwork(network: string) {
   throw new Error(`Could not remove the replay network ${network}: ${error}`);
 }
 
+// A busy CI machine can take over 30 s to start a container.
+const REPLAY_START_MS = 180_000;
+
 /** Waits until a second container on the network can reach the mock, as a harness will. */
 async function waitForReplay(network: string) {
-  const deadline = Date.now() + 60_000;
+  const deadline = Date.now() + REPLAY_START_MS;
   let error = "";
   while (Date.now() < deadline) {
     const probe = await exec(
@@ -1066,7 +1069,7 @@ async function waitForReplay(network: string) {
         'fetch("http://aimock:4010/health",{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1))',
       ],
       {},
-      15_000,
+      60_000,
     );
     if (probe.code === 0) return;
     error = oneLine(probe.stderr);
@@ -1081,8 +1084,8 @@ export async function startDockerReplay(fixtures: string) {
     throw new Error(`Replay fixtures not found: ${fixtureDirectory}`);
   const network = `model-compat-${process.pid}-${randomBytes(4).toString("hex")}`;
   const mock = `${network}-aimock`;
-  // A busy CI machine can take over 30 s to start the first container.
-  const start = (...args: string[]) => exec(["docker", ...args], {}, 180_000);
+  const start = (...args: string[]) =>
+    exec(["docker", ...args], {}, REPLAY_START_MS);
   const must = async (what: string, ran: ReturnType<typeof exec>) => {
     const { code, stderr } = await ran;
     if (code !== 0)
