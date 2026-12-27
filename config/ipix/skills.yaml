@@ -273,5 +273,6 @@ skills:
       approval. If the tool is not connected, refuses or fails, say what it answered and give no
       plan of your own in its place: a made-up plan looks the same as a real one. Do not save,
       book, pay or publish. A human must review the draft.
+    # The ID of the app added as "iPix brands" (docs/ipix/openbot-supabase-sign-in.md).
     tools:
       - ipix-brands/draft_shoot_plan

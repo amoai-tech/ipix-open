@@ -159,6 +159,13 @@ fails every sign-in.
 unless the function has the secret `MCP_DRAFT_SHOOT_PLAN=true`. Do not set it on a hosted project
 before the security gates of IPI-1493 pass and the owner approves.
 
+After switching it on, an OpenBot admin opens the app's page, presses **Refresh tools** and grants
+`draft_shoot_plan` to the Production Assistants. Until then the assistant cannot draft: the
+Photoshoot plan skill has it say so rather than write a plan of its own. That skill names the tool as
+`ipix-brands/draft_shoot_plan`, so add the app under the name **iPix brands**. The last part of the
+address of its page in Apps (`/connections/ipix-brands`) is the ID; with any other ID the skill's
+declaration has no effect.
+
 The person names a brand and channels, for example "a summer swimwear shoot for Maaji on Instagram,
 USD 5,000". The tool finds that brand in their own company, reads the shot reference library and
 applies the Planner's rules. Another company's brand gets the same answer as one that does not exist.
