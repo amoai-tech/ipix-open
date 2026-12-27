@@ -4,10 +4,7 @@ import type {
   OAuthClient,
 } from "../services/ipix-consent/client";
 import { createAuthClient } from "../services/ipix-consent/client";
-import {
-  consentConfig,
-  shootActionOrigins,
-} from "../services/ipix-consent/config";
+import { consentConfig, shootActions } from "../services/ipix-consent/config";
 import {
   type ConsentState,
   OAuthConsentController,
@@ -41,16 +38,28 @@ describe("consent page settings", () => {
 });
 
 test("sending plans for review is off until exact addresses are allowed", () => {
-  expect(shootActionOrigins({})).toEqual([]);
-  expect(shootActionOrigins({ SHOOT_ACTION_ALLOWED_ORIGINS: " " })).toEqual([]);
+  const key = "k".repeat(32);
+  const origin = "https://openbot.example.test";
+  expect(shootActions({ SHOOT_PLAN_SIGNING_KEY: key })).toBeNull();
+  expect(shootActions({ SHOOT_ACTION_ALLOWED_ORIGINS: " " })).toBeNull();
   expect(
-    shootActionOrigins({
-      SHOOT_ACTION_ALLOWED_ORIGINS: "https://openbot.example.test",
+    shootActions({
+      SHOOT_ACTION_ALLOWED_ORIGINS: origin,
+      SHOOT_PLAN_SIGNING_KEY: key,
     }),
-  ).toEqual(["https://openbot.example.test"]);
+  ).toEqual({ allowedOrigins: [origin], signingKey: key });
+  expect(() =>
+    shootActions({
+      SHOOT_ACTION_ALLOWED_ORIGINS: origin,
+      SHOOT_PLAN_SIGNING_KEY: "short",
+    }),
+  ).toThrow();
   for (const value of ["*", "http://openbot.example.test", "https://a.test,"]) {
     expect(() =>
-      shootActionOrigins({ SHOOT_ACTION_ALLOWED_ORIGINS: value }),
+      shootActions({
+        SHOOT_ACTION_ALLOWED_ORIGINS: value,
+        SHOOT_PLAN_SIGNING_KEY: key,
+      }),
     ).toThrow();
   }
 });

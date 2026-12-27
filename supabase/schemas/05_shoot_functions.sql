@@ -110,12 +110,12 @@ exception
 end;
 $$;
 
--- The person's own way to send a plan for review. The actor and run come from here, never the caller.
+-- The person's own way to send a plan for review, through the consent service that works the plan out.
+-- That service signs what it sends with a key held in Vault, so a direct call cannot skip its checks.
+-- While Vault holds no key, nobody can submit.
 create function ipix_private.submit_shoot_plan_proposal(
-  p_brand_id uuid,
-  p_request jsonb,
-  p_plan jsonb,
-  p_idempotency_key text
+  p_payload text,
+  p_signature text
 )
 returns jsonb
 language plpgsql
@@ -125,6 +125,11 @@ set search_path = ''
 as $$
 declare
   v_actor uuid := (select auth.uid());
+  v_secret text;
+  v_payload jsonb;
+  v_request jsonb;
+  v_plan jsonb;
+  v_brand uuid;
   v_key text;
   v_run text;
   v_first shoot.shoot_plan_approvals%rowtype;
@@ -136,16 +141,31 @@ begin
   if (auth.jwt()->>'client_id') is not null then
     return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
   end if;
-  if p_brand_id is null
-     or p_idempotency_key is null
-     or char_length(btrim(p_idempotency_key)) not between 1 and 200
-     or p_request is null
-     or p_plan is null
-     or p_plan->>'status' is distinct from 'complete'
-     or octet_length(p_plan::text) > 1000000 then
+  select s.decrypted_secret into v_secret from vault.decrypted_secrets s
+   where s.name = 'shoot_plan_signing_key';
+  if coalesce(char_length(v_secret), 0) < 32 then
+    return jsonb_build_object('ok', false, 'code', 'DISABLED');
+  end if;
+  if p_payload is null or octet_length(p_payload) > 1500000 then
     return jsonb_build_object('ok', false, 'code', 'INVALID_INPUT');
   end if;
-  if coalesce(ipix_private.shoot_actor_role(p_brand_id, v_actor), '') not in ('owner','editor') then
+  if encode(extensions.hmac(p_payload, v_secret, 'sha256'), 'hex') is distinct from p_signature then
+    return jsonb_build_object('ok', false, 'code', 'UNSIGNED');
+  end if;
+  v_payload := p_payload::jsonb;
+  v_request := v_payload->'request';
+  v_plan := v_payload->'plan';
+  -- Signed for one person: nobody else can send it.
+  if v_payload->>'actorId' is distinct from v_actor::text then
+    return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
+  end if;
+  if v_payload->>'idempotencyKey' is null
+     or v_request is null
+     or v_plan->>'status' is distinct from 'complete' then
+    return jsonb_build_object('ok', false, 'code', 'INVALID_INPUT');
+  end if;
+  v_brand := (v_payload->>'brandId')::uuid;
+  if coalesce(ipix_private.shoot_actor_role(v_brand, v_actor), '') not in ('owner','editor') then
     return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
   end if;
 
@@ -153,8 +173,8 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('submit_shoot_plan:' || v_actor::text, 0));
   -- The run names the key and the request, so a retry still matches after the plan's sources change.
   v_key := 'submit:' || encode(extensions.digest(
-    jsonb_build_array(v_actor, p_brand_id, p_idempotency_key)::text, 'sha256'), 'hex') || ':';
-  v_run := v_key || encode(extensions.digest(p_request::text, 'sha256'), 'hex');
+    jsonb_build_array(v_actor, v_brand, v_payload->>'idempotencyKey')::text, 'sha256'), 'hex') || ':';
+  v_run := v_key || encode(extensions.digest(v_request::text, 'sha256'), 'hex');
   select * into v_first from shoot.shoot_plan_approvals a
    where a.workflow_run_id = v_run and a.revision = 1;
   if found then
@@ -166,11 +186,12 @@ begin
     return jsonb_build_object('ok', false, 'code', 'IDEMPOTENCY_CONFLICT');
   end if;
   if (select count(*) from shoot.shoot_plan_approvals a
-       where a.staged_by = v_actor and starts_with(a.workflow_run_id, 'submit:') and a.created_at > now() - interval '1 hour') >= 20 then
+       where a.staged_by = v_actor and starts_with(a.workflow_run_id, 'submit:')
+         and a.created_at > now() - interval '1 hour') >= 20 then
     return jsonb_build_object('ok', false, 'code', 'RATE_LIMITED');
   end if;
   return ipix_private.stage_shoot_plan_revision(
-    p_brand_id, v_run, p_plan, v_actor, null, now() + interval '7 days'
+    v_brand, v_run, v_plan, v_actor, null, now() + interval '7 days'
   ) || jsonb_build_object('replayed', false);
 end;
 $$;

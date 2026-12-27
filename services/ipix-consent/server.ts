@@ -1,9 +1,9 @@
 import { join } from "node:path";
-import { consentConfig, shootActionOrigins } from "./config";
+import { consentConfig, shootActions } from "./config";
 import { SHOOT_PLANS_PATH, shootPlanHandler } from "./shoot-plans";
 
 const config = consentConfig(process.env);
-const sendForReview = shootPlanHandler(config, shootActionOrigins(process.env));
+const sendForReview = shootPlanHandler(config, shootActions(process.env));
 
 const build = await Bun.build({
   entrypoints: [join(import.meta.dir, "browser.ts")],

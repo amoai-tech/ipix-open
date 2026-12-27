@@ -181,8 +181,13 @@ On a local stack also set `MCP_AUTH_ISSUER` to the public `/auth/v1` address, st
 
 `POST /oauth/shoot-plans` on the consent service (IPI-1495) stores a plan as a pending proposal. It
 answers 404 unless the service has `SHOOT_ACTION_ALLOWED_ORIGINS`, the exact page addresses allowed
-to call it, comma-separated. Do not set it on a hosted project before migration `20261227005511` is
-approved and applied there.
+to call it, comma-separated, and `SHOOT_PLAN_SIGNING_KEY`, at least 32 random characters. Do not set
+them on a hosted project before migration `20261227005511` is approved and applied there.
+
+The database has its own switch, so calling it directly skips nothing. It stores a plan only when the
+consent service signed it with that key, for that person, and Supabase Vault holds the same key under
+the name `shoot_plan_signing_key`. Without the Vault entry every submission is refused. To switch
+submission off at once, delete the entry.
 
 - The person sends it, with their own sign-in. An assistant's token is refused, by the database too.
 - The body is `{ brandId, idempotencyKey, request }`: what the person confirmed, never a finished

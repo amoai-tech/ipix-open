@@ -4,6 +4,7 @@ Real Auth, OAuth approval, audience hook, RLS and Edge Runtime. Tokens are never
 """
 import base64
 import hashlib
+import hmac
 import json
 import secrets
 import shutil
@@ -285,11 +286,35 @@ def rpc(name, token, **data):
     return api("/rest/v1/rpc/" + name, token, "POST", data)
 
 
+def check_direct_calls(uid, person, other, brand):
+    """The database function is public, so calling it directly must not skip the service's checks."""
+    def direct(token, payload, signing_key=None):
+        text = json.dumps(payload)
+        signature = hmac.new(signing_key.encode(), text.encode(), "sha256").hexdigest() \
+            if signing_key else "0" * 64
+        return rpc("submit_shoot_plan_proposal", token, p_payload=text, p_signature=signature)
+
+    signing_key = sys.argv[4]
+    forged = plan_request(brand) | {"actorId": uid, "plan": {"status": "complete"}}
+    # Off: even a correct signature is refused, and the service cannot store either.
+    assert direct(person, forged, signing_key)["code"] == "DISABLED"
+    assert send(person, plan_request(brand))[0] == 503
+    psql("select vault.create_secret(:'key', 'shoot_plan_signing_key');", key=signing_key)
+    assert direct(person, forged)["code"] == "UNSIGNED"
+    assert direct(person, forged, "x" * 64)["code"] == "UNSIGNED"
+    assert direct(other, forged, signing_key)["code"] == "FORBIDDEN", "sent as someone else"
+    code, _, _ = http(BASE + "/rest/v1/rpc/submit_shoot_plan_proposal",
+                      {"apikey": key, "Content-Type": "application/json"},
+                      b'{"p_payload":"{}","p_signature":""}', "POST")
+    assert code in (401, 403, 404), f"no sign-in: HTTP {code}"
+
+
 def check_send_and_save():
     """The person sends a plan, then approves and saves exactly what was stored."""
     uid, person = company("send-a", ["Maaji"])
     _, other = company("send-b", ["Bravo"])
     brand = api("/rest/v1/brands?select=id", person)[0]["id"]
+    check_direct_calls(uid, person, other, brand)
 
     body = plan_request(brand, 500_000)
     with ThreadPoolExecutor(4) as pool:
@@ -334,6 +359,10 @@ def check_send_refusals(uid, person, other, app_token, brand):
                    {"budgetResult": {"status": "ok", "total": 1}}):
         assert send(person, plan_request(brand, **forged))[1]["code"] == "INVALID_INPUT"
     assert send(person, plan_request(brand) | {"plan": {}})[0] == 422
+    code, _, _ = http("http://127.0.0.1:56330/oauth/shoot-plans",
+                      {"Origin": ORIGIN, "Authorization": "Bearer " + person},
+                      b" " * (300 * 1024), "POST")
+    assert code == 413, f"oversized request: HTTP {code}"
 
     for token, status in ((app_token, 403), (other, 403), (None, 401), ("not-a-token", 401)):
         assert send(token, plan_request(brand))[0] == status, "wrong caller was not refused"
@@ -356,7 +385,7 @@ def check_send_refusals(uid, person, other, app_token, brand):
     assert send(person, plan_request(brand))[0] == 403, "a removed member sent a plan"
     api("/auth/v1/logout?scope=global", person, "POST", expected=(204,))
     assert send(person, plan_request(brand))[0] == 401, "a signed-out person sent a plan"
-    print("PASS: send for review on the real consent image: repeat, approve, save and read back, "
+    print("PASS: send for review on the real consent image: direct database calls, repeat, approve, save and read back, "
           "ceiling, forged input, app token, viewer, other company, removed member, origins, limit.")
 
 

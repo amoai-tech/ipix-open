@@ -1,11 +1,12 @@
 // Sends a shoot plan for review as the signed-in person (IPI-1495). It never approves or saves.
+import { createHmac } from "node:crypto";
 import { z } from "zod";
 import {
   ComposeShootPlanInputSchema,
   composeShootPlan,
 } from "../../agent-mastra/src/mastra/ipix/compose-shoot-plan.ts";
 import { trustedReferencesFrom } from "../../agent-mastra/src/mastra/ipix/shot-list-from-references.ts";
-import type { ConsentConfig } from "./config";
+import type { ConsentConfig, ShootActions } from "./config";
 
 export const SHOOT_PLANS_PATH = "/oauth/shoot-plans";
 
@@ -41,7 +42,7 @@ class Refused extends Error {
 
 export function shootPlanHandler(
   config: ConsentConfig,
-  allowedOrigins: string[],
+  actions: ShootActions | null,
 ) {
   async function supabase(
     path: string,
@@ -49,6 +50,8 @@ export function shootPlanHandler(
     signal: AbortSignal,
     body?: unknown,
   ) {
+    // The address is the service's own setting and every path is written below, never a caller's.
+    // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf
     const response = await fetch(`${config.url}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: {
@@ -69,14 +72,14 @@ export function shootPlanHandler(
     throw new Error(`Supabase answered ${response.status} on ${path}`);
   }
 
-  async function submit(request: Request) {
+  async function submit(request: Request, signingKey: string) {
     const token = /^Bearer (\S+)$/i.exec(
       request.headers.get("authorization") ?? "",
     )?.[1];
     if (!token) throw new Refused(401, { code: "UNAUTHENTICATED" });
     // One deadline for the whole request, inside the server's own 10-second idle limit.
     const signal = AbortSignal.timeout(8_000);
-    await supabase("/auth/v1/user", token, signal);
+    const { id: actorId } = await supabase("/auth/v1/user", token, signal);
 
     const body = BodySchema.safeParse(await request.json().catch(() => null));
     if (!body.success) {
@@ -115,16 +118,17 @@ export function shootPlanHandler(
         problems: plan.missingInputs,
       });
     }
-    // The database checks the session, the company role and that this is not an app's token.
+    // The database checks the signature, the session, the company role and that this is not an app's token.
+    const payload = JSON.stringify({ actorId, ...body.data, plan });
     const result = await supabase(
       "/rest/v1/rpc/submit_shoot_plan_proposal",
       token,
       signal,
       {
-        p_brand_id: body.data.brandId,
-        p_request: body.data.request,
-        p_plan: plan,
-        p_idempotency_key: body.data.idempotencyKey,
+        p_payload: payload,
+        p_signature: createHmac("sha256", signingKey)
+          .update(payload)
+          .digest("hex"),
       },
     );
     if (result.ok !== true) {
@@ -138,7 +142,7 @@ export function shootPlanHandler(
 
   return async (request: Request): Promise<Response> => {
     // Off until an address is allowed.
-    if (!allowedOrigins.length) {
+    if (!actions) {
       return new Response("Not found", { status: 404 });
     }
     const origin = request.headers.get("origin") ?? "";
@@ -146,7 +150,7 @@ export function shootPlanHandler(
       "Cache-Control": "no-store",
       Vary: "Origin",
     };
-    if (!allowedOrigins.includes(origin)) {
+    if (!actions.allowedOrigins.includes(origin)) {
       return Response.json(
         { code: "FORBIDDEN_ORIGIN" },
         { status: 403, headers },
@@ -166,7 +170,9 @@ export function shootPlanHandler(
       );
     }
     try {
-      return Response.json(await submit(request), { headers });
+      return Response.json(await submit(request, actions.signingKey), {
+        headers,
+      });
     } catch (error) {
       if (error instanceof Refused) {
         return Response.json(error.body, { status: error.status, headers });

@@ -19,7 +19,7 @@ bf499e9ca97ebd557d35e2b3b37ee15f842697ef3c16842bf989dbe0529aa6d8  20261224170000
 a26ec52a1cdc1ee88018cf77656fd7e2e88ba04869efdd2b87d0996469b303f4  20261224224545_block_app_token_writes.sql
 cfc20dc509eb5b9778245eb14e525bbf15b8abdee1ae2bca72794574c60dac1b  20261225012314_mcp_audience_hook.sql
 b4710848da7cd680ca1f8bbee28cb8ff19f4d8bc6e7abae64f73c78b141f41a0  20261225014300_validate_itemized_shoot_budget.sql
-6a00d2f9159b4bf1512216476b3aebf1c454653a1d1a454d413d33071a770111  20261227005511_submit_shoot_plan_proposal.sql
+e2bad34824aa73279978b24e33b8568aa33f8127210534b45c71dffaa4cd473c  20261227005511_submit_shoot_plan_proposal.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -314,13 +314,14 @@ consent() {
 }
 consent
 [[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: http://127.0.0.1:3010' http://127.0.0.1:56330/oauth/shoot-plans)" == 404 ]]
-consent -e SHOOT_ACTION_ALLOWED_ORIGINS=http://127.0.0.1:3010
+signing_key="$(openssl rand -hex 32)"
+consent -e SHOOT_ACTION_ALLOWED_ORIGINS=http://127.0.0.1:3010 -e SHOOT_PLAN_SIGNING_KEY="$signing_key"
 # Everything above ran with the drafting tool off. Serve the same function again with it on.
 printf 'MCP_DRAFT_SHOOT_PLAN=true\n' >"$scratch/draft.env"
 cli functions serve --network-id "$network" --env-file "$scratch/draft.env" >"$scratch/serve.log" 2>&1 &
 serve_pid=$!
 draft_code=0
-python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem" "supabase_db_$project" || draft_code=$?
+python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem" "supabase_db_$project" "$signing_key" || draft_code=$?
 kill "$serve_pid" 2>/dev/null || true
 wait "$serve_pid" 2>/dev/null || true
 [[ "$draft_code" == 0 ]] || { tail -n 20 "$scratch/serve.log" >&2; docker_local logs --tail 20 "$project-consent" >&2; exit 1; }

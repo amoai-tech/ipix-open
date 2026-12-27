@@ -85,7 +85,8 @@ The diagram is the target flow, not evidence that the journey currently works.
 
 **Proposed endpoint contract.** The first endpoint is built and tested locally, switched off: see
 [Send a shoot plan for review](openbot-supabase-sign-in.md#send-a-shoot-plan-for-review-switched-off).
-It takes the confirmed request, not a plan, and does not limit by brand. The other two are not
+It takes the confirmed request, not a plan, and does not limit by brand. The database accepts only a
+plan that service signed, so a direct call cannot skip its checks. The other two are not
 implemented:
 
 - `POST /oauth/shoot-plans`: the human clicks **Submit for review** in the native card. The card sends the untrusted plan and `Authorization: Bearer <first-party Supabase JWT>` to the consent service. The service requires an exact allowed `Origin`, verifies the JWT with Supabase Auth (`auth.getUser`), checks the current session and owner/editor membership, validates the complete plan and budget, overwrites model/client provenance, and calls proposed `public.submit_shoot_plan_proposal(...)` directly with the user JWT. It returns only `approvalId`, `revision` and `planHash`.

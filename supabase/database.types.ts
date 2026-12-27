@@ -102,7 +102,7 @@ isOneToOne: false
 { Args: { "p_agent_thread_id"?: string,"p_brand_id": string,"p_expires_at"?: string,"p_plan": Json,"p_staged_by": string,"p_workflow_run_id": string }; Returns: Json
                            },
 "submit_shoot_plan_proposal":
-{ Args: { "p_brand_id": string,"p_idempotency_key": string,"p_plan": Json,"p_request": Json }; Returns: Json
+{ Args: { "p_payload": string,"p_signature": string }; Returns: Json
                            }
           }
           Enums: {
