@@ -75,9 +75,10 @@ function Overview() {
     setState({ status: "loading" });
     readBrands()
       .then(setState)
-      .catch((error: Error) =>
-        setState({ status: "problem", message: error.message }),
-      );
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        setState({ status: "problem", message });
+      });
   }, []);
   useEffect(load, [load]);
 
@@ -135,12 +136,16 @@ function Overview() {
               aria-label="Search brands"
               placeholder="Search brands"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                setSearch(event.target.value);
+              }}
             />
             <select
               aria-label="Profile"
               value={profile}
-              onChange={(event) => setProfile(event.target.value)}
+              onChange={(event) => {
+                setProfile(event.target.value);
+              }}
             >
               <option value="all">All profiles</option>
               <option value="approved">Approved</option>
