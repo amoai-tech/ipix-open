@@ -660,6 +660,15 @@ describe("a pull request push", () => {
       );
       expect(decision.run.ipix_supabase_local).toBe(true);
     }
+    // The brand MCP's drafting tool runs the Planner's rules, kept outside supabase/.
+    const rules = "agent-mastra/src/mastra/ipix/planning.ts";
+    expect(
+      decide(
+        "ci",
+        PR,
+        deps({ passed: { c2: ALL_CI }, changes: { c2: [rules] } }),
+      ).run.ipix_supabase_local,
+    ).toBe(true);
     const unrelated = decide(
       "ci",
       PR,
