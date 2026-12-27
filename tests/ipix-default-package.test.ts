@@ -80,7 +80,7 @@ describe("canonical iPix application package", () => {
     // Without these the assistant writes its own budget and form link instead of drafting.
     expect(skill("shoot-plan").tools).toEqual(["ipix-brands/draft_shoot_plan"]);
     expect(skill("shoot-plan").instructions).toContain("draft_shoot_plan");
-    expect(skill("shoot-plan").instructions).toContain("sendLink");
+    expect(skill("shoot-plan").instructions).toContain("Without a sendLink");
   });
 
   test("default assistants have no authoring grants and knowledge metadata is not OneDrive", () => {

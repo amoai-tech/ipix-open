@@ -164,7 +164,8 @@ After switching it on, an OpenBot admin opens the app's page, presses **Refresh 
 Photoshoot plan skill has it say so rather than write a plan of its own. That skill names the tool as
 `ipix-brands/draft_shoot_plan`, which is why the app is named **iPix brands**. The last part of the
 address of its page in Apps (`/connections/ipix-brands`) is the ID; with any other ID the skill's
-declaration has no effect.
+declaration has no effect. Check it with a real draft: a connected app or the skill alone does not
+prove the assistant can draft, and a draft does not prove the form accepts the plan.
 
 The person names a brand and channels, for example "a summer swimwear shoot for Maaji on Instagram,
 USD 5,000". The tool finds that brand in their own company, reads the shot reference library and
