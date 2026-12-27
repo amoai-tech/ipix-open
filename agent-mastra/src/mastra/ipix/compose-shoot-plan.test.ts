@@ -1154,7 +1154,7 @@ test("Ocean Bloom itemized budget totals and ceiling are deterministic", async (
   ).toBe(false);
 });
 
-test("itemized budget provenance and mixed modes", async () => {
+test("itemized expenses keep who supplied them", async () => {
   const expenses = [
     { label: "Photographer", amountMinor: 499999 },
     { label: "Contingency", amountMinor: 1 },
@@ -1181,6 +1181,16 @@ test("itemized budget provenance and mixed modes", async () => {
   );
   expect(model.status).toBe("needs_input");
   expect(model.budgetResult.expensesSource).toBe("model");
+});
+
+test("expenses and estimate rates cannot be mixed", async () => {
+  const request = {
+    ...completeRequest,
+    currency: "USD" as const,
+    rates: undefined,
+    expenses: [{ label: "Photographer", amountMinor: 500_000 }],
+    budgetCeiling: 5000,
+  };
   const mixed = await composeShootPlan(
     { ...request, rates: { crewDayRate: 100 } },
     fixtureReaders,
@@ -1194,15 +1204,22 @@ test("itemized budget provenance and mixed modes", async () => {
   expect(mixed.missingInputs).not.toContain(
     "Review proposed itemized expenses with the operator",
   );
+});
+
+test("every expense needs a whole amount in minor units", () => {
   expect(
     ComposeShootPlanInputSchema.safeParse({
-      ...request,
+      ...completeRequest,
+      currency: "USD" as const,
+      rates: undefined,
       expenses: [{ label: "Missing" }],
     }).success,
   ).toBe(false);
   expect(
     ComposeShootPlanInputSchema.safeParse({
-      ...request,
+      ...completeRequest,
+      currency: "USD" as const,
+      rates: undefined,
       expenses: [{ label: "Fraction", amountMinor: 1.5 }],
     }).success,
   ).toBe(false);
