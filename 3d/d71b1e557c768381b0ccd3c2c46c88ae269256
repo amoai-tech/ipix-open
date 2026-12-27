@@ -1,0 +1,22 @@
+agent-mastra/test/qa/qa-timeout.ts
+  s_e5939c5a747104::t_84e98e940b01f6 7
+.github/real-clock-bounds.json
+  s_e5939c5a747104::t_83d9138df8b118 18-22
+  s_e5939c5a747104::t_1127fdc95413ae 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3dd71b1e557c768381b0ccd3c2c46c88ae269256",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
