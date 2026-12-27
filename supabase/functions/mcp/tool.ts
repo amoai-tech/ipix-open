@@ -41,7 +41,7 @@ export function registerBrandTool(
     async () => {
       const company = await companyOf(supabase, userId);
       if (company.refusal) return company.refusal;
-      // Profile contents are left out until an approved format exists; drafts never leave.
+      // Basics only: approved Brand DNA goes out with draft_shoot_plan, and research drafts never leave.
       const { data, error, count } = await supabase
         .from("brands")
         .select(
