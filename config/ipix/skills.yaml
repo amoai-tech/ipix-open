@@ -33,6 +33,8 @@ skills:
     tools:
       - "@research/search"
       - "@research/fetch"
+      # A run gets only its chosen skills' tools; without this, a shoot request matched here has no planner.
+      - ipix-brands/draft_shoot_plan
 
   - slug: find-a-document
     title: Find a document
@@ -251,6 +253,7 @@ skills:
     tools:
       - "@research/search"
       - "@research/fetch"
+      - ipix-brands/draft_shoot_plan
 
   - slug: creative-brief
     title: Creative brief
@@ -259,7 +262,8 @@ skills:
       Use the supplied or authorized brand guidelines, campaign objective, audience and
       products. Propose concepts, visual direction, deliverables and assumptions.
       Mark missing information explicitly. Produce a draft, not a published campaign.
-    tools: []
+    tools:
+      - ipix-brands/draft_shoot_plan
 
   - slug: shoot-plan
     title: Photoshoot plan
@@ -267,9 +271,8 @@ skills:
     instructions: >-
       Draft the plan with the iPix brands tool draft_shoot_plan, before any other research. Pass
       only what the person said; when they name no brand, list theirs with show_brand_profile and ask
-      which one. Answer
-      from the tool's result: show its deliverables, budget, missing inputs and warnings, and give
-      its sendLink unchanged as the link to check and send the plan. The link only opens a form:
+      which one. Answer from the tool's result: show its deliverables, budget, missing inputs and
+      warnings, and give its sendLink unchanged as the link to check and send the plan. The link only opens a form:
       nothing is sent for review until the person sends it there. Without a sendLink, say the draft
       cannot be sent for review yet. Do not add costs, totals, links or brand facts the tool did
       not return, because the person sends this plan for real approval. If the tool is not connected, refuses or fails, say what it answered and give no
