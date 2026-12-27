@@ -1571,8 +1571,9 @@ the harness is hidden, and a conversation already set to one runs on the default
   the model today: that is Model lifecycle, and the next `--live` refresh.
 - **Offline replay networking.** `scripts/model-compat.ts` runs a pinned `ghcr.io/copilotkit/aimock`
   container, with the recorded answers mounted read-only, beside the harnesses on a Docker network made
-  for the run. They reach it as `http://aimock:4010`; it publishes no port on this machine. On Linux the
-  network has no route to the internet, and a harness is only ever given a key no provider accepts. The
+  for the run. They reach it as `http://aimock:4010`; it publishes no port on this machine. Docker
+  does not translate its addresses, so on Linux it normally cannot reach the internet, unless the host
+  does that itself. A harness is only ever given a key no provider accepts, so none can answer it. The
   containers and the network are removed when the run ends or is interrupted, and a run that cannot
   remove them fails. A replay does **not** authorize refreshing model-client pins: that is `--live`.
 - **The lock matches the pins.** The lock records the clients it was proven on, and
