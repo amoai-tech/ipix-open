@@ -1,3 +1,4 @@
+// ci-reads: supabase/functions/mcp/deno.json, agent-mastra/package.json, services/ipix-consent/package.json
 import { expect, test } from "bun:test";
 import {
   acceptsMcpToken,
