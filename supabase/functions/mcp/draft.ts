@@ -9,11 +9,9 @@ import {
 import { companyOf, failed, READ_FAILED } from "./tool.ts";
 
 // Left out: product identities and brand DNA, which nothing here can check yet.
-const {
-  productRefs: _productRefs,
-  brandDnaSummary: _brandDnaSummary,
-  ...fields
-} = ComposeShootPlanInputSchema.shape;
+const RequestSchema = z
+  .strictObject(ComposeShootPlanInputSchema.shape)
+  .omit({ productRefs: true, brandDnaSummary: true });
 
 /** Drafts with the Planner's own rules. Reads as the signed-in person; saves and approves nothing. */
 export function registerDraftTool(
@@ -26,14 +24,13 @@ export function registerDraftTool(
     {
       description:
         "Draft a shoot plan for one of the signed-in person's company brands. Only brand and channels are required: leave out what the person has not said, never invent it. budgetCeiling is in whole currency units and needs currency; expense amounts are in minor units (cents). Show missingInputs and warnings to the person. This is a draft: nothing is saved or approved.",
-      inputSchema: z.strictObject({
+      inputSchema: RequestSchema.extend({
         brand: z
           .string()
           .trim()
           .min(1)
           .max(200)
           .describe("Brand name exactly as show_brand_profile returns it"),
-        ...fields,
       }),
       annotations: {
         readOnlyHint: true,

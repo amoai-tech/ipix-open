@@ -166,6 +166,30 @@ def draft(token, brand, expect_error=False, **request):
     return result["content"][0]["text"] if expect_error else result["structuredContent"]
 
 
+def tools_once_drafting(token):
+    """The function restarts with the tool on."""
+    for _ in range(60):
+        try:
+            code, _, result = mcp(token, "tools/list")
+            if code == 200 and len(result["tools"]) == 2:
+                return result
+        except OSError:
+            pass
+        time.sleep(2)
+    raise SystemExit("Drafting tool did not appear")
+
+
+def remove_member(uid):
+    """In the disposable database container this run started."""
+    docker = shutil.which("docker")
+    assert docker, "docker is required"
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args, python_exec_rule-subprocess-call-array
+    subprocess.run(  # nosec B603
+        [docker, "exec", "-i", sys.argv[3], "psql", "-qU", "postgres", "-d", "postgres",
+         "-v", "ON_ERROR_STOP=1", "-v", f"uid={uid}"],
+        input=b"delete from public.org_members where user_id = :'uid';", check=True)
+
+
 def check_drafting():
     """Run with the tool switched on: real sign-in, membership, RLS and reference library."""
     uid, a_token = company("draft-a", ["Maaji", "Twice", "Twice"])
@@ -174,17 +198,7 @@ def check_drafting():
     app = register(CALLBACK)
     a, b, lone = approve(app, a_token), approve(app, b_token), approve(app, nobody)
 
-    # The function restarts with the tool on.
-    for _ in range(60):
-        try:
-            code, _, result = mcp(a, "tools/list")
-            if code == 200 and len(result["tools"]) == 2:
-                break
-        except OSError:
-            pass
-        time.sleep(2)
-    else:
-        raise SystemExit("Drafting tool did not appear")
+    result = tools_once_drafting(a)
     tool = next(row for row in result["tools"] if row["name"] == "draft_shoot_plan")
     assert tool["annotations"]["readOnlyHint"] is True
     assert sorted(tool["inputSchema"]["required"]) == ["brand", "channels"]
@@ -227,12 +241,7 @@ def check_drafting():
         names = list(pool.map(lambda pair: draft(*pair)["brand"], [(a, "Maaji"), (b, "Bravo")] * 10))
     assert names == ["Maaji", "Bravo"] * 10, "Cross-company answer"
 
-    docker = shutil.which("docker")
-    assert docker, "docker is required"
-    # The disposable database container this run started, and a user id this run created.
-    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args, python_exec_rule-subprocess-call-array
-    subprocess.check_call([docker, "exec", sys.argv[3], "psql", "-qU", "postgres", "-d", "postgres", "-c",  # nosec B603
-                           f"delete from public.org_members where user_id = '{uuid.UUID(uid)}'"])
+    remove_member(uid)
     assert "membership" in draft(a, "Maaji", True), "removed member still drafts"
     print("PASS: drafting tool switched on: budget at, under and over the ceiling, two companies, "
           "removed member, forged input and tokens.")
