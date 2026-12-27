@@ -67,7 +67,7 @@ Mobile: native header > filters > content > detail > optional chat
 | Data | Existing Supabase contracts and generated types | Approved migration only for proven gap |
 | Reporting | Existing BI evaluation patterns | Fashion-specific fixtures and real acceptance |
 
-Do not build speculative generic CRUD engine, separate chat provider, approval registry, vector store or scheduler. Verify catalog support in signed runtime; no HtmlView or arbitrary executable content. Keep permanent controls deterministic. Use standard Card/Title/Text rather than assuming KpiCard ships.
+Do not build speculative generic CRUD engine, separate chat provider, approval registry, vector store or scheduler. Verify catalog support in signed runtime; no HtmlView or arbitrary executable content. Keep permanent controls deterministic. Use KpiCard when registered and enabled. Fall back to labeled text when unavailable.
 
 ## 4. Shared context and agent contract
 

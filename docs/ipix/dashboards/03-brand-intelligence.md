@@ -32,7 +32,7 @@ Mobile: header -> filter sheet -> records -> detail -> native chat
 
 ## 3. Context, chatbot and native components
 
-Apply the [shared context contract](../15-dashboards.md#4-context-and-filters). Native GenUI candidates: Card, Citation, Table, ImageGrid. Apply the shared native GenUI and fallback requirements.
+Apply the [shared context contract](../15-dashboards.md#4-context-and-filters). Native GenUI candidates: Card, SourceNote, Table, ImageGrid. Show approved source links separately as validated links or plain text. Apply the shared native GenUI and fallback requirements.
 
 Shared baseline (available at this module’s phase): native conversation, streaming, Stop, follow-up, refresh and accessible read-only data. This module is deferred until its phase and data gates are met.
 Advanced option: Hybrid evidence retrieval and research routine. Named surfaces are experimental/version-gated; no additional provider or renderer.

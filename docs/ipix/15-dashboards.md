@@ -223,11 +223,11 @@ The documented standard catalog includes the following names; availability in iP
 | Core | Card, Grid, Row, Column, Title, Text, Badge | Shoot readiness and brand summary |
 | Core | Table, TableRow, TableCell, List, Chart (if supported and needed) | Shoot schedule, budget breakdown, trend |
 | Core | Form, TextField, TextArea, Select, CheckBox, DateTimeInput, Button | Collect brief inputs and edit draft; server validates submission |
-| MVP | Image, ImageGrid, Carousel, Tabs, LinkCard; Citation only if supported, otherwise source links | Moodboard, asset comparison, research sources |
+| MVP | Image, ImageGrid, Carousel, Tabs, validated source links or plain text | Moodboard, asset comparison, research sources |
 | MVP | Slider, SegmentedControl, ChoicePicker, Modal | Compare options and refine draft filters |
 | Advanced | Named surfaces and validated app-state/actions | Update a report area in place; never authorize writes from generated UI |
 
-Keep permanent navigation, filters, record tables and editing workflows deterministic React UI. Use native GenUI for contextual reports and proposals. Do not let generated UI replace canonical dashboard state. Prefer Card + Title + Text for KPI and ordinary Select controls for filters until a missing composition is proven. The BI README explicitly identifies KpiCard, FilterBar and SourceNote as eval stand-ins when missing; do not assume they ship. If absent, use native primitives plus source/date/unit text; add a narrow domain catalog entry only after a real gap is demonstrated. Exclude HtmlView and arbitrary executable content from business reporting unless separately security-reviewed.
+Keep permanent navigation, filters, record tables and editing workflows deterministic React UI. Use native GenUI for contextual reports and proposals. Do not let generated UI replace canonical dashboard state. In the pinned [OpenBot v1.3.1 release](https://github.com/CopilotKit/OpenBot/releases/tag/v1.3.1), [OPENBOT_UI](../../app/src/lib/copilot/a2ui.ts) uses 65 of CopilotKit 1.92.0’s 69 standard components plus Breakdown, KpiCard, FilterBar and SourceNote. Map requires an unshipped dependency. Favicon, LinkCard and Citation are omitted to prevent third-party icon requests. Preserve the existing overrides for media, tables, charts and inputs. The [provider](../../app/src/lib/copilot/provider.tsx) sends the catalog only when enabled. Fall back to labeled text with source, date and units. Keep approvals in the authenticated review flow. Exclude HtmlView and arbitrary executable content from business reporting unless separately security-reviewed.
 
 ### Business Intelligence pattern and acceptance
 
