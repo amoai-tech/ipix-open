@@ -1,4 +1,4 @@
-// ci-reads: supabase/functions/mcp/deno.json, agent-mastra/package.json
+// ci-reads: supabase/functions/mcp/deno.json, agent-mastra/package.json, services/ipix-consent/package.json
 import { expect, test } from "bun:test";
 import {
   acceptsMcpToken,
@@ -38,10 +38,12 @@ test("an Auth outage is not reported as a revoked token", () => {
   }
 });
 
-test("the drafting tool and the Planner use one version of zod", async () => {
+test("the drafting tool, the consent service and the Planner use one version of zod", async () => {
   const load = (path: string) =>
     Bun.file(`${import.meta.dir}/../${path}`).json();
   const mcp = await load("supabase/functions/mcp/deno.json");
   const planner = await load("agent-mastra/package.json");
+  const consent = await load("services/ipix-consent/package.json");
   expect(mcp.imports.zod).toBe(`npm:zod@${planner.dependencies.zod}`);
+  expect(consent.dependencies.zod).toBe(planner.dependencies.zod);
 });
