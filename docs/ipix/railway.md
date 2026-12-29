@@ -40,7 +40,7 @@ and says how to go on; what came before it stays. Cards, charts, files and messa
 same rule, and it cannot be switched off. Set `IPIX_PLAN_FORM_URL` to the `https://` address of
 `/oauth/plan` so a stopped answer links to the form; without it, the answer names the form only.
 
-- It covers Bots that run on this Mastra service. The Production Assistant in `config/ipix` runs on
+- It covers every Bot on this Mastra service, the Production Planner included. The Production Assistant in `config/ipix` runs on
   the engine packed inside the OpenBot image, which this code cannot reach: there the rule is only an
   instruction, and a model can break it.
 - The app must be added to OpenBot as `ipix-brands`. A planner answer from any other name counts for

@@ -138,6 +138,23 @@ const UNPRICED = {
   assumptions: [],
 };
 
+/** The same from the Production Planner's tool, which runs inside this server and answers in JSON. */
+function composed(value: unknown): Message[] {
+  const tool = { toolCallId: "plan_1", toolName: "composeShootPlan" };
+  return [
+    {
+      role: "assistant",
+      content: [{ type: "tool-call", ...tool, input: {} }],
+    },
+    {
+      role: "tool",
+      content: [
+        { type: "tool-result", ...tool, output: { type: "json", value } },
+      ],
+    },
+  ];
+}
+
 /** Everything the server streams for one turn, and the words and calls in it. */
 async function turn(step: Step, messages: Message[] = [user(ASK)]) {
   next = step;
@@ -289,6 +306,11 @@ const allowed: [string, string, Message[]?][] = [
         input: { name: DRAFT, arguments: {} },
       }),
     ],
+  ],
+  [
+    "figures from the Production Planner's own tool, which answers with the plan itself",
+    "**Estimated cost:** $4,865",
+    [user(ASK), ...composed({ budgetResult: PRICED, budgetCeiling: 5000 })],
   ],
   [
     "a cost the person gave, and the planner's total of it",
