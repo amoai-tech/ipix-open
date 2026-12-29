@@ -47,11 +47,7 @@ test("six-screen preview preserves draft on Back and never calls fetch", async (
     expect(
       v.getByRole("heading", { name: "Review your Brand DNA" }),
     ).toBeTruthy();
-    expect(v.getByText("Goal: Launch a collection")).toBeTruthy();
-    expect(v.getByText("Channels: Shopify")).toBeTruthy();
-    expect(v.getByText("Instagram: @demoig")).toBeTruthy();
-    expect(v.getByText("TikTok: @demott")).toBeTruthy();
-    expect(v.getByText("Public handle or URL: @demostore")).toBeTruthy();
+    expectReviewDetails(v);
     await click("Simulate approval");
     expect(
       v.getByRole("button", { name: "Preview approval recorded locally" }),
@@ -78,4 +74,12 @@ async function fillBrand(
   await user.type(v.getByRole("textbox", { name: "TikTok" }), "@demott");
   expect(v.getByText("Website hint: example.com (unverified).")).toBeTruthy();
   await user.click(v.getByRole("radio", { name: "Fashion brand" }));
+}
+
+function expectReviewDetails(v: ReturnType<typeof render>) {
+  expect(v.getByText("Goal: Launch a collection")).toBeTruthy();
+  expect(v.getByText("Channels: Shopify")).toBeTruthy();
+  expect(v.getByText("Instagram: @demoig")).toBeTruthy();
+  expect(v.getByText("TikTok: @demott")).toBeTruthy();
+  expect(v.getByText("Public handle or URL: @demostore")).toBeTruthy();
 }
