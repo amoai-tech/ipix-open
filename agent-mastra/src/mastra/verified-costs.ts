@@ -215,7 +215,14 @@ function evidenceIn(prompt: unknown): Evidence {
     }
   }
   if (!latest) return evidence;
-  if (typeof latest.sendLink === "string") evidence.form = latest.sendLink;
+  // Only ever our own form: this goes into a link the person is told to open.
+  const link = String(latest.sendLink);
+  if (
+    evidence.form &&
+    link.startsWith(`${evidence.form}#`) &&
+    !/[\s()<>]/.test(link)
+  )
+    evidence.form = link;
   const plan = isObject(latest.plan) ? latest.plan : latest;
   const budget = plan.budgetResult;
   if (!isObject(budget) || budget.status !== "ok") return evidence;
@@ -361,12 +368,14 @@ function guardStream(evidence: Evidence): TransformStream<Part, Part> {
           thoughts.get(id)?.push(part);
           return;
         case "reasoning-end": {
-          // Left out whole: a provider refuses its own thinking handed back changed.
           const parts = [...(thoughts.get(id) ?? []), part];
           thoughts.delete(id);
+          // Its words go, the block stays: a provider that signs its thinking wants it back before
+          // the call it led to.
           const words = parts.map(({ delta }) => delta ?? "").join("");
-          if (readable(words, evidence))
-            for (const each of parts) out.enqueue(each);
+          const clean = readable(words, evidence);
+          for (const each of parts)
+            out.enqueue(clean || !each.delta ? each : { ...each, delta: "" });
           return;
         }
         case "tool-input-start":
@@ -402,7 +411,8 @@ function guardAnswer(answer: Json, evidence: Evidence): Json {
         ? callBacked(part, evidence)
         : readable(textOf([part]), evidence);
     if (clean) content.push(part);
-    else if (part.type !== "reasoning") {
+    else if (part.type === "reasoning") content.push({ ...part, text: "" });
+    else {
       content.push({ type: "text", text: wayOn(evidence) });
       const handedOn = content.some(({ type }) => type === "tool-call");
       return {

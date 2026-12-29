@@ -78,6 +78,7 @@ Object.assign(process.env, {
 });
 const { createHonoServer } = await import("@mastra/deployer/server");
 const { mastra } = await import("./index.ts");
+const { withVerifiedCosts } = await import("./verified-costs.ts");
 const app = await createHonoServer(mastra, {
   browserStream: false,
   tools: {},
@@ -169,7 +170,11 @@ async function turn(step: Step, messages: Message[] = [user(ASK)]) {
     .filter((line) => line.startsWith("data: {"))
     .map((line) => JSON.parse(line.slice(6)));
   return {
-    wire,
+    // Without its IDs and times, whose digits can match a figure by chance.
+    wire: wire.replace(
+      /[\da-f]{8}-[\da-f-]{27}|\d{4}-\d\d-\d\dT[\d:.]+Z|\d{10,}/g,
+      "",
+    ),
     said: events
       .filter(({ type }) => type === "text-delta")
       .map(({ payload }) => payload.text)
@@ -347,6 +352,69 @@ test("a stopped answer links to the drafted plan when there is one", async () =>
     ...drafted(UNPRICED, { extra: { sendLink } }),
   ]);
   expect(said).toContain(sendLink);
+  for (const other of [
+    "javascript:alert(1)",
+    `https://evil.test/oauth/plan#x`,
+  ]) {
+    const { said } = await turn({ text: "That is about $4,000." }, [
+      user(ASK),
+      ...drafted(UNPRICED, { extra: { sendLink: other } }),
+    ]);
+    expect(said).not.toContain(other);
+    expect(said).toContain(`(${FORM})`);
+  }
+});
+
+test("made-up costs in signed thinking lose their words, and the block still leads its call", async () => {
+  const signature = { anthropic: { signature: "signed" } };
+  const call = {
+    type: "tool-call",
+    toolCallId: "1",
+    toolName: DRAFT,
+    input: "{}",
+  };
+  // biome-ignore lint/suspicious/noExplicitAny: only the two calls it wraps
+  const model: any = withVerifiedCosts({
+    doStream: async () => ({
+      stream: new ReadableStream({
+        start(out) {
+          for (const part of [
+            { type: "reasoning-start", id: "0" },
+            { type: "reasoning-delta", id: "0", delta: "Maybe $1" },
+            { type: "reasoning-delta", id: "0", delta: "50 an image" },
+            {
+              type: "reasoning-delta",
+              id: "0",
+              delta: "",
+              providerMetadata: signature,
+            },
+            { type: "reasoning-end", id: "0" },
+            call,
+          ])
+            out.enqueue(part);
+          out.close();
+        },
+      }),
+    }),
+    doGenerate: async () => ({
+      content: [
+        {
+          type: "reasoning",
+          text: "Maybe $150 an image",
+          providerMetadata: signature,
+        },
+        call,
+      ],
+    }),
+  });
+  const { stream } = await model.doStream({ prompt: [] });
+  const parts = await Array.fromAsync(stream as AsyncIterable<unknown>);
+  const { content } = await model.doGenerate({ prompt: [] });
+  for (const answer of [parts, content]) {
+    expect(JSON.stringify(answer)).not.toMatch(/\$1|50 an/);
+    expect(JSON.stringify(answer)).toContain("signed");
+    expect(answer.at(-1)).toEqual(call);
+  }
 });
 
 test("an answer cut off part way, and one that is not streamed, are held to the same rule", async () => {
