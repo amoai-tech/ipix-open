@@ -1,0 +1,26 @@
+app/ipix-preview/index.html
+  h_d6ab5cbf015cfa 1-12
+app/ipix-preview/main.tsx
+  h_d6ab5cbf015cfa 1-18
+app/ipix-preview/preview.tsx
+  h_d6ab5cbf015cfa 2,8,14-17
+app/ipix-preview/tsconfig.json
+  h_d6ab5cbf015cfa 1-4
+app/ipix-preview/vite.config.ts
+  h_d6ab5cbf015cfa 1-17
+app/src/main.tsx
+  h_d6ab5cbf015cfa 51
+app/tests/ipix-onboarding-preview.test.tsx
+  h_d6ab5cbf015cfa 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b5eeaaa612b5fa5149bea209bf8d288ef46164bd",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
