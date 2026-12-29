@@ -24,6 +24,16 @@ export type TrustedReferenceShotType = {
   tags?: string[] | null;
 };
 
+/** The database's `list_shoot_references` rows in the shape the rules read, which check each one. */
+export function trustedReferencesFrom(rows: unknown) {
+  if (!Array.isArray(rows)) throw new Error("Shot references are not a list");
+  return rows.map(({ channel_fit, model_type, ...row }) => ({
+    ...row,
+    channelFit: channel_fit,
+    modelType: model_type,
+  })) as TrustedReferenceShotType[];
+}
+
 /**
  * Optional operator-known context used to rank references by semantic
  * compatibility. Every field is optional; a missing value is "unknown" and

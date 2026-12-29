@@ -21,6 +21,7 @@ cfc20dc509eb5b9778245eb14e525bbf15b8abdee1ae2bca72794574c60dac1b  20261225012314
 b4710848da7cd680ca1f8bbee28cb8ff19f4d8bc6e7abae64f73c78b141f41a0  20261225014300_validate_itemized_shoot_budget.sql
 2b9329fb3cdd3a8169f249f21231b76a236bd3fb7fa0757376121fac53765ab6  20261226231242_core_brand_intelligence.sql
 368723248d1fc73d03cf3a0be3aeac9fc405245475eb808a0ec970771ac2dc4f  20261227002838_brand_stage_null_input.sql
+e2bad34824aa73279978b24e33b8568aa33f8127210534b45c71dffaa4cd473c  20261227005511_submit_shoot_plan_proposal.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -52,6 +53,9 @@ cleanup() {
   local code=$1
   trap - EXIT
   if [[ "$cleanup_allowed" == true ]]; then
+    # The consent service: only this run's own container and image.
+    docker_local rm -f "$project-consent" >/dev/null 2>&1 || true
+    docker_local image rm "$project-consent" >/dev/null 2>&1 || true
     # Only this unique, preflight-empty disposable project.
     if ! cli stop --project-id "$project" --no-backup >"$scratch/stop.log" 2>&1; then
       code=1
@@ -90,7 +94,7 @@ existing="$(docker_local network ls --filter "name=^$network$" --format '{{.Name
 existing="$(docker_local volume ls --filter "label=com.supabase.cli.project=$project" --format '{{.Name}}')"
 [[ -z "$existing" ]] || { echo "Refusing to start: existing volume found for project $project." >&2; exit 1; }
 listeners="$(ss -ltnH)" || { echo "Cannot inspect local ports." >&2; exit 1; }
-if awk '{print $4}' <<<"$listeners" | grep -E ':(56320|56321|56322|56323|56324|56327|56329)$' >/dev/null; then
+if awk '{print $4}' <<<"$listeners" | grep -E ':(56320|56321|56322|56323|56324|56327|56329|56330)$' >/dev/null; then
   echo "Local smoke ports occupied." >&2; exit 1
 fi
 # Copy the tracked, local config only. Do not copy .env, profiles, link markers or data.
@@ -307,13 +311,33 @@ cli gen types --schema public 2>"$scratch/types.log" | python3 -I "$root/supabas
 cmp "$scratch/database.types.ts" "$root/supabase/database.types.ts"
 local_psql "insert into ipix_private.mcp_oauth_clients values ('http://127.0.0.1:3010/mcp-callback','http://127.0.0.1:56321/functions/v1/mcp');" >/dev/null
 python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem"
+# The consent service's own image on this stack: first with sending for review off, then on.
+publishable_key="$(python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); print(s["PUBLISHABLE_KEY"])' "$scratch/status.json")"
+docker_local build -q -f "$root/services/ipix-consent/Dockerfile" -t "$project-consent" "$root" >"$scratch/consent-build.log" 2>&1 || { tail -n 20 "$scratch/consent-build.log" >&2; exit 1; }
+docker_local run --rm "$project-consent" bun test ./services/ipix-consent/shoot-plans.check.ts >"$scratch/consent-check.log" 2>&1 || { tail -n 30 "$scratch/consent-check.log" >&2; exit 1; }
+consent() {
+  docker_local rm -f "$project-consent" >/dev/null 2>&1 || true
+  docker_local run -d --name "$project-consent" --network host -e HOST=127.0.0.1 -e PORT=56330 \
+    -e SUPABASE_URL=http://127.0.0.1:56321 -e SUPABASE_PUBLISHABLE_KEY="$publishable_key" \
+    -e CONSENT_REDIRECT_ORIGINS=http://127.0.0.1:3010 "$@" "$project-consent" >/dev/null
+  curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:56330/oauth/login >"$scratch/consent-page.html" 2>/dev/null
+  grep -Fq '/consent.js' "$scratch/consent-page.html"
+}
+consent
+[[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: http://127.0.0.1:3010' http://127.0.0.1:56330/oauth/shoot-plans)" == 404 ]]
+[[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:56330/oauth/review)" == 404 ]]
+[[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:56330/oauth/plan)" == 404 ]]
+signing_key="$(openssl rand -hex 32)"
+consent -e SHOOT_ACTION_ALLOWED_ORIGINS=http://127.0.0.1:56330 -e SHOOT_PLAN_SIGNING_KEY="$signing_key"
+[[ "$(curl -fsS http://127.0.0.1:56330/oauth/review)" == *'/consent.js'* ]]
+[[ "$(curl -fsS http://127.0.0.1:56330/oauth/plan)" == *'/consent.js'* ]]
 # Everything above ran with the drafting tool off. Serve the same function again with it on.
-printf 'MCP_DRAFT_SHOOT_PLAN=true\n' >"$scratch/draft.env"
+printf 'MCP_DRAFT_SHOOT_PLAN=true\nMCP_SHOOT_FORM_URL=http://127.0.0.1:56330/oauth/plan\n' >"$scratch/draft.env"
 cli functions serve --network-id "$network" --env-file "$scratch/draft.env" >"$scratch/serve.log" 2>&1 &
 serve_pid=$!
 draft_code=0
-python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem" "supabase_db_$project" || draft_code=$?
+python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem" "supabase_db_$project" "$signing_key" || draft_code=$?
 kill "$serve_pid" 2>/dev/null || true
 wait "$serve_pid" 2>/dev/null || true
-[[ "$draft_code" == 0 ]] || { tail -n 20 "$scratch/serve.log" >&2; exit 1; }
+[[ "$draft_code" == 0 ]] || { tail -n 20 "$scratch/serve.log" >&2; docker_local logs --tail 20 "$project-consent" >&2; exit 1; }
 echo "PASS: five local services, loopback only, the exact business tables, exact migration ledger, strict declarative parity, lint and generated types."

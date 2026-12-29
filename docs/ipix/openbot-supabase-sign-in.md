@@ -134,7 +134,7 @@ before changing the Site URL.
 ## Show my brand profile (MCP tool)
 
 `supabase/functions/mcp` is a read-only MCP server. Its one active tool is `show_brand_profile`. A person adds
-its address in **Apps → Add custom MCP** and presses **Connect**; OpenBot registers itself and every call
+its address in **Apps → Add custom MCP**, named **iPix brands**, and presses **Connect**; OpenBot registers itself and every call
 runs on that person's token. The tool returns their company's brand basics, not
 its profile. Only the drafting tool below, while switched on, returns profile contents: the Brand DNA a
 person approved ([format](brand-intelligence-contract.md)), without its evidence or scores.
@@ -159,6 +159,19 @@ fails every sign-in.
 unless the function has the secret `MCP_DRAFT_SHOOT_PLAN=true`. Do not set it on a hosted project
 before the security gates of IPI-1493 pass and the owner approves.
 
+After switching it on, an OpenBot admin opens the app's page, presses **Refresh tools** and grants
+`draft_shoot_plan` and `show_brand_profile`, which lists the person's brands when they name none, to
+the Production Assistants. Grant the planner to no other Bot: the rule below is only in the
+Production Assistant's instructions. Until then the assistant cannot draft: its
+own instructions and the Photoshoot plan skill have it say so rather than write a plan of its own.
+The rule is in both because the assistant does not open the skill in every chat. Every skill
+the Production Assistant holds names the tool, because a tool that a skill names is offered only
+when OpenBot picks such a skill for the chat. No skill names `show_brand_profile`, so once granted it is
+always offered. They name it as `ipix-brands/draft_shoot_plan`, which is why the app is named **iPix brands**. The last part of the
+address of its page in Apps (`/connections/ipix-brands`) is the ID; with any other ID the skills'
+declaration has no effect. Check it with a real draft: a connected app or the skill alone does not
+prove the assistant can draft, and a draft does not prove the form accepts the plan.
+
 The person names a brand and channels, for example "a summer swimwear shoot for Maaji on Instagram,
 USD 5,000". The tool finds that brand in their own company, reads the shot reference library and
 applies the Planner's rules. Another company's brand gets the same answer as one that does not exist.
@@ -169,6 +182,10 @@ applies the Planner's rules. Another company's brand gets the same answer as one
   draft says so. Where no number is given it uses the usual amounts and lists them as a warning.
 - The brand's approved Brand DNA comes back with the draft and informs the shoot type. A brand without
   one still gets a draft, with a note saying so. Brand DNA has no field for brand restrictions yet.
+- Without itemized costs, the estimate charges crew, studio and equipment per shoot day, and editing per
+  finished image or video. If nobody says how many shoot days, it counts every day from the first date
+  to the last and lists that as assumed: 1 to 2 June is two days. Say the number when some are travel
+  days.
 - What the assistant fills in counts as unconfirmed, so a draft always lists what the person must check.
 - A cost above the ceiling is flagged in the draft. The database refuses it when a plan is saved
   (migration `20261225014300`).
@@ -182,3 +199,59 @@ expires (up to an hour); removing the person from the company stops both at once
 
 On a local stack also set `MCP_AUTH_ISSUER` to the public `/auth/v1` address, start OpenBot with
 `OPENBOT_ALLOW_LOOPBACK_MCP=1`, and run `supabase functions serve`.
+
+### Send a shoot plan for review (switched off)
+
+The person sends a plan from `/oauth/plan` on the consent service. When the drafting function has
+`MCP_SHOOT_FORM_URL` set to that address, a draft comes with a `sendLink` that fills the form in. The
+plan travels after `#`, which browsers keep to themselves, and the page then removes it from the
+address. The person checks every field, changes what is wrong and sends it; the page keeps the plan in
+that tab until then, through a reload or a new sign-in. The page's own address must be in
+`SHOOT_ACTION_ALLOWED_ORIGINS`.
+
+`POST /oauth/shoot-plans` on the consent service (IPI-1495) stores a plan as a pending proposal. It
+answers 404 until the service has `SHOOT_ACTION_ALLOWED_ORIGINS`, the exact page addresses allowed to
+call it, comma-separated. With that set, `SHOOT_PLAN_SIGNING_KEY` must be at least 32 random
+characters, or the whole service, sign-in included, refuses to start. Do not set them on a hosted project before migration `20261227005511` is approved and applied there.
+
+The database has its own switch, so calling it directly skips nothing. It stores a plan only when the
+consent service signed it with that key, for that person, and Supabase Vault holds the same key under
+the name `shoot_plan_signing_key`. Without the Vault entry every submission is refused. To switch
+submission off at once, delete the entry.
+
+To change the key, update the Vault entry first, then the service's setting. Submissions between the two
+answer 503 and store nothing; sending again with the same `idempotencyKey` afterwards is safe.
+
+- The person sends it, with their own sign-in. An assistant's token is refused, by the database too.
+- The body is `{ brandId, idempotencyKey, request }`: what the person confirmed, never a finished
+  plan. The service reads the brand's approved Brand DNA, works out the plan and totals with the
+  Planner's rules, keeps the request with the plan, and refuses one that is
+  incomplete or above its ceiling, saying why.
+- The person must be an owner or editor of the brand's company. A viewer, a removed member and
+  another company are refused.
+- The same `idempotencyKey` with the same request returns the same proposal; with a changed request,
+  409. Each person can send twenty an hour. A proposal expires after seven days.
+- Sending approves and saves nothing. That happens on the review page below.
+- A request that cannot finish within 8 seconds answers 503 and is safe to send again with the same
+  key.
+
+### Review, approve and save a shoot plan (switched off)
+
+`/oauth/review?approval=<approvalId>` on the consent service shows the stored plan and is served only
+while sending is switched on. The person signs in, reads the plan and its costs, and presses
+**Approve and save**, **Change this plan** or **Reject**.
+
+- The page calls the existing database functions as that person. They check the session, the role,
+  the revision and its fingerprint, and refuse an assistant's token. The page itself is not a check.
+- **Change this plan** opens the plan in the form. Sending it stores a new proposal, worked out and
+  checked again, and then closes the earlier one as `changes_requested` with the note
+  `Replaced by <approvalId>`; its page then links to the newer version. An approval belongs to one
+  proposal, so it never covers changed content. When two people change the same plan, the second is
+  told and their version is withdrawn. If the page is closed between the two steps, both proposals
+  wait for a decision; sending again from that tab finishes it, and nothing is saved until one is
+  approved.
+- A rejected or expired plan offers **Change and send again**.
+- Pressing twice, or again after a lost answer, saves one shoot. Opening an approved plan again offers
+  **Save or open the shoot**, which only the person who saved it can use once it is saved.
+- An OpenBot approval card cannot do this: its token carries the app's `client_id`, which these
+  functions refuse.

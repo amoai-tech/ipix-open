@@ -55,8 +55,9 @@ begin
   exception when insufficient_privilege then null;
   end;
   if public.decide_shoot_plan_revision(missing,1,'h','approved','k')->>'code' is distinct from 'FORBIDDEN'
-    or public.save_approved_shoot(missing)->>'code' is distinct from 'FORBIDDEN' then
-    raise exception 'App reached approval or save';
+    or public.save_approved_shoot(missing)->>'code' is distinct from 'FORBIDDEN'
+    or public.submit_shoot_plan_proposal('{}','')->>'code' is distinct from 'FORBIDDEN' then
+    raise exception 'App reached submit, approval or save';
   end if;
   if public.approve_brand_intelligence_draft(
       (select id from public.brands where org_id=o limit 1),repeat('0',64))->>'code' is distinct from 'FORBIDDEN'

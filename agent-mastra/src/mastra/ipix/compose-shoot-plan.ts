@@ -286,6 +286,13 @@ export async function composeShootPlan(
     shotCount: positiveCount(shotListResult?.totalShots),
     totalAssets: positiveCount(deliverablesResult.totalAssets),
     shootDays: input.shootDays,
+    scheduledDays:
+      input.scheduleStartDate && input.scheduleEndDate
+        ? (Date.parse(input.scheduleEndDate) -
+            Date.parse(input.scheduleStartDate)) /
+            86_400_000 +
+          1
+        : undefined,
     currency: input.currency,
     // Model rates are forwarded with expenses only to reject mixed modes.
     // Otherwise only operator rates are accepted.

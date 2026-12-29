@@ -1,5 +1,8 @@
 import { createAuthClient } from "./client";
 import { OAuthConsentController } from "./consent";
+import { PLAN_PATH, REVIEW_PATH } from "./person";
+import { renderPlanForm } from "./plan-form";
+import { renderReview } from "./review";
 import { safeNextPath } from "./safe-next-path";
 import { consentView, element } from "./view";
 
@@ -54,7 +57,7 @@ function labelledInput(
   return { wrapper, input };
 }
 
-/** The consent request to go back to, or null when the address is not one. */
+/** The consent request or plan to go back to, or null when the address is not one. */
 function consentTarget(): string | null {
   const nextParam = new URLSearchParams(window.location.search).get("next");
   const next = safeNextPath(
@@ -64,7 +67,7 @@ function consentTarget(): string | null {
   );
   const target = new URL(next, window.location.origin);
   return target.origin === window.location.origin &&
-    target.pathname === "/oauth/consent"
+    ["/oauth/consent", PLAN_PATH, REVIEW_PATH].includes(target.pathname)
     ? `${target.pathname}${target.search}${target.hash}`
     : null;
 }
@@ -249,4 +252,18 @@ if (window.location.pathname === "/oauth/login") {
   renderLogin();
 } else if (window.location.pathname === "/oauth/consent") {
   renderConsentPage();
+} else if (window.location.pathname === REVIEW_PATH) {
+  void renderReview(
+    rootElement(),
+    config,
+    () => window.sessionStorage.getItem(SESSION_KEY),
+    window.location,
+  );
+} else if (window.location.pathname === PLAN_PATH) {
+  void renderPlanForm(
+    rootElement(),
+    config,
+    () => window.sessionStorage.getItem(SESSION_KEY),
+    window,
+  );
 }

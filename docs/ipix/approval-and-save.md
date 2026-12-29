@@ -1,5 +1,8 @@
 # Approve and save a photoshoot (IPI-1495)
 
+> **Conditional owner decision (26 Dec 2026):** [ADR 001](adr/001-migrate-ipix-into-openbot.md) and [Plan 20](20-mastra-completion-plan.md) govern the proposed Option A connector draft/proposal route. The native Mastra prototype below is historical baseline guidance, not the target after gates pass. Use native approval for review submission where supported; final decide/save must use a verified first-party human session (existing consent service if necessary). Preserve all exact-revision, membership and idempotency gates. No activation or deployment authorized.
+
+
 **Purpose:** A producer reviews the exact AI-generated shoot revision, explicitly approves it, and saves one canonical shoot. AI can propose and explain; it cannot approve or execute the save.
 
 **Example:** A producer reviews a six-look, 24-image Maaji shoot with a USD 5,000 ceiling. The producer may edit or reject it. Only the exact approved revision may be saved, once.
@@ -83,7 +86,14 @@ The diagram is the target flow, not evidence that the journey currently works.
 
 **Required direct endpoint host:** the existing `services/ipix-consent/server.ts` service. It is no longer just a login page for this workflow; it is the narrowly scoped first-party action gateway. It verifies the person's first-party Supabase JWT from the `Authorization: Bearer` header and calls Supabase directly with that same user JWT. It does not use cookies and does not forward the JWT or business action to Mastra. The current `server.ts` has no CORS/Origin/CSRF handling, so these routes cannot be enabled until the controls below are implemented.
 
-**Proposed endpoint contract (not implemented):**
+**Proposed endpoint contract.** The first endpoint is built and tested locally, switched off: see
+[Send a shoot plan for review](openbot-supabase-sign-in.md#send-a-shoot-plan-for-review-switched-off).
+It takes the confirmed request, not a plan, and does not limit by brand. The database accepts only a
+plan that service signed, so a direct call cannot skip its checks. Approving and rejecting need no
+endpoint: [the review page](openbot-supabase-sign-in.md#review-approve-and-save-a-shoot-plan-switched-off)
+calls the database functions as the person. An endpoint would only repeat the checks those functions
+make. The page is in the consent service, not the native card described below, because a card's token
+carries the app's `client_id`, which approve and save refuse. Replacing a revision is not implemented:
 
 - `POST /oauth/shoot-plans`: the human clicks **Submit for review** in the native card. The card sends the untrusted plan and `Authorization: Bearer <first-party Supabase JWT>` to the consent service. The service requires an exact allowed `Origin`, verifies the JWT with Supabase Auth (`auth.getUser`), checks the current session and owner/editor membership, validates the complete plan and budget, overwrites model/client provenance, and calls proposed `public.submit_shoot_plan_proposal(...)` directly with the user JWT. It returns only `approvalId`, `revision` and `planHash`.
 - `POST /oauth/shoot-plans/:approvalId/revisions`: the human clicks **Replace revision**. This direct request is not a model tool call. The consent service verifies the same first-party actor, current pending revision and plan hash, validates the edited plan and provenance, then calls proposed `public.replace_shoot_plan_proposal(...)` directly with the same user JWT. The RPC reuses the stored workflow/run ID and stages the next revision atomically. The old row remains `pending`; `get_shoot_plan_approval` computes `isCurrent=false` when its revision is not `max(revision)` for the run, and `decide_shoot_plan_revision` / `save_approved_shoot` reject it with `SUPERSEDED_REVISION`.

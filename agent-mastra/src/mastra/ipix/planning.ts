@@ -673,6 +673,8 @@ export const EstimateShootBudgetInputSchema = z.object({
   // "operator supplied nothing" — and every silently-defaulted value here
   // materially changes the total, so it needs its own Assumption entry too.
   shootDays: z.number().int().min(1).max(MAX_SHOOT_DAYS).optional(),
+  // Days from the first date to the last. Assumed only: some may be travel or rest.
+  scheduledDays: z.number().int().min(1).optional(),
   totalAssets: z.number().int().min(1).max(MAX_TOTAL_ASSETS).optional(),
   currency: CurrencySchema.optional(),
   rates: RatesSchema.optional(),
@@ -726,6 +728,7 @@ export const estimateShootBudget = planningTool({
       studioType,
       shotCount,
       shootDays,
+      scheduledDays = DEFAULT_SHOOT_DAYS,
       totalAssets,
       currency,
       rates,
@@ -779,6 +782,8 @@ export const estimateShootBudget = planningTool({
     if (crewCount === undefined) missingInputs.push("crewCount");
     if (studioType === undefined) missingInputs.push("studioType");
     if (shotCount === undefined) missingInputs.push("shotCount");
+    if (shootDays === undefined && scheduledDays > MAX_SHOOT_DAYS)
+      missingInputs.push("shootDays");
     if (missingInputs.length > 0) {
       return emptyResult("needs_input", missingInputs);
     }
@@ -797,7 +802,7 @@ export const estimateShootBudget = planningTool({
         assumed: true,
       });
     }
-    const effectiveShootDays = shootDays ?? DEFAULT_SHOOT_DAYS;
+    const effectiveShootDays = shootDays ?? scheduledDays;
     if (shootDays === undefined) {
       assumptions.push({
         key: "shootDays",
