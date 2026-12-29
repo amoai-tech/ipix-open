@@ -1,0 +1,21 @@
+docs/ipix/dashboards/README.md
+  s_e5939c5a747104::t_d5e69cdb104e07 3
+docs/ipix/15-dashboards.md
+  s_e5939c5a747104::t_bc186f7707ce83 15,17,22-26,28,30-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fe44745a9c94f681b7e2cc4b340c3561b1887f34",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
