@@ -64,11 +64,22 @@ describe("explicit iPix tenant package", () => {
     expect(
       readdirSync(join(dir, "agents")).filter((f) => f.endsWith(".yaml")),
     ).toEqual([]);
-    for (const slug of ["creative-brief", "shoot-plan"]) {
-      expect(
-        skills.find((s: { slug: string }) => s.slug === slug).tools,
-      ).toEqual([]);
+    const skill = (slug: string) =>
+      skills.find((s: { slug: string }) => s.slug === slug);
+    // Without these the assistant writes its own budget and form link instead of drafting.
+    expect(skill("shoot-plan").tools).toEqual(["ipix-brands/draft_shoot_plan"]);
+    expect(skill("shoot-plan").instructions).toContain("draft_shoot_plan");
+    expect(skill("shoot-plan").instructions).toContain("Without a sendLink");
+    // The assistant may never open the skill, so the rule against made-up plans is always on.
+    const { system_prompt, skills: held } = agents.find(
+      (a: { id: string }) => a.id === "general-assistant",
+    );
+    // A tool a skill names is offered only when such a skill is chosen, so all of them name the planner.
+    for (const slug of held) {
+      expect(skill(slug).tools, slug).toContain("ipix-brands/draft_shoot_plan");
     }
+    expect(system_prompt).toContain("draft_shoot_plan");
+    expect(system_prompt).toContain("give no plan");
   });
 
   test("default assistants have no authoring grants and knowledge metadata is not OneDrive", () => {

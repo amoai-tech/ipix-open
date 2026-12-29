@@ -134,7 +134,7 @@ before changing the Site URL.
 ## Show my brand profile (MCP tool)
 
 `supabase/functions/mcp` is a read-only MCP server. Its one active tool is `show_brand_profile`. A person adds
-its address in **Apps → Add custom MCP** and presses **Connect**; OpenBot registers itself and every call
+its address in **Apps → Add custom MCP**, named **iPix brands**, and presses **Connect**; OpenBot registers itself and every call
 runs on that person's token. The tool returns their company's brand basics, not
 its profile. Only the drafting tool below, while switched on, returns profile contents: the Brand DNA a
 person approved ([format](brand-intelligence-contract.md)), without its evidence or scores.
@@ -158,6 +158,19 @@ fails every sign-in.
 `draft_shoot_plan` is a second read-only tool in the same function. It is neither listed nor callable
 unless the function has the secret `MCP_DRAFT_SHOOT_PLAN=true`. Do not set it on a hosted project
 before the security gates of IPI-1493 pass and the owner approves.
+
+After switching it on, an OpenBot admin opens the app's page, presses **Refresh tools** and grants
+`draft_shoot_plan` and `show_brand_profile`, which lists the person's brands when they name none, to
+the Production Assistants. Grant the planner to no other Bot: the rule below is only in the
+Production Assistant's instructions. Until then the assistant cannot draft: its
+own instructions and the Photoshoot plan skill have it say so rather than write a plan of its own.
+The rule is in both because the assistant does not open the skill in every chat. Every skill
+the Production Assistant holds names the tool, because a tool that a skill names is offered only
+when OpenBot picks such a skill for the chat. No skill names `show_brand_profile`, so once granted it is
+always offered. They name it as `ipix-brands/draft_shoot_plan`, which is why the app is named **iPix brands**. The last part of the
+address of its page in Apps (`/connections/ipix-brands`) is the ID; with any other ID the skills'
+declaration has no effect. Check it with a real draft: a connected app or the skill alone does not
+prove the assistant can draft, and a draft does not prove the form accepts the plan.
 
 The person names a brand and channels, for example "a summer swimwear shoot for Maaji on Instagram,
 USD 5,000". The tool finds that brand in their own company, reads the shot reference library and
