@@ -8,9 +8,73 @@ One secure fashion workspace: Brand → Intelligence → Campaign → Brief → 
 
 Reuse the existing OpenBot shell, native conversations, Bots, routines, tools, approvals and generative UI. Adapt legacy presentation and pure logic only; never depend on legacy ipixai at runtime. The historical AI-native dashboards plan informs the human-first center workspace and contextual assistant pattern; its old routes, hooks, stack and task statuses are not current implementation authority.
 
-Linear: https://linear.app/amo100/project/ipix-openbot-d956647af610. IPI-1488 owns the pilot; IPI-1509 owns the shell; IPI-1508 owns native visual responses. As of 2026-12-19, main pins v1.2.25 (IPI-1549) in [runtime configuration](../../config/openbot-runtime.json), managed Mastra Core 1.82.0 and migration target 0319. Deployment and acceptance remain unverified here; IPI-1540 owns predecessor reconciliation. Integrated source and signed runtime may differ. Confirm actual capability negotiation and approved architecture before coding.
+Linear: https://linear.app/amo100/project/ipix-openbot-d956647af610. IPI-1488 owns the pilot; IPI-1509 owns the shell; IPI-1508 owns native visual responses. As of 2026-12-29, main pins v1.3.1 in [runtime configuration](../../config/openbot-runtime.json), managed Mastra Core 1.82.0 and migration target 0323. Deployment and acceptance remain unverified here; IPI-1540 owns predecessor reconciliation. Integrated source and signed runtime may differ. Confirm actual capability negotiation and approved architecture before coding.
 
 Deliver Overview, Brands, Shoots and Production Planner as one Core vertical slice; reuse native Settings. Do not implement all fourteen plans before pilot acceptance. Brand Intelligence, Assets, Campaigns, Completed Shoots, Talent and CRM are subsequent MVP surfaces; Publishing, Commerce and Analytics are Advanced. Core approved Brand DNA and reference-media persistence may be needed independently of their full dashboards (IPI-1518/1520); do not defer required data or authorization. System architecture follows [ADR 001](adr/001-migrate-ipix-into-openbot.md) and engineering rules. [PR #50](https://github.com/amoai-tech/ipix-open/pull/50) merged on Dec 19 as an integration plan; runtime acceptance remains separate.
+
+## 1A. Shared dashboard architecture (proposed 29 Dec 2026, awaiting owner approval)
+
+Applies to all 14 plans. Where this conflicts with later sections or a numbered plan, this wins once approved. Checked against source for the pinned v1.3.1 release; nothing below was run.
+
+### Rules
+
+1. Every dashboard runs inside the OpenBot workspace: its sidebar, chat, conversations, sign-in, approvals and theme. No second application, shell, chatbot, sign-in or approval system.
+2. Copy and adapt the owner's existing designs (table below). Their own sidebar, intelligence panel and chat dock are **not** rebuilt: OpenBot provides those.
+3. Light and dark, from OpenBot tokens ([design system](../design-system.md)). The design set's "no dark mode" and hard-coded colors do not apply here.
+4. A score, image or metric with no authorized source is left out in real use. Simulated values appear only in a labeled local preview.
+5. The selected brand sent to chat is a hint. The server rechecks identity, membership and ownership on every read and write.
+
+### What OpenBot v1.3.1 supports
+
+| Need | Published Page beside chat | Native screen added to the app |
+| --- | --- | --- |
+| Chat next to the dashboard | Yes, from a conversation (`/channel/<id>?artifact=<id>`, side panel); not at `/artifacts/<id>` | Must be built from the existing chat components |
+| Own sidebar entry | No: navigation is a fixed list | Yes, by editing it |
+| Chat knows the selected brand | No: a Page can use only `storage`, `model`, `apps` and `user` | Possible with CopilotKit `useAgentContext` (exists in 1.92.0, unused by OpenBot today) |
+| Read brand data | Yes, `apps.call` as the viewer | **No browser API found**: the app-tool call endpoint belongs to a Page |
+| Light and dark | Yes, if the Page uses the host's tokens | Yes |
+| Ships on our image today | Needs the separate Pages domain, not set up | `Dockerfile.railway` builds the frontend from the release source; our files would have to be added there and carried through upgrades |
+
+### Decision
+
+- **Stage 1, shipped features only:** each Core dashboard is a read-only Page opened beside a conversation. The person names the brand in chat ("Analyze Maaji") and the Bot reads it with its own granted iPix tools. Needs the Pages domain.
+- **Stage 2, only after a proof:** a native screen with its own sidebar entry, the native chat beside it and selected-brand context. Prove on Brands first, without a server fork: (a) an authorized read from the screen (candidates to test: a gallery component call, or hosting the Page inside the screen), (b) context reaching the Bot, (c) the overlay building in `Dockerfile.railway`. If (a) fails, stop and ask the owner; do not add a server fork or direct browser access to the database.
+
+The requested layout (sidebar entry, dashboard with chat, chat aware of the open brand) is **Stage 2**. Stage 1 does not meet it.
+
+### Reference journey: Brands
+
+| Step | Today |
+| --- | --- |
+| Open Brands, select Maaji | Page built (PR #141); not published |
+| View Brand DNA | Missing: `show_brand_profile` returns no DNA content, scores or images |
+| Ask the assistant to analyze | Chat exists; no brand research tool |
+| Interactive answer | Native generated UI catalog exists; not proven with iPix data |
+| Review a proposed change and approve | Missing: no Brand DNA write tool. Use native approvals when it exists |
+| Persist and refresh | Missing, follows the step above |
+
+The Production Planner is off and refuses runs without an authorizer; it drafts only. A connected Mastra Bot on the deployed system is not verified.
+
+### Design to reuse
+
+Files are in the owner's design set (`Universal-design-prompt-4/Pages`), matched by name.
+
+| Plan | Design | Brand context |
+| --- | --- | --- |
+| 01 Overview | Command Center | Optional filter |
+| 02 Brands | Brand List, Brand Detail, BrandCard | Selected brand |
+| 03 Brand Intelligence | Brand Detail | Selected brand |
+| 04 Shoots | Shoots List, Shoot Detail | Brand, shoot |
+| 05 Production Planner | Shoot Wizard, SCR-32 to SCR-35 | Brand, plan revision |
+| 06 Assets | Assets | Brand, shoot |
+| 07 Campaigns | Campaigns | Brand, campaign |
+| 08 Completed Shoots | Shoots List (no own design) | Brand, shoot |
+| 09 Talent | SCR-09, SCR-20, SCR-23, SCR-24 | Role, shoot |
+| 10 CRM | SCR-26 to SCR-31 | Company, deal |
+| 11 Publishing | Channel Preview (closest) | Brand, channel |
+| 12 Commerce | None | Brand, product |
+| 13 Analytics | Analytics, Campaign Performance | Brand, campaign |
+| 14 Settings | None: native OpenBot settings | None |
 
 ## 2. Foundation shell and reusable frontend
 
@@ -27,7 +91,7 @@ Desktop: existing native navigation and organization switcher → human-first ce
 | AI surface | Streaming, suggested prompts, tool progress, files, approvals | Native OpenBot conversation and GenUI |
 | Feedback | Loading, empty, denied, stale, error, retry, offline | Existing status and alert patterns |
 
-Use React/TypeScript and existing app stack, not a new frontend framework. Follow [app guidelines](../app-guidelines.md), [design system](../design-system.md) and [engineering rules](engineering-rules.md). Use tokens only, shadcn-compatible Base UI primitives, light/dark, Figtree and existing icon set. Keyboard focus, labels, reduced motion, readable mobile layout and meaningful status text are mandatory. No decorative color overrides. Read openbot-screen-layout skill before implementation.
+Use React/TypeScript and existing app stack, not a new frontend framework. Follow [app guidelines](../app-guidelines.md), [design system](../design-system.md) and [engineering rules](engineering-rules.md). Use tokens only, shadcn-compatible Base UI primitives, light/dark, Inter and the existing icon set. Keyboard focus, labels, reduced motion, readable mobile layout and meaningful status text are mandatory. No decorative color overrides. Read openbot-screen-layout skill before implementation.
 
 Reusable domain compositions (proposed names, not existing symbols): DashboardHeader, FilterBar, MetricSummary, RecordList, EvidenceCard, AssetPreview, RevisionReview. First inspect native equivalents; only extract a shared composition after a real consumer demonstrates need. Keep distribution config in config/ipix/; upstream examples untouched. Locate actual route registration and extension points before selecting destination files; a signed image may not contain source modifications, so prove supported delivery mechanism before building pages.
 
@@ -80,7 +144,7 @@ Chief of Staff is the proposed single customer-facing Ask iPix Bot (IPI-1541). N
 | Approvals | Exact revision review, edit, approve/reject, save once | Selective rejection if supported | Independent approved workflows |
 | Routines | No required routine | Opt-in read-only brief after auth proof | Scheduled reports, reminders and recovery |
 
-Capabilities to verify on the current signed runtime (IPI-1549): automatic visual responses for connected AG-UI agents, standing instructions, file/link browsing, conversation updates, selective rejection, interruption recovery and organization-aware links. Verify each on the signed candidate and actual Mastra connection; do not infer support from release notes or frontend package version. Use native renderer first; constrain model-generated UI to supported safe components/actions. Never execute arbitrary generated HTML/script or treat UI action payload as trusted authorization. Accessible text/table fallback for failed rendering. Native files are not a digital asset management system.
+Capabilities to verify on the current signed runtime (v1.3.1): automatic visual responses for connected AG-UI agents, standing instructions, file/link browsing, conversation updates, selective rejection, interruption recovery and organization-aware links. Verify each on the signed candidate and actual Mastra connection; do not infer support from release notes or frontend package version. Use native renderer first; constrain model-generated UI to supported safe components/actions. Never execute arbitrary generated HTML/script or treat UI action payload as trusted authorization. Accessible text/table fallback for failed rendering. Native files are not a digital asset management system.
 
 ## 6. Mastra agents, tools and workflows
 
