@@ -1,6 +1,18 @@
 # 02 — Brands dashboard
 
-Status: proposed, documentation only. Phase: Core. Existing ownership: [IPI-1494](https://linear.app/amo100/issue/IPI-1494), [IPI-1516](https://linear.app/amo100/issue/IPI-1516). Legacy ownership transfer requires approval. Shared contracts: [15 dashboard foundation](../15-dashboards.md).
+Status: first version built, **not yet published**, so nobody can open it in OpenBot yet. The rest of this plan is proposed. Phase: Core. Existing ownership: [IPI-1494](https://linear.app/amo100/issue/IPI-1494), [IPI-1516](https://linear.app/amo100/issue/IPI-1516). Legacy ownership transfer requires approval. Shared contracts: [15 dashboard foundation](../15-dashboards.md).
+
+## How to use Brands (once published)
+
+Brands is **not yet published**. These steps apply after it is published as an OpenBot Page.
+
+1. Sign in to OpenBot and open the Brands page.
+2. Allow it to use your apps, with a Bot that has **iPix brands**. The page only reads; it changes nothing.
+3. Type in **Search brands** to find one by name, or pick a status (for example **Draft to review**). **Clear** removes both.
+4. Press a brand's name to see its status, website, Instagram and approved profile. **Back to all brands** returns to the list.
+5. Press **Refresh** to read again. If the page shows a message instead, fix what it says and press **Try again**.
+
+On a narrow phone screen the list shows name and status; open a brand for the rest. At most 50 brands load, in name order; the page says when there are more, and search and the status list look only at those loaded.
 
 ## 1. Purpose and real-world journey
 

@@ -1,6 +1,18 @@
 # 01 — Overview dashboard
 
-Status: proposed, documentation only. Phase: Core. Existing ownership: [IPI-1509](https://linear.app/amo100/issue/IPI-1509), [IPI-1451](https://linear.app/amo100/issue/IPI-1451). Legacy ownership transfer requires approval. Shared contracts: [15 dashboard foundation](../15-dashboards.md).
+Status: first version built, **not yet published**, so nobody can open it in OpenBot yet. The rest of this plan is proposed. Phase: Core. Existing ownership: [IPI-1509](https://linear.app/amo100/issue/IPI-1509), [IPI-1451](https://linear.app/amo100/issue/IPI-1451). Legacy ownership transfer requires approval. Shared contracts: [15 dashboard foundation](../15-dashboards.md).
+
+## How to use Overview (once published)
+
+Overview is **not yet published**. These steps apply after it is published as an OpenBot Page.
+
+1. Sign in to OpenBot and open the Overview page.
+2. Allow it to use your apps, with a Bot that has **iPix brands**. The page only reads; it changes nothing.
+3. See how many brands were loaded and how many have an approved profile. Upcoming shoots and Campaigns show "Not available yet".
+4. Under **My brands**, type in **Search brands**, or choose **Approved** or **Pending** in the profile list.
+5. Press **Refresh** to read again. If the page shows a message instead, fix what it says and press **Try again**.
+
+At most 50 brands load, in name order; the page says when there are more, and search looks only at those loaded.
 
 ## 1. Purpose and real-world journey
 
