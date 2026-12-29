@@ -1,20 +1,20 @@
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import {
   type OnboardingBuildType,
   type OnboardingChannelId,
   type OnboardingGrowthPreference,
   validateUrl,
-} from "@/components/ipix-onboarding/fashion-types";
-import { BrandDetailsQuestion } from "@/components/ipix-onboarding/questions/brand-details-question";
-import { BuildTypeQuestion } from "@/components/ipix-onboarding/questions/build-type-question";
-import { ChannelsQuestion } from "@/components/ipix-onboarding/questions/channels-question";
-import { GrowthPreferenceQuestion } from "@/components/ipix-onboarding/questions/growth-preference-question";
-import { Button } from "@/components/ui/button";
+} from "./fashion-types";
 import {
   BUILD_OPTIONS,
   CHANNEL_OPTIONS,
   GROWTH_OPTIONS,
 } from "./onboarding-options";
+import { BrandDetailsQuestion } from "./questions/brand-details-question";
+import { BuildTypeQuestion } from "./questions/build-type-question";
+import { ChannelsQuestion } from "./questions/channels-question";
+import { GrowthPreferenceQuestion } from "./questions/growth-preference-question";
 export function Preview() {
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");

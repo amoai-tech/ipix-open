@@ -48,18 +48,7 @@ const artifactsHost = document.querySelector(
   'meta[name="openbot:surface"][content="artifact-viewer"]',
 );
 
-if (
-  import.meta.env.DEV &&
-  window.location.pathname === "/ipix-onboarding-preview"
-) {
-  void import("./components/ipix-onboarding/preview").then(({ Preview }) =>
-    createRoot(rootElement).render(
-      <StrictMode>
-        <Preview />
-      </StrictMode>,
-    ),
-  );
-} else if (artifactsHost) {
+if (artifactsHost) {
   const organization = artifactsHost.getAttribute("data-organization")?.trim();
   void import("./artifacts-host/boot").then(({ bootArtifactsHost }) =>
     bootArtifactsHost(rootElement, organization ? organization : null),

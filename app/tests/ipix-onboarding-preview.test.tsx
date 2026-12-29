@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { cleanup, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Preview } from "@/components/ipix-onboarding/preview";
+import { Preview } from "../ipix-preview/preview";
 
 beforeAll(() => GlobalRegistrator.register({ url: "http://localhost:3202" }));
 afterEach(cleanup);
