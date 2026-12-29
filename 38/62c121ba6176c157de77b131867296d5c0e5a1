@@ -1,0 +1,21 @@
+agent-mastra/src/mastra/verified-costs.test.ts
+  s_d0f497018e9467::t_423bcfba7bbd4d 368,375-392,394-407
+agent-mastra/src/mastra/verified-costs.ts
+  s_d0f497018e9467::t_e7664a1d5663bd 300-301,312-313,378-380,391,410,414,417
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3862c121ba6176c157de77b131867296d5c0e5a1",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
