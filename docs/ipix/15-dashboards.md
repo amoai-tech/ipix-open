@@ -12,35 +12,44 @@ Linear: https://linear.app/amo100/project/ipix-openbot-d956647af610. IPI-1488 ow
 
 Deliver Overview, Brands, Shoots and Production Planner as one Core vertical slice; reuse native Settings. Do not implement all fourteen plans before pilot acceptance. Brand Intelligence, Assets, Campaigns, Completed Shoots, Talent and CRM are subsequent MVP surfaces; Publishing, Commerce and Analytics are Advanced. Core approved Brand DNA and reference-media persistence may be needed independently of their full dashboards (IPI-1518/1520); do not defer required data or authorization. System architecture follows [ADR 001](adr/001-migrate-ipix-into-openbot.md) and engineering rules. [PR #50](https://github.com/amoai-tech/ipix-open/pull/50) merged on Dec 19 as an integration plan; runtime acceptance remains separate.
 
-## 1A. Shared dashboard architecture (proposed 29 Dec 2026, awaiting owner approval)
+## 1A. Shared dashboard architecture (direction set 29 Dec 2026; final approval follows a local proof)
 
-Applies to all 14 plans. Where this conflicts with later sections or a numbered plan, this wins once approved. Checked against source for the pinned v1.3.1 release; nothing below was run.
+Applies to all 14 plans. Where this conflicts with later sections or a numbered plan, this section wins. Checked against source for the pinned v1.3.1 release; nothing has been run yet.
 
 ### Rules
 
 1. Every dashboard runs inside the OpenBot workspace: its sidebar, chat, conversations, sign-in, approvals and theme. No second application, shell, chatbot, sign-in or approval system.
-2. Copy and adapt the owner's existing designs (table below). Their own sidebar, intelligence panel and chat dock are **not** rebuilt: OpenBot provides those.
-3. Light and dark, from OpenBot tokens ([design system](../design-system.md)). The design set's "no dark mode" and hard-coded colors do not apply here.
-4. A score, image or metric with no authorized source is left out in real use. Simulated values appear only in a labeled local preview.
-5. The selected brand sent to chat is a hint. The server rechecks identity, membership and ownership on every read and write.
+2. **Permanent business dashboards are native screens** (`app/src/routes`). **Pages and artifacts are for AI-generated reports, presentations and temporary interactive work.**
+3. Copy and adapt the owner's existing designs (table below). Their own sidebar, intelligence panel and chat dock are **not** rebuilt: OpenBot provides those.
+4. Reuse native primitives (`app/src/components/ui`) and tokens, light and dark ([design system](../design-system.md)). The design set's "no dark mode" and hard-coded colors do not apply.
+5. A score, image or metric with no authorized source is left out in real use. Simulated values appear only in a labeled local preview.
+6. The selected brand sent to chat is a hint. The server rechecks identity, membership and ownership on every read and write.
 
-### What OpenBot v1.3.1 supports
+### What the source shows (not yet run)
 
-| Need | Published Page beside chat | Native screen added to the app |
-| --- | --- | --- |
-| Chat next to the dashboard | Yes, from a conversation (`/channel/<id>?artifact=<id>`, side panel); not at `/artifacts/<id>` | Must be built from the existing chat components |
-| Own sidebar entry | No: navigation is a fixed list | Yes, by editing it |
-| Chat knows the selected brand | No: a Page can use only `storage`, `model`, `apps` and `user` | Possible with CopilotKit `useAgentContext` (exists in 1.92.0, unused by OpenBot today) |
-| Read brand data | Yes, `apps.call` as the viewer | **No browser API found**: the app-tool call endpoint belongs to a Page |
-| Light and dark | Yes, if the Page uses the host's tokens | Yes |
-| Ships on our image today | Needs the separate Pages domain, not set up | `Dockerfile.railway` builds the frontend from the release source; our files would have to be added there and carried through upgrades |
+| Need | Finding |
+| --- | --- |
+| Sidebar entry | Add a route and an entry in `app/src/lib/navigation.ts` |
+| Chat beside the screen | Reuse `ChannelChat` in the screen's detail panel; do not mount CopilotKit's sidebar or popup |
+| Selected-brand context | CopilotKit `useAgentContext`. Not proven for built-in or connected Bots |
+| Read brand data | The only browser-callable tool endpoint found belongs to Pages (`.../artifacts/{artifactId}/page/apps/call`). It needs a carrier Page, "apps in pages" on, and the person's consent. Component `/call` runs only OpenBot's own data functions. **Use for the proof only**, read actions only; consent is per artifact, so edit access to the carrier must stay with its owner |
+| Shipping | `Dockerfile.railway` builds the frontend from the release archive, not this repository. A native screen needs an approved build change, kept through upgrades |
+| Screen guide | The server's guide is in the upstream image, so a Bot cannot yet explain a new screen |
 
-### Decision
+Stop and ask the owner if reading data needs a server change, tenant isolation fails, or deployment would need more than the approved build change.
 
-- **Stage 1, shipped features only:** each Core dashboard is a read-only Page opened beside a conversation. The person names the brand in chat ("Analyze Maaji") and the Bot reads it with its own granted iPix tools. Needs the Pages domain.
-- **Stage 2, only after a proof:** a native screen with its own sidebar entry, the native chat beside it and selected-brand context. Prove on Brands first, without a server fork: (a) an authorized read from the screen (candidates to test: a gallery component call, or hosting the Page inside the screen), (b) context reaching the Bot, (c) the overlay building in `Dockerfile.railway`. If (a) fails, stop and ask the owner; do not add a server fork or direct browser access to the database.
+### Implementation sequence
 
-The requested layout (sidebar entry, dashboard with chat, chat aware of the open brand) is **Stage 2**. Stage 1 does not meet it.
+1. Read the `openbot-screen-layout`, `openbot-data-access` and `openbot-copy` skills and the design system. Required for all 14.
+2. Inspect the existing screens and chat integration.
+3. Reuse native primitives.
+4. Adapt the original designs.
+5. Verify CopilotKit context or shared state, and component rendering.
+6. Add reusable AI components through the native component system (`app/src/components/gallery`, governed in `/admin/components`) only when a chat answer needs one.
+7. Connect existing Mastra tools and workflows.
+8. Prove Brands locally before repeating the pattern.
+
+References: [OpenBot v1.3.1 source](https://github.com/CopilotKit/OpenBot/tree/v1.3.1), [architecture](../architecture.md), [app guidelines](../app-guidelines.md), [development](../development.md), [CopilotKit with Mastra](https://docs.copilotkit.ai/mastra), [shared state](https://docs.copilotkit.ai/mastra/shared-state), [AG-UI](https://docs.ag-ui.com/). Upstream documentation is not proof of what v1.3.1 supports.
 
 ### Reference journey: Brands
 

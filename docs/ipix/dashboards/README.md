@@ -1,6 +1,6 @@
 # Dashboard plans
 
-Shared foundation: [15-dashboards.md](../15-dashboards.md). Read its [shared architecture (section 1A)](../15-dashboards.md#1a-shared-dashboard-architecture-proposed-29-dec-2026-awaiting-owner-approval) first: native workspace and chat, design to reuse for each plan. Individual plans are proposed and inherit its security, reuse and delivery gates. Numbering is navigation, not delivery priority.
+Shared foundation: [15-dashboards.md](../15-dashboards.md). Read its [shared architecture (section 1A)](../15-dashboards.md#1a-shared-dashboard-architecture-direction-set-29-dec-2026-final-approval-follows-a-local-proof) first: native workspace and chat, design to reuse for each plan. Individual plans are proposed and inherit its security, reuse and delivery gates. Numbering is navigation, not delivery priority.
 
 | Document | Phase | Existing ownership |
 | --- | --- | --- |
