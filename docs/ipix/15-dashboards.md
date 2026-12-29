@@ -19,7 +19,7 @@ Applies to all 14 plans. Where this conflicts with later sections or a numbered 
 ### Rules
 
 1. Every dashboard runs inside the OpenBot workspace: its sidebar, chat, conversations, sign-in, approvals and theme. No second application, shell, chatbot, sign-in or approval system.
-2. **Permanent business dashboards are native screens** (`app/src/routes`). **Pages and artifacts are for AI-generated reports, presentations and temporary interactive work.**
+2. **Permanent business dashboards are native screens** (`app/src/routes`). **Pages and artifacts are for AI-generated reports, presentations and temporary interactive work.** Every new route needs an entry in `app/src/routes/-screen-guide.json` in the same change, which CI checks.
 3. Copy and adapt the owner's existing designs (table below). Their own sidebar, intelligence panel and chat dock are **not** rebuilt: OpenBot provides those.
 4. Reuse native primitives (`app/src/components/ui`) and tokens, light and dark ([design system](../design-system.md)). The design set's "no dark mode" and hard-coded colors do not apply.
 5. A score, image or metric with no authorized source is left out in real use. Simulated values appear only in a labeled local preview.
