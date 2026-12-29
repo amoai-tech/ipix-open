@@ -15,8 +15,8 @@ import { BrandDetailsQuestion } from "./questions/brand-details-question";
 import { BuildTypeQuestion } from "./questions/build-type-question";
 import { ChannelsQuestion } from "./questions/channels-question";
 import { GrowthPreferenceQuestion } from "./questions/growth-preference-question";
-export function Preview() {
-  const [step, setStep] = useState(0);
+
+function usePreviewDraft() {
   const [name, setName] = useState("");
   const [website, setWebsite] = useState("");
   const [instagram, setInstagram] = useState("");
@@ -25,49 +25,65 @@ export function Preview() {
   const [channels, setChannels] = useState<OnboardingChannelId[]>([]);
   const [identity, setIdentity] = useState("");
   const [goal, setGoal] = useState<OnboardingGrowthPreference | null>(null);
+  return {
+    name,
+    setName,
+    website,
+    setWebsite,
+    instagram,
+    setInstagram,
+    tiktok,
+    setTiktok,
+    category,
+    setCategory,
+    channels,
+    setChannels,
+    identity,
+    setIdentity,
+    goal,
+    setGoal,
+  };
+}
+
+export function Preview() {
+  const [step, setStep] = useState(0);
+  const draft = usePreviewDraft();
   const [approved, setApproved] = useState(false);
+  const back = () => {
+    setStep((s) => s - 1);
+    setApproved(false);
+  };
+  const next = () => {
+    setStep((s) => s + 1);
+  };
   return (
     <main className="min-h-dvh bg-sidebar text-foreground px-4 py-6 sm:px-8">
       <PreviewHeader step={step} />
       <section className="mx-auto my-8 grid min-w-0 wrap-anywhere max-w-lg gap-5 rounded-2xl border bg-card p-5 sm:p-8">
         {step === 0 && <WelcomeStep />}
-        {step === 1 && (
-          <BrandStep
-            name={name}
-            website={website}
-            instagram={instagram}
-            tiktok={tiktok}
-            category={category}
-            setName={setName}
-            setWebsite={setWebsite}
-            setInstagram={setInstagram}
-            setTiktok={setTiktok}
-            setCategory={setCategory}
-          />
-        )}
+        {step === 1 && <BrandStep {...draft} />}
         {step === 2 && (
           <ChannelsQuestion
-            channels={channels}
-            identity={identity}
-            onIdentityChange={setIdentity}
+            channels={draft.channels}
+            identity={draft.identity}
+            onIdentityChange={draft.setIdentity}
             onToggle={(id) => {
-              setChannels((old) =>
+              draft.setChannels((old) =>
                 old.includes(id) ? old.filter((x) => x !== id) : [...old, id],
               );
             }}
           />
         )}
         {step === 3 && (
-          <GrowthPreferenceQuestion value={goal} onChange={setGoal} />
+          <GrowthPreferenceQuestion
+            value={draft.goal}
+            onChange={draft.setGoal}
+          />
         )}
         {step === 4 && <AnalysisStep />}
         {step === 5 && (
           <ReviewStep
-            name={name}
-            category={category}
-            goal={goal}
-            website={website}
-            channels={channels}
+            {...draft}
             approved={approved}
             onApprove={() => {
               setApproved(true);
@@ -76,15 +92,10 @@ export function Preview() {
         )}
         <PreviewNavigation
           step={step}
-          name={name}
-          website={website}
-          onBack={() => {
-            setStep((s) => s - 1);
-            setApproved(false);
-          }}
-          onNext={() => {
-            setStep((s) => s + 1);
-          }}
+          name={draft.name}
+          website={draft.website}
+          onBack={back}
+          onNext={next}
         />
       </section>
     </main>
@@ -139,6 +150,9 @@ function ReviewStep({
   goal,
   website,
   channels,
+  instagram,
+  tiktok,
+  identity,
   approved,
   onApprove,
 }: {
@@ -147,6 +161,9 @@ function ReviewStep({
   goal: OnboardingGrowthPreference | null;
   website: string;
   channels: OnboardingChannelId[];
+  instagram: string;
+  tiktok: string;
+  identity: string;
   approved: boolean;
   onApprove: () => void;
 }) {
@@ -165,6 +182,9 @@ function ReviewStep({
           "Not selected"}
       </p>
       <p>Website: {website || "Not provided"}</p>
+      <p>Instagram: {instagram || "Not provided"}</p>
+      <p>TikTok: {tiktok || "Not provided"}</p>
+      <p>Public handle or URL: {identity || "Not provided"}</p>
       <p>
         Channels:{" "}
         {CHANNEL_OPTIONS.filter((option) => channels.includes(option.id))
@@ -227,11 +247,11 @@ function BrandStep({
   instagram: string;
   tiktok: string;
   category: OnboardingBuildType | null;
-  setName: (v: string) => void;
-  setWebsite: (v: string) => void;
-  setInstagram: (v: string) => void;
-  setTiktok: (v: string) => void;
-  setCategory: (v: OnboardingBuildType) => void;
+  setName: (_v: string) => void;
+  setWebsite: (_v: string) => void;
+  setInstagram: (_v: string) => void;
+  setTiktok: (_v: string) => void;
+  setCategory: (_v: OnboardingBuildType) => void;
 }) {
   return (
     <>

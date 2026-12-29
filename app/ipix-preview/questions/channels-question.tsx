@@ -10,8 +10,8 @@ export function ChannelsQuestion({
 }: {
   channels: OnboardingChannelId[];
   identity: string;
-  onToggle: (id: OnboardingChannelId) => void;
-  onIdentityChange: (value: string) => void;
+  onToggle: (_id: OnboardingChannelId) => void;
+  onIdentityChange: (_value: string) => void;
   disabled?: boolean;
 }) {
   return (
@@ -75,7 +75,7 @@ export function ChannelsQuestion({
           className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
         />
         <p className="text-xs text-[var(--muted-foreground)]">
-          Saved as an unverified hint only.
+          Unverified hint only.
         </p>
       </div>
     </div>

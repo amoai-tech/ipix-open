@@ -7,7 +7,7 @@ export function BuildTypeQuestion({
   disabled = false,
 }: {
   value: OnboardingBuildType | null;
-  onChange: (value: OnboardingBuildType) => void;
+  onChange: (_value: OnboardingBuildType) => void;
   disabled?: boolean;
 }) {
   return (

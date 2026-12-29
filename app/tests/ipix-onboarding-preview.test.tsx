@@ -23,9 +23,21 @@ test("six-screen preview preserves draft on Back and never calls fetch", async (
       v.getByRole("textbox", { name: "Brand name" }),
       "Demo Atelier",
     );
+    await user.type(
+      v.getByRole("textbox", { name: /Website/ }),
+      "https://example.com",
+    );
+    await user.type(v.getByRole("textbox", { name: "Instagram" }), "@demoig");
+    await user.type(v.getByRole("textbox", { name: "TikTok" }), "@demott");
+    expect(v.getByText("Website hint: example.com (unverified).")).toBeTruthy();
     await user.click(v.getByRole("radio", { name: "Fashion brand" }));
     await click("Continue");
     await user.click(v.getByRole("checkbox", { name: "Shopify" }));
+    await user.type(
+      v.getByRole("textbox", { name: "Optional public handle or URL" }),
+      "@demostore",
+    );
+    expect(v.getByText("Unverified hint only.")).toBeTruthy();
     await click("Back");
     expect(
       (v.getByRole("textbox", { name: "Brand name" }) as HTMLInputElement)
@@ -48,6 +60,9 @@ test("six-screen preview preserves draft on Back and never calls fetch", async (
     ).toBeTruthy();
     expect(v.getByText("Goal: Launch a collection")).toBeTruthy();
     expect(v.getByText("Channels: Shopify")).toBeTruthy();
+    expect(v.getByText("Instagram: @demoig")).toBeTruthy();
+    expect(v.getByText("TikTok: @demott")).toBeTruthy();
+    expect(v.getByText("Public handle or URL: @demostore")).toBeTruthy();
     await click("Simulate approval");
     expect(
       v.getByRole("button", { name: "Preview approval recorded locally" }),

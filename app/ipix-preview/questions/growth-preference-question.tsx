@@ -7,7 +7,7 @@ export function GrowthPreferenceQuestion({
   disabled = false,
 }: {
   value: OnboardingGrowthPreference | null;
-  onChange: (value: OnboardingGrowthPreference) => void;
+  onChange: (_value: OnboardingGrowthPreference) => void;
   disabled?: boolean;
 }) {
   return (

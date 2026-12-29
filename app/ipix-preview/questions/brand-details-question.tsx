@@ -11,11 +11,10 @@ export function BrandDetailsQuestion({
 }: {
   brandName: string;
   websiteUrl: string;
-  onBrandNameChange: (value: string) => void;
-  onWebsiteUrlChange: (value: string) => void;
+  onBrandNameChange: (_value: string) => void;
+  onWebsiteUrlChange: (_value: string) => void;
   disabled?: boolean;
 }) {
-  const nameId = useId();
   const urlId = useId();
   const urlError = validateUrl(websiteUrl);
   const host = websiteUrl
@@ -32,23 +31,11 @@ export function BrandDetailsQuestion({
         </p>
       </div>
       <div className="grid gap-4">
-        <div className="grid gap-1.5">
-          <label htmlFor={nameId} className="text-sm font-medium">
-            Brand name
-          </label>
-          <input
-            id={nameId}
-            name="brandName"
-            value={brandName}
-            disabled={disabled}
-            onChange={(event) => {
-              onBrandNameChange(event.target.value);
-            }}
-            autoComplete="organization"
-            placeholder="Maison Noir"
-            className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
-          />
-        </div>
+        <BrandNameField
+          brandName={brandName}
+          onBrandNameChange={onBrandNameChange}
+          disabled={disabled}
+        />
         <div className="grid gap-1.5">
           <label htmlFor={urlId} className="text-sm font-medium">
             Website{" "}
@@ -82,11 +69,42 @@ export function BrandDetailsQuestion({
           ) : null}
           {!urlError && host ? (
             <p className="text-xs text-[var(--muted-foreground)]">
-              We can analyse {host} after your Brand is created.
+              Website hint: {host} (unverified).
             </p>
           ) : null}
         </div>
       </div>
+    </div>
+  );
+}
+
+function BrandNameField({
+  brandName,
+  onBrandNameChange,
+  disabled,
+}: {
+  brandName: string;
+  onBrandNameChange: (_value: string) => void;
+  disabled: boolean;
+}) {
+  const nameId = useId();
+  return (
+    <div className="grid gap-1.5">
+      <label htmlFor={nameId} className="text-sm font-medium">
+        Brand name
+      </label>
+      <input
+        id={nameId}
+        name="brandName"
+        value={brandName}
+        disabled={disabled}
+        onChange={(event) => {
+          onBrandNameChange(event.target.value);
+        }}
+        autoComplete="organization"
+        placeholder="Maison Noir"
+        className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+      />
     </div>
   );
 }
