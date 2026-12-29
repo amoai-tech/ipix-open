@@ -1,0 +1,29 @@
+app/ipix-preview/preview.tsx
+  s_e5939c5a747104::t_89ef3bcc4adf3d 18-19,28-50,52-58,64,67-69,71,78-81,86,95-98,153-155,164-166,185-187,250-254
+app/ipix-preview/questions/brand-details-question.tsx
+  s_e5939c5a747104::t_979400278746cb 14-15,34-38,72,80-110
+app/ipix-preview/questions/build-type-question.tsx
+  s_e5939c5a747104::t_140b9267368ede 10
+app/ipix-preview/questions/channels-question.tsx
+  s_e5939c5a747104::t_403127c9eeda78 13-14,78
+app/ipix-preview/questions/growth-preference-question.tsx
+  s_e5939c5a747104::t_e890c7bd28b5db 10
+app/tests/ipix-onboarding-preview.test.tsx
+  s_e5939c5a747104::t_b02ad818c4c8b4 26-32,36-40,63-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5ad033f12f0011aaa07350da80f87a1467fa3b5b",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
