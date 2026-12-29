@@ -8,11 +8,11 @@ if (
   import.meta.env.DEV &&
   location.pathname === "/ipix-onboarding-preview"
 ) {
-  void import("./preview").then(({ Preview }) =>
+  void import("./preview").then(({ Preview }) => {
     createRoot(root).render(
       <StrictMode>
         <Preview />
       </StrictMode>,
-    ),
-  );
+    );
+  });
 }

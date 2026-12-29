@@ -36,7 +36,9 @@ export function GrowthPreferenceQuestion({
                 name="growthPreference"
                 value={option.id}
                 checked={selected}
-                onChange={() => onChange(option.id)}
+                onChange={() => {
+                  onChange(option.id);
+                }}
                 aria-label={option.label}
               />
               <span className="text-sm font-medium">{option.label}</span>

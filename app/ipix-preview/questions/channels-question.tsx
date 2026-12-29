@@ -43,7 +43,9 @@ export function ChannelsQuestion({
                 name="channels"
                 value={channel.id}
                 checked={selected}
-                onChange={() => onToggle(channel.id)}
+                onChange={() => {
+                  onToggle(channel.id);
+                }}
                 aria-label={channel.label}
               />
               <span
@@ -66,7 +68,9 @@ export function ChannelsQuestion({
           name="channelIdentity"
           value={identity}
           disabled={disabled}
-          onChange={(event) => onIdentityChange(event.target.value)}
+          onChange={(event) => {
+            onIdentityChange(event.target.value);
+          }}
           placeholder="@maisonnoir or public profile/store URL"
           className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
         />

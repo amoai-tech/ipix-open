@@ -41,7 +41,9 @@ export function BrandDetailsQuestion({
             name="brandName"
             value={brandName}
             disabled={disabled}
-            onChange={(event) => onBrandNameChange(event.target.value)}
+            onChange={(event) => {
+              onBrandNameChange(event.target.value);
+            }}
             autoComplete="organization"
             placeholder="Maison Noir"
             className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
@@ -59,7 +61,9 @@ export function BrandDetailsQuestion({
             name="websiteUrl"
             value={websiteUrl}
             disabled={disabled}
-            onChange={(event) => onWebsiteUrlChange(event.target.value)}
+            onChange={(event) => {
+              onWebsiteUrlChange(event.target.value);
+            }}
             inputMode="url"
             autoComplete="url"
             placeholder="https://maisonnoir.com"

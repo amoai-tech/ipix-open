@@ -36,7 +36,9 @@ export function BuildTypeQuestion({
                 name="buildType"
                 value={option.id}
                 checked={selected}
-                onChange={() => onChange(option.id)}
+                onChange={() => {
+                  onChange(option.id);
+                }}
                 aria-label={option.label}
               />
               <img
