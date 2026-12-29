@@ -1,0 +1,31 @@
+docs/ipix/dashboards/01-overview.md
+  s_e5939c5a747104::t_ba52cdc9847db1 5-15
+  s_e5939c5a747104::t_21d2c2a09f219f 3
+  s_e5939c5a747104::t_db3cf029aa005b 4
+app/ipix-pages/brands.tsx
+  s_e5939c5a747104::t_db99a41aed1579 1-271
+docs/ipix/dashboards/02-brands.md
+  s_e5939c5a747104::t_4b9a9eafe5f355 5-15
+  s_e5939c5a747104::t_d06d4240af5f14 3
+  s_e5939c5a747104::t_96621ee45d0e1d 4
+app/tests/ipix-brands-page.test.tsx
+  s_e5939c5a747104::t_e5ee4354f06d19 1-5,12,14-82,84-147
+  s_e5939c5a747104::t_8da8d656c5dbe9 6-11,13,83
+  s_e5939c5a747104::t_50adfa79f0fa51 148-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5607b8f8250a89661339773a46c65364f3631454",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
