@@ -297,6 +297,8 @@ function wayOn({ form }: Evidence): string {
 const stopped = (reason: unknown) =>
   isObject(reason) ? { ...reason, unified: "stop" } : "stop";
 
+const signed = (part: Json) => part.providerMetadata !== undefined;
+
 /** The model's stream with nothing unbacked in it. */
 function guardStream(evidence: Evidence): TransformStream<Part, Part> {
   const texts = new Map<
@@ -307,6 +309,8 @@ function guardStream(evidence: Evidence): TransformStream<Part, Part> {
   const calls = new Map<unknown, Part[]>();
   let blocked = false;
   let handedOn = false;
+  // Signed thinking was left out, and its provider refuses a call that comes back without it.
+  let unled = false;
 
   type Out = TransformStreamDefaultController<Part>;
   const block = (out: Out) => {
@@ -370,12 +374,10 @@ function guardStream(evidence: Evidence): TransformStream<Part, Part> {
         case "reasoning-end": {
           const parts = [...(thoughts.get(id) ?? []), part];
           thoughts.delete(id);
-          // Its words go, the block stays: a provider that signs its thinking wants it back before
-          // the call it led to.
           const words = parts.map(({ delta }) => delta ?? "").join("");
-          const clean = readable(words, evidence);
-          for (const each of parts)
-            out.enqueue(clean || !each.delta ? each : { ...each, delta: "" });
+          if (readable(words, evidence))
+            for (const each of parts) out.enqueue(each);
+          else if (parts.some(signed)) unled = true;
           return;
         }
         case "tool-input-start":
@@ -386,7 +388,7 @@ function guardStream(evidence: Evidence): TransformStream<Part, Part> {
           calls.get(id)?.push(part);
           return;
         case "tool-call": {
-          if (!callBacked(part, evidence)) return block(out);
+          if (unled || !callBacked(part, evidence)) return block(out);
           for (const each of calls.get(part.toolCallId) ?? [])
             out.enqueue(each);
           calls.delete(part.toolCallId);
@@ -405,13 +407,14 @@ function guardStream(evidence: Evidence): TransformStream<Part, Part> {
 /** A whole answer with nothing unbacked in it. */
 function guardAnswer(answer: Json, evidence: Evidence): Json {
   const content: Json[] = [];
+  let unled = false;
   for (const part of list(answer.content)) {
     const clean =
       part.type === "tool-call"
-        ? callBacked(part, evidence)
+        ? !unled && callBacked(part, evidence)
         : readable(textOf([part]), evidence);
     if (clean) content.push(part);
-    else if (part.type === "reasoning") content.push({ ...part, text: "" });
+    else if (part.type === "reasoning") unled ||= signed(part);
     else {
       content.push({ type: "text", text: wayOn(evidence) });
       const handedOn = content.some(({ type }) => type === "tool-call");

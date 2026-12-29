@@ -365,55 +365,46 @@ test("a stopped answer links to the drafted plan when there is one", async () =>
   }
 });
 
-test("made-up costs in signed thinking lose their words, and the block still leads its call", async () => {
-  const signature = { anthropic: { signature: "signed" } };
+test("thinking with a made-up cost is left out, and a call that needed it signed is stopped", async () => {
   const call = {
     type: "tool-call",
     toolCallId: "1",
     toolName: DRAFT,
     input: "{}",
   };
-  // biome-ignore lint/suspicious/noExplicitAny: only the two calls it wraps
-  const model: any = withVerifiedCosts({
-    doStream: async () => ({
-      stream: new ReadableStream({
-        start(out) {
-          for (const part of [
-            { type: "reasoning-start", id: "0" },
-            { type: "reasoning-delta", id: "0", delta: "Maybe $1" },
-            { type: "reasoning-delta", id: "0", delta: "50 an image" },
-            {
-              type: "reasoning-delta",
-              id: "0",
-              delta: "",
-              providerMetadata: signature,
-            },
-            { type: "reasoning-end", id: "0" },
-            call,
-          ])
-            out.enqueue(part);
-          out.close();
-        },
+  for (const providerMetadata of [
+    undefined,
+    { anthropic: { signature: "signed" } },
+  ]) {
+    const thought = { id: "0", providerMetadata };
+    // biome-ignore lint/suspicious/noExplicitAny: only the two calls it wraps
+    const model: any = withVerifiedCosts({
+      doStream: async () => ({
+        stream: new ReadableStream({
+          start(out) {
+            out.enqueue({ type: "reasoning-start", id: "0" });
+            for (const delta of ["Maybe $1", "50 an image"])
+              out.enqueue({ type: "reasoning-delta", delta, ...thought });
+            out.enqueue({ type: "reasoning-end", id: "0" });
+            out.enqueue(call);
+            out.close();
+          },
+        }),
       }),
-    }),
-    doGenerate: async () => ({
-      content: [
-        {
-          type: "reasoning",
-          text: "Maybe $150 an image",
-          providerMetadata: signature,
-        },
-        call,
-      ],
-    }),
-  });
-  const { stream } = await model.doStream({ prompt: [] });
-  const parts = await Array.fromAsync(stream as AsyncIterable<unknown>);
-  const { content } = await model.doGenerate({ prompt: [] });
-  for (const answer of [parts, content]) {
-    expect(JSON.stringify(answer)).not.toMatch(/\$1|50 an/);
-    expect(JSON.stringify(answer)).toContain("signed");
-    expect(answer.at(-1)).toEqual(call);
+      doGenerate: async () => ({
+        content: [
+          { type: "reasoning", text: "Maybe $150 an image", providerMetadata },
+          call,
+        ],
+      }),
+    });
+    const { stream } = await model.doStream({ prompt: [] });
+    const { content } = await model.doGenerate({ prompt: [] });
+    for (const answer of [await Array.fromAsync(stream), content]) {
+      expect(JSON.stringify(answer)).not.toMatch(/\$1|50 an|signed/);
+      expect(answer.includes(call)).toBe(!providerMetadata);
+      if (providerMetadata) expect(JSON.stringify(answer)).toContain(FORM);
+    }
   }
 });
 
