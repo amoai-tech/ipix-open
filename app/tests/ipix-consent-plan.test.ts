@@ -237,3 +237,43 @@ test("markup in a link is shown as text", async () => {
   expect(page.field("brief").value).toBe("</textarea><img src=x>");
   expect(page.root.querySelectorAll("input:checked")).toHaveLength(0);
 });
+
+test("a plan can be filled in and sent with no assistant at all", async () => {
+  const sent = service(ok);
+  const page = await open();
+  expect(page.root.querySelectorAll("[data-mark]")).toHaveLength(0);
+  expect(page.field("budgetCeiling").value).toBe("");
+  page.type("brand", "m1");
+  page.type("shootName", "Maaji summer");
+  await page.send();
+  expect(sent[0]).toMatchObject({
+    brandId: "m1",
+    request: { shootName: "Maaji summer" },
+  });
+});
+
+test("what the assistant filled in and what is still empty are marked until the person changes them", async () => {
+  service(ok);
+  window.location.hash = link();
+  let page = await open();
+  /** What a screen reader says after the field's own name. */
+  const described = (name: string) =>
+    (page.field(name).getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .filter(Boolean)
+      .map((id) => page.root.querySelector(`#${id}`)?.textContent)
+      .join(" ");
+  expect(described("imageCount")).toContain("assistant");
+  expect(described("expenses")).toContain("assistant");
+  expect(described("expenses")).toContain("Crew: 4800");
+  expect(described("location")).toContain("Not filled in");
+  expect(
+    page.root.querySelector("fieldset[aria-describedby]")?.textContent,
+  ).toContain("assistant");
+  page.type("imageCount", "20");
+  expect(described("imageCount")).not.toContain("assistant");
+  // The marks outlast a reload, and so does what the person has already checked.
+  page = await open();
+  expect(described("imageCount")).not.toContain("assistant");
+  expect(described("videoCount")).toContain("assistant");
+});

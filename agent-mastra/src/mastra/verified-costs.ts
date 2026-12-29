@@ -1,0 +1,457 @@
+/**
+ * No cost reaches the person unless they gave it or the iPix planner worked it out (IPI-1493).
+ *
+ * Told in its instructions to quote only the planner's costs, a model still made up budgets when the
+ * planner was disconnected or could not price the shoot (staging, 27 and 29 December 2026). So this
+ * reads what the model wrote before anyone else does: text is let go a line at a time, thinking and
+ * tool calls once they are whole, and the first amount nobody gave ends the answer with a way on.
+ *
+ * A wrapper around the model because each step's call carries the whole conversation: what the person
+ * typed and what the planner answered are read from there, never from the model's own words.
+ */
+
+type Json = Record<string, unknown>;
+type Part = Json & { type: string };
+type Amount = { value: number; currency?: string };
+type Evidence = {
+  /** Worked out by the planner, or a cost the person gave. */
+  costs: Amount[];
+  /** What the person has to spend: fine to repeat, never a cost. */
+  ceilings: Amount[];
+  form?: string;
+};
+
+const NUMBER = String.raw`\d[\d,]*(?:\.\d+)?(?:\s?[kKmM])?(?![\w%])`;
+const TO = String.raw`\s?(?:-|–|—|to)\s?[$€£]?\s?`;
+const CODE = "USD|CAD|AUD|EUR|GBP";
+const BEFORE = new RegExp(
+  String.raw`(US\$|[$€£]|\b(?:${CODE})\b)[\s*_~$]{0,4}(${NUMBER})(?:${TO}(${NUMBER}))?`,
+  "gi",
+);
+const AFTER = new RegExp(
+  String.raw`(?:(${NUMBER})${TO})?(${NUMBER})[\s*_]{0,3}((?:${CODE}|dollars?|bucks|euros?|pounds?)\b|[€£]|\$(?!\s?\d))`,
+  "gi",
+);
+const QUANTITY = String.raw`(?![\d,.]*\s*(?:finished |product |final )?(?:image|photo|video|reel|shot|asset|product|look|item|piece|px|×|x\d))`;
+const LABELLED = new RegExp(
+  String.raw`\b(?:costs?|fees?|prices?|rates?|budget|(?:sub)?total|ceiling|spend)\b[^\p{L}\d\n]{0,10}${QUANTITY}(${NUMBER})`,
+  "giu",
+);
+const IN_WORDS =
+  /\b(?:hundred|thousand|million)\b[^.\d\n]{0,12}\b(?:dollars|bucks|euros|pounds|USD|EUR|GBP)\b/i;
+const COST_COLUMN =
+  /\b(?:costs?|prices?|rates?|fees?|budget|amount|USD)\b|[$€£]/i;
+const COST_KEY = /cost|price|fee|budget|amount/i;
+const COST_LINE = /\b(?:sub)?total\b|\bestimate[ds]?\b|\bcosts?\b/i;
+const CEILING_LINE =
+  /\b(?:budget|ceiling|limit|max(?:imum)?|within|under|against|cap)\b|\byour \**[$€£]/i;
+const GIVEN_COST = /\b(?:costs?|fees?|rates?|charges?|quoted?)\b/i;
+
+const PLANNER =
+  /^(?:mcp__)?ipix[-_]brands__draft_shoot_plan$|^composeShootPlan$/;
+/** Look something up and draw nothing, so what they are asked may name any price. */
+const LOOKS_UP = /(?:^|_)(?:search|fetch|recall|load)(?:_|$)/;
+
+const isObject = (value: unknown): value is Json =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const list = (value: unknown): Json[] =>
+  Array.isArray(value) ? value.filter(isObject) : [];
+
+function amount(text: string, currency?: string): Amount {
+  const scale = /k$/i.test(text) ? 1000 : /m$/i.test(text) ? 1_000_000 : 1;
+  return {
+    value: Number.parseFloat(text.replaceAll(",", "")) * scale,
+    currency,
+  };
+}
+
+/** Any dollar may be written "$", so only a named currency says which one. */
+function currencyOf(written: string): string | undefined {
+  if (/^(?:€|euros?)$/i.test(written)) return "EUR";
+  if (/^(?:£|pounds?)$/i.test(written)) return "GBP";
+  if (/^(?:US\$|USD)$/i.test(written)) return "USD";
+  return /^(?:CAD|AUD|EUR|GBP)$/i.test(written) ? written.toUpperCase() : "$";
+}
+
+/**
+ * Every amount of money on a line.
+ * shortcut: a bare number in a sentence ("the crew is 1500 a day") is not seen as money; read each
+ * answer against a structured cost list if models start writing them that way.
+ */
+function amountsIn(line: string): Amount[] {
+  const found: Amount[] = [];
+  const add = (
+    currency: string | undefined,
+    ...texts: (string | undefined)[]
+  ) => {
+    for (const text of texts) if (text) found.push(amount(text, currency));
+  };
+  for (const [, sign = "", first, second] of line.matchAll(BEFORE))
+    add(currencyOf(sign), first, second);
+  for (const [, first, second, sign = ""] of line.matchAll(AFTER))
+    add(currencyOf(sign), first, second);
+  for (const [, text = ""] of line.matchAll(LABELLED)) {
+    const each = amount(text);
+    // Below 100 it is a count, and "Budget 2027" is a year.
+    const year = /^(?:19|20)\d\d$/.test(text);
+    if (each.value >= 100 && !year) found.push(each);
+  }
+  if (IN_WORDS.test(line)) found.push({ value: Number.NaN });
+  return found;
+}
+
+const same = (one: Amount, other: Amount) =>
+  one.value === other.value &&
+  (!one.currency ||
+    !other.currency ||
+    one.currency === other.currency ||
+    ([one.currency, other.currency].includes("$") &&
+      ![one.currency, other.currency].some((each) => /EUR|GBP/.test(each))));
+
+function backed(each: Amount, line: string, evidence: Evidence): boolean {
+  if (evidence.costs.some((known) => same(each, known))) return true;
+  return (
+    (!COST_LINE.test(line) || CEILING_LINE.test(line)) &&
+    evidence.ceilings.some((known) => same(each, known))
+  );
+}
+
+/** Whether each line, read in order, holds only amounts that are backed. */
+function lineReader(evidence: Evidence): (line: string) => boolean {
+  let header = "";
+  let columns: number[] | undefined;
+  return (line) => {
+    const cells = line.split("|");
+    const bare: Amount[] = [];
+    if (cells.length < 2) columns = undefined;
+    else if (/^[\s|:-]+$/.test(line))
+      columns = header
+        .split("|")
+        .flatMap((cell, index) => (COST_COLUMN.test(cell) ? [index] : []));
+    else
+      for (const index of columns ?? [])
+        for (const [text] of (cells[index] ?? "").matchAll(
+          new RegExp(NUMBER, "g"),
+        ))
+          bare.push(amount(text));
+    header = line;
+    return [...amountsIn(line), ...bare].every((each) =>
+      backed(each, line, evidence),
+    );
+  };
+}
+
+const readable = (text: string, evidence: Evidence) =>
+  text.split("\n").every(lineReader(evidence));
+
+function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  return list(content)
+    .map(({ text }) => (typeof text === "string" ? text : ""))
+    .join("\n");
+}
+
+function parsed(text: unknown): unknown {
+  if (typeof text !== "string") return text;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The tool a call is for, looked up by name or not, and what it was given. */
+function called(
+  name: unknown,
+  input: unknown,
+): { name: string; input: unknown } {
+  const given = parsed(input);
+  return name === "call_found_tool" && isObject(given)
+    ? { name: String(given.name), input: parsed(given.arguments) }
+    : { name: String(name), input: given };
+}
+
+/** The planner's answer, from the text or JSON it came back as. */
+function plannerAnswer(output: unknown): Json | undefined {
+  const value = isObject(output) && "value" in output ? output.value : output;
+  if (isObject(value)) return value;
+  const text = typeof value === "string" ? value : textOf(value);
+  const answer = parsed(
+    text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1),
+  );
+  return isObject(answer) ? answer : undefined;
+}
+
+/** What the person typed: OpenBot's own notes to the model come as user messages too. */
+const typed = (content: unknown) =>
+  textOf(content).replace(
+    /<system-reminder>[\s\S]*?(?:<\/system-reminder>|$)/g,
+    "",
+  );
+
+function evidenceIn(prompt: unknown): Evidence {
+  const evidence: Evidence = { costs: [], ceilings: [] };
+  const formUrl = process.env.IPIX_PLAN_FORM_URL?.trim();
+  if (formUrl?.startsWith("https://")) evidence.form = formUrl;
+  const planner = new Set<unknown>();
+  let latest: Json | undefined;
+  for (const message of list(prompt)) {
+    if (message.role === "user")
+      for (const line of typed(message.content).split(/\n|(?<=[.!?])\s/))
+        evidence[
+          GIVEN_COST.test(line) && !CEILING_LINE.test(line)
+            ? "costs"
+            : "ceilings"
+        ].push(...amountsIn(line));
+    for (const part of list(message.content)) {
+      if (
+        part.type === "tool-call" &&
+        PLANNER.test(called(part.toolName, part.input).name)
+      )
+        planner.add(part.toolCallId);
+      // An earlier draft's costs are for an earlier plan.
+      if (part.type === "tool-result" && planner.has(part.toolCallId))
+        latest = plannerAnswer(part.output) ?? {};
+    }
+  }
+  if (!latest) return evidence;
+  // Only ever our own form: this goes into a link the person is told to open.
+  const link = String(latest.sendLink);
+  if (
+    evidence.form &&
+    link.startsWith(`${evidence.form}#`) &&
+    !/[\s()<>]/.test(link)
+  )
+    evidence.form = link;
+  const plan = isObject(latest.plan) ? latest.plan : latest;
+  const budget = plan.budgetResult;
+  if (!isObject(budget) || budget.status !== "ok") return evidence;
+  const currency =
+    typeof budget.currency === "string" ? budget.currency : undefined;
+  const expenses = list(budget.expenses).map(({ amountMinor }) => ({
+    value: Number(amountMinor) / 100,
+    currency,
+  }));
+  // The planner adds up whatever expenses it is handed, so the person must have given each one.
+  const given = [...evidence.costs, ...evidence.ceilings];
+  if (
+    budget.expensesSource !== "operator" &&
+    !expenses.every((each) => given.some((known) => same(each, known)))
+  )
+    return evidence;
+  const figures = [
+    ...["crew", "studio", "equipment", "post", "total"].map(
+      (key) => budget[key],
+    ),
+    ...list(budget.assumptions).flatMap((each) =>
+      each.currency ? [each.value] : [],
+    ),
+  ].filter((value): value is number => typeof value === "number");
+  evidence.costs.push(
+    ...expenses,
+    ...figures.map((value) => ({ value, currency })),
+  );
+  return evidence;
+}
+
+/** Whether a call holds only backed amounts: a card or a message shows them as an answer does. */
+function callBacked(part: Json, evidence: Evidence): boolean {
+  const { name, input } = called(part.toolName, part.input);
+  if (LOOKS_UP.test(name)) return true;
+  // The planner checks what it is given; only its expenses would pass for costs somebody gave.
+  if (PLANNER.test(name))
+    return list(isObject(input) ? input.expenses : []).every(
+      ({ amountMinor }) =>
+        [...evidence.costs, ...evidence.ceilings].some((known) =>
+          same({ value: Number(amountMinor) / 100 }, known),
+        ),
+    );
+  const walk = (value: unknown, key: string): boolean => {
+    if (Array.isArray(value)) return value.every((each) => walk(each, key));
+    if (isObject(value))
+      return Object.entries(value).every(([each, inner]) => walk(inner, each));
+    const bare =
+      COST_KEY.test(key) &&
+      (typeof value === "number" ||
+        (typeof value === "string" && /^\s*\d[\d,.]*\s*$/.test(value)));
+    if (bare) {
+      const each = amount(String(value).trim());
+      return backed(each, key.replace(/([A-Z])/g, " $1"), evidence);
+    }
+    return typeof value !== "string" || readable(value, evidence);
+  };
+  // Arguments that are not JSON can't be checked field by field.
+  return input === undefined
+    ? readable(String(part.input), evidence)
+    : walk(input, "");
+}
+
+function wayOn({ form }: Evidence): string {
+  const stopped =
+    "I stopped this answer because it had a cost in it that neither you nor the iPix planner gave. The planner needs the crew size and studio type before it can estimate one.";
+  return form
+    ? `${stopped}\n\nYou can fill in the plan yourself: [Open the shoot plan form](${form})`
+    : `${stopped}\n\nTell me those two, or open the shoot plan form to fill in the plan yourself.`;
+}
+
+const stopped = (reason: unknown) =>
+  isObject(reason) ? { ...reason, unified: "stop" } : "stop";
+
+const signed = (part: Json) => part.providerMetadata !== undefined;
+
+/** The model's stream with nothing unbacked in it. */
+function guardStream(evidence: Evidence): TransformStream<Part, Part> {
+  const texts = new Map<
+    unknown,
+    { held: string; clean: (line: string) => boolean }
+  >();
+  const thoughts = new Map<unknown, Part[]>();
+  const calls = new Map<unknown, Part[]>();
+  let blocked = false;
+  let handedOn = false;
+  // Signed thinking was left out, and its provider refuses a call that comes back without it.
+  let unled = false;
+
+  type Out = TransformStreamDefaultController<Part>;
+  const block = (out: Out) => {
+    blocked = true;
+    for (const id of texts.keys()) out.enqueue({ type: "text-end", id });
+    const id = "verified-costs";
+    out.enqueue({ type: "text-start", id });
+    out.enqueue({ type: "text-delta", id, delta: wayOn(evidence) });
+    out.enqueue({ type: "text-end", id });
+  };
+  /** Lets go of each whole line, or of all that is left. */
+  const release = (id: unknown, out: Out, all: boolean) => {
+    const text = texts.get(id);
+    if (!text) return;
+    const end = all ? text.held.length : text.held.lastIndexOf("\n") + 1;
+    const ready = text.held.slice(0, end);
+    if (!ready) return;
+    text.held = text.held.slice(end);
+    const lines = ready.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+    const bad = lines.findIndex((line) => !text.clean(line.trimEnd()));
+    const delta = (bad < 0 ? lines : lines.slice(0, bad)).join("");
+    if (delta) out.enqueue({ type: "text-delta", id, delta });
+    if (bad >= 0) block(out);
+  };
+
+  return new TransformStream({
+    transform(part, out) {
+      // The provider's own chunks would carry what is held back here.
+      if (part.type === "raw") return;
+      if (part.type === "finish" || part.type === "error") {
+        for (const id of texts.keys()) if (!blocked) release(id, out, true);
+        out.enqueue(
+          blocked && !handedOn && part.type === "finish"
+            ? { ...part, finishReason: stopped(part.finishReason) }
+            : part,
+        );
+        return;
+      }
+      if (blocked) return;
+      const { id } = part;
+      switch (part.type) {
+        case "text-start":
+          texts.set(id, { held: "", clean: lineReader(evidence) });
+          break;
+        case "text-delta": {
+          const text = texts.get(id);
+          if (text) text.held += String(part.delta);
+          return release(id, out, false);
+        }
+        case "text-end":
+          release(id, out, true);
+          if (blocked) return;
+          texts.delete(id);
+          break;
+        case "reasoning-start":
+          thoughts.set(id, [part]);
+          return;
+        case "reasoning-delta":
+          thoughts.get(id)?.push(part);
+          return;
+        case "reasoning-end": {
+          const parts = [...(thoughts.get(id) ?? []), part];
+          thoughts.delete(id);
+          const words = parts.map(({ delta }) => delta ?? "").join("");
+          if (readable(words, evidence))
+            for (const each of parts) out.enqueue(each);
+          else if (parts.some(signed)) unled = true;
+          return;
+        }
+        case "tool-input-start":
+          calls.set(id, [part]);
+          return;
+        case "tool-input-delta":
+        case "tool-input-end":
+          calls.get(id)?.push(part);
+          return;
+        case "tool-call": {
+          if (unled || !callBacked(part, evidence)) return block(out);
+          for (const each of calls.get(part.toolCallId) ?? [])
+            out.enqueue(each);
+          calls.delete(part.toolCallId);
+          handedOn = true;
+        }
+      }
+      out.enqueue(part);
+    },
+    flush(out) {
+      // A dropped connection ends the stream with neither a finish nor the end of its text.
+      for (const id of texts.keys()) if (!blocked) release(id, out, true);
+    },
+  });
+}
+
+/** A whole answer with nothing unbacked in it. */
+function guardAnswer(answer: Json, evidence: Evidence): Json {
+  const content: Json[] = [];
+  let unled = false;
+  for (const part of list(answer.content)) {
+    const clean =
+      part.type === "tool-call"
+        ? !unled && callBacked(part, evidence)
+        : readable(textOf([part]), evidence);
+    if (clean) content.push(part);
+    else if (part.type === "reasoning") unled ||= signed(part);
+    else {
+      content.push({ type: "text", text: wayOn(evidence) });
+      const handedOn = content.some(({ type }) => type === "tool-call");
+      return {
+        ...answer,
+        // The provider's own body still holds what was taken out.
+        response: {
+          ...(isObject(answer.response) ? answer.response : {}),
+          body: undefined,
+        },
+        content,
+        ...(handedOn ? {} : { finishReason: stopped(answer.finishReason) }),
+      };
+    }
+  }
+  return { ...answer, content };
+}
+
+type Ask = (options: Json) => PromiseLike<Json>;
+
+/** `model`, answering only with costs the person or the iPix planner gave. */
+export function withVerifiedCosts<M>(model: M): M {
+  const inner = model as unknown as Json & { doGenerate: Ask; doStream: Ask };
+  return {
+    specificationVersion: inner.specificationVersion,
+    provider: inner.provider,
+    modelId: inner.modelId,
+    supportedUrls: inner.supportedUrls,
+    doGenerate: async (options: Json) =>
+      guardAnswer(await inner.doGenerate(options), evidenceIn(options.prompt)),
+    doStream: async (options: Json) => {
+      const answer = await inner.doStream(options);
+      const stream = answer.stream as ReadableStream<Part>;
+      return {
+        ...answer,
+        stream: stream.pipeThrough(guardStream(evidenceIn(options.prompt))),
+      };
+    },
+  } as unknown as M;
+}
