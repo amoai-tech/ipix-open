@@ -1,0 +1,39 @@
+app/src/components/ipix-onboarding/about-step.tsx
+  s_e5939c5a747104::t_73f11e4c27900d 1-200
+app/src/components/ipix-onboarding/apps-step.tsx
+  s_e5939c5a747104::t_99bffcae78dcb2 1-263
+app/src/components/ipix-onboarding/fashion-types.ts
+  s_e5939c5a747104::t_2897fec937c51f 1-38
+app/src/components/ipix-onboarding/onboarding-options.ts
+  s_e5939c5a747104::t_d6c1d42bd96959 1-49
+app/src/components/ipix-onboarding/preferences-step.tsx
+  s_e5939c5a747104::t_daf45fe60e838b 1-183
+app/src/components/ipix-onboarding/preview.tsx
+  s_e5939c5a747104::t_25f09513d96cbf 1-194
+app/src/components/ipix-onboarding/questions/brand-details-question.tsx
+  s_e5939c5a747104::t_aded0ad562c32c 1-88
+app/src/components/ipix-onboarding/questions/build-type-question.tsx
+  s_e5939c5a747104::t_d8411c66af2c06 1-56
+app/src/components/ipix-onboarding/questions/channels-question.tsx
+  s_e5939c5a747104::t_ba21677f6462b2 1-79
+app/src/components/ipix-onboarding/questions/growth-preference-question.tsx
+  s_e5939c5a747104::t_c1b9d3241929ee 1-49
+app/tests/ipix-onboarding-preview.test.tsx
+  s_e5939c5a747104::t_47c62846c3204c 1-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7147c78b5b88e7e35179b3d34f6903dc39e533cf",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
