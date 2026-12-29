@@ -34,6 +34,8 @@ export type Draft = {
   values: PlanFieldValues;
   /** The last thing sent and its key: the same plan sent again is the same proposal. */
   sent?: { body: string; key: string };
+  /** Fields as an assistant's link left them, marked until the person changes them. */
+  unchecked?: PlanFieldName[];
   /** The plan being changed, closed once the new one is in. */
   replaces?: Revision;
 };
@@ -55,7 +57,12 @@ function openDraft(page: Page): Draft {
       new URLSearchParams(page.location.hash.slice(1)),
     );
     // An unanswered send keeps its key, so opening its link again does not send it twice.
-    const draft = { brand, values, sent: kept.sent };
+    const draft = {
+      brand,
+      values,
+      sent: kept.sent,
+      unchecked: FIELDS.map(([name]) => name),
+    };
     keepDraft(page, draft);
     page.history.replaceState(null, "", page.location.pathname);
     return draft;
@@ -79,6 +86,27 @@ function select(choices: readonly (readonly [string, string])[]) {
     input.append(option);
   }
   return input;
+}
+
+function describe(node: Element, ...ids: string[]) {
+  const others = node.getAttribute("aria-describedby")?.split(" ") ?? [];
+  node.setAttribute("aria-describedby", [...others, ...ids].join(" "));
+}
+
+/** Says who filled a field in, or that nobody did. Gone once the person changes it. */
+function mark(name: PlanFieldName, node: HTMLElement, value: string) {
+  const note = element(
+    "small",
+    value ? "Filled in by the assistant. Check it." : "Not filled in yet.",
+  );
+  note.id = `plan-${name}-mark`;
+  note.dataset.mark = "";
+  node.append(note);
+  const described = node.matches("fieldset")
+    ? node
+    : (node.querySelector("input, select, textarea") ?? node);
+  describe(described, note.id);
+  node.addEventListener("input", () => note.remove(), { once: true });
 }
 
 /** One field, and how to read it. A value no choice offers is left undecided. */
@@ -120,7 +148,7 @@ function control(name: PlanFieldName, field: PlanField, value: string) {
     if (field.hint) {
       const hint = element("small", field.hint);
       hint.id = `plan-${name}-hint`;
-      input.setAttribute("aria-describedby", hint.id);
+      describe(input, hint.id);
       node.append(hint);
     }
     return { node, read: () => input.value };
@@ -219,8 +247,15 @@ export async function renderPlanForm(
   send.type = "submit";
   const form = element("form");
   form.append(labelled("brand", "Brand", brand));
-  for (const [, field, { node }] of controls) {
+  for (const [name, field, { node, read }] of controls) {
     (field.extra ? extras : form).append(node);
+    // An empty extra is only for some plans, so it is not missing.
+    if (draft.unchecked?.includes(name) && (read() || !field.extra)) {
+      mark(name, node, read());
+    }
+    node.addEventListener("input", () => {
+      draft.unchecked = draft.unchecked?.filter((each) => each !== name);
+    });
   }
   form.append(extras, send);
 
@@ -300,7 +335,9 @@ export async function renderPlanForm(
   status.textContent = brands.length
     ? draft.replaces
       ? "Change what you need. Sending this replaces the version you opened."
-      : "Check every field: the plan is worked out from exactly what is here."
+      : draft.unchecked
+        ? "Check every field: the plan is worked out from exactly what is here."
+        : "Fill in the plan, then send it for review. You do not need the assistant."
     : "Your company has no brands yet.";
   body.replaceChildren(...(brands.length ? [form] : []));
 }

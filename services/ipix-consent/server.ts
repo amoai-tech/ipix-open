@@ -32,6 +32,7 @@ const page = `<!doctype html>
       form input:not([type="checkbox"]), select, textarea { box-sizing: border-box; display: block; font: inherit; min-height: 2.5rem; width: 100%; }
       form > div, details > div, fieldset { margin-bottom: 1rem; }
       fieldset label { display: block; min-height: 2rem; }
+      form small { display: block; }
       button { min-height: 2.5rem; margin: 0 0.5rem 0.5rem 0; }
     </style>
   </head>

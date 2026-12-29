@@ -31,3 +31,20 @@ In staging, open Bots, choose New Bot, Bring your own agent, then Mastra. Use th
 Verify missing, malformed, invalid and conflicting headers are rejected, then verify native agent discovery and authenticated streaming using isolated staging data. Reference: https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md#mastra.
 
 Credential incident/rotation procedure (staging only): disable the connected Bot and stop new runs if exposure is suspected; review access and gateway renewal logs without printing secrets. Obtain separate rotation approval, generate a replacement in the approved secret store, update only the affected credential: for the connected token update Mastra and the encrypted Bot Key; for the managed token update Mastra and the OpenBot service reference together. Verify health, new-token acceptance, old-token rejection and gateway renewal before re-enabling the Bot. Revoke affected run passes where supported; otherwise keep access disabled until their verified expiry. Never reuse an exposed token for rollback. Record the incident and verification evidence without secret values. This procedure is documented only; no rotation is authorized or performed.
+
+### Costs a connected Bot may show (IPI-1493)
+
+The Mastra service reads each answer before OpenBot gets it. An amount of money passes only when the
+person gave it or the latest `draft_shoot_plan` answer worked it out. Otherwise the answer stops there
+and says how to go on; what came before it stays. Cards, charts, files and messages are held to the
+same rule, and it cannot be switched off. Set `IPIX_PLAN_FORM_URL` to the `https://` address of
+`/oauth/plan` so a stopped answer links to the form; without it, the answer names the form only.
+
+- It covers Bots that run on this Mastra service. The Production Assistant in `config/ipix` runs on
+  the engine packed inside the OpenBot image, which this code cannot reach: there the rule is only an
+  instruction, and a model can break it.
+- The app must be added to OpenBot as `ipix-brands`. A planner answer from any other name counts for
+  nothing.
+- An answer appears a line at a time, and a card or file once it is whole.
+- Prices found by web research are stopped too, sources or not.
+- A bare number in a sentence, such as "the crew is 1500 a day", is not recognised as money.
