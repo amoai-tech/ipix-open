@@ -1,3 +1,4 @@
+import type { Dispatch } from "react";
 import type { OnboardingChannelId } from "../fashion-types";
 import { CHANNEL_OPTIONS } from "../onboarding-options";
 
@@ -10,8 +11,8 @@ export function ChannelsQuestion({
 }: {
   channels: OnboardingChannelId[];
   identity: string;
-  onToggle: (_id: OnboardingChannelId) => void;
-  onIdentityChange: (_value: string) => void;
+  onToggle: Dispatch<OnboardingChannelId>;
+  onIdentityChange: Dispatch<string>;
   disabled?: boolean;
 }) {
   return (

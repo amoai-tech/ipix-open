@@ -1,3 +1,4 @@
+import type { Dispatch } from "react";
 import type { OnboardingGrowthPreference } from "../fashion-types";
 import { GROWTH_OPTIONS } from "../onboarding-options";
 
@@ -7,7 +8,7 @@ export function GrowthPreferenceQuestion({
   disabled = false,
 }: {
   value: OnboardingGrowthPreference | null;
-  onChange: (_value: OnboardingGrowthPreference) => void;
+  onChange: Dispatch<OnboardingGrowthPreference>;
   disabled?: boolean;
 }) {
   return (

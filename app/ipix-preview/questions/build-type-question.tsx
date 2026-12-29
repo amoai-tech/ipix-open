@@ -1,3 +1,4 @@
+import type { Dispatch } from "react";
 import type { OnboardingBuildType } from "../fashion-types";
 import { BUILD_OPTIONS } from "../onboarding-options";
 
@@ -7,7 +8,7 @@ export function BuildTypeQuestion({
   disabled = false,
 }: {
   value: OnboardingBuildType | null;
-  onChange: (_value: OnboardingBuildType) => void;
+  onChange: Dispatch<OnboardingBuildType>;
   disabled?: boolean;
 }) {
   return (

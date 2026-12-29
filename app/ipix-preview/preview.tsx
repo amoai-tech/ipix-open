@@ -1,3 +1,4 @@
+import type { Dispatch } from "react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -191,21 +192,7 @@ function ReviewStep({
           .map((option) => option.label)
           .join(", ") || "Not selected"}
       </p>
-      <div className="grid gap-3 rounded-xl border p-4">
-        <p className="font-semibold">Brand DNA assessment</p>
-        {["Brand", "Visual", "Voice", "Commerce"].map((label) => (
-          <div key={label} className="grid gap-1">
-            <div className="flex justify-between text-sm">
-              <span>{label}</span>
-              <span className="text-muted-foreground">Not assessed</span>
-            </div>
-            <div className="h-2 rounded-full bg-muted" />
-          </div>
-        ))}
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Scores unavailable until real analysis.
-      </p>
+      <AssessmentPlaceholder />
       <Button onClick={onApprove} disabled={approved}>
         {approved ? "Preview approval recorded locally" : "Simulate approval"}
       </Button>
@@ -247,11 +234,11 @@ function BrandStep({
   instagram: string;
   tiktok: string;
   category: OnboardingBuildType | null;
-  setName: (_v: string) => void;
-  setWebsite: (_v: string) => void;
-  setInstagram: (_v: string) => void;
-  setTiktok: (_v: string) => void;
-  setCategory: (_v: OnboardingBuildType) => void;
+  setName: Dispatch<string>;
+  setWebsite: Dispatch<string>;
+  setInstagram: Dispatch<string>;
+  setTiktok: Dispatch<string>;
+  setCategory: Dispatch<OnboardingBuildType>;
 }) {
   return (
     <>
@@ -322,5 +309,27 @@ function PreviewNavigation({
         </Button>
       )}
     </div>
+  );
+}
+
+function AssessmentPlaceholder() {
+  return (
+    <>
+      <div className="grid gap-3 rounded-xl border p-4">
+        <p className="font-semibold">Brand DNA assessment</p>
+        {["Brand", "Visual", "Voice", "Commerce"].map((label) => (
+          <div key={label} className="grid gap-1">
+            <div className="flex justify-between text-sm">
+              <span>{label}</span>
+              <span className="text-muted-foreground">Not assessed</span>
+            </div>
+            <div className="h-2 rounded-full bg-muted" />
+          </div>
+        ))}
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Scores unavailable until real analysis.
+      </p>
+    </>
   );
 }

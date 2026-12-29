@@ -19,18 +19,7 @@ test("six-screen preview preserves draft on Back and never calls fetch", async (
     const user = userEvent.setup({ document: v.container.ownerDocument });
     const click = (name: string) => user.click(v.getByRole("button", { name }));
     await click("Get started");
-    await user.type(
-      v.getByRole("textbox", { name: "Brand name" }),
-      "Demo Atelier",
-    );
-    await user.type(
-      v.getByRole("textbox", { name: /Website/ }),
-      "https://example.com",
-    );
-    await user.type(v.getByRole("textbox", { name: "Instagram" }), "@demoig");
-    await user.type(v.getByRole("textbox", { name: "TikTok" }), "@demott");
-    expect(v.getByText("Website hint: example.com (unverified).")).toBeTruthy();
-    await user.click(v.getByRole("radio", { name: "Fashion brand" }));
+    await fillBrand(v, user);
     await click("Continue");
     await user.click(v.getByRole("checkbox", { name: "Shopify" }));
     await user.type(
@@ -72,3 +61,21 @@ test("six-screen preview preserves draft on Back and never calls fetch", async (
     globalThis.fetch = original;
   }
 });
+
+async function fillBrand(
+  v: ReturnType<typeof render>,
+  user: ReturnType<typeof userEvent.setup>,
+) {
+  await user.type(
+    v.getByRole("textbox", { name: "Brand name" }),
+    "Demo Atelier",
+  );
+  await user.type(
+    v.getByRole("textbox", { name: /Website/ }),
+    "https://example.com",
+  );
+  await user.type(v.getByRole("textbox", { name: "Instagram" }), "@demoig");
+  await user.type(v.getByRole("textbox", { name: "TikTok" }), "@demott");
+  expect(v.getByText("Website hint: example.com (unverified).")).toBeTruthy();
+  await user.click(v.getByRole("radio", { name: "Fashion brand" }));
+}
