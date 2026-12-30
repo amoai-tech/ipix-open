@@ -72,6 +72,5 @@ The QA-only provider registration and evidence validator live in
 the registered endpoint and model. The validator checks provider identity,
 exact expected revision and Core version, live mode, successful exit and
 required scenario coverage. It validates record consistency, not provenance:
-a trusted evidence producer and verification of the actual run are still
-required. The historical log is not promoted to a certification record.
+the existing live runner now emits a scoped JSON record after successful assertions and cleanup, using the clean Git revision and installed Core version. Independent verification of the actual run is still required. The historical log is not promoted to a certification record.
 This module does not update the upstream model lock or certify its providers.

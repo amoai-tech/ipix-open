@@ -9805,10 +9805,10 @@ index 0000000000000000000000000000000000000000..d69b73a0015b211985e2767fce6d4d93
 +bun "$work/compare.ts" "$old/$rules" "$new/$rules" "http://127.0.0.1:$port/" || { docker logs --tail 30 "$name"; exit 1; }
 diff --git a/agent-mastra/test/qa/nvidia-live.qa.ts b/agent-mastra/test/qa/nvidia-live.qa.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fe6f5b1e87859a749eb716759ac2366e80baa584
+index 0000000000000000000000000000000000000000..25b4f243b77234614862c942b533159dd29667be
 --- /dev/null
 +++ b/agent-mastra/test/qa/nvidia-live.qa.ts
-@@ -0,0 +1,497 @@
+@@ -0,0 +1,534 @@
 +import assert from "node:assert/strict";
 +import { getRemoteAgents } from "@ag-ui/mastra";
 +import { createOpenAI } from "@ai-sdk/openai";
@@ -9828,7 +9828,11 @@ index 0000000000000000000000000000000000000000..fe6f5b1e87859a749eb716759ac2366e
 +} from "./qa-guards";
 +import { cleanupQA, createRequestBudget, qaFailure } from "./qa-live-control";
 +import { nvidiaQARequest } from "./qa-nvidia";
-+import { nvidiaProvider } from "./qa-nvidia-evidence";
++import {
++  nvidiaProvider,
++  requiredScenarios,
++  validNvidiaEvidence,
++} from "./qa-nvidia-evidence";
 +import {
 +  finalDraftText,
 +  verifyDraftResult,
@@ -9839,6 +9843,23 @@ index 0000000000000000000000000000000000000000..fe6f5b1e87859a749eb716759ac2366e
 +// Approved live QA only: IPIX_LIVE_QA=1 bun --no-env-file test/qa/nvidia-live.qa.ts
 +// Inject NVIDIA_API_KEY securely; never load a project .env here.
 +const key = requireLiveQA(process.env);
++const revision = Bun.spawnSync(["git", "rev-parse", "HEAD"]);
++const clean = Bun.spawnSync(["git", "status", "--porcelain"]);
++assert.equal(revision.exitCode, 0, "QA revision unavailable");
++assert.equal(clean.exitCode, 0, "QA worktree status unavailable");
++assert.equal(
++  clean.stdout.toString().trim(),
++  "",
++  "QA requires a clean worktree",
++);
++const identity = {
++  revision: revision.stdout.toString().trim(),
++  core: (
++    await Bun.file(
++      new URL("../../node_modules/@mastra/core/package.json", import.meta.url),
++    ).json()
++  ).version,
++};
 +const model = nvidiaProvider.model;
 +const endpoint = nvidiaProvider.endpoint;
 +const old = process.env.BOT_KEY;
@@ -10305,6 +10326,22 @@ index 0000000000000000000000000000000000000000..fe6f5b1e87859a749eb716759ac2366e
 +    console.error("FAIL QA cleanup");
 +    process.exitCode = 1;
 +  }
++}
++
++// Emit only after every assertion and cleanup succeeded. This is local QA evidence,
++// not an upstream model-lock result or an independently signed attestation.
++if (process.exitCode === undefined || process.exitCode === 0) {
++  const evidence = {
++    provider: nvidiaProvider.id,
++    model,
++    endpoint,
++    ...identity,
++    mode: "live" as const,
++    exitCode: 0,
++    scenarios: requiredScenarios,
++  };
++  assert(validNvidiaEvidence(evidence, identity), "Invalid QA evidence");
++  console.log("NVIDIA_QA_EVIDENCE", JSON.stringify(evidence));
 +}
 diff --git a/agent-mastra/test/qa/qa-guards.test.ts b/agent-mastra/test/qa/qa-guards.test.ts
 new file mode 100644
