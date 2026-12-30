@@ -1,6 +1,5 @@
-import { createOrResumeBrand } from "./brand-intake";
+import { createOrResumeBrand, type IntakeCall } from "./brand-intake";
 import type { ConsentConfig } from "./config";
-import type { Call } from "./person";
 
 export const BRAND_INTAKE_PATH = "/oauth/brand-intake";
 const statusByCode = new Map([
@@ -41,30 +40,34 @@ export function brandIntakeHandler(config: ConsentConfig, origins: string[]) {
     if (!token) return refuse("UNAUTHENTICATED", 401);
     // One deadline for all upstream calls; only fixed service paths are constructed by the helper.
     const signal = AbortSignal.timeout(8000);
-    const call: Call = (url, data) => {
-      const target = new URL(url);
-      if (
-        target.origin !== config.url ||
-        !["/auth/v1/user", "/rest/v1/org_members", "/rest/v1/brands"].includes(
-          target.pathname,
-        )
-      )
-        throw new Error("FORBIDDEN");
+    const call: IntakeCall = (operation) => {
       const destination = new URL(config.url);
-      switch (target.pathname) {
-        case "/auth/v1/user":
+      destination.search = "";
+      const data = operation.kind === "create" ? operation.data : undefined;
+      switch (operation.kind) {
+        case "auth":
           destination.pathname = "/auth/v1/user";
           break;
-        case "/rest/v1/org_members":
+        case "memberships":
           destination.pathname = "/rest/v1/org_members";
+          destination.searchParams.set("select", "org_id,role");
+          destination.searchParams.set("user_id", `eq.${operation.actor}`);
+          destination.searchParams.set("role", "in.(owner,editor)");
           break;
-        case "/rest/v1/brands":
+        case "read":
+          destination.pathname = "/rest/v1/brands";
+          destination.searchParams.set("id", `eq.${operation.id}`);
+          destination.searchParams.set(
+            "select",
+            "id,user_id,org_id,name,brand_url",
+          );
+          break;
+        case "create":
           destination.pathname = "/rest/v1/brands";
           break;
         default:
           throw new Error("FORBIDDEN");
       }
-      destination.search = target.search;
       return fetch(destination, {
         method: data ? "POST" : "GET",
         headers: {
@@ -80,7 +83,7 @@ export function brandIntakeHandler(config: ConsentConfig, origins: string[]) {
     };
     try {
       const body = await request.json().catch(() => null);
-      return Response.json(await createOrResumeBrand(call, config.url, body), {
+      return Response.json(await createOrResumeBrand(call, body), {
         headers,
       });
     } catch (error) {

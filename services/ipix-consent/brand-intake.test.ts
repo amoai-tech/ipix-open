@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
+import type { IntakeCall } from "./brand-intake";
 import { createOrResumeBrand } from "./brand-intake";
-import type { Call } from "./person";
 
 const actor = crypto.randomUUID();
 const org = crypto.randomUUID();
@@ -12,16 +12,16 @@ const input = {
 function fixture(role = "owner") {
   let row: Record<string, unknown> | undefined;
   let writes = 0;
-  const call: Call = (url, data) => {
-    if (url.endsWith("/auth/v1/user"))
+  const call: IntakeCall = (operation) => {
+    if (operation.kind === "auth")
       return Promise.resolve(Response.json({ id: actor }));
-    if (url.includes("/org_members?"))
+    if (operation.kind === "memberships")
       return Promise.resolve(
         Response.json(role === "viewer" ? [] : [{ org_id: org, role }]),
       );
-    if (data) {
+    if (operation.kind === "create") {
       if (row) return Promise.resolve(new Response(null, { status: 409 }));
-      row = data;
+      row = operation.data;
       writes++;
       return Promise.resolve(new Response(null, { status: 201 }));
     }
@@ -31,15 +31,11 @@ function fixture(role = "owner") {
 }
 test("same request creates once and resumes canonical row", async () => {
   const f = fixture();
-  expect(
-    await createOrResumeBrand(f.call, "https://example.com", input),
-  ).toEqual({ id: input.id });
-  expect(
-    await createOrResumeBrand(f.call, "https://example.com", input),
-  ).toEqual({ id: input.id });
+  expect(await createOrResumeBrand(f.call, input)).toEqual({ id: input.id });
+  expect(await createOrResumeBrand(f.call, input)).toEqual({ id: input.id });
   expect(f.writes()).toBe(1);
   await expect(
-    createOrResumeBrand(f.call, "https://example.com", {
+    createOrResumeBrand(f.call, {
       ...input,
       name: "Changed",
     }),
@@ -47,13 +43,14 @@ test("same request creates once and resumes canonical row", async () => {
 });
 test("viewer cannot write", async () => {
   const f = fixture("viewer");
-  await expect(
-    createOrResumeBrand(f.call, "https://example.com", input),
-  ).rejects.toThrow("ORGANIZATION_SELECTION_REQUIRED");
+  await expect(createOrResumeBrand(f.call, input)).rejects.toThrow(
+    "ORGANIZATION_SELECTION_REQUIRED",
+  );
   expect(f.writes()).toBe(0);
 });
 test("unsafe hints and injected organization are rejected before transport", async () => {
-  const call: Call = () => Promise.reject(new Error("unexpected transport"));
+  const call: IntakeCall = () =>
+    Promise.reject(new Error("unexpected transport"));
   for (const website of [
     "http://127.0.0.1",
     "http://host.local",
@@ -61,11 +58,11 @@ test("unsafe hints and injected organization are rejected before transport", asy
     "https://user:pass@maaji.com.co",
   ]) {
     await expect(
-      createOrResumeBrand(call, "https://example.com", { ...input, website }),
+      createOrResumeBrand(call, { ...input, website }),
     ).rejects.toThrow("INVALID_INPUT");
   }
   await expect(
-    createOrResumeBrand(call, "https://example.com", { ...input, org_id: org }),
+    createOrResumeBrand(call, { ...input, org_id: org }),
   ).rejects.toThrow();
 });
 
@@ -73,7 +70,7 @@ test("international and fully qualified public domains are accepted", async () =
   for (const website of ["https://пример.рф/", "https://maaji.com.co./"]) {
     const f = fixture();
     expect(
-      await createOrResumeBrand(f.call, "https://example.com", {
+      await createOrResumeBrand(f.call, {
         ...input,
         website,
       }),
@@ -94,20 +91,19 @@ test("upstream errors preserve authentication and availability semantics", async
     ["read", 503, "UNAVAILABLE"],
   ] as const) {
     const f = fixture();
-    const call: Call = (url, data) => {
-      const current = url.includes("/auth/")
-        ? "auth"
-        : url.includes("/org_members?")
-          ? "org_members"
-          : data
-            ? "insert"
-            : "read";
+    const call: IntakeCall = (operation) => {
+      const current =
+        operation.kind === "auth"
+          ? "auth"
+          : operation.kind === "memberships"
+            ? "org_members"
+            : operation.kind === "create"
+              ? "insert"
+              : "read";
       return current === stage
         ? Promise.resolve(new Response(null, { status }))
-        : f.call(url, data);
+        : f.call(operation);
     };
-    await expect(
-      createOrResumeBrand(call, "https://example.com", input),
-    ).rejects.toThrow(expected);
+    await expect(createOrResumeBrand(call, input)).rejects.toThrow(expected);
   }
 });

@@ -1,7 +1,12 @@
 // Basic personal-session intake. URLs are declared hints, never fetched here.
 import { isIP } from "node:net";
 import { z } from "zod";
-import type { Call } from "./person";
+export type IntakeRequest =
+  | { kind: "auth" }
+  | { kind: "memberships"; actor: string }
+  | { kind: "read"; id: string }
+  | { kind: "create"; data: Record<string, unknown> };
+export type IntakeCall = (request: IntakeRequest) => Promise<Response>;
 
 const inputSchema = z.strictObject({
   id: z.guid(),
@@ -49,33 +54,24 @@ function checkResponse(response: Response, auth = false): void {
  * A stable request UUID is also the existing brand primary key.
  * Multiple eligible organizations require an explicit future selection contract.
  */
-export async function createOrResumeBrand(
-  call: Call,
-  base: string,
-  raw: unknown,
-) {
+export async function createOrResumeBrand(call: IntakeCall, raw: unknown) {
   const parsed = inputSchema.safeParse(raw);
   if (!parsed.success) throw new Error("INVALID_INPUT");
   const input = parsed.data;
   const requestId: string = input.id;
   const website = publicHint(input.website);
-  const user = await call(`${base}/auth/v1/user`);
+  const user = await call({ kind: "auth" });
   checkResponse(user, true);
   const actor: string = z.object({ id: z.guid() }).parse(await user.json()).id;
-  const memberships = await call(
-    `${base}/rest/v1/org_members?select=org_id,role&user_id=eq.${actor}&role=in.(owner,editor)`,
-  );
+  const memberships = await call({ kind: "memberships", actor });
   checkResponse(memberships);
   const rows = z
     .array(z.object({ org_id: z.guid(), role: z.enum(["owner", "editor"]) }))
     .parse(await memberships.json());
   if (rows.length !== 1) throw new Error("ORGANIZATION_SELECTION_REQUIRED");
   const org: string = rows[0].org_id;
-  const path = `${base}/rest/v1/brands`;
   const read = async () => {
-    const response = await call(
-      `${path}?id=eq.${requestId}&select=id,user_id,org_id,name,brand_url`,
-    );
+    const response = await call({ kind: "read", id: requestId });
     checkResponse(response);
     const result = z
       .array(
@@ -99,12 +95,15 @@ export async function createOrResumeBrand(
       throw new Error("INTAKE_CONFLICT");
     return { id: row.id };
   };
-  const created = await call(path, {
-    id: requestId,
-    user_id: actor,
-    org_id: org,
-    name: input.name,
-    brand_url: website,
+  const created = await call({
+    kind: "create",
+    data: {
+      id: requestId,
+      user_id: actor,
+      org_id: org,
+      name: input.name,
+      brand_url: website,
+    },
   });
   if (created.status !== 409) checkResponse(created);
   return read();
