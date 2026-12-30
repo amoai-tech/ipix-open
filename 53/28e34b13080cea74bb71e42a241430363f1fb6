@@ -1,0 +1,27 @@
+agent-mastra/src/mastra/ipix/draft-form-view.ts
+  s_e5939c5a747104::t_8155f58eb5e194 271
+app/tests/ipix-shoot-form.test.tsx
+  s_e5939c5a747104::t_dff18df5db34d7 518,525,529
+agent-mastra/src/mastra/readable-errors.ts
+  s_e5939c5a747104::t_6602d9318a6bda 16
+agent-mastra/src/mastra/index.test.ts
+  s_e5939c5a747104::t_04b0e4bbd5a7ed 2302,2313
+docs/ipix/railway.md
+  s_e5939c5a747104::t_b671d45bc7c494 81-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5328e34b13080cea74bb71e42a241430363f1fb6",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
