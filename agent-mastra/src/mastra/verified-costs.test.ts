@@ -531,6 +531,8 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     ...["1500 should cover the crew", "Retouching at 15 per image"],
     ...[
       "Lighting kit: 300-450",
+      "Clips at 15 each for 30 images",
+      "Studio at 500 each day",
       "It will cost approximately 950",
       "Your estimated spend is 4,620",
       "El costo total sería de aproximadamente 4.500",
@@ -567,6 +569,9 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     ...["Runtime: 120 seconds", "Expected reach: 50,000", "Launch: 2027"],
     ...[
       "White balance: 5600K",
+      "Weight: 1500",
+      "Crew call at 7 each day",
+      "Start at 9 each morning",
       "Shoot video at 4K, 60 fps",
       "Total frames expected: 1,200–1,500",
       "The video runs 120 seconds",
@@ -633,6 +638,7 @@ const RUNS = [
   ...["1 ", "1-", "1 to ", "cost ", "cost: ", "Crew:", "mil ", "cientos"],
   ...["millones de ", "x", "1.111,11", "USD ", "2 million ", "a.b ", "|1"],
   ...["<your_tools>", "<your_tools ", `${"1".repeat(20)} `, "allow 1500 "],
+  ...["Label: 200, ", "a: 1 - ", "crew (", "crew 200 ", "at 15 each "],
 ];
 /** With the two characters added below, just as long as is still read. */
 const LONG = 199_998;

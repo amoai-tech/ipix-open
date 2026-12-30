@@ -52,11 +52,14 @@ const BARE_AFTER =
 const LABEL_BEFORE =
   /[^.;,|\n:=]{2,38}(?:[:=]|\s[-–—])[\s*_~]{0,4}(?:(?:about|around|roughly|approximately|approx\.?|unos) )?$/i;
 const COUNTED_LABEL =
-  /\b(?:images?|photos?|videos?|frames?|reels?|shots?|looks?|assets?|products?|models?|items?|pieces?|deliverables?|views?|impressions?|followers?|reach|audience|count|number|quantity|qty|iso|size|width|height|resolution|duration|length|runtime|minutes?|hours?|seconds|words?|characters?|pages?|id|code|zip|phone|version|altitude|elevation|distance|temperature|kelvin|balance|capacity|guests?|people|seats?|room|flight|pantone|colou?rs?|lens|time|call|wrap|start|end|arrival|lunch|im[aá]genes|fotos?|v[ií]deos?|productos?|modelos?|cantidad|n[uú]mero|personas|hora|altitud)\b/iu;
+  /\b(?:images?|photos?|videos?|frames?|reels?|shots?|looks?|assets?|products?|models?|items?|pieces?|deliverables?|views?|impressions?|followers?|reach|audience|count|number|quantity|qty|iso|size|weight|units?|width|height|resolution|duration|length|runtime|minutes?|hours?|seconds|words?|characters?|pages?|id|code|zip|phone|version|altitude|elevation|distance|temperature|kelvin|balance|capacity|guests?|people|seats?|room|flight|pantone|colou?rs?|lens|time|call|wrap|start|end|arrival|lunch|im[aá]genes|fotos?|v[ií]deos?|productos?|modelos?|cantidad|n[uú]mero|personas|hora|altitud)\b/iu;
 const ITEM_BEFORE =
   /\b(?:crew|studio|equipment|editing|photographer|videographer|stylist|talent|styling|catering|insurance|permits?|travel|transport|wardrobe|props|retouching|post-production|make-?up|estudio|equipo|seguro)(?: (?:rental|hire|artist))?(?:\s\([^)\n]{0,20}\))?[^\p{L}\d\n]{1,6}(?:(?:about|around|roughly|approximately|approx\.?|unos) )?$/iu;
 const COVERS_AFTER = /^[\s*_]{1,3}(?:should|would|will|could) cover\b/i;
 const AT_BEFORE = /\bat (?:about |around )?$/i;
+const EACH_AFTER = /^ each\b/i;
+/** "at 7 each morning" is a time. */
+const DAILY_AFTER = /^ each (?:day|morning|afternoon|evening|night|week)\b/i;
 const RUNS_BEFORE =
   /\b(?:runs?|lands? near) (?:(?:about|around|roughly|approximately|approx\.?|unos) )?$/i;
 const RATE_AFTER =
@@ -148,7 +151,8 @@ function amountsIn(line: string): Amount[] {
       const other = /^(?:20[1-4]\d|0\d+)$/.test(text);
       const rate =
         AT_BEFORE.test(before) &&
-        (RATE_AFTER.test(after) || /^ each\b/i.test(after));
+        !DAILY_AFTER.test(after) &&
+        (RATE_AFTER.test(after) || EACH_AFTER.test(after));
       if ((each.value >= 100 || rate) && !other) found.push(each);
     }
     last = { end, text, signed: sign };
@@ -167,7 +171,7 @@ const saysMoney = (before: string, after: string) =>
     (SET_ASIDE_BEFORE.test(before) && SET_ASIDE_AFTER.test(after)) ||
     FOR_PEOPLE_AFTER.test(after) ||
     COVERS_AFTER.test(after) ||
-    (AT_BEFORE.test(before) && /^ each\b/i.test(after)) ||
+    (AT_BEFORE.test(before) && EACH_AFTER.test(after)) ||
     (BARE_AFTER.test(after) && labelled(before)));
 
 /** Whether what stands before a number with no unit names it as a cost, and not as a quantity. */
