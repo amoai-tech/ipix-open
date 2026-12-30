@@ -1,0 +1,21 @@
+scripts/model-compat.ts
+  s_90534998af4bef::t_91428e52792536 1610-1614
+scripts/model-lock.test.ts
+  s_90534998af4bef::t_97e128ad4dd5be 612-629
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0e6cba08a9548786b10c5e5cc6270ebd1486866a",
+  "prompts": {},
+  "sessions": {
+    "s_90534998af4bef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87756a7a-65a3-4087-b671-73eb8af9350b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
