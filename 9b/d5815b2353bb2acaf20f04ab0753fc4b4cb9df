@@ -1,0 +1,26 @@
+.github/workflows/ci.yml
+  h_d6ab5cbf015cfa 2382
+docs/ipix/local-supabase.md
+  h_d6ab5cbf015cfa 3
+scripts/ipix-local-db.sh
+  h_d6ab5cbf015cfa 20
+scripts/ipix-supabase-local-smoke.sh
+  h_d6ab5cbf015cfa 88,97,116-146,165,211,226-227,343,351-352,354,358-361,363-365,368
+supabase/README.md
+  h_d6ab5cbf015cfa 7,17
+supabase/tests/identity_http.py
+  h_d6ab5cbf015cfa 11
+supabase/tests/mcp_http.py
+  h_d6ab5cbf015cfa 22,258,340,350,482
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9bd5815b2353bb2acaf20f04ab0753fc4b4cb9df",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
