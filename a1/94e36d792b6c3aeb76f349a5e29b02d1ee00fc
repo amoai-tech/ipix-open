@@ -1,0 +1,28 @@
+app/tests/ipix-brands-screen.test.tsx
+  s_e5939c5a747104::t_eca04b1f513bfb 157-159
+  s_e5939c5a747104::t_7351a946f9f597 150-151,154
+  s_e5939c5a747104::t_a6fb3793c988f4 16
+  s_e5939c5a747104::t_f1fc18fdc9f348 11
+  s_e5939c5a747104::t_69be98a14b4fad 144-149,155-156,160-161
+  s_e5939c5a747104::t_8ee86d4f098368 152-153
+app/src/lib/brands/queries.ts
+  s_e5939c5a747104::t_f0419a6d55ccba 61-66,68-74
+app/src/components/brands/brands-screen.tsx
+  s_e5939c5a747104::t_30c29feab7776d 52-54,189-191,218,271
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a194e36d792b6c3aeb76f349a5e29b02d1ee00fc",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
