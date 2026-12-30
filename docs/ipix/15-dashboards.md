@@ -31,7 +31,7 @@ Applies to all 14 plans. Where this conflicts with later sections or a numbered 
 | --- | --- |
 | Sidebar entry | Add a route and an entry in `app/src/lib/navigation.ts` |
 | Chat beside the screen | Reuse `ChannelChat` in the screen's detail panel; do not mount CopilotKit's sidebar or popup |
-| Selected-brand context | CopilotKit `useAgentContext`. LOCAL: the run request for the built-in Production Assistant carried the open (sample) brand. Not proven that a model reads it (no AI credit), nor for connected Bots |
+| Selected-brand context | CopilotKit `useAgentContext`. LOCAL: the run request for the built-in Production Assistant carried the open (sample) brand. Not proven that a model reads it: no model call has succeeded (NVIDIA refused the local key) |
 | Read brand data | The only browser-callable tool endpoint found belongs to Pages (`.../artifacts/{artifactId}/page/apps/call`). It needs a carrier Page, "apps in pages" on, and the person's consent. Component `/call` runs only OpenBot's own data functions. **Use for the proof only**, read actions only; consent is per artifact, so edit access to the carrier must stay with its owner |
 | Shipping | `Dockerfile.railway` builds the frontend from the release archive, not this repository. A native screen needs an approved build change, kept through upgrades |
 | Screen guide | The server's guide is in the upstream image, so a Bot cannot yet explain a new screen |
@@ -50,6 +50,14 @@ Stop and ask the owner if reading data needs a server change, tenant isolation f
 | Context | `useAgentContext` with a short description and the name only | Reached the server |
 
 Local run: a separate Compose project for the database and storage and the released v1.3.1 server image serving the built frontend. A single-user container needs `OPENBOT_INSTALL_TOKEN`, as `scripts/start.sh` sets it.
+
+### Model and Mastra path (local run)
+
+iPix uses NVIDIA, through OpenBot's OpenAI-compatible route: `BOT_PROVIDER=openai`, `OPENAI_BASE_URL=https://integrate.api.nvidia.com/v1`, `BOT_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b`, and the NVIDIA key as `OPENAI_API_KEY`. LOCAL: a Mastra server built from `agent-mastra` connected through OpenBot's New Bot form and answered the Brands chat path; both the chat call and the automatic conversation title went to NVIDIA and got **403 Authorization failed**. No reply, streaming or tool call is verified.
+
+Connecting the Production Assistant to the shared Mastra service is already owned by [PR #144](https://github.com/amoai-tech/ipix-open/pull/144) (IPI-1493). Do not build it again here. The `production-planner` agent refuses every run by design until a customer sign-in is wired to it.
+
+Company isolation: the "iPix Supabase local replay" job passed on PR #144's head on 30 Dec 2026, with the same `supabase/` as main (tenant isolation, two companies in the brand tool). That proves the database and tool layer on synthetic data, not this screen.
 
 ### Data access: recommendation
 
