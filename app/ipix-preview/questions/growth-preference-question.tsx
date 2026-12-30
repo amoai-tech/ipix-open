@@ -14,7 +14,9 @@ export function GrowthPreferenceQuestion({
   return (
     <div className="grid gap-5">
       <div>
-        <h1 className="text-2xl font-semibold">How do you want to grow?</h1>
+        <h1 tabIndex={-1} className="text-2xl font-semibold">
+          How do you want to grow?
+        </h1>
         <p className="mt-2 text-sm text-[var(--muted-foreground)]">
           Pick a direction or skip it. You stay in control of the strategy.
         </p>

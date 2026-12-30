@@ -21,7 +21,9 @@ export function BrandDetailsQuestion({
   return (
     <div className="grid gap-5">
       <div>
-        <h1 className="text-2xl font-semibold">Tell us about your Brand</h1>
+        <h1 tabIndex={-1} className="text-2xl font-semibold">
+          Tell us about your Brand
+        </h1>
         <p className="mt-2 text-sm text-[var(--muted-foreground)]">
           Brand name is required. Website is optional.
         </p>
@@ -75,7 +77,7 @@ function BrandNameField({
         }}
         autoComplete="organization"
         placeholder="Maison Noir"
-        className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+        className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-[1rem] sm:text-sm"
       />
       {nameError && (
         <p
@@ -128,7 +130,7 @@ function WebsiteField({
         placeholder="https://maisonnoir.com"
         aria-invalid={urlError ? true : undefined}
         aria-describedby={urlError ? `${urlId}-error` : undefined}
-        className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+        className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-[1rem] sm:text-sm"
       />
       {urlError ? (
         <p

@@ -18,7 +18,9 @@ export function ChannelsQuestion({
   return (
     <div className="grid gap-5">
       <div>
-        <h1 className="text-2xl font-semibold">Where is your Brand active?</h1>
+        <h1 tabIndex={-1} className="text-2xl font-semibold">
+          Where is your Brand active?
+        </h1>
         <p className="mt-2 text-sm text-[var(--muted-foreground)]">
           Choose any that apply. These are declarations, not verified evidence.
         </p>
@@ -73,7 +75,7 @@ export function ChannelsQuestion({
             onIdentityChange(event.target.value);
           }}
           placeholder="@maisonnoir or public profile/store URL"
-          className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+          className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-[1rem] sm:text-sm"
         />
         <p className="text-xs text-[var(--muted-foreground)]">
           Unverified hint only.

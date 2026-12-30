@@ -51,8 +51,11 @@ export function Preview() {
   const draft = usePreviewDraft();
   const mainRef = useRef<HTMLElement>(null);
   const [attempted, setAttempted] = useState(false);
+  const previousStep = useRef(step);
   useEffect(() => {
-    if (step >= 0) mainRef.current?.focus();
+    if (previousStep.current === step) return;
+    previousStep.current = step;
+    mainRef.current?.querySelector<HTMLHeadingElement>("h1")?.focus();
   }, [step]);
   const [approved, setApproved] = useState(false);
   const back = () => {
@@ -81,7 +84,6 @@ export function Preview() {
   return (
     <main
       ref={mainRef}
-      tabIndex={-1}
       className="min-h-dvh bg-sidebar text-foreground px-4 py-6 sm:px-8"
     >
       <PreviewHeader step={step} />
@@ -125,7 +127,9 @@ export function Preview() {
 function WelcomeStep() {
   return (
     <>
-      <h1 className="text-3xl font-semibold">Welcome to iPix</h1>
+      <h1 tabIndex={-1} className="text-3xl font-semibold">
+        Welcome to iPix
+      </h1>
       <p>Your AI operating system for fashion brands.</p>
       <div className="grid grid-cols-3 gap-2">
         {BUILD_OPTIONS.slice(0, 3).map(({ id, image }) => (
@@ -147,7 +151,9 @@ function WelcomeStep() {
 function AnalysisStep() {
   return (
     <>
-      <h1 className="text-2xl font-semibold">Building your Brand DNA</h1>
+      <h1 tabIndex={-1} className="text-2xl font-semibold">
+        Building your Brand DNA
+      </h1>
       <p>
         Illustrative analysis stages only. No AI or website requests are made.
       </p>
@@ -189,7 +195,9 @@ function ReviewStep({
 }) {
   return (
     <>
-      <h1 className="text-2xl font-semibold">Review your Brand DNA</h1>
+      <h1 tabIndex={-1} className="text-2xl font-semibold">
+        Review your Brand DNA
+      </h1>
       <p>{name} — preview draft, not analyzed.</p>
       <p>
         Category:{" "}
@@ -273,7 +281,7 @@ function BrandStep({
       <label>
         Instagram
         <input
-          className="block w-full rounded-md border p-2"
+          className="block w-full rounded-md border p-2 text-[1rem] sm:text-sm"
           name="instagram"
           value={instagram}
           onChange={(e) => {
@@ -284,7 +292,7 @@ function BrandStep({
       <label>
         TikTok
         <input
-          className="block w-full rounded-md border p-2"
+          className="block w-full rounded-md border p-2 text-[1rem] sm:text-sm"
           name="tiktok"
           value={tiktok}
           onChange={(e) => {

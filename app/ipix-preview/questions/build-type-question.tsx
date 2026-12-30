@@ -14,7 +14,7 @@ export function BuildTypeQuestion({
   return (
     <div className="grid gap-5">
       <div>
-        <h1 className="text-2xl font-semibold">What are you building?</h1>
+        <h2 className="text-2xl font-semibold">What are you building?</h2>
         <p className="mt-2 text-sm text-[var(--muted-foreground)]">
           This helps iPix understand your Brand. You can skip this for now.
         </p>

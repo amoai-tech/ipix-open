@@ -87,8 +87,13 @@ function expectReviewDetails(v: ReturnType<typeof render>) {
 test("invalid brand details remain on step and focus the first error", async () => {
   const v = render(<Preview />);
   const user = userEvent.setup({ document: v.container.ownerDocument });
+  expect(v.container.ownerDocument.activeElement).toBe(
+    v.container.ownerDocument.body,
+  );
   await user.click(v.getByRole("button", { name: "Get started" }));
-  expect(v.container.ownerDocument.activeElement).toBe(v.getByRole("main"));
+  expect(v.container.ownerDocument.activeElement).toBe(
+    v.getByRole("heading", { level: 1 }),
+  );
   const name = v.getByRole("textbox", { name: "Brand name" });
   const website = v.getByRole("textbox", { name: /Website/ });
   const next = v.getByRole("button", { name: "Continue" });
@@ -99,6 +104,11 @@ test("invalid brand details remain on step and focus the first error", async () 
   expect(v.container.ownerDocument.activeElement).toBe(name);
   expect(name.getAttribute("aria-invalid")).toBe("true");
   expect(website.getAttribute("aria-invalid")).toBe("true");
+  await user.type(name, "   ");
+  await user.click(next);
+  expect(v.container.ownerDocument.activeElement).toBe(name);
+  expect(v.getByText("Enter a brand name.")).toBeTruthy();
+  await user.clear(name);
   await user.type(name, "Demo");
   await user.click(next);
   expect(v.container.ownerDocument.activeElement).toBe(website);
@@ -113,7 +123,11 @@ test("invalid brand details remain on step and focus the first error", async () 
     "tiktok",
   );
   await user.click(next);
-  expect(v.container.ownerDocument.activeElement).toBe(v.getByRole("main"));
+  expect(v.container.ownerDocument.activeElement).toBe(
+    v.getByRole("heading", { level: 1 }),
+  );
   await user.click(v.getByRole("button", { name: "Back" }));
-  expect(v.container.ownerDocument.activeElement).toBe(v.getByRole("main"));
+  expect(v.container.ownerDocument.activeElement).toBe(
+    v.getByRole("heading", { level: 1 }),
+  );
 });
