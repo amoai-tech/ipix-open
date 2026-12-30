@@ -1,0 +1,16 @@
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.md
+  h_d6ab5cbf015cfa 7
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.patch
+  h_d6ab5cbf015cfa 1402,1413,1417,1435,1443,1457,1471,1481,1486,1526-1528,1623,1631,3651-4343,7514,7517,7532,8215,8218,8430-8434,8445,8477-8479,8981-9045,9048,9051,9064,9146,9151,9153,9294,9311,9322,9334,9340-9346,9368-9371,9612
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "699dd951db0fbfa2b3b77b1488ab61f257756acd",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
