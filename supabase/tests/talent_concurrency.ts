@@ -77,8 +77,12 @@ try {
           () => null,
           (error) => error,
         );
-      const deadline = Date.now() + 8000;
-      while (Date.now() < deadline) {
+      // Wait for the actual lock or a settled second transaction, not elapsed time.
+      let settled = false;
+      void second.then(() => {
+        settled = true;
+      });
+      while (!settled) {
         const [row] =
           await db`select count(*)::int as n from pg_stat_activity where application_name='talent-concurrency-qa' and wait_event_type='Lock'`;
         if (row.n === 1) return;
