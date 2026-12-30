@@ -276,7 +276,11 @@ begin
   assert (j->>'to')::timestamptz - (j->>'from')::timestamptz = interval '90 days', j::text;
   assert public.list_booking_spaces(now(),now() + interval '367 days')->>'code' = 'INVALID_INPUT'
     and public.list_booking_spaces(now(),now())->>'code' = 'INVALID_INPUT'
-    and public.list_booking_spaces('-infinity',null)->>'code' = 'INVALID_INPUT', 'Bad window accepted';
+    and public.list_booking_spaces('-infinity',null)->>'code' = 'INVALID_INPUT'
+    -- The last days a timestamp can hold are refused, not a date overflow error.
+    and public.list_booking_spaces('294276-12-30Z',null)->>'code' = 'INVALID_INPUT'
+    and public.list_booking_spaces('294276-12-30Z','294276-12-31Z')->>'code' = 'INVALID_INPUT'
+    and public.block_booking_space(studio,'294276-12-30Z','294276-12-31Z')->>'code' = 'INVALID_INPUT', 'Bad window accepted';
   -- New hours replace the old ones and leave the existing booking alone.
   assert public.save_booking_space('North Studio',zone,'[]',(one->>'resourceId')::uuid,2)->>'ok' = 'true', 'Closing a studio refused';
   assert public.submit_booking_request((one->>'resourceId')::uuid,s + interval '7 days',e + interval '7 days',45000,'USD',quote,'north-3')->>'code' = 'UNAVAILABLE', 'Studio without hours accepted';

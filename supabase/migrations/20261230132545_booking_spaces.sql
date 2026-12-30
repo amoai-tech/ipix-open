@@ -58,7 +58,7 @@ begin
     return v_writer;
   end if;
   if (isfinite(p_starts_at) and isfinite(p_ends_at) and p_starts_at < p_ends_at and p_ends_at > now()
-      and p_ends_at <= p_starts_at + interval '366 days' and p_starts_at < now() + interval '2 years') is not true then
+      and p_ends_at <= least(p_starts_at, now() + interval '2 years') + interval '366 days' and p_starts_at < now() + interval '2 years') is not true then
     return jsonb_build_object('ok', false, 'code', 'INVALID_INPUT');
   end if;
   perform from booking.resources r
@@ -131,7 +131,7 @@ create or replace function ipix_private.list_booking_spaces (
   AS $function$
   select case when (select ipix_private.has_current_shoot_session()) is not true
     then jsonb_build_object('ok', false, 'code', 'UNAUTHENTICATED')
-    when (isfinite(w.f) and isfinite(w.t) and w.f < w.t and w.t <= w.f + interval '366 days') is not true
+    when (isfinite(w.f) and isfinite(w.t) and w.f < w.t and w.t <= least(w.f, '9999-01-01Z') + interval '366 days') is not true
     then jsonb_build_object('ok', false, 'code', 'INVALID_INPUT')
     else jsonb_build_object('ok', true, 'from', w.f, 'to', w.t, 'spaces', coalesce((
       select jsonb_agg(jsonb_build_object('resourceId', r.id, 'revision', r.revision, 'name', r.display_name, 'timeZone', r.time_zone,
@@ -157,7 +157,8 @@ create or replace function ipix_private.list_booking_spaces (
       from public.org_members m
       join booking.resources r on r.org_id = m.org_id and r.kind = 'space'
       where m.user_id = (select auth.uid()) and ipix_private.membership_role(m.org_id) is not null), '[]'::jsonb)) end
-  from (select coalesce(p_from, now()) f, coalesce(p_to, coalesce(p_from, now()) + interval '90 days') t) w
+  -- least() keeps the date arithmetic in range, so an extreme date is refused instead of failing.
+  from (select coalesce(p_from, now()) f, coalesce(p_to, least(coalesce(p_from, now()), '9999-01-01Z') + interval '90 days') t) w
 $function$;
 
 create or replace function ipix_private.save_booking_space (
