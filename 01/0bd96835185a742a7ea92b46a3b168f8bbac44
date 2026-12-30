@@ -1,0 +1,24 @@
+agent-mastra/src/mastra/ipix/production-assistant.test.ts
+  s_90534998af4bef::t_9f70f6cf165a39 76-89
+  s_90534998af4bef::t_e511b15dd44987 35
+docs/ipix/railway.md
+  s_90534998af4bef::t_5f2244344b8f8d 40-42
+agent-mastra/src/mastra/index.ts
+  s_90534998af4bef::t_ca442767fb60b4 456-468
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "010bd96835185a742a7ea92b46a3b168f8bbac44",
+  "prompts": {},
+  "sessions": {
+    "s_90534998af4bef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87756a7a-65a3-4087-b671-73eb8af9350b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
