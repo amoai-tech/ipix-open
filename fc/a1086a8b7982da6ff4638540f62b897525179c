@@ -1,0 +1,20 @@
+app/ipix-preview/preview.tsx
+  h_d6ab5cbf015cfa 2,52-56,59,64-78,82-86,90,119,240,262,267,277,288
+app/ipix-preview/questions/brand-details-question.tsx
+  h_d6ab5cbf015cfa 12,19,33,39,51,56,59,68-70,80-88,97,102,105-108
+app/ipix-preview/vite.config.ts
+  h_d6ab5cbf015cfa 1,11-14
+app/tests/ipix-onboarding-preview.test.tsx
+  h_d6ab5cbf015cfa 86-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fca1086a8b7982da6ff4638540f62b897525179c",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
