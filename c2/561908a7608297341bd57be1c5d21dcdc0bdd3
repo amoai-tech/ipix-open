@@ -1,0 +1,28 @@
+agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
+  h_d6ab5cbf015cfa 2,123-143
+agent-mastra/src/mastra/ipix/plan-fields.ts
+  h_d6ab5cbf015cfa 19-20,23-43,112-118,131-137,196-201,214,217,239-246
+agent-mastra/src/mastra/ipix/planner.ts
+  h_d6ab5cbf015cfa 6,377
+agent-mastra/src/mastra/ipix/planning.ts
+  h_d6ab5cbf015cfa 172-173,175
+app/tests/ipix-consent-plan.test.ts
+  h_d6ab5cbf015cfa 14,127-224
+services/ipix-consent/plan-form.ts
+  h_d6ab5cbf015cfa 5,113,138-154
+supabase/functions/mcp/draft.ts
+  h_d6ab5cbf015cfa 10,21
+supabase/tests/mcp_http.py
+  h_d6ab5cbf015cfa 278-287
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c2561908a7608297341bd57be1c5d21dcdc0bdd3",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
