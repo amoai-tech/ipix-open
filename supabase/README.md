@@ -4,7 +4,7 @@ This configuration is local development only. Native OpenBot PostgreSQL and Inte
 
 ## Run
 
-Use Supabase CLI 3.2.0, Docker on the local Unix socket, Python 3.11+ and Linux. From the repository root:
+Use Supabase CLI 3.8.0, Docker on the local Unix socket, Python 3.11+ and Linux. From the repository root:
 
 ```sh
 bash scripts/ipix-supabase-local-smoke.sh
@@ -14,7 +14,7 @@ The smoke copies the tracked configuration and the exact reviewed migration inve
 
 The config is adapted from [PR #16 at fb935629](https://github.com/amoai-tech/ipix-open/blob/fb93562902946023ad116bd747b49ecb2ab7f04a/supabase/config.toml), not its 350-migration legacy QA replay. Coordinate the overlapping config path with IPI-1505 before merging that PR; preserve its existing local test harness and legacy fixture evidence. Keep the new ledger separate.
 
-## Mandatory schema workflow (CLI 3.2.0)
+## Mandatory schema workflow (CLI 3.8.0)
 
 - Desired database definitions live in `supabase/schemas/`. Keep pg-delta enabled. Do not change hosted or local schema through Studio, MCP SQL or psql. Read-only inspection and rollback-only tests in guarded disposable QA are permitted; data fixtures are not declarative schema.
 - Edit schema SQL first. Generate via `supabase db schema declarative sync --no-apply --strict-coverage -f descriptive_name` in a clean unlinked development checkout. The CLI compares declarations against migration history, not against the running database. It does not need a stack stop. For intentional local application, use `--apply` only in the verified disposable environment. Do not run `db diff` as the declaration generator.
