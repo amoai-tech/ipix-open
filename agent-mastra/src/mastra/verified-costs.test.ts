@@ -734,7 +734,7 @@ test("twenty people asking at once, some with long pastes, are each held to thei
     }),
   );
   expect(results).toEqual(Array.from({ length: 20 }, () => [false, true]));
-});
+}, 5_000);
 
 test("an answer cut off part way, and one that is not streamed, are held to the same rule", async () => {
   const text = "A crew day is $1,500";
