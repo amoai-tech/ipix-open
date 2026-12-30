@@ -12,6 +12,7 @@ import subprocess  # nosec B404 - only openssl, with fixed arguments, on a local
 import sys
 import tempfile
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -594,17 +595,22 @@ def check_booking():
     # A name is found as people say it. One that is only close is offered, never picked.
     ids = {name: rpc("save_booking_space", other, p_name=name, p_time_zone="America/Bogota",
                      p_hours=hours)["resourceId"]
-           for name in ("iPix  Studio", "North Fashion Studio", "North Loft", "Estúdio Medellín")}
+           for name in ("iPix  Studio", "North Fashion Studio", "North Loft", "Estúdio Medellín",
+                        "Salón Uno", "Salón  Uno", *(f"Set {n}" for n in range(11)))}
     for said, name in (("iPix  Studio", "iPix  Studio"), ("ipix studio", "iPix  Studio"),
                        ("  IPIX   Studio ", "iPix  Studio"),
-                       ("north fashion studio", "North Fashion Studio")):
+                       ("north fashion studio", "North Fashion Studio"),
+                       # The same letters typed as "o" and a separate accent.
+                       (unicodedata.normalize("NFD", "salón uno"), "Salón Uno")):
         found = tool(other_bot, "draft_studio_booking", studio=said, **when)
         assert found["studio"] == name, f"{said!r}: {found}"
         assert dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(found["sendLink"]).fragment))["studio"] == ids[name]
     for said, names in (("North", ["North Fashion Studio", "North Loft"]),
                         ("Estudio Medellin", ["Estúdio Medellín"])):
         found = tool(other_bot, "draft_studio_booking", studio=said, **when)
-        assert found["choices"] == names and "sendLink" not in found, f"{said!r}: {found}"
+        assert found["choices"] == names and not {"sendLink", "more"} & found.keys(), f"{said!r}: {found}"
+    many = tool(other_bot, "draft_studio_booking", studio="set", **when)
+    assert len(many["choices"]) == 10 and many["more"] is True, f"studios left out in silence: {many}"
     assert "no studio" in tool(other_bot, "draft_studio_booking", True, studio="South", **when)
     assert "no studio" in tool(bot, "draft_studio_booking", True, studio="ipix studio", **when)
     print("PASS: studio booking: a Bot finds and drafts for its own company and saves nothing; "

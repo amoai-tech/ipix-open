@@ -34,8 +34,9 @@ const answer = (result: Record<string, unknown>) => ({
   structuredContent: result,
 });
 
-const sameName = (name: string) =>
-  name.trim().replace(/\s+/g, " ").normalize("NFC").toLowerCase();
+// One form for a letter with its accent, however it was typed.
+const spelling = (name: string) => name.normalize("NFC").toLowerCase();
+const sameName = (name: string) => spelling(name).trim().replace(/\s+/g, " ");
 const withoutAccents = (name: string) =>
   sameName(name).normalize("NFD").replace(/\p{M}/gu, "");
 
@@ -43,9 +44,7 @@ const withoutAccents = (name: string) =>
 function studioNamed(studios: Studio[], said: string) {
   const same = studios.filter(({ name }) => sameName(name) === sameName(said));
   // Two names can differ only in their spaces; the exact spelling tells them apart.
-  const exact = same.find(
-    ({ name }) => name.toLowerCase() === said.toLowerCase(),
-  );
+  const exact = same.find(({ name }) => spelling(name) === spelling(said));
   const match = exact ?? (same.length === 1 ? same[0] : undefined);
   const words = withoutAccents(said).split(" ");
   const close = same.length
@@ -53,7 +52,7 @@ function studioNamed(studios: Studio[], said: string) {
     : studios.filter(({ name }) =>
         words.every((word) => withoutAccents(name).includes(word)),
       );
-  return { match, choices: close.slice(0, 10).map(({ name }) => name) };
+  return { match, close: close.map(({ name }) => name) };
 }
 
 /** The database decides what is free, for the signed-in person's own company. */
@@ -141,12 +140,16 @@ export function registerBookingTools(
     async ({ studio, price, currency, priceValidUntil, ...when }) => {
       const found = await studiosAt(supabase, when);
       if (found.refusal) return found.refusal;
-      const { match, choices } = studioNamed(found.studios, studio);
-      if (!match && choices.length) {
+      const { match, close } = studioNamed(found.studios, studio);
+      if (!match && close.length) {
+        const more = close.length > 10;
         return answer({
           saved: false,
-          choices,
-          note: "No studio has exactly that name. Ask the person which of these they mean.",
+          choices: close.slice(0, 10),
+          more: more || undefined,
+          note: more
+            ? "More studios fit than are listed. Ask the person which one they mean, or for more of its name."
+            : "No studio has exactly that name. Ask the person which of these they mean.",
         });
       }
       // The same answer for a studio that does not exist and one of another company.
