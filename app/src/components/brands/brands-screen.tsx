@@ -27,19 +27,20 @@ import { failureSaid } from "@/lib/load-failure";
 import { queryClient } from "@/query-client";
 
 // The database's brand_intake_status values, in words and in the design's groups.
-const STATUS: Record<string, [label: string, group: string]> = {
-  brand_created: ["Created", "Draft"],
-  crawl_running: ["Reading website", "Analysing"],
-  crawl_complete: ["Website read", "Analysing"],
-  analysis_running: ["Analyzing", "Analysing"],
-  scores_complete: ["Scored", "Analysing"],
-  draft_ready: ["Draft to review", "Draft"],
-  ready: ["Ready", "Active"],
-  failed: ["Failed", "Failed"],
-};
+const STATUS = new Map<string, readonly [label: string, group: string]>([
+  ["brand_created", ["Created", "Draft"]],
+  ["crawl_running", ["Reading website", "Analysing"]],
+  ["crawl_complete", ["Website read", "Analysing"]],
+  ["analysis_running", ["Analyzing", "Analysing"]],
+  ["scores_complete", ["Scored", "Analysing"]],
+  ["draft_ready", ["Draft to review", "Draft"]],
+  ["ready", ["Ready", "Active"]],
+  ["failed", ["Failed", "Failed"]],
+]);
 const statusOf = (brand: Brand) =>
-  STATUS[brand.intake_status]?.[0] ?? brand.intake_status;
-const groupOf = (brand: Brand) => STATUS[brand.intake_status]?.[1] ?? "Draft";
+  STATUS.get(brand.intake_status)?.[0] ?? brand.intake_status;
+const groupOf = (brand: Brand) =>
+  STATUS.get(brand.intake_status)?.[1] ?? "Draft";
 
 // Only web addresses become links: a javascript: address must stay text.
 const isWeb = (url: string | null) => /^https?:\/\//i.test(url ?? "");
@@ -182,45 +183,70 @@ function BrandDetail({ brand, onBack }: { brand: Brand; onBack: () => void }) {
   );
 }
 
-function BrandList() {
-  const brandsQuery = useQuery(brandListQueryOptions());
+function BrandFilters({
+  groups,
+  group,
+  onGroup,
+  search,
+  onSearch,
+}: {
+  groups: string[];
+  group: string;
+  onGroup: (name: string) => void;
+  search: string;
+  onSearch: (text: string) => void;
+}) {
+  return (
+    <>
+      <SearchInput
+        aria-label="Search brands"
+        onChange={(event) => {
+          onSearch(event.target.value);
+        }}
+        placeholder="Search brands…"
+        value={search}
+      >
+        <InputGroupAddon>
+          <IconSearch />
+        </InputGroupAddon>
+      </SearchInput>
+      <div className="flex flex-wrap gap-2">
+        {groups.map((name) => (
+          <Button
+            aria-pressed={group === name}
+            key={name}
+            onClick={() => {
+              onGroup(name);
+            }}
+            size="sm"
+            variant={group === name ? "default" : "outline"}
+          >
+            {name}
+          </Button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** The brands just read: the cards with their search, or the one that is open. */
+function BrandBrowser({ brands, note }: { brands: Brand[]; note?: string }) {
   const [search, setSearch] = useState("");
   const [group, setGroup] = useState("All");
   // The tool sends no ID, and a list read again can be in another order, so the open brand is kept
   // by what it says about itself, never by its place.
   const [open, setOpen] = useState<string | null>(null);
-
-  if (brandsQuery.isPending) {
-    return null;
-  }
-  if (brandsQuery.isError) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>{failureSaid(brandsQuery.error)}</AlertTitle>
-        <Button
-          onClick={() => brandsQuery.refetch()}
-          size="sm"
-          variant="outline"
-        >
-          Try again
-        </Button>
-      </Alert>
-    );
-  }
-  if (!brandsQuery.data.botId) {
-    return (
-      <PageEmpty title="No Bot has iPix brands">
-        Give one of your Bots the iPix brands app, then come back.
-      </PageEmpty>
-    );
-  }
-  const { brands, note } = brandsQuery.data;
   const selected = brands.find((brand) => identity(brand) === open);
   if (selected) {
     return (
       <>
         <OpenBrandContext brand={selected} />
-        <BrandDetail brand={selected} onBack={() => setOpen(null)} />
+        <BrandDetail
+          brand={selected}
+          onBack={() => {
+            setOpen(null);
+          }}
+        />
       </>
     );
   }
@@ -238,29 +264,13 @@ function BrandList() {
   return (
     <div className="flex flex-col gap-3">
       {note && <p className="text-sm text-muted-foreground">{note}</p>}
-      <SearchInput
-        aria-label="Search brands"
-        onChange={(event) => setSearch(event.target.value)}
-        placeholder="Search brands…"
-        value={search}
-      >
-        <InputGroupAddon>
-          <IconSearch />
-        </InputGroupAddon>
-      </SearchInput>
-      <div className="flex flex-wrap gap-2">
-        {groups.map((name) => (
-          <Button
-            aria-pressed={group === name}
-            key={name}
-            onClick={() => setGroup(name)}
-            size="sm"
-            variant={group === name ? "default" : "outline"}
-          >
-            {name}
-          </Button>
-        ))}
-      </div>
+      <BrandFilters
+        group={group}
+        groups={groups}
+        onGroup={setGroup}
+        onSearch={setSearch}
+        search={search}
+      />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">
         {shown.map((brand) => {
           const place = brands.indexOf(brand);
@@ -268,7 +278,9 @@ function BrandList() {
             <BrandCard
               brand={brand}
               key={place}
-              onOpen={() => setOpen(identity(brand))}
+              onOpen={() => {
+                setOpen(identity(brand));
+              }}
             />
           );
         })}
@@ -280,6 +292,38 @@ function BrandList() {
       )}
     </div>
   );
+}
+
+function BrandList() {
+  const brandsQuery = useQuery(brandListQueryOptions());
+  if (brandsQuery.isPending) {
+    return null;
+  }
+  if (brandsQuery.isError) {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>{failureSaid(brandsQuery.error)}</AlertTitle>
+        <Button
+          onClick={() => {
+            void brandsQuery.refetch();
+          }}
+          size="sm"
+          variant="outline"
+        >
+          Try again
+        </Button>
+      </Alert>
+    );
+  }
+  const { botId, brands, note } = brandsQuery.data;
+  if (!botId) {
+    return (
+      <PageEmpty title="No Bot has iPix brands">
+        Give one of your Bots the iPix brands app, then come back.
+      </PageEmpty>
+    );
+  }
+  return <BrandBrowser brands={brands} note={note} />;
 }
 
 function BrandChat({ channelId }: { channelId: string }) {
@@ -323,7 +367,9 @@ export function BrandsScreen({
     <DetailPanel
       detail={chat ? <BrandChat channelId={chat} /> : null}
       detailWidth={440}
-      onClose={() => onChat(undefined)}
+      onClose={() => {
+        onChat(undefined);
+      }}
       open={!!chat}
       title="Ask iPix"
       waiting={
@@ -337,11 +383,13 @@ export function BrandsScreen({
           botId && !chat ? (
             <Button
               disabled={create.isPending}
-              onClick={() =>
+              onClick={() => {
                 create.mutate([botId], {
-                  onSuccess: (made) => onChat(made.id),
-                })
-              }
+                  onSuccess: (made) => {
+                    onChat(made.id);
+                  },
+                });
+              }}
             >
               <IconMessage />
               Ask iPix

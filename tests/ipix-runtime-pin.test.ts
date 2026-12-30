@@ -36,6 +36,11 @@ function copyFixture(cwd: string) {
     "shared/harnesses.json",
     "shared/harnesses.ts",
     "shared/model-lock.json",
+    // The files the dockerignore names, which the verifier requires to be tracked.
+    ...readFileSync(join(root, "Dockerfile.railway.dockerignore"), "utf8")
+      .split("\n")
+      .filter((line) => line.startsWith("!app/src/"))
+      .map((line) => line.slice(1)),
   ]) {
     mkdirSync(dirname(join(cwd, path)), { recursive: true });
     cpSync(join(root, path), join(cwd, path), { recursive: true });
@@ -201,10 +206,23 @@ test("artifact release verifier lets only the named iPix files differ from the r
     // Naming one file admits no other.
     write("app/src/routes/_authed/other.tsx");
     expect(run().exitCode).not.toBe(0);
-    writeFileSync(list, `${original}!app/src/routes\n`);
-    const directory = run();
-    expect(directory.exitCode).not.toBe(0);
-    expect(directory.stderr.toString()).toContain("must name single files");
+    // Nothing wider than one tracked file under app/src may be named.
+    writeFileSync(join(cwd, "app/src/untracked.ts"), "export const x = 1;\n");
+    for (const wide of [
+      "app/src/routes",
+      "app/src/routes/_authed/*.tsx",
+      "app/**",
+      "**/*.ts",
+      "app",
+      "app/public/logo.svg",
+      "app/src/untracked.ts",
+      "app/src/missing.ts",
+    ]) {
+      writeFileSync(list, `${original}!${screen}\n!${wide}\n`);
+      const refused = run();
+      expect(refused.exitCode).not.toBe(0);
+      expect(refused.stderr.toString()).toContain("must name single files");
+    }
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

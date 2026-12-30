@@ -7,7 +7,8 @@ difference from the release.
 
 ## Add or change a screen
 
-1. Add each file under `app/src` as one `!app/src/...` line. A directory is refused.
+1. Add each file under `app/src` as one `!app/src/...` line. A directory, a pattern, a file Git does
+   not track or a path outside `app/src` is refused.
 2. A line for a file upstream also has (such as `lib/navigation.ts`) replaces the release's copy.
    An upgrade must merge upstream's changes into it first: the check refuses these files while the
    pinned release is newer than the integrated source.

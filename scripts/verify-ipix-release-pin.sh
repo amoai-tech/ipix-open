@@ -106,13 +106,22 @@ if [[ -f "$runtime_pin" ]]; then
   # iPix's own screens: the app/src files Dockerfile.railway.dockerignore admits to the build, which
   # copies them over the release's source. Only there may app/src differ from the release.
   excludes=()
-  while IFS= read -r path; do
-    if [[ -d "$path" ]]; then
-      echo "Dockerfile.railway.dockerignore must name single files, not a directory: $path" >&2
+  while IFS= read -r line; do
+    path="${line#*!}"
+    case "$path" in
+      *[\*\?\[\\]*)
+        echo "Dockerfile.railway.dockerignore must name single files, not a pattern: $path" >&2
+        exit 1
+        ;;
+      app* | /app* | ./app*) ;;
+      *) continue ;;
+    esac
+    if [[ "$path" != app/src/* || -d "$path" ]] || ! git ls-files --error-unmatch -- ":(literal)$path" >/dev/null 2>&1; then
+      echo "Dockerfile.railway.dockerignore must name single files tracked under app/src: $path" >&2
       exit 1
     fi
     excludes+=(":(exclude,literal)$path")
-  done < <(sed -n 's/^!\(app\/src\/.*\)$/\1/p' Dockerfile.railway.dockerignore)
+  done < <(grep '^[[:space:]]*!' Dockerfile.railway.dockerignore)
   # They are written against the integrated source, so they must not be copied over a newer release.
   if [[ ${#excludes[@]} -gt 0 ]]; then
     test "$version" = "$source_version" || {
