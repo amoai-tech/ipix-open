@@ -77,7 +77,7 @@ begin
   end;
   insert into booking.reservations(org_id,booking_group_id,request_id,revision,requirement_id,resource_id,unit_no,allocation_unit,state)
     values(o,g,req,1,q,r,1,1,'confirmed'),(o,g,req,1,q,r,2,2,'confirmed');
-  -- Room for a third, so only the approved quantity can refuse it.
+  -- Room for a third, so only the revision's approved allocation of two can refuse it.
   update booking.requirements set quantity=3 where id=q;
   begin
     insert into booking.reservations(org_id,booking_group_id,request_id,revision,requirement_id,resource_id,unit_no,allocation_unit,state)

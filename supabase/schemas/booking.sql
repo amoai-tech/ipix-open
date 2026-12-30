@@ -330,15 +330,16 @@ $$;
 create trigger bind_reservation before insert or update on booking.reservations
 for each row execute function booking.bind_reservation();
 
--- Serialize active claims across requests, including at repeatable read.
+-- Serialize active claims across requests.
 create function booking.guard_requirement_capacity() returns trigger
 language plpgsql set search_path = '' as $$
 declare
   allowed_quantity integer;
 begin
-  update booking.requirements q set quantity = q.quantity
+  -- Not "for update": that waits on another reservation's foreign key lock and can deadlock.
+  select q.quantity into strict allowed_quantity from booking.requirements q
   where (q.org_id,q.booking_group_id,q.id) = (new.org_id,new.booking_group_id,new.requirement_id)
-  returning q.quantity into strict allowed_quantity;
+  for no key update;
   if (select count(*) from booking.reservations r
       where (r.org_id,r.booking_group_id,r.requirement_id) = (new.org_id,new.booking_group_id,new.requirement_id)
         and r.state in ('held','confirmed')) > allowed_quantity then
