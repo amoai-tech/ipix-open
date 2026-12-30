@@ -255,6 +255,7 @@ test("Cmd/Ctrl+K opens it, and empty it lists pages, the first Bots by name and 
     "New conversation",
     "Chief of Staff",
     "Bots",
+    "Brands",
     "Routines",
     "Memory",
     "Skills",
@@ -347,7 +348,7 @@ test("a member never sees Admin; an admin does; the personal edition has no Memo
 test("typing filters pages here and searches Bots on the server, and one character asks for one more before searching history", async () => {
   await openMenu();
   await typeIn("b");
-  expect(options("Pages")).toEqual(["Bots"]);
+  expect(options("Pages")).toEqual(["Bots", "Brands"]);
   await waitFor(() => expect(options("Bots")).toEqual(["Budget Buddy"]));
   expect(
     // The visible hint, not the screen reader's status line, which now says the same words.
