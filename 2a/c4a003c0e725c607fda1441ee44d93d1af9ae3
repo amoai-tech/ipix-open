@@ -1,0 +1,20 @@
+scripts/ipix-supabase-local-smoke.sh
+  h_d6ab5cbf015cfa 25
+supabase/migrations/20261230073841_talent_booking_foundation.sql
+  h_d6ab5cbf015cfa 5,324-343,579-584,616-617
+supabase/schemas/talent.sql
+  h_d6ab5cbf015cfa 314-334
+supabase/tests/talent_concurrency.py
+  h_d6ab5cbf015cfa 29-30,32,39,72-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2ac4a003c0e725c607fda1441ee44d93d1af9ae3",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
