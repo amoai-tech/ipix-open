@@ -1,0 +1,21 @@
+app/src/components/shoots/review-frame.tsx
+  s_e5939c5a747104::t_81c22de705bf2c 28-29
+app/tests/ipix-review-frame.test.tsx
+  s_e5939c5a747104::t_d1748fc1ad47e3 41-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "167c959218856a40f86a923c36bf6c85af20d9fb",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
