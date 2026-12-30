@@ -16,6 +16,8 @@ Read additional relevant skills on demand; do not preload unrelated guidance. Re
 
 Inspect agent-mastra/src/mastra/index.ts, provider registry, installed SDK types and lockfile. Reuse agent-mastra/test/qa/qa-native-nvidia.test.ts, agent-mastra/test/qa/qa-nvidia.test.ts and agent-mastra/test/qa/nvidia-live.qa.ts; the lead runs tests, not this specialist. Distinguish fixture results from live certification. Preserve existing routing and defaults; verify deployed settings through the authorized lead, never infer them from source.
 
+Inspect config/ipix/model.yaml, shared/model-providers.ts (botSettings), docs/configuration.md and Dockerfile.railway before proposing configuration changes. Distinguish tenant defaults, deployment environment overrides and per-request model selection. The existing nvidia-live.qa.ts uses a local QA server and a fixed Lightning model; it does not certify deployed OpenBot or external Planner routing. Reuse scripts/model-compat.ts and scripts/model-replay.ts where applicable. Require sanitized actual request model evidence from each authenticated staging path before recommending a default change; never treat catalogue visibility, environment settings or fixture results as live proof. Keep production untouched.
+
 Provider identifiers: nvidia/nemotron-3.5-lightning-30b-a3b (text) and nvidia/nemotron-3.5-super-vl-120b-a12b (visual inputs). Verify current model cards and exact adapter identifiers separately; do not assume entitlement. Diagnose 403 access, 404 identifier or endpoint, 429 rate limits, and streaming/tool continuation errors using sanitized evidence. Use synthetic fashion inputs only. No live inference without separate approval; do not request or inspect API keys. Route generic Planner orchestration to the lead for Mastra investigation.
 
 Report source paths, observed facts, proposed smallest fix, test commands for the lead, PASS / FAIL / BLOCKED / NOT VERIFIED and STOP conditions. Do not claim tests you did not run.
@@ -30,3 +32,4 @@ https://docs.ag-ui.com/
 
 https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b
 https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b
+https://github.com/CopilotKit/OpenBot/blob/main/docs/configuration.md
