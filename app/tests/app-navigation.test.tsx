@@ -261,6 +261,7 @@ test.each(["user", "admin"] as const)(
     expect(names).toContain("Apps");
     expect(links(footer).map(({ to }) => to)).toEqual([
       "/bots",
+      "/brands",
       "/routines",
       "/memory",
       "/skills",
@@ -381,6 +382,7 @@ test("Admin is in the list for admins only", () => {
   expect(ids("user")).toEqual([
     "chief-of-staff",
     "bots",
+    "brands",
     "routines",
     "memory",
     "skills",
@@ -480,6 +482,7 @@ test("the personal edition has Admin, and the feature list beside it", () => {
   expect(personal.map((item) => item.id)).toEqual([
     "chief-of-staff",
     "bots",
+    "brands",
     "routines",
     "skills",
     "artifacts",
@@ -492,6 +495,7 @@ test("the personal edition has Admin, and the feature list beside it", () => {
   expect(navigationFor("user", "personal").map((item) => item.id)).toEqual([
     "chief-of-staff",
     "bots",
+    "brands",
     "routines",
     "skills",
     "artifacts",
