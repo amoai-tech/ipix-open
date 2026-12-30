@@ -25,6 +25,8 @@ export function ReviewFrame({
   }
   return (
     <iframe
+      // A new draft changes only what follows "#", which would not reload the page inside.
+      key={path}
       className="h-[75vh] w-full rounded-lg border bg-white"
       // Its own origin, which is not OpenBot's: it keeps its sign-in there and submits its forms.
       sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"

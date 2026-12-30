@@ -38,3 +38,13 @@ test("says so where no review service is set", () => {
   expect(view.queryByTitle("Shoot plan")).toBeNull();
   expect(view.getByRole("alert").textContent).toContain("isn't set up");
 });
+
+test("another draft on the same page gets a fresh frame, so the form reloads", () => {
+  const frame = (draft: string) => (
+    <ReviewFrame base={base} path={`/oauth/plan#${draft}`} title="Shoot plan" />
+  );
+  const view = render(frame("shootName=Summer"));
+  const first = view.getByTitle("Shoot plan");
+  view.rerender(frame("shootName=Winter"));
+  expect(view.getByTitle("Shoot plan")).not.toBe(first);
+});
