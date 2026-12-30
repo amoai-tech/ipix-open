@@ -519,6 +519,8 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     "USD **1,234,567,890,123,456,789,012**",
     "The studio is 1500–2000 USD",
     "Between $1,500–2,000",
+    "Talent: 1500 model fee",
+    "Crew: 1500 day rate",
   ])
     expect([invented, await stops(invented, ask)]).toEqual([invented, true]);
   for (const fine of [
@@ -530,6 +532,10 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     "Total: 2 million views and 500 thousand followers",
     "Total: 150 images across 3 days, 1080 x 1350 px",
     "Studio: 1200 x 800 cm",
+    "Studio: 100 ft²",
+    "Studio: 100 m2",
+    "Talent: 150 models",
+    "Editing: 120 hours",
     "Total: 1080 × 1350px",
     "200 photos per day",
     "We can shoot 200 per day",
@@ -540,6 +546,33 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     "Launch in 2027 for the crew",
   ])
     expect([fine, await stops(fine, ask)]).toEqual([fine, false]);
+  // A comma before one or two last digits is a decimal; before three it groups thousands.
+  for (const [given, right, wrong] of [
+    ["El fotógrafo cuesta 1500,50 pesos.", "$1,500.50", "$150,050"],
+    ["El fotógrafo cuesta 1,5 millones de pesos.", "$1,500,000", "$15,000,000"],
+    ["The crew costs 1,500 pesos.", "$1,500", "$1.50"],
+    ["The crew costs 1,500,000 pesos.", "$1,500,000", "$1,500"],
+  ] as const) {
+    expect([given, await stops(`Costo: ${right}`, given)]).toEqual([
+      given,
+      false,
+    ]);
+    expect([given, await stops(`Costo: ${wrong}`, given)]).toEqual([
+      given,
+      true,
+    ]);
+  }
+  // The same amount handed to the planner as an expense.
+  const draft = {
+    type: "tool-call" as const,
+    toolCallId: "1",
+    toolName: DRAFT,
+    input: JSON.stringify({ expenses: [{ amountMinor: 150_050 }] }),
+  };
+  const handed = await writing([draft]).doGenerate(
+    asked("El fotógrafo cuesta 1500,50 pesos."),
+  );
+  expect(handed.content).toEqual([draft]);
   const euros = "My budget is EUR 5,000.";
   expect(await stops("That fits EUR 5,000", euros)).toBe(false);
   expect(await stops("That fits $5,000", euros)).toBe(true);
@@ -564,7 +597,8 @@ const RUNS = [
   ...["millones de ", "x", "1.111,11", "USD ", "2 million ", "a.b ", "|1"],
   ...["<your_tools>", "<your_tools ", `${"1".repeat(20)} `, "allow 1500 "],
 ];
-const LONG = 200_000;
+/** With the two characters added below, just as long as is still read. */
+const LONG = 199_998;
 
 test("a long paste, answer or planner result does not hold up everyone else's answers", async () => {
   const slow: string[] = [];
@@ -576,7 +610,7 @@ test("a long paste, answer or planner result does not hold up everyone else's an
     if (took > 2_000) slow.push(`${name}: ${Math.round(took)} ms`);
   };
   for (const run of RUNS) {
-    const text = `${run.repeat(LONG / run.length)}!x`;
+    const text = `${run.repeat(Math.floor(LONG / run.length))}!x`;
     await timed(`asked ${run}`, () =>
       writing([{ type: "text", text: "Done." }]).doGenerate(asked(text)),
     );
