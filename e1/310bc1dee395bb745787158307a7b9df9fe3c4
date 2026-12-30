@@ -1,0 +1,14 @@
+app/tests/ipix-dashboard-catalog.test.ts
+  h_d6ab5cbf015cfa 1,6-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e1310bc1dee395bb745787158307a7b9df9fe3c4",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
