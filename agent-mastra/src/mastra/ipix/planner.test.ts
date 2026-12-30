@@ -149,7 +149,13 @@ test("a granted streamed run reaches the tool after the gate has returned", asyn
     hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
-      const payload = JSON.stringify(await req.json());
+      const body = await req.json();
+      const tool = body.tools.find((entry: { function?: { name?: string } }) =>
+        entry.function?.name === "composeShootPlan",
+      ).function;
+      expect(tool.strict).toBe(false);
+      expect(tool.parameters.required).toEqual(["channels"]);
+      const payload = JSON.stringify(body);
       expect(payload).toContain("TRUSTED_ROLE_FIXTURE");
       expect(payload).not.toContain("FORGED_ROLE_FIXTURE");
       calls++;
