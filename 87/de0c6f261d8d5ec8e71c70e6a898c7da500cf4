@@ -1,0 +1,27 @@
+docs/ipix/studio-booking.md
+  s_4095465782b81c::t_a67ad30da495ad 29-30
+supabase/functions/mcp/booking.ts
+  s_4095465782b81c::t_8cd22e14af6b63 116
+  s_4095465782b81c::t_f8b035bc51f8f0 144-149
+  s_4095465782b81c::t_baad21f702edcc 37-58
+  s_4095465782b81c::t_8ff5bf2cb6b066 123
+  s_4095465782b81c::t_c99e82257cc59d 124-125,150-151
+supabase/tests/mcp_http.py
+  s_4095465782b81c::t_90bb874ede665a 593-609
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "87de0c6f261d8d5ec8e71c70e6a898c7da500cf4",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
