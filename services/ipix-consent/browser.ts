@@ -1,3 +1,10 @@
+import {
+  BOOKING_PATH,
+  BOOKING_REVIEW_PATH,
+  renderBookingForm,
+  renderBookingReview,
+  STUDIOS_PATH,
+} from "./booking";
 import { createAuthClient } from "./client";
 import { OAuthConsentController } from "./consent";
 import { MESSAGES, PLAN_PATH, REVIEW_PATH, signInLink } from "./person";
@@ -7,9 +14,11 @@ import { safeNextPath } from "./safe-next-path";
 import {
   forgetSignIn,
   keepSignIn,
+  ranOut,
   signInForThisPage,
   storedSignIn,
 } from "./session";
+import { renderStudios } from "./studios";
 import { consentView, element } from "./view";
 
 type PageConfig = {
@@ -72,7 +81,14 @@ function consentTarget(): string | null {
   );
   const target = new URL(next, window.location.origin);
   return target.origin === window.location.origin &&
-    ["/oauth/consent", PLAN_PATH, REVIEW_PATH].includes(target.pathname)
+    [
+      "/oauth/consent",
+      PLAN_PATH,
+      REVIEW_PATH,
+      BOOKING_PATH,
+      BOOKING_REVIEW_PATH,
+      STUDIOS_PATH,
+    ].includes(target.pathname)
     ? `${target.pathname}${target.search}${target.hash}`
     : null;
 }
@@ -270,14 +286,20 @@ function offerSignOut() {
     const token = storedSignIn();
     // Forget it here even if Supabase cannot be reached.
     forgetSignIn();
+    // The next person at this browser must not find a half-finished request.
+    window.sessionStorage.clear();
     const reload = () => window.location.reload();
     if (token) void client.signOut(token).then(reload, reload);
     else reload();
   });
   rootElement().after(button);
   // Signed out in another tab: what is on the screen was read with that sign-in.
-  const leave = () => {
+  const leave = (event: StorageEvent) => {
     if (storedSignIn()) return;
+    // A sign-in that only ran out keeps the draft for the same person to continue.
+    if (event.oldValue && !ranOut(event.oldValue)) {
+      window.sessionStorage.clear();
+    }
     window.removeEventListener("storage", leave);
     button.remove();
     rootElement().replaceChildren(
@@ -303,4 +325,23 @@ if (window.location.pathname === "/oauth/login") {
 } else if (window.location.pathname === PLAN_PATH) {
   offerSignOut();
   void renderPlanForm(rootElement(), config, signInForThisPage(), window);
+} else if (window.location.pathname === BOOKING_PATH) {
+  offerSignOut();
+  // Another draft link opened in this tab, or Back to a form that was already sent.
+  window.addEventListener("hashchange", () => window.location.reload());
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) window.location.reload();
+  });
+  void renderBookingForm(rootElement(), config, signInForThisPage(), window);
+} else if (window.location.pathname === BOOKING_REVIEW_PATH) {
+  offerSignOut();
+  void renderBookingReview(
+    rootElement(),
+    config,
+    signInForThisPage(),
+    window.location,
+  );
+} else if (window.location.pathname === STUDIOS_PATH) {
+  offerSignOut();
+  void renderStudios(rootElement(), config, signInForThisPage());
 }
