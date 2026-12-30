@@ -1,0 +1,31 @@
+agent-mastra/src/mastra/ipix/draft-form.ts
+  s_90534998af4bef::t_fd0ccf610c336b 116-117,124,201-203
+agent-mastra/src/mastra/ipix/draft-form-view.ts
+  s_90534998af4bef::t_e66cca47de2e23 87
+  s_90534998af4bef::t_7edac1259eb683 13-14
+app/tests/ipix-shoot-form.test.tsx
+  s_90534998af4bef::t_2f3db77b4a65ca 388,390
+  s_90534998af4bef::t_2d6cccfdb6096e 386
+  s_90534998af4bef::t_623f154c98e58d 381,384
+  s_90534998af4bef::t_63aa2f9cf47eb7 363
+  s_90534998af4bef::t_80672b76edd9f8 348-362,364-369,391
+  s_90534998af4bef::t_51b01fab2ba73f 385,389,392
+docs/ipix/railway.md
+  s_90534998af4bef::t_cf54ad6e801945 64-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ca9f924f916f963ab59133fa69d136f909f7563d",
+  "prompts": {},
+  "sessions": {
+    "s_90534998af4bef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87756a7a-65a3-4087-b671-73eb8af9350b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
