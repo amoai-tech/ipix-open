@@ -1,6 +1,6 @@
 # Phase 2 — Make iPix an upgradeable OpenBot distribution
 
-> Supporting proposal. The accepted [ADR](adr/001-migrate-ipix-into-openbot.md) supersedes conflicting dedicated Planner instructions.
+> **Historical topology proposal (2026-12-06).** The dedicated Planner topology, paths, image and roster instructions below are historical, not implementation instructions. The accepted [ADR 001](adr/001-migrate-ipix-into-openbot.md) and [engineering rules](engineering-rules.md) govern: one private agent-mastra service per environment, Planner modules under agent-mastra/src/mastra/ipix/, and services/ipix-planner/ for migration and temporary rollback only. The 2026-12-26 conditional Supabase MCP drafting target does not replace the runtime baseline until Plan 20 gates pass. Retain the identity, memory, tool-grant, secret, runtime isolation and exact-revision approval requirements; verify current implementation and tests before use.
 
 
 **Status:** Proposed architecture and implementation plan; not an accepted migration, deployment or security certification.
