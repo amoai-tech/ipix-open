@@ -794,6 +794,14 @@ test("a draft is drawn as a form without asking the model, and holds only given 
     expect(next.calls).toEqual(["render_ui"]);
   }
 
+  // 1.234 is not 1,234, which nobody named.
+  const odd = user(
+    "Update QA test brand A: new photoshoot, draft 1:\nBudget ceiling: 5000 → 1.234",
+  );
+  const read = drafted(PRICED, { input: { ...plan, budgetCeiling: 1234 } });
+  const misread = await turn(model, [...priced, odd, ...read], ["render_ui"]);
+  expect(misread.calls).toEqual([]);
+
   // A form of a draft that has been replaced is refused in words: the model never sees it.
   const newer = drafted(PRICED, { input: { ...plan, budgetCeiling: 6000 } });
   const late = await turn(

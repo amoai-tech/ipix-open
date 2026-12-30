@@ -89,8 +89,6 @@ const COST_LINE =
   /\b(?:total|subtotal|estimate|estimated|estimates|cost|costs|costo|costos)\b/i;
 const CEILING_LINE =
   /\b(?:budget|ceiling|limit|max(?:imum)?|within|under|against|cap|presupuesto|l[ií]mite|m[aá]ximo)\b|\byour \**[$€£]/i;
-/** A new ceiling sent by the draft form (ipix/draft-form.ts): money, however small or like a year. */
-const NEW_CEILING = /^Budget ceiling: .* → (\d+(?:\.\d+)?)$/;
 const GIVEN_COST =
   /\b(?:costs?|fees?|rates?|charges?|quoted?|costos?|tarifas?|cuesta|cobra)\b/i;
 
@@ -288,6 +286,13 @@ export const typed = (text: string) =>
     "",
   );
 
+/** A new ceiling sent by the draft form (ipix/draft-form.ts): money, however small or like a year. */
+function newCeiling(line: string): Amount[] {
+  if (!line.startsWith("Budget ceiling: ")) return [];
+  const value = Number(line.split(" → ").at(1));
+  return Number.isFinite(value) ? [{ value }] : [];
+}
+
 function evidenceIn(prompt: unknown): Evidence {
   const evidence: Evidence = { costs: [], ceilings: [] };
   const formUrl = process.env.IPIX_PLAN_FORM_URL?.trim();
@@ -309,11 +314,10 @@ function evidenceIn(prompt: unknown): Evidence {
     left -= Math.min(left, text.length);
     for (const line of whole.split(/\n|(?<=[.!?])\s/)) {
       if (kept >= MOST) break;
-      const ceiling = NEW_CEILING.exec(line)?.[1];
-      const amounts = [
-        ...(ceiling ? [amount(ceiling)] : []),
-        ...amountsIn(line),
-      ].slice(0, MOST - kept);
+      const amounts = [...newCeiling(line), ...amountsIn(line)].slice(
+        0,
+        MOST - kept,
+      );
       kept += amounts.length;
       evidence[
         GIVEN_COST.test(line) && !CEILING_LINE.test(line) ? "costs" : "ceilings"

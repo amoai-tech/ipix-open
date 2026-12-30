@@ -10,8 +10,8 @@ import {
 type Component = Json & { id: string; component: string };
 export type Call = { toolName: string; input: Json };
 export type Planned = Call & { name: string };
-/** `number` tells a brand's second and later shoots apart, whatever they are called or renamed to. */
-export type Draft = Planned & { id: string; answer: Json; number: string };
+/** `number` counts the shoots of the conversation, and never changes, whatever a shoot is renamed to. */
+export type Draft = Planned & { id: string; answer: Json; number: number };
 /** The drafts of one shoot, oldest first. A chat can hold several shoots. */
 export type Shoot = Draft[];
 
@@ -84,14 +84,21 @@ export const fieldsOf = ({ input }: Draft): Values =>
     Object.entries(toFieldValues(input as never)) as [PlanFieldName, string][],
   );
 const titleOf = (draft: Draft) =>
-  `${String(draft.input.brand)}${draft.number}: ${fieldsOf(draft).get("shootName") ?? "new photoshoot"}`.replace(
+  `${String(draft.input.brand)}: ${fieldsOf(draft).get("shootName") ?? "new photoshoot"}`.replace(
     /\s+/g,
     " ",
   );
 export const newestOf = (shoot: Shoot) => shoot[shoot.length - 1];
-/** Names the shoot and the draft, so a form changes only the draft it shows. */
+const placeOf = (shoot: Shoot) => {
+  const { number } = newestOf(shoot);
+  return `${number > 1 ? `shoot ${number} ` : ""}draft ${shoot.length}`;
+};
+/**
+ * Names the shoot and the draft, so a form changes only the draft it shows. The numbers stand last,
+ * after the only comma that counts: no brand or title can pass for another shoot's.
+ */
 export const heading = (shoot: Shoot) =>
-  `Update ${titleOf(newestOf(shoot))}, draft ${shoot.length}:`;
+  `Update ${titleOf(newestOf(shoot))}, ${placeOf(shoot)}:`;
 /** Whether a draft's form is in what was drawn: the cost rule can keep one off the screen. */
 export const drawnIn = (surfaces: string, { id }: Draft) =>
   surfaces.includes(`"${surfaceOf(id)}"`);
@@ -291,7 +298,7 @@ function top(shoot: Shoot): Component[] {
     { id: "title", component: "Title", text: titleOf(now) },
     note(
       "status",
-      `Draft ${shoot.length}. ${said}Nothing is sent, approved or saved.`,
+      `${placeOf(shoot).replace(/^./, (first) => first.toUpperCase())}. ${said}Nothing is sent, approved or saved.`,
     ),
     note("costs", costs(now.answer)),
     {

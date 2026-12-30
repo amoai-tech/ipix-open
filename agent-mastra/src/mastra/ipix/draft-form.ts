@@ -124,8 +124,7 @@ function addDraft(
   const ofBrand = shoots.filter(
     (shoot) => newestOf(shoot).input.brand === draft.input.brand,
   );
-  const number = ofBrand.length ? ` (shoot ${ofBrand.length + 1})` : "";
-  const added = { ...draft, number };
+  const added = { ...draft, number: shoots.length + 1 };
   const title = fieldsOf(added).get("shootName");
   const shoot =
     shoots.findLast((each) => heading(each) === heard) ??

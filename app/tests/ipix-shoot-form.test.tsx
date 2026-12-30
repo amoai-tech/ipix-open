@@ -361,7 +361,15 @@ test("a shoot named as another once was is never changed by that one's old form"
   const old = { prompt: [...prompt, user(head + change)], tools: TOOLS };
   expect(draftFormCall(old)).toBeUndefined();
   expect(replacedFormReply(old)).toContain("Draft 1 was replaced by draft 2");
-  const own = "Update Maaji (shoot 2): Swimwear Campaign, draft 1:";
+  // Nor by one of a brand or title made to look like it.
+  const alike = { ...ASKED, shootName: "Swimwear Campaign, shoot 2" };
+  const odd = [asked, ...(await drafted("plan_0", alike)), ...prompt.slice(1)];
+  const titled = "Update Maaji: Swimwear Campaign, shoot 2, draft 1:";
+  expect(step([...odd, user(titled + change)])?.input).toEqual({
+    ...alike,
+    imageCount: 24,
+  });
+  const own = "Update Maaji: Swimwear Campaign, shoot 2 draft 1:";
   expect(step([...prompt, user(own + change)])?.input).toEqual({
     ...ASKED,
     imageCount: 24,
@@ -426,15 +434,15 @@ test("a second shoot with no title leaves the first form in use", async () => {
   ];
   const form = formFor(two);
   expect(JSON.stringify(form)).not.toContain("shoot-draft-plan_1");
-  const edit = (shoot: string, was: number) =>
+  const edit = (place: string, was: number) =>
     step([
       ...two,
       user(
-        `Update ${shoot}: new photoshoot, draft 1:\nNumber of images: ${was} → 24`,
+        `Update Maaji: new photoshoot, ${place}:\nNumber of images: ${was} → 24`,
       ),
     ])?.input;
-  expect(edit("Maaji", 40)).toEqual({ ...untitled, imageCount: 24 });
-  expect(edit("Maaji (shoot 2)", 12)).toEqual({
+  expect(edit("draft 1", 40)).toEqual({ ...untitled, imageCount: 24 });
+  expect(edit("shoot 2 draft 1", 12)).toEqual({
     ...untitled,
     imageCount: 24,
   });
@@ -452,7 +460,7 @@ test("two shoots in one chat each keep their own form", async () => {
   const form = formFor(both);
   // Nothing closes the first form, and the second shoot starts at its own first draft.
   expect(JSON.stringify(form)).not.toContain("shoot-draft-plan_1");
-  expect(JSON.stringify(form)).toContain("Draft 1. Nothing is sent");
+  expect(JSON.stringify(form)).toContain("Shoot 2 draft 1. Nothing is sent");
 
   // The first form still changes the first shoot, a new title included.
   const changed = { ...ASKED, shootName: "Resort", imageCount: 24 };
