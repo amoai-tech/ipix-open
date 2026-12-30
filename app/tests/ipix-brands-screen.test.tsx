@@ -64,6 +64,8 @@ function open({
   refusal = "",
   unreadableBot = "",
   reply = undefined as object | undefined,
+  page = "",
+  held = undefined as Promise<void> | undefined,
 } = {}) {
   sent.length = 0;
   globalThis.fetch = Object.assign(
@@ -89,6 +91,8 @@ function open({
         });
       }
       if (url.endsWith("/api/plugins/call")) {
+        if (held) await held;
+        if (page) return new Response(page);
         if (reply) return Response.json(reply);
         return refusal
           ? Response.json({ error: refusal }, { status: 403 })
@@ -201,6 +205,36 @@ test("drops one company's brands when the person moves to another", async () => 
     expect(queryClient.getQueryData(brandKeys.all)).toBeDefined();
     setCurrentOrganization("company-b");
     expect(queryClient.getQueryData(brandKeys.all)).toBeUndefined();
+  } finally {
+    setCurrentOrganization(undefined);
+  }
+});
+
+test("says so when the server's reply is not JSON", async () => {
+  const view = open({ page: "<!doctype html>" });
+  await view.findByText("iPix brands sent data this screen can't read.");
+});
+
+test("a reply that lands after a company switch brings nothing back", async () => {
+  setCurrentOrganization("company-a");
+  try {
+    let land = () => {};
+    const held = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    open({ held });
+    await waitFor(() => expect(sent.join()).toContain("/api/plugins/call"));
+    // As the switch does it: the screen is left, then the organization changes.
+    cleanup();
+    setCurrentOrganization("company-b");
+    await act(async () => {
+      land();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(queryClient.getQueryData(brandKeys.all)).toBeUndefined();
+    const next = open({ brands: [{ name: "Aerie", intake_status: "ready" }] });
+    await next.findByRole("button", { name: "View Aerie" });
+    expect(next.queryByRole("button", { name: "View Maaji" })).toBeNull();
   } finally {
     setCurrentOrganization(undefined);
   }
