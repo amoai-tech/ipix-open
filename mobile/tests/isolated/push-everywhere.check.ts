@@ -10,7 +10,15 @@
  * calls `onNewToken` after every fetch. Build 7 asked again from inside its listener, which told the listener again:
  * about 10,000 registrations a minute, until the deployment's rate limit shut the phone out.
  */
-import { afterAll, afterEach, beforeEach, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
 import appConfig from "../../app.config";
 
 /** Each device registration that reached the server: `organization device token`. */
@@ -327,6 +335,8 @@ test("refused as too many, the phone waits out Retry-After before it registers a
 });
 
 test("refused as too many with no Retry-After, the phone still waits before it registers again", async () => {
+  // Its wait is random, from nothing up to 30 s. Left to chance, one run in thirty tries again within this test.
+  using _drawn = spyOn(Math, "random").mockReturnValue(0.5);
   rateLimited = 100;
   keep();
   await settle(200);
