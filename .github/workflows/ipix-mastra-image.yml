@@ -44,6 +44,12 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - uses: $/.github/actions/secrets-preflight
+        timeout-minutes: 1
+        with:
+          required: NVIDIA_API_KEY
+        env:
+          PREFLIGHT_SET_NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY != '' }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}

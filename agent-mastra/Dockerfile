@@ -3,8 +3,10 @@
 FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b
 
 WORKDIR /app
+COPY agent-mastra/package.json agent-mastra/bun.lock /deps/native/
+COPY ipix-mastra-runtime/package.json ipix-mastra-runtime/bun.lock /deps/private/
 ARG MASTRA_DEPENDENCIES=agent-mastra
-COPY ${MASTRA_DEPENDENCIES}/package.json ${MASTRA_DEPENDENCIES}/bun.lock ./
+RUN case "$MASTRA_DEPENDENCIES" in agent-mastra) cp /deps/native/* ./ ;; ipix-mastra-runtime) cp /deps/private/* ./ ;; *) exit 1 ;; esac && rm -rf /deps
 # Without the dev dependencies: the AG-UI bridge and client are for the tests, which dial this Bot
 # as OpenBot does.
 RUN bun install --frozen-lockfile --production
