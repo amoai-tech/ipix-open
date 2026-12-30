@@ -1,0 +1,267 @@
+# iPix booking system — product and engineering master plan
+
+Status: proposed, 30 December 2026. Documentation only. [IPI-1594](https://linear.app/amo100/issue/IPI-1594) owns the domain contract; [IPI-1595](https://linear.app/amo100/issue/IPI-1595), [IPI-1596](https://linear.app/amo100/issue/IPI-1596) and [IPI-1597](https://linear.app/amo100/issue/IPI-1597) own implementation. This plan does not approve DDL, payments or deployment. Follow [engineering rules](engineering-rules.md), [ADR 001](adr/001-migrate-ipix-into-openbot.md), [dashboard plan](15-dashboards.md), [CopilotKit plan](19-openbot-copilotkit-plan.md) and [Mastra completion plan](20-mastra-completion-plan.md).
+
+## 1. Outcome and baseline
+
+A producer can book a studio independently or assemble an entire fashion shoot, compare real availability and costs, edit a proposal, approve its exact revision, and track supplier confirmation. One reservation ledger, separate domain catalogs. No legacy production dependency.
+
+Baseline: [PR 160](https://github.com/amoai-tech/ipix-open/pull/160) merged at ad51b270e95044a7edccbca4c8c59b77ab218b1d. [Existing schema](../../supabase/schemas/talent.sql) has 11 private tables, person/space/equipment resources, approved-shoot-bound requests and exclusion constraints. It is not a complete booking product. Standalone booking, domain separation, authorized RPCs, UI and supplier workflows are proposed. Reconcile hosted status with IPI-1532; no new runtime certification here.
+
+## 2. Stakeholders
+
+| Role | Jobs | Permissions |
+| --- | --- | --- |
+| Brand owner | Budget, approve shoot and spend | Current tenant role; explicit approval |
+| Producer | Search, shortlist, schedule, negotiate, draft | Authorized editor; no implicit payment |
+| Creative director | Review casting, styling, location and backgrounds | Scoped review; approval only if entitled |
+| Talent / agent | Portfolio, rates, usage rights, accept invitation | Own profile and assigned request only |
+| Photographer / crew | Skills, availability, deliverables | Own schedule and assigned work |
+| Studio / location manager | Rooms, amenities, permits, opening hours | Own catalog and assigned bookings |
+| Equipment supplier | Inventory, pickup, return, damage | Own stock and assigned bookings |
+| Finance | Quotes, deposits, invoices, refunds | Separate financial authority |
+| Viewer / client | Read schedule and approved status | Read-only, scoped |
+| Platform operator | Support and incident investigation | Audited least privilege; no default tenant bypass |
+
+External supplier identities and sharing require a separately reviewed invitation contract. Core may use authorized internal staff recording verified supplier evidence rather than building a marketplace.
+
+## 3. Catalogs and booking types
+
+| Domain | Core | MVP / advanced | Example |
+| --- | --- | --- | --- |
+| Talent | Model/performer profile, portfolio, availability, consent | Casting, usage territory/term, agency, renewals | Two swimwear models |
+| Crew | Photographer, videographer, stylist, makeup, hair, producer, lighting | Skills, team packages, travel | Photographer plus assistant |
+| Studios | Studio and room, capacity, hours, amenities, rate | Add-ons, overtime, setup buffers | Eight-hour cyclorama |
+| Locations | Villa, beach, hotel, rooftop, access, permit | Weather contingency, insurance, scouting | Resortwear villa |
+| Equipment | Camera, lens, lighting, audio, quantity | Serial tracking, maintenance, pickup/return | Two strobes |
+| Backgrounds | Physical backdrop dimensions, material, color, stock | Digital licenses, generated scenes, consumable paper | Pink seamless roll |
+| Photoshoots | Existing approved shoot, requirements, budget | Multi-day, call sheets, production tracking | 10 products, 30 images |
+| Services | Retouching, editing, catering, transport, delivery window | SLA, milestones, revisions | 50 edited images |
+| Packages | Versioned bundle and line items | Supplier quotes, substitutions | Studio + photographer + lighting |
+| AI production | Existing approved generation workflow | Virtual scenes, digital models, rights and job capacity | Digital product background |
+
+Physical reusable backgrounds are equipment resources; consumables use inventory consumption, digital backgrounds use asset/licensing records, not exclusive time slots. Service deadlines are not automatically exclusive reservations. Packages expand into canonical resource allocations; never double-reserve the bundle itself.
+
+Booking modes: standalone hourly/day rental; person shift; quantity-based rental; multi-resource shoot; recurring series (MVP, each occurrence checked); multi-day production; service delivery; quote/request-to-book; instant confirmation only after policy, authorization and supplier authority are proven. Distinguish inquiry, hold, confirmation and payment.
+
+## 4. Architecture
+
+```mermaid
+flowchart TD
+  U["Brand producer or authorized supplier"] --> O["Native OpenBot chat and workspace"]
+  O --> C["CopilotKit and AG-UI"]
+  C --> M["Shared Mastra registry"]
+  O --> A["Authorized server API"]
+  M --> A
+  A --> D["Supabase business data and booking RPC"]
+  A --> H["Cloudinary media"]
+  A --> V["Optional tenant-scoped vector search"]
+  A --> P["Future payment adapter"]
+  P --> S["Stripe"]
+  S --> W["Verified webhook inbox"]
+  W --> A
+  D --> O
+```
+
+| Layer | Reuse first | Proposed addition |
+| --- | --- | --- |
+| OpenBot | Native sessions, bots, tools, templates, approvals, Pages, screen guide, Intelligence | Booking jobs and scoped workspace; verify native release support |
+| Frontend | Existing React/Vite, tokens, shadcn/Base UI, generated API client, TanStack Query | Catalog filters, availability grid, quote form, readiness board |
+| CopilotKit | Existing runtime, AG-UI events, native render_ui and updateComponents | Typed resource cards, editable quote, conflict and approval cards |
+| Mastra | Existing agent registry, Planner, tools, workflows, memory | Booking Coordinator and deterministic availability tools |
+| Backend | Existing authorized server and per-user Supabase boundary | Versioned booking API, transactional commands, supplier evidence |
+| Supabase | Auth, Postgres, RLS, private schemas, constraints | Forward migration and RPCs; optional Realtime authorized readback |
+| pgvector | Optional semantic retrieval after measured need | Tenant-filtered portfolio/style matching; never availability truth |
+| Cloudinary | Existing media delivery | Signed authorized portfolio/studio images; rights metadata in Postgres |
+| Stripe | None assumed | Hosted Checkout for approved deposits; Connect only if marketplace justified |
+| Calendar | Native connected apps if entitled | Google/Microsoft busy evidence with freshness, no auto-write |
+| Railway / CI | Existing services, GitHub Actions, Bun tests | Existing deployment gates, no second runtime |
+
+Do not introduce another chat, auth, approval, memory, booking database or orchestration framework. Verify installed component APIs and lockfile before choosing hooks. OpenBot native cards first; CopilotKit custom components only for missing functionality. Follow [app guidelines](../app-guidelines.md) and [design system](../design-system.md).
+
+## 5. Logical ERD (not approved physical DDL)
+
+```mermaid
+erDiagram
+  ORGANIZATION ||--o{ BRAND : owns
+  ORGANIZATION ||--o{ RESOURCE : owns
+  ORGANIZATION ||--o{ BOOKING_GROUP : owns
+  BRAND ||--o{ SHOOT : commissions
+  SHOOT o|--o{ BOOKING_GROUP : coordinates
+  RESOURCE ||--o| TALENT_PROFILE : describes
+  RESOURCE ||--o| CREW_PROFILE : describes
+  STUDIO ||--|{ STUDIO_SPACE : contains
+  RESOURCE ||--o| STUDIO_SPACE : represents
+  RESOURCE ||--o| LOCATION : represents
+  RESOURCE ||--o| EQUIPMENT_UNIT : represents
+  RESOURCE ||--o| SERVICE_OFFER : represents
+  TALENT_PROFILE ||--o{ SOURCE_CONSENT : requires
+  RESOURCE ||--o{ AVAILABILITY_RULE : schedules
+  RESOURCE ||--o{ AVAILABILITY_EXCEPTION : overrides
+  BOOKING_GROUP ||--o{ REQUIREMENT : specifies
+  BOOKING_GROUP ||--o{ BOOKING_REQUEST : contains
+  REQUIREMENT ||--o{ SHORTLIST_ENTRY : lists
+  RESOURCE ||--o{ SHORTLIST_ENTRY : matches
+  BOOKING_REQUEST ||--|{ REQUEST_REVISION : versions
+  REQUEST_REVISION ||--o{ RESERVATION : allocates
+  REQUIREMENT ||--o{ RESERVATION : fulfills
+  RESOURCE ||--o{ RESERVATION : reserves
+  REQUEST_REVISION ||--o{ BOOKING_EVENT : audits
+  PACKAGE ||--|{ PACKAGE_ITEM : contains
+  RESOURCE ||--o{ PACKAGE_ITEM : supplies
+```
+
+Proposed domain ownership: talent (models), crew, studio, location, equipment, service, existing shoot, shared booking. Every tenant-owned relationship must enforce org_id with composite keys or an equivalent proven constraint. Optional shoot link must validate exact approved revision and tenant; standalone must not invent a shoot. Profile type must match resource type. Existing talent tables and qualified function bodies must be mapped before migration; do not blindly move schemas or create a second ledger. Preserve identifiers, audit, RLS, ACLs and old API semantics. Price snapshots store integer minor units, currency, rate unit, tax/fee assumptions and validity. Use UTC half-open ranges, IANA timezone, setup/travel/cleanup buffers, capacity units and trusted freshness. Unknown availability is not free. Preserve exclusion constraints and serialize requirement capacity; lock in stable order and bound whole-transaction retries for 40001/40P01.
+
+## 6. User journeys and workflows
+
+```mermaid
+flowchart TD
+  A["Select brand or standalone booking"] --> B["Choose resources and dates"]
+  B --> C["Check joint availability and rates"]
+  C --> D["Editable quote and requirements"]
+  D --> E{"Human decision"}
+  E -->|Edit| D
+  E -->|Reject| F["No reservation"]
+  E -->|Approve| G["Validate actor and exact revision"]
+  G --> H{"Available under lock?"}
+  H -->|No| I["Rollback and show alternatives"]
+  H -->|Yes| J["Atomic holds and audit"]
+  J --> K{"Supplier decision"}
+  K -->|Accept| L["Authorized confirmation"]
+  K -->|Decline or expire| M["Release holds"]
+  L --> N["Read durable booking status"]
+  M --> N
+```
+
+Example A: studio-only booking in Medellín, 09:00–17:00, one room, two lights, one backdrop. Check local time, setup and cleanup, quote, approve, hold all or none, supplier accepts, calendar updates. Example B: illustrative Maaji shoot for 10 products, two models, photographer, videographer, studio, lighting, 30 images and five videos, USD 5,000 cap. Compare joint slots, show missing rates and rights, approve exact allocation and budget, track readiness. No invented supplier availability or pricing. Example C: supplier declines a model; propose replacement, reapprove changed revision, release old allocation atomically according to policy. Example D: retoucher accepts 50 images due Friday; track delivery milestone, not a fictitious room reservation.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Draft
+  Draft --> Review
+  Review --> Draft: edit
+  Review --> Rejected
+  Review --> Held: authorized atomic hold
+  Held --> Confirmed: verified acceptance
+  Held --> Released: decline or cancellation
+  Held --> Expired: expiry command
+  Confirmed --> Released: authorized cancellation
+  Rejected --> [*]
+  Released --> [*]
+  Expired --> [*]
+```
+
+Draft/review are proposal states, held/confirmed/released/expired are reservation states; diagram is a conceptual journey, not one database enum. Completion, delivery, invoice and refund are separate business states. Reschedule uses new approved revision and atomic replacement; do not silently edit confirmed rows.
+
+## 7. Agents, chatbot and tools
+
+Start with one Booking Coordinator in the existing Mastra registry, delegated by Chief of Staff/Planner. Add specialist agents only when measured complexity warrants: casting, studio/location scout, equipment/logistics, quote/budget, production readiness. Finance agent may explain invoices, never autonomously charge/refund. Tools are proposed names, not installed APIs.
+
+| Tool | Input / output | Gate |
+| --- | --- | --- |
+| search_resources | Filters, authorized scope / paginated matches | Current actor and rights |
+| check_joint_availability | Resource IDs, time, quantities / slots and freshness | Deterministic database read |
+| quote_booking | Rates and requirements / exact versioned draft | Unknown values explicit |
+| prepare_booking_review | Draft revision / native review | No reservation write |
+| approve_booking | Exact revision and command key / durable hold result | Human approval, server revalidation |
+| record_supplier_response | Assigned request and evidence / accepted or declined | Supplier authority or verified staff evidence |
+| get_booking_status | Scoped ID / canonical status | Current membership |
+| cancel_or_reschedule | Exact change proposal / reviewed action | Reapproval, policy, idempotency |
+
+```mermaid
+sequenceDiagram
+  actor P as Producer
+  participant O as OpenBot
+  participant M as Mastra
+  participant A as Authorized API
+  participant D as Postgres
+  P->>O: Find studio and crew
+  O->>M: Native AG-UI request
+  M->>A: Read tools
+  A->>D: Scoped availability and rates
+  D-->>M: Trusted options via API
+  M-->>O: Editable proposal
+  P->>O: Approve exact revision
+  O->>A: Authorized command
+  A->>D: Revalidate and reserve atomically
+  D-->>A: Durable result or conflict
+  A-->>O: Readback
+  O-->>P: Status and next action
+```
+
+Use native tool rendering and approvals, with distinct business approval bound to actor, revision/hash and action. Reauthorize on resume/retry. Never trust model output, browser orgId, shared harness token, thread ID or user metadata as identity. Memory holds conversational context, not booking truth. External search is untrusted; consent and source evidence required before profile import. Do not send private portfolios or personal details to external models without approved purpose and controls.
+
+## 8. Frontend and dashboards
+
+| Screen | Core | MVP / advanced |
+| --- | --- | --- |
+| Booking overview | Upcoming, held, confirmed, missing, conflicts | Utilization and spend |
+| Talent and crew | Search, portfolio, rates, availability | Casting comparisons |
+| Studios and locations | Gallery, specs, room schedule | Map, permits, packages |
+| Equipment and backgrounds | Inventory, quantity, dates | Maintenance, digital licensing |
+| Calendar | Resource/day/week, timezone, status | Recurrence, external sync |
+| Shoot readiness | Requirements vs confirmed allocations, budget | Call sheet, dependencies |
+| Booking detail | Quote revision, approval, supplier evidence, audit | Contracts, invoices, delivery |
+| Supplier workspace | Scoped request and response | Own catalog, payouts |
+| Chat | Search, compare, edit, review, readback | Proactive reminders with consent |
+
+Reuse native list/table, cards, dialogs, forms, status chips, tabs, filters, date inputs and responsive layout. Proposed custom availability grid only if existing components insufficient. Loading, empty, unknown, denied, stale, conflict, expired and retry states; keyboard and screen reader support. Never show readiness as complete until required allocations are confirmed. No optimistic confirmation. Add screen guide and docs for every new job and native tool parity for connected AG-UI agents. Verify Pages/artifact storage availability before depending on it; durable booking records remain in Supabase.
+
+## 9. Payments and semantic discovery (advanced, opt-in)
+
+Stripe is a candidate, not a configured dependency. Start with quote-only and manual evidence. Before accepting money, decide merchant of record, supported country/currency, taxes, refunds, disputes, supplier onboarding and payout responsibility. Use hosted Checkout for approved deposits, server-created amounts from immutable quote, signed webhook verification, unique event inbox, idempotent processing, reconciliation and audit. Never trust redirect success as payment truth. No card storage. Connect only after marketplace/legal review; no automatic payouts or refunds by AI. Keep payment state separate from reservation state; define hold expiry and late-payment compensation explicitly. References: https://docs.stripe.com/payments/checkout, https://docs.stripe.com/webhooks, https://docs.stripe.com/connect, https://docs.stripe.com/api/idempotent_requests.
+
+pgvector optional for matching a brand brief to consented portfolios, locations and background descriptions. Store embedding model/version, source, rights, tenant and deletion lineage. Enforce tenant filtering before results leave server; benchmark recall and latency with real authorized fixtures. Use structured filters and deterministic SQL for dates, price, capacity and permissions. No embedding-based authorization or availability. Reference: https://supabase.com/docs/guides/ai/vector-columns and https://github.com/pgvector/pgvector.
+
+## 10. Roadmap and implementation gates
+
+```mermaid
+flowchart LR
+  A["P0 IPI-1594 domain contract"] --> B["P0 IPI-1595 secure booking API"]
+  B --> C["P1 IPI-1596 native coordinator"]
+  B --> D["P1 IPI-1597 native workspace"]
+  C --> E["Core authenticated pilot"]
+  D --> E
+  E --> F["MVP supplier and packages"]
+  F --> G["Advanced payments and discovery"]
+```
+
+| Phase / owner | Destination and reuse | PASS / STOP |
+| --- | --- | --- |
+| P0 IPI-1594 | supabase/schemas/talent.sql and proposed domain declarations; physical ERD, compatibility map, reviewed forward migration | Preserve rows/IDs/ACLs/constraints; standalone vs approved shoot resolved; STOP before unapproved DDL |
+| P0 IPI-1595 | Existing authorized server, API spec/generated clients, private booking RPCs, existing smoke runner | Joint availability, atomic holds, concurrency, retries, exact revision, tenant isolation; STOP on any partial allocation |
+| P1 IPI-1596 | agent-mastra/src/mastra/ipix/ and existing registry; config/ipix/agents.yaml | Real AG-UI streaming, review/edit/reject/approve, refresh, connected bot parity; STOP on invented data or bypass |
+| P1 IPI-1597 | Existing native screens and config/ipix/; exact component paths after inventory | Real authorized catalog/calendar/readiness, responsive/a11y, conflict readback; STOP on fake data |
+| MVP | Existing tasks first; scope new supplier invitation, package, equipment, service and calendar work after core | Scoped supplier response, quantity, recurrence, contracts, notifications; no marketplace assumption |
+| Advanced | Separate approved tasks for Stripe, pgvector, optimization and analytics | Payment reconciliation, rights, privacy, measured value; STOP before money or hosted changes without approval |
+
+Server-first API spec + generated clients, server implementation, then app consumer per [API rules](../api-and-migrations.md). One issue per PR, no merge without approval. Do not create duplicate Linear tasks. Exact symbols, versions, licenses and implementation destinations must be verified in each task before Ready.
+
+## 11. Reuse and reference map
+
+| Source | Classification / use | Do not copy |
+| --- | --- | --- |
+| [Existing booking schema](https://github.com/amoai-tech/ipix-open/blob/ad51b270e95044a7edccbca4c8c59b77ab218b1d/supabase/schemas/talent.sql) | REUSE constraints, revision/audit and ledger | Second ledger |
+| [Native plan-my-day template](https://github.com/amoai-tech/ipix-open/blob/ad51b270e95044a7edccbca4c8c59b77ab218b1d/shared/bot-templates/plan-my-day.ts) | ADAPT read-first, render_ui, user choice | Separate runtime |
+| [CopilotKit canvas CardRenderer](https://github.com/CopilotKit/CopilotKit/blob/b6c87101d988960d2abe7bb4e7d25ffd8333a757/examples/canvas/mastra/src/components/canvas/CardRenderer.tsx) | ADAPT only missing card behavior, verify MIT and installed types | Demo state/data |
+| [Mastra meeting scheduler](https://github.com/mastra-ai/template-meeting-scheduler/blob/9a5f57c22456c97097575669674769119aa28a0b/src/mastra/agents/meeting-scheduler.ts) | MODEL date/participant extraction | OAuth/runtime/calendar auto-write; license unverified |
+| [LibreBooking reservation series](https://github.com/librebooking/librebooking/blob/461708e4ce39637a8481226534b1bed680a27d49/Domain/ReservationSeries.php) | MODEL recurring resource reservation | PHP stack |
+| [Focus studio schema](https://github.com/PI-Focus/photo_studio_project/blob/bacc5b2252742fd58c87cd222d065cdd9af49f5e/src/main/resources/db/migration/prod/V1__init_schema.sql) | MODEL studio rooms and resources | Java runtime or unverified DDL |
+| https://www.peerspace.com/plan/photo-shoot | MODEL studio hourly booking and add-ons | Proprietary implementation |
+| https://www.snappr.com/ | MODEL complete shoot journey | Proprietary implementation |
+| https://giggster.com/book/studio | MODEL location discovery | Proprietary implementation |
+| https://rentman.io/ | MODEL equipment and crew planning | Proprietary implementation |
+
+References are design inputs, not certification of vendor internals. Pinned examples follow the existing Linear reference addenda; recheck license and compatibility before copying. Official implementation references: https://docs.copilotkit.ai/mastra, https://docs.copilotkit.ai/mastra/human-in-the-loop/index, https://mastra.ai/docs, https://docs.ag-ui.com/, https://supabase.com/docs/guides/database/postgres/row-level-security, https://www.postgresql.org/docs/17/btree-gist.html, https://supabase.com/docs/guides/local-development/declarative-database-schemas, https://docs.railway.com/. Mermaid syntax: https://mermaid.js.org/syntax/entityRelationshipDiagram.html and https://mermaid.js.org/syntax/flowchart.html.
+
+## 12. Acceptance and release
+
+- Local: run existing isolated smoke (bash scripts/ipix-supabase-local-smoke.sh), focused booking concurrency and real HTTP tests, generated types, lint, build and CI. Preserve old Brand/Shoot behavior. Verify no double booking, adjacent slots, buffers, DST, capacity, stale rate/consent/revision, expired hold, supplier decline, duplicate command, opposite lock order and no partial writes.
+- Security: real Company A/B and viewer denial, revoked membership, direct API denial, same-tenant foreign keys, exact approval, refresh/restart and audit. Supplier cannot see another supplier's quotes. Verify stock connected AG-UI agent parity.
+- UI: real authenticated browser journey, mobile/desktop, keyboard, loading/empty/error states, screenshots. No mock-only acceptance.
+- Release: reviewed forward migration, backup/recovery, ledger and data fingerprints, explicit IPI-1532 approval, deployed SHA, health/logs and authenticated readback. Shared hosted database is not disposable QA. No production write or payment test without separate approval.
+- Metrics: booking completion rate, time to confirmed crew, conflict rate, quote vs actual spend, supplier response time, utilization, cancellation rate. Establish baseline before targets. No invented analytics.
+
+Documentation PR acceptance: index link, scope aligned to Linear, Mermaid syntax/rendering checked where tooling available, diff only docs. Implementation and hosted proof remain separate.
+
