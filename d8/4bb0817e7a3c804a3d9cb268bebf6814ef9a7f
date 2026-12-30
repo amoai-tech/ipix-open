@@ -1,0 +1,14 @@
+agent-mastra/test/qa/qa-guards.test.ts
+  h_d6ab5cbf015cfa 205-206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d84bb0817e7a3c804a3d9cb268bebf6814ef9a7f",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
