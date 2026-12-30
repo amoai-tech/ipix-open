@@ -240,4 +240,4 @@ comment on table booking.groups is 'One booking job. Without a shoot it is a sta
 comment on table booking.requirements is 'Required role and quantity for a booking group.';
 comment on table booking.requests is 'Booking request for one group. Shoot approval does not approve booking.';
 comment on table booking.request_revisions is 'Immutable proposal with exact requirement, resource and quantity per allocation. Shoot version is null only for standalone groups.';
-comment on table booking.events is 'Append-only revision evidence with actor-scoped replay keys. A decision payload carries decision=approved; any other decision blocks the revision permanently.';
+comment on table booking.events is 'Append-only revision evidence with actor-scoped replay keys. A decision payload carries decision=approved; any other decision permanently blocks new reservations and confirmations on the revision.';

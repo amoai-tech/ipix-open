@@ -155,7 +155,7 @@ create table booking.events (
   primary key (org_id,booking_group_id,request_id,revision,actor_id,event_type,command_key),
   foreign key (org_id,booking_group_id,request_id,revision) references booking.request_revisions(org_id,booking_group_id,request_id,revision)
 );
-comment on table booking.events is 'Append-only revision evidence with actor-scoped replay keys. A decision payload carries decision=approved; any other decision blocks the revision permanently.';
+comment on table booking.events is 'Append-only revision evidence with actor-scoped replay keys. A decision payload carries decision=approved; any other decision permanently blocks new reservations and confirmations on the revision.';
 
 create function booking.guard_resource() returns trigger
 language plpgsql set search_path = '' as $$
