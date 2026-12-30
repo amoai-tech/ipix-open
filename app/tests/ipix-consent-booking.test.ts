@@ -36,6 +36,7 @@ const studio = {
 /** Answers each database function by name; null loses the answer after the call arrived. */
 function database(answers: Record<string, unknown>) {
   const calls: [string, Record<string, unknown>][] = [];
+  answers = { list_pending_booking_requests: { requests: [] }, ...answers };
   globalThis.fetch = (async (url: string, init: RequestInit) => {
     const name = new URL(url).pathname.split("/").pop() as string;
     const data = JSON.parse(String(init.body));
@@ -317,6 +318,65 @@ test("the year asked for never passes the limit when the clock ticks meanwhile",
     p_to: string;
   }[];
   expect(Date.parse(asked.p_to) - Date.parse(asked.p_from)).toBe(366 * 864e5);
+});
+
+test("another form's unsaved typing is not thrown away unasked", async () => {
+  const calls = database({
+    list_booking_spaces: { spaces: [studio] },
+    find_booking_spaces: found,
+    block_booking_space: {},
+  });
+  const page = mount();
+  await renderStudios(page.root, config, signedIn);
+  const [hours, closing] = page.root.querySelectorAll("form");
+  const name = hours?.querySelector("input") as HTMLInputElement;
+  name.value = "North 2";
+  name.dispatchEvent(new Event("input", { bubbles: true }));
+  const real = window.confirm;
+  let word = false;
+  const asked: unknown[] = [];
+  window.confirm = (question) => {
+    asked.push(question);
+    return word;
+  };
+  const close = async () => {
+    closing?.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+  };
+  try {
+    await close();
+    expect(calls("block_booking_space")).toHaveLength(0);
+    expect(name.isConnected && name.value).toBe("North 2");
+    word = true;
+    await close();
+    expect(calls("block_booking_space")).toHaveLength(1);
+    expect(asked).toHaveLength(2);
+  } finally {
+    window.confirm = real;
+  }
+});
+
+test("requests waiting for approval can be found without their link", async () => {
+  database({
+    list_booking_spaces: { spaces: [studio] },
+    list_pending_booking_requests: {
+      requests: [{ ...stored(), requestId: "r9" }],
+    },
+  });
+  const page = await form("");
+  expect(page.root.querySelector("li a")?.getAttribute("href")).toBe(
+    "/oauth/booking/review?request=r9",
+  );
+});
+
+test("hours that run out within a month ask to be saved again", async () => {
+  const hoursValidUntil = new Date(Date.now() + 20 * 864e5).toISOString();
+  database({
+    list_booking_spaces: { spaces: [{ ...studio, hoursValidUntil }] },
+  });
+  const page = mount();
+  await renderStudios(page.root, config, signedIn);
+  expect(page.root.textContent).toContain("run out soon");
 });
 
 test("hours that ran out are said so", async () => {

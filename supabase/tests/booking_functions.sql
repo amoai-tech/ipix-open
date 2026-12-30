@@ -32,7 +32,7 @@ begin
   foreach zone in array array['anon','service_role'] loop
     assert not exists (select from pg_proc p where p.proname in
       ('submit_booking_request','decide_booking_request','record_booking_response','get_booking_request','begin_booking_command',
-       'booking_writer','save_booking_space','block_booking_space','unblock_booking_space','list_booking_spaces','find_booking_spaces')
+       'booking_writer','save_booking_space','block_booking_space','unblock_booking_space','list_booking_spaces','find_booking_spaces','list_pending_booking_requests')
       and has_function_privilege(zone, p.oid, 'EXECUTE')), zone || ' can call a booking function';
   end loop;
   assert not has_function_privilege('authenticated', 'ipix_private.begin_booking_command(text,jsonb)', 'EXECUTE')
@@ -302,7 +302,22 @@ begin
       and (two->>'endsAt')::timestamptz = (day + time '15:00') at time zone zone, two::text;
   end loop;
   perform set_config('request.jwt.claims',person::text,true);
-  assert public.submit_booking_request((one->>'resourceId')::uuid,(two->>'startsAt')::timestamptz,(two->>'endsAt')::timestamptz,45000,'USD',quote,'north-free')->>'status' = 'pending', 'A free time was refused';
+  j := public.submit_booking_request((one->>'resourceId')::uuid,(two->>'startsAt')::timestamptz,(two->>'endsAt')::timestamptz,45000,'USD',quote,'north-free');
+  assert j->>'status' = 'pending', 'A free time was refused';
+  -- Listed until somebody decides, and only what is still undecided.
+  assert exists (select from jsonb_array_elements(public.list_pending_booking_requests()->'requests') x
+    where x->>'requestId' = j->>'requestId' and x->>'startsAt' = two->>'startsAt'), 'Pending request not listed';
+  assert (select bool_and(public.get_booking_request((x->>'requestId')::uuid)->>'status' = 'pending')
+    from jsonb_array_elements(public.list_pending_booking_requests()->'requests') x), 'Decided request listed as pending';
+  assert public.decide_booking_request((j->>'requestId')::uuid,1,j->>'proposalHash','approved','north-free-yes')->>'status' = 'held', 'Free time not held';
+  assert not exists (select from jsonb_array_elements(public.list_pending_booking_requests()->'requests') x
+    where x->>'requestId' = j->>'requestId'), 'Approved request still pending';
+  -- "Free" counts units the way approval does.
+  assert not exists (select from jsonb_array_elements(public.find_booking_spaces(day,'13:00','15:00')->'spaces') x
+    where x->>'resourceId' = one->>'resourceId' and (x->>'free')::boolean), 'Held studio shown as free';
+  update booking.resources set capacity = 2 where id = (one->>'resourceId')::uuid;
+  assert exists (select from jsonb_array_elements(public.find_booking_spaces(day,'13:00','15:00')->'spaces') x
+    where x->>'resourceId' = one->>'resourceId' and (x->>'free')::boolean), 'Second unit not offered';
   assert (select bool_and(not (x->>'free')::boolean) from (values (day,time '11:00',time '13:30'),(day,'12:00','13:00'),(day,'08:00','09:30'),(day,'17:00','24:00'),(day + 1,'13:00','15:00')) t(d,f,u),
     jsonb_array_elements(public.find_booking_spaces(t.d,t.f,t.u)->'spaces') x where x->>'resourceId' = one->>'resourceId'), 'Booked, closed or out of hours shown as free';
   assert public.find_booking_spaces(day,'15:00','13:00')->>'code' = 'INVALID_INPUT'

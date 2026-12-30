@@ -58,8 +58,28 @@ export async function renderStudios(
   const supabase = supabaseAs(config, getToken);
   let fields = 0;
 
+  // Every change draws the page again, so other forms with unsaved typing need the person's word.
+  const unsaved = new Set<Element>();
+  const leaving = (event: Event) => event.preventDefault();
+  const touched = (form: Element | null) => {
+    if (!form) return;
+    unsaved.add(form);
+    window.addEventListener("beforeunload", leaving);
+  };
+  body.addEventListener("input", (event) =>
+    touched((event.target as Element).closest("form")),
+  );
+
   /** Runs one change, then shows what the database holds; a refused form keeps what was typed. */
-  async function change(work: () => Promise<string>) {
+  async function change(work: () => Promise<string>, saving?: Element) {
+    if (
+      [...unsaved].some((form) => form !== saving) &&
+      !window.confirm(
+        "Something else you typed on this page is not saved. Continue and lose it?",
+      )
+    ) {
+      return;
+    }
     body.inert = true;
     status.textContent = "Saving…";
     try {
@@ -122,6 +142,7 @@ export async function renderStudios(
         to.node,
         button("Remove these hours", () => {
           rows.splice(rows.indexOf(entry), 1);
+          touched(node.closest("form"));
           node.remove();
           more.focus();
         }),
@@ -129,13 +150,14 @@ export async function renderStudios(
       rows.push(entry);
       more.before(node);
     };
-    const more = button("Add hours", () =>
+    const more = button("Add hours", () => {
+      touched(more.closest("form"));
       addRow({
         weekday: Math.min((rows.at(-1)?.read().weekday ?? 0) + 1, 7),
         opens: rows.at(-1)?.read().opens ?? "",
         closes: rows.at(-1)?.read().closes ?? "",
-      }),
-    );
+      });
+    });
     hours.append(more);
     for (const each of studio?.hours ?? []) addRow(each);
     const save = element("button", studio ? "Save studio" : "Add studio");
@@ -158,7 +180,7 @@ export async function renderStudios(
         return outside
           ? `Saved. ${outside} existing ${outside === 1 ? "booking is" : "bookings are"} now outside these hours. Nothing was cancelled.`
           : "Saved.";
-      });
+      }, form);
     });
     return form;
   }
@@ -186,7 +208,7 @@ export async function renderStudios(
           p_ends_at: to.endsAt,
         });
         return "Closed. Nobody can book those days.";
-      });
+      }, form);
     });
     return form;
   }
@@ -195,16 +217,18 @@ export async function renderStudios(
     const { timeZone, hoursValidUntil } = studio;
     const section = element("section");
     section.append(element("h2", studio.name));
-    const ranOut =
-      hoursValidUntil !== null && Date.parse(hoursValidUntil) <= Date.now();
+    const left =
+      hoursValidUntil === null ? 0 : Date.parse(hoursValidUntil) - Date.now();
     section.append(
       element(
         "p",
         hoursValidUntil === null
           ? "No opening hours yet, so nobody can book it."
-          : ranOut
+          : left <= 0
             ? "Its opening hours ran out, so nobody can book it. Enter and save them again."
-            : `Opening hours count until ${moment(hoursValidUntil, timeZone)}. Save them again before then.`,
+            : left < 30 * 864e5
+              ? `Opening hours run out soon, on ${moment(hoursValidUntil, timeZone)}. Save them again now to keep it bookable.`
+              : `Opening hours count until ${moment(hoursValidUntil, timeZone)}. Save them again before then.`,
       ),
     );
     const list = element("ul");
@@ -267,6 +291,8 @@ export async function renderStudios(
     const add = element("details");
     add.open = !spaces.length;
     add.append(element("summary", "Add a studio"), studioForm());
+    unsaved.clear();
+    window.removeEventListener("beforeunload", leaving);
     body.replaceChildren(
       ...spaces.map(show),
       add,

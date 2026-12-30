@@ -28,10 +28,14 @@ Nobody needs the Bot: the form also works opened on its own.
   the address. The Bot leaves out a price nobody gave.
 - "Free" is the answer at that moment. Approving asks again under lock, so two people cannot hold one time.
 - A hold ends after 48 hours, when the quote ends or when the booking starts, whichever comes first.
-- Opening hours count for 180 days. The studios page says when they run out; until someone saves them again
-  nobody can book that studio.
-- Bookings and closed days go up to a year ahead, and the studios page lists that whole year. A request nobody
-  has approved yet is not listed: keep its link, or send it again. It holds nothing.
+- Opening hours count for 180 days. The studios page says when they run out, more loudly in the last 30 days;
+  after that nobody can book the studio until someone saves them again.
+- Bookings and closed days go up to a year ahead, and the studios page lists that whole year. Requests nobody
+  has decided yet are listed under **Waiting for approval** on `/oauth/booking`, the next 100 by date. They hold
+  nothing.
+- A changed link gains nothing: the database checks the company, the studio, the time and the price when the
+  request is sent, and approval covers only the exact version on the page.
+- Prices are in USD, EUR, GBP, CAD or AUD, the same as shoot plans.
 - New hours never cancel a booking. The page says how many bookings now fall outside them.
 - Owners and editors can change things. Viewers can only look.
 - An OpenBot approval card is not a booking approval: "Always allow" can skip it.

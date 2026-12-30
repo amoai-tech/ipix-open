@@ -173,6 +173,9 @@ isOneToOne: false
 "list_booking_spaces":
 { Args: { "p_from"?: string,"p_to"?: string }; Returns: Json
                            },
+"list_pending_booking_requests":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "list_shoot_reference_media":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },

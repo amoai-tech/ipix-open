@@ -192,8 +192,19 @@ export async function renderBookingForm(
   );
   const supabase = supabaseAs(config, getToken);
   let studios: { resourceId: string; name: string; timeZone: string }[];
+  let waiting: {
+    requestId: string;
+    resourceName: string;
+    timeZone: string;
+    startsAt: string;
+  }[];
   try {
-    studios = (await supabase("rpc/list_booking_spaces", {})).spaces;
+    const [listed, pending] = await Promise.all([
+      supabase("rpc/list_booking_spaces", {}),
+      supabase("rpc/list_pending_booking_requests", {}),
+    ]);
+    studios = listed.spaces;
+    waiting = pending.requests;
   } catch (error) {
     explain(error);
     return;
@@ -308,7 +319,22 @@ export async function renderBookingForm(
   status.textContent = draft.linked
     ? "The assistant filled this in. Check every field before you send it."
     : "Sending holds nothing yet: you approve it on the next page.";
-  body.append(form, linkTo("Studios and opening hours", STUDIOS_PATH));
+  body.append(form);
+  if (waiting.length) {
+    const list = element("ul");
+    for (const each of waiting) {
+      const item = element("li");
+      item.append(
+        linkTo(
+          `${each.resourceName}: ${moment(each.startsAt, each.timeZone)}`,
+          `${BOOKING_REVIEW_PATH}?${new URLSearchParams({ request: each.requestId })}`,
+        ),
+      );
+      list.append(item);
+    }
+    body.append(element("h2", "Waiting for approval"), list);
+  }
+  body.append(linkTo("Studios and opening hours", STUDIOS_PATH));
 }
 
 type Booking = {

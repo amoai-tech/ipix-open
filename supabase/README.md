@@ -73,7 +73,7 @@ Review hardening: every user-bound shoot RPC requires an existing, unexpired ses
 
 ## IPI-1595 booking commands
 
-Public functions are the only way in. Bookings: `submit_booking_request`, `decide_booking_request`, `record_booking_response` and `get_booking_request`. Studios: `save_booking_space`, `block_booking_space`, `unblock_booking_space`, `list_booking_spaces` and `find_booking_spaces`. The tables stay private. IPI-1532 releases each migration to the hosted project.
+Public functions are the only way in. Bookings: `submit_booking_request`, `decide_booking_request`, `record_booking_response` and `get_booking_request`. Studios: `save_booking_space`, `block_booking_space`, `unblock_booking_space`, `list_booking_spaces` and `find_booking_spaces`. Undecided requests: `list_pending_booking_requests`. The tables stay private. IPI-1532 releases each migration to the hosted project.
 
 - One `space` per request for now. People answer `UNSUPPORTED_RESOURCE` until a consent check exists, equipment until quantities do.
 - The actor and organization come from the session. Owners and editors write, any member reads. An app's token (`client_id`) reads and never writes, so a Bot can draft or show a booking but cannot send, approve or answer one. As with shoots, the person who sent a request may approve it.

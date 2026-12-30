@@ -576,6 +576,11 @@ def check_booking():
     assert rpc("submit_booking_request", bot, **request)["code"] == "FORBIDDEN"
     sent = rpc("submit_booking_request", person, **request)
     assert sent["ok"] and tool(bot, "find_studios", **when)["studios"][0]["free"], "sending held it"
+    waiting = rpc("list_pending_booking_requests", person)["requests"]
+    assert [row["requestId"] for row in waiting] == [sent["requestId"]]
+    assert rpc("list_pending_booking_requests", other)["requests"] == [], "another company's request"
+    # A changed link cannot reach another company's studio.
+    assert rpc("submit_booking_request", other, **request)["code"] == "NOT_FOUND"
     decision = {"p_request_id": sent["requestId"], "p_revision": 1, "p_decision": "approved",
                 "p_proposal_hash": sent["proposalHash"], "p_idempotency_key": "smoke:approved"}
     assert rpc("decide_booking_request", bot, **decision)["code"] == "FORBIDDEN"
