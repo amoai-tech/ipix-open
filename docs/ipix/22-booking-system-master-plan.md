@@ -264,4 +264,3 @@ References are design inputs, not certification of vendor internals. Pinned exam
 - Metrics: booking completion rate, time to confirmed crew, conflict rate, quote vs actual spend, supplier response time, utilization, cancellation rate. Establish baseline before targets. No invented analytics.
 
 Documentation PR acceptance: index link, scope aligned to Linear, Mermaid syntax/rendering checked where tooling available, diff only docs. Implementation and hosted proof remain separate.
-
