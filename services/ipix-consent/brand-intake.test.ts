@@ -43,9 +43,7 @@ test("same request creates once and resumes canonical row", async () => {
 });
 test("viewer cannot write", async () => {
   const f = fixture("viewer");
-  await expect(createOrResumeBrand(f.call, input)).rejects.toThrow(
-    "ORGANIZATION_SELECTION_REQUIRED",
-  );
+  await expect(createOrResumeBrand(f.call, input)).rejects.toThrow("FORBIDDEN");
   expect(f.writes()).toBe(0);
 });
 test("unsafe hints and injected organization are rejected before transport", async () => {

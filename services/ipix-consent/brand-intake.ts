@@ -80,7 +80,9 @@ export async function createOrResumeBrand(call: IntakeCall, raw: unknown) {
       : undefined;
   if (!selected)
     throw new Error(
-      input.organizationId ? "FORBIDDEN" : "ORGANIZATION_SELECTION_REQUIRED",
+      input.organizationId || rows.length === 0
+        ? "FORBIDDEN"
+        : "ORGANIZATION_SELECTION_REQUIRED",
     );
   const org: string = selected.org_id;
   const read = async () => {
