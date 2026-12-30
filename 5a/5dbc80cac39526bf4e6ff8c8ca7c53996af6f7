@@ -1,0 +1,16 @@
+config/openbot-runtime.json
+  h_d6ab5cbf015cfa 17
+scripts/check-ipix-railway-image.sh
+  h_d6ab5cbf015cfa 11,42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5a5dbc80cac39526bf4e6ff8c8ca7c53996af6f7",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
