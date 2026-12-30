@@ -23,33 +23,10 @@ export function registrationReturn(
   }
 }
 
-export async function renderBrandForm(
-  root: HTMLElement,
-  getToken: () => string | null,
-  getActor: (token: string) => Promise<string | undefined>,
-  origins: string[],
-) {
-  const back = registrationReturn(
-    new URLSearchParams(location.search).get("return"),
-    origins,
-  );
-  const next = back
-    ? `${BRAND_FORM_PATH}?${new URLSearchParams({ return: back })}`
-    : BRAND_FORM_PATH;
-  const login = `/oauth/login?${new URLSearchParams({ next })}`;
-  const token = getToken();
-  root.replaceChildren(element("h1", "Register your brand"));
-  const actor = token
-    ? await getActor(token).catch(() => undefined)
-    : undefined;
-  if (!token || !actor) {
-    const link = element("a", "Sign in to register your brand");
-    link.href = login;
-    root.append(link);
-    return;
-  }
-  const key = `${DRAFT_KEY}:${actor}`;
-  let draft: { id: string; name: string; website: string } | null = null;
+type Draft = { id: string; name: string; website: string };
+
+function readDraft(key: string): Draft | null {
+  let draft: Draft | null = null;
   try {
     const stored = JSON.parse(sessionStorage.getItem(key) ?? "null");
     if (
@@ -65,6 +42,10 @@ export async function renderBrandForm(
   } catch {
     /* Invalid local draft is ignored. */
   }
+  return draft;
+}
+
+function createForm(draft: Draft | null) {
   const form = element("form");
   const name = element("input");
   name.id = "brand-name";
@@ -72,7 +53,7 @@ export async function renderBrandForm(
   name.value = draft?.name ?? "";
   name.maxLength = 200;
   const nameLabel = element("label", "Brand name");
-  nameLabel.htmlFor = name.id;
+  nameLabel.htmlFor = "brand-name";
   const website = element("input");
   website.id = "brand-website";
   website.type = "url";
@@ -80,18 +61,49 @@ export async function renderBrandForm(
   website.value = draft?.website ?? "";
   website.maxLength = 2048;
   const websiteLabel = element("label", "Brand website");
-  websiteLabel.htmlFor = website.id;
+  websiteLabel.htmlFor = "brand-website";
   const status = element("p");
   status.setAttribute("role", "status");
   const submit = element("button", "Register brand");
   submit.type = "submit";
   form.append(nameLabel, name, websiteLabel, website, submit, status);
+  return { form, name, website, status, submit };
+}
+
+export async function renderBrandForm(
+  root: HTMLElement,
+  getToken: () => string | null,
+  getActor: (...args: [string]) => Promise<string | undefined>,
+  origins: string[],
+) {
+  const back = registrationReturn(
+    new URLSearchParams(location.search).get("return"),
+    origins,
+  );
+  const next = back
+    ? `${BRAND_FORM_PATH}?${new URLSearchParams({ return: back }).toString()}`
+    : BRAND_FORM_PATH;
+  const login = `/oauth/login?${new URLSearchParams({ next }).toString()}`;
+  const token = getToken();
+  root.replaceChildren(element("h1", "Register your brand"));
+  const actor = token
+    ? await getActor(token).catch(() => undefined)
+    : undefined;
+  if (!token || !actor) {
+    const link = element("a", "Sign in to register your brand");
+    link.href = login;
+    root.append(link);
+    return;
+  }
+  const key = `${DRAFT_KEY}:${actor}`;
+  let draft = readDraft(key);
+  const { form, name, website, status, submit } = createForm(draft);
   root.append(form);
   let busy = false;
   const save = () => {
     const fields = { name: name.value.trim(), website: website.value.trim() };
     const id =
-      draft?.name === fields.name && draft?.website === fields.website
+      draft && draft.name === fields.name && draft.website === fields.website
         ? draft.id
         : crypto.randomUUID();
     const nextDraft = { id, ...fields };
@@ -108,8 +120,7 @@ export async function renderBrandForm(
         "Enable browser session storage to safely register your brand.";
     }
   });
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
+  const register = async () => {
     if (busy) return;
     busy = true;
     submit.disabled = true;
@@ -153,5 +164,9 @@ export async function renderBrandForm(
       website.disabled = completed;
       submit.disabled = completed;
     }
+  };
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void register();
   });
 }

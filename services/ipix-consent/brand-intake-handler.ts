@@ -11,6 +11,9 @@ const statusByCode = new Map([
 ]);
 
 export function brandIntakeHandler(config: ConsentConfig, origins: string[]) {
+  const authEndpoint = new URL("/auth/v1/user", config.url);
+  const membershipsEndpoint = new URL("/rest/v1/org_members", config.url);
+  const brandsEndpoint = new URL("/rest/v1/brands", config.url);
   return async (request: Request): Promise<Response> => {
     if (!origins.length) return new Response("Not found", { status: 404 });
     const origin = request.headers.get("origin") ?? "";
@@ -41,21 +44,20 @@ export function brandIntakeHandler(config: ConsentConfig, origins: string[]) {
     // One deadline for all upstream calls; only fixed service paths are constructed by the helper.
     const signal = AbortSignal.timeout(8000);
     const call: IntakeCall = (operation) => {
-      const destination = new URL(config.url);
-      destination.search = "";
+      let destination: URL;
       const data = operation.kind === "create" ? operation.data : undefined;
       switch (operation.kind) {
         case "auth":
-          destination.pathname = "/auth/v1/user";
+          destination = new URL(authEndpoint);
           break;
         case "memberships":
-          destination.pathname = "/rest/v1/org_members";
+          destination = new URL(membershipsEndpoint);
           destination.searchParams.set("select", "org_id,role");
           destination.searchParams.set("user_id", `eq.${operation.actor}`);
           destination.searchParams.set("role", "in.(owner,editor)");
           break;
         case "read":
-          destination.pathname = "/rest/v1/brands";
+          destination = new URL(brandsEndpoint);
           destination.searchParams.set("id", `eq.${operation.id}`);
           destination.searchParams.set(
             "select",
@@ -63,7 +65,7 @@ export function brandIntakeHandler(config: ConsentConfig, origins: string[]) {
           );
           break;
         case "create":
-          destination.pathname = "/rest/v1/brands";
+          destination = new URL(brandsEndpoint);
           break;
         default:
           throw new Error("FORBIDDEN");
