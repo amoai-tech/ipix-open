@@ -57,6 +57,7 @@ export async function createOrResumeBrand(
   const parsed = inputSchema.safeParse(raw);
   if (!parsed.success) throw new Error("INVALID_INPUT");
   const input = parsed.data;
+  const requestId: string = input.id;
   const website = publicHint(input.website);
   const user = await call(`${base}/auth/v1/user`);
   checkResponse(user, true);
@@ -73,7 +74,7 @@ export async function createOrResumeBrand(
   const path = `${base}/rest/v1/brands`;
   const read = async () => {
     const response = await call(
-      `${path}?id=eq.${input.id}&select=id,user_id,org_id,name,brand_url`,
+      `${path}?id=eq.${requestId}&select=id,user_id,org_id,name,brand_url`,
     );
     checkResponse(response);
     const result = z
@@ -99,7 +100,7 @@ export async function createOrResumeBrand(
     return { id: row.id };
   };
   const created = await call(path, {
-    id: input.id,
+    id: requestId,
     user_id: actor,
     org_id: org,
     name: input.name,

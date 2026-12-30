@@ -50,7 +50,22 @@ export function brandIntakeHandler(config: ConsentConfig, origins: string[]) {
         )
       )
         throw new Error("FORBIDDEN");
-      return fetch(new URL(target.pathname + target.search, config.url), {
+      const destination = new URL(config.url);
+      switch (target.pathname) {
+        case "/auth/v1/user":
+          destination.pathname = "/auth/v1/user";
+          break;
+        case "/rest/v1/org_members":
+          destination.pathname = "/rest/v1/org_members";
+          break;
+        case "/rest/v1/brands":
+          destination.pathname = "/rest/v1/brands";
+          break;
+        default:
+          throw new Error("FORBIDDEN");
+      }
+      destination.search = target.search;
+      return fetch(destination, {
         method: data ? "POST" : "GET",
         headers: {
           apikey: config.key,
