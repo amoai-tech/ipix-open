@@ -26,7 +26,7 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 | --- | --- |
 | [001-migrate-ipix-into-openbot](adr/001-migrate-ipix-into-openbot.md) | Accepted decision and recorded corrections |
 | [11-openbot-postgres-supabase-mastra-plan](11-openbot-postgres-supabase-mastra-plan.md) | Proposed integration guide |
-| [phase-2-upgradeable-architecture](phase-2-upgradeable-architecture.md) | Supporting proposal; ADR takes precedence |
+| [phase-2-upgradeable-architecture](phase-2-upgradeable-architecture.md) | Historical topology proposal; ADR takes precedence |
 
 ### 30 — AI agents
 
@@ -34,7 +34,10 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 | --- | --- |
 | [20-mastra-completion-plan](20-mastra-completion-plan.md) | Primary Mastra implementation guide; proposed |
 | [12-chief-of-staff-agent-plan](12-chief-of-staff-agent-plan.md) | Role and delegation plan |
-| [13-planner-core](13-planner-core.md) | Compute implementation evidence |
+| [13-planner-core](13-planner-core.md) | Historical evidence for `services/ipix-planner/`; the current Planner is in `agent-mastra/src/mastra/ipix/` |
+| [approval-and-save](approval-and-save.md) | Approve and save a shoot: design and gates; read its conditional decision note first |
+| [brand-intelligence-contract](brand-intelligence-contract.md) | Brand Intelligence data contract; local candidate, not deployed |
+| [21-langgraph-completion-plan](21-langgraph-completion-plan.md) | Proposed LangGraph plan, pending owner approval |
 | [18-mastra-master-plan](18-mastra-master-plan.md) | Supporting reference; use completion plan for execution |
 
 ### 40 — Database
@@ -43,6 +46,7 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 | --- | --- |
 | [README](database/README.md) | Schema planning and migration evidence |
 | [local-supabase](local-supabase.md) | Local QA runbook |
+| [openbot-supabase-sign-in](openbot-supabase-sign-in.md) | Sign-in with Supabase; records the owner decision of one OpenBot per customer company |
 | [README](../../supabase/README.md) | SQL implementation and tests |
 
 ### 50 — Dashboards
@@ -58,6 +62,7 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 | Document | Purpose / authority |
 | --- | --- |
 | [railway](railway.md) | Deployment runbook |
+| [environment-variable-reference](environment-variable-reference.md) | Variable names only, never values |
 | [upstream-automation](upstream-automation.md) | Upgrade procedures |
 | [mastra-upgrades](mastra-upgrades.md) | Dependency and runtime upgrade runbook |
 
