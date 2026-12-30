@@ -1,8 +1,11 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+// Git subprocesses need headroom on busy CI runners.
+setDefaultTimeout(15_000);
 
 // Use an isolated Git index: no checkout or changes to the developer's files.
 test("the recorded upstream patch reconstructs the entire Mastra subtree", () => {
