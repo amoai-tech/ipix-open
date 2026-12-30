@@ -117,6 +117,7 @@ export function consentView(
       deny: button("deny", "Deny", "Denying..."),
       approve: button("approve", "Allow access", "Allowing..."),
     };
+    buttons.approve.classList.add("primary");
     signOutButton(state.decision !== null);
     if (state.error && !state.decision && last) buttons[last].focus();
   };

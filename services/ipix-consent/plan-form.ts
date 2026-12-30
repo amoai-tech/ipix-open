@@ -27,6 +27,15 @@ const FIELDS = Object.entries<PlanField>(PLAN_FIELDS) as [
   PlanField,
 ][];
 
+/** The field each part of the form starts with. */
+const PARTS: Partial<Record<PlanFieldName, string>> = {
+  shootName: "Basics",
+  channels: "Images and videos",
+  currency: "Budget",
+  scheduleStartDate: "Dates",
+  location: "Production",
+};
+
 /** What the page keeps in this tab, so a reload, a new sign-in or a lost answer loses nothing. */
 export type Draft = {
   /** Its ID: another company can have a brand with the same name. */
@@ -240,15 +249,22 @@ export async function renderPlanForm(
       [name, field, control(name, field, draft.values[name] ?? "")] as const,
   );
   const extras = element("details");
-  extras.append(element("summary", "More details"));
+  const more = element("div");
+  extras.append(element("summary", "More details"), more);
   // Never hide something the person is about to send.
   extras.open = controls.some(([, field, { read }]) => field.extra && read());
   const send = element("button", "Send for review");
   send.type = "submit";
   const form = element("form");
-  form.append(labelled("brand", "Brand", brand));
+  let part: HTMLElement = form;
   for (const [name, field, { node, read }] of controls) {
-    (field.extra ? extras : form).append(node);
+    const heading = PARTS[name];
+    if (heading) {
+      part = element("section");
+      part.append(element("h2", heading));
+      form.append(part);
+    }
+    (field.extra ? more : part).append(node);
     // An empty extra is only for some plans, so it is not missing.
     if (draft.unchecked?.includes(name) && (read() || !field.extra)) {
       mark(name, node, read());
@@ -257,6 +273,7 @@ export async function renderPlanForm(
       draft.unchecked = draft.unchecked?.filter((each) => each !== name);
     });
   }
+  form.querySelector("h2")?.after(labelled("brand", "Brand", brand));
   form.append(extras, send);
 
   const current = (): Draft => ({
