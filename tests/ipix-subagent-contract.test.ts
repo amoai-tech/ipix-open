@@ -7,6 +7,7 @@ for (const name of [
   "ipix-supabase",
   "ipix-openbot",
   "ipix-mastra",
+  "ipix-nvidia",
   "ipix-langgraph",
 ]) {
   test(`${name} has a read-only project configuration`, () => {
@@ -46,6 +47,7 @@ for (const name of [
     const preloads: Record<string, string[]> = {
       "ipix-openbot": ["ponytail-openbot"],
       "ipix-mastra": ["mastra"],
+      "ipix-nvidia": ["mastra"],
       "ipix-supabase": ["ipix-supabase"],
       "ipix-langgraph": [],
     };
@@ -129,6 +131,41 @@ test("OpenBot specialist uses the dynamic upstream reference index", () => {
   }
 });
 
+test("NVIDIA specialist references existing QA and version-aligned configuration", () => {
+  const agent = readFileSync(
+    resolve(root, ".claude/agents/ipix-nvidia.md"),
+    "utf8",
+  );
+  for (const path of [
+    "agent-mastra/src/mastra/index.ts",
+    "agent-mastra/test/qa/qa-native-nvidia.test.ts",
+    "agent-mastra/test/qa/qa-nvidia.test.ts",
+    "agent-mastra/test/qa/nvidia-live.qa.ts",
+    "config/ipix/model.yaml",
+    "shared/model-providers.ts",
+    "docs/configuration.md",
+    "docs/ipix/20-mastra-completion-plan.md",
+    "Dockerfile.railway",
+    "scripts/model-compat.ts",
+    "scripts/model-replay.ts",
+    ".openbot-upstream.json",
+  ]) {
+    expect(existsSync(resolve(root, path))).toBe(true);
+    expect(agent).toContain(path);
+  }
+  expect(agent).not.toContain("OpenBot/blob/main/");
+  expect(agent).toContain("blob/<upstreamCommit>/<path>");
+  expect(agent).toContain(
+    "NVIDIA wire ID (Lightning, text): nvidia/nemotron-3.5-lightning-30b-a3b",
+  );
+  expect(agent).toContain(
+    "Mastra native router ID (Lightning): nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+  );
+  expect(agent).toContain(
+    "alias equivalence and native router ID remain NOT VERIFIED",
+  );
+});
+
 test("LangGraph specialist references both native engines and shared routing", () => {
   const agent = readFileSync(
     resolve(root, ".claude/agents/ipix-langgraph.md"),
@@ -150,6 +187,7 @@ test("LangGraph specialist references both native engines and shared routing", (
   for (const name of [
     "ipix-openbot",
     "ipix-mastra",
+    "ipix-nvidia",
     "ipix-supabase",
     "ipix-langgraph",
   ]) {
