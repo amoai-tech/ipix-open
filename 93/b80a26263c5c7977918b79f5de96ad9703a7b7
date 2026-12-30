@@ -1,0 +1,22 @@
+scripts/ipix-supabase-local-smoke.sh
+  h_d6ab5cbf015cfa 335
+services/ipix-consent/brand-intake-handler.ts
+  h_d6ab5cbf015cfa 44-53,65
+services/ipix-consent/brand-intake.test.ts
+  h_d6ab5cbf015cfa 15-17,19-21,23,26,28,56
+services/ipix-consent/brand-intake.ts
+  h_d6ab5cbf015cfa 2,21-32,54,63,81
+supabase/tests/mcp_http.py
+  h_d6ab5cbf015cfa 520-570
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "93b80a26263c5c7977918b79f5de96ad9703a7b7",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
