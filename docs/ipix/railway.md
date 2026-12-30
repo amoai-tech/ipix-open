@@ -37,9 +37,9 @@ Credential incident/rotation procedure (staging only): disable the connected Bot
 `config/ipix/agents.yaml` ships a second Production Assistant, `production-assistant`, which runs on the
 Mastra service under the cost rule below. It is left out until both services are configured, in this order:
 
-1. On the Mastra service, set `IPIX_PRODUCTION_ASSISTANT_ENABLED=true`. OpenBot's New Bot form then
-   refuses this service, because it connects only to one that runs a single agent. Bots already
-   connected keep working.
+1. On the Mastra service, set `IPIX_PRODUCTION_ASSISTANT_ENABLED=true`. OpenBot connects a Bot only
+   to a service that lists a single agent, so a request with a Bot's own key is shown the general
+   agent alone. New and already connected Bots keep working.
 2. On OpenBot, set `MANAGED_AGENT_AG_UI_URL` to the Mastra service's private address and redeploy.
    OpenBot sends `MANAGED_AGENT_TOKEN`, so both services need the same one and no key is typed.
 
