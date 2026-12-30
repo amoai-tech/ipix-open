@@ -22,7 +22,9 @@ for (const name of [
       model: string;
       tools: string;
       permissionMode: string;
-      skills: string[];
+      skills?: string[];
+      maxTurns: number;
+      disallowedTools: string;
       memory?: unknown;
       mcpServers?: unknown;
     };
@@ -33,8 +35,19 @@ for (const name of [
     expect(metadata.permissionMode).toBe("dontAsk");
     expect(metadata.memory).toBeUndefined();
     expect(metadata.mcpServers).toBeUndefined();
-    expect(metadata.skills.length).toBeGreaterThan(0);
-    for (const skill of metadata.skills) {
+    expect(metadata.maxTurns).toBe(30);
+    expect(metadata.disallowedTools.split(/,\s*/)).toEqual([
+      "mcp__memory__memory_list",
+      "mcp__memory__memory_read",
+    ]);
+    const preloads: Record<string, string[]> = {
+      "ipix-openbot": ["ponytail-openbot"],
+      "ipix-mastra": ["mastra"],
+      "ipix-supabase": ["ipix-supabase"],
+      "ipix-langgraph": [],
+    };
+    expect(metadata.skills ?? []).toEqual(preloads[name]);
+    for (const skill of metadata.skills ?? []) {
       expect(
         existsSync(resolve(root, `.claude/skills/${skill}/SKILL.md`)),
       ).toBe(true);
@@ -93,6 +106,10 @@ test("OpenBot specialist uses the dynamic upstream reference index", () => {
     readFileSync(resolve(root, ".openbot-upstream.json"), "utf8"),
   );
   expect(agent).toContain(skillPath);
+  expect(skill).toContain("one private runtime per environment");
+  expect(skill).toContain("`agent-mastra/`");
+  expect(skill).toContain("conditional Supabase MCP");
+  expect(skill).not.toContain("Prefer a narrowly isolated Planner service");
   expect(agent).toContain(".openbot-upstream.json");
   expect(pin.upstreamCommit).toMatch(/^[a-f0-9]{40}$/);
   expect(skill).toContain("blob/<upstreamCommit>/<path>");
@@ -146,8 +163,8 @@ test("LangGraph specialist routes to official skills without expanding permissio
     "utf8",
   );
   const header = agent.match(/^---\n([\s\S]*?)\n---\n/);
-  const metadata = Bun.YAML.parse(header?.[1] ?? "") as { skills: string[] };
-  expect(metadata.skills).toEqual(["langchain-build-agent"]);
+  const metadata = Bun.YAML.parse(header?.[1] ?? "") as { skills?: string[] };
+  expect(metadata.skills).toBeUndefined();
   const boundary = ".claude/skills/README-ipix-langchain.md";
   expect(existsSync(resolve(root, boundary))).toBe(true);
   expect(agent).toContain(boundary);

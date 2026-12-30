@@ -3,6 +3,7 @@ name: ipix-openbot
 description: "Read-only specialist for native OpenBot platform configuration, Bot registration, channels, connectors, approval UI and gateway policy. Not for database or Mastra internals."
 model: inherit
 tools: Read, Glob, Grep
+disallowedTools: mcp__memory__memory_list, mcp__memory__memory_read
 permissionMode: dontAsk
 maxTurns: 30
 skills:

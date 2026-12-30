@@ -3,6 +3,7 @@ name: ipix-supabase
 description: "Read-only specialist for database schema, Supabase Auth, RLS, migrations and business tenant security. Not for UI or AI runtime debugging."
 model: inherit
 tools: Read, Glob, Grep
+disallowedTools: mcp__memory__memory_list, mcp__memory__memory_read
 permissionMode: dontAsk
 maxTurns: 30
 skills:
