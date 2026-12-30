@@ -91,3 +91,34 @@ test("untrusted origin, missing credentials and invalid website never reach tran
   ).toBe(422);
   expect(calls).toBe(0);
 });
+
+test("a real upstream redirect never forwards the personal token to another server", async () => {
+  let redirected = 0;
+  const target = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch() {
+      redirected++;
+      return new Response("unexpected");
+    },
+  });
+  const source = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch() {
+      return Response.redirect(target.url.href, 307);
+    },
+  });
+  try {
+    const handle = brandIntakeHandler({ ...config, url: source.url.origin }, [
+      origin,
+    ]);
+    const result = await handle(request(input));
+    expect(result.status).toBe(503);
+    expect(await result.json()).toEqual({ code: "UNAVAILABLE" });
+    expect(redirected).toBe(0);
+  } finally {
+    source.stop(true);
+    target.stop(true);
+  }
+});
