@@ -73,7 +73,7 @@ function createForm(draft: Draft | null) {
 export async function renderBrandForm(
   root: HTMLElement,
   getToken: () => string | null,
-  getActor: (_token: string) => Promise<string | undefined>,
+  getActor: (token: string) => Promise<string | undefined>,
   origins: string[],
 ) {
   const back = registrationReturn(
