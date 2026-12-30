@@ -9,10 +9,14 @@ create table booking.resources (
   display_name text not null check (btrim(display_name) <> ''),
   capacity integer not null default 1 check (capacity > 0),
   time_zone text not null,
+  -- Counts edits, so a save made from an old copy is refused.
+  revision integer not null default 1,
   primary key (org_id,id),
   unique (org_id,id,kind)
 );
 comment on table booking.resources is 'Organization-owned people, studios and equipment.';
+-- A repeated "add studio" finds the first one instead of making a second.
+create unique index resources_space_name_idx on booking.resources(org_id,lower(display_name)) where kind = 'space';
 
 create table booking.availability_rules (
   org_id uuid not null,
