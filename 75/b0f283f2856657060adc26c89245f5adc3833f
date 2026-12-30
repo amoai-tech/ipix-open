@@ -1,0 +1,59 @@
+supabase/tests/mcp_http.py
+  s_4095465782b81c::t_7959360f4b0625 579-583
+docs/ipix/studio-booking.md
+  s_4095465782b81c::t_a3a8831374c9ad 33-38
+  s_4095465782b81c::t_9969a519b01764 31-32
+supabase/README.md
+  s_4095465782b81c::t_586d6827107855 76
+supabase/migrations/20261230142303_booking_find_spaces.sql
+  s_4095465782b81c::t_37364cdc38365e 51-76
+  s_4095465782b81c::t_5dfe77fdf8ea01 1-2
+  s_4095465782b81c::t_7de0681c9ae2ef 27-29
+  s_4095465782b81c::t_e1074dc7a3ee29 82-85
+supabase/tests/booking_functions.sql
+  s_4095465782b81c::t_fe105d6edd4448 35
+  s_4095465782b81c::t_0fee146df691a2 312
+  s_4095465782b81c::t_1edf56e5ac967b 305-311,313-320
+services/ipix-consent/booking.ts
+  s_4095465782b81c::t_3e173b0c158e5c 322-337
+  s_4095465782b81c::t_58ae720134c098 195-200,202-207
+services/ipix-consent/studios.ts
+  s_4095465782b81c::t_bae49d41b08718 183
+  s_4095465782b81c::t_391bb3f2658610 227,229-231
+  s_4095465782b81c::t_497a6c8fe7e00f 145
+  s_4095465782b81c::t_21db0a5bdcb7cf 153-154
+  s_4095465782b81c::t_d557df084294b3 220-221
+  s_4095465782b81c::t_5ce7fd66c02f1f 159-160
+  s_4095465782b81c::t_1faf20d614a744 211
+  s_4095465782b81c::t_29b325788026d9 294-295
+  s_4095465782b81c::t_cf177405cfd67a 61-72,74-82
+scripts/ipix-supabase-local-smoke.sh
+  s_4095465782b81c::t_31c368a67678ff 29
+supabase/schemas/booking_spaces.sql
+  s_4095465782b81c::t_eb03c6b4ce49a0 191-193
+  s_4095465782b81c::t_8a45fd4de8de8f 202-223
+  s_4095465782b81c::t_1e00255c35f852 271-274
+  s_4095465782b81c::t_aebbc104b606a5 246-250
+app/tests/ipix-consent-booking.test.ts
+  s_4095465782b81c::t_c2d5d4d94cbff1 323-379,381
+  s_4095465782b81c::t_d6cfb42cd297fa 39
+  s_4095465782b81c::t_6772a14c44991d 380
+supabase/database.types.ts
+  s_4095465782b81c::t_02c267c6786434 176-178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "75b0f283f2856657060adc26c89245f5adc3833f",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
