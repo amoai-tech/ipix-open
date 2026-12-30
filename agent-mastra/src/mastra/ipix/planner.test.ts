@@ -649,7 +649,6 @@ test("AG-UI Stop closes only the cancelled customer's active model stream", asyn
     expect(cancelled.has("B")).toBe(false);
   } finally {
     finishB.resolve();
-    server.stop(true);
-    gateway.stop(true);
+    await Promise.all([server.stop(true), gateway.stop(true)]);
   }
 }, 5000);
