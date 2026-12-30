@@ -140,11 +140,23 @@ isOneToOne: false
             "approve_brand_intelligence_draft":
 { Args: { "p_brand_id": string,"p_expected_draft_hash": string }; Returns: Json
                            },
+"block_booking_space":
+{ Args: { "p_ends_at": string,"p_resource_id": string,"p_starts_at": string }; Returns: Json
+                           },
+"decide_booking_request":
+{ Args: { "p_decision": string,"p_idempotency_key": string,"p_note"?: string,"p_proposal_hash": string,"p_request_id": string,"p_revision": number }; Returns: Json
+                           },
 "decide_shoot_plan_revision":
 { Args: { "p_approval_id": string,"p_decision": string,"p_idempotency_key": string,"p_note"?: string,"p_plan_hash": string,"p_revision": number }; Returns: Json
                            },
+"find_booking_spaces":
+{ Args: { "p_date": string,"p_ends": string,"p_starts": string }; Returns: Json
+                           },
 "get_approved_brand_intelligence":
 { Args: { "p_brand_id": string }; Returns: Json
+                           },
+"get_booking_request":
+{ Args: { "p_request_id": string }; Returns: Json
                            },
 "get_brand_draft_snapshot":
 { Args: { "p_brand_id": string }; Returns: Json
@@ -158,11 +170,20 @@ isOneToOne: false
 "get_shoot_plan_approval_proof":
 { Args: { "p_approval_id": string }; Returns: Json
                            },
+"list_booking_spaces":
+{ Args: { "p_from"?: string,"p_to"?: string }; Returns: Json
+                           },
+"list_pending_booking_requests":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "list_shoot_reference_media":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
 "list_shoot_references":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"record_booking_response":
+{ Args: { "p_evidence_ref": string,"p_idempotency_key": string,"p_request_id": string,"p_response": string,"p_revision": number }; Returns: Json
                            },
 "reject_brand_intelligence_draft":
 { Args: { "p_brand_id": string,"p_expected_draft_hash": string }; Returns: Json
@@ -170,14 +191,23 @@ isOneToOne: false
 "save_approved_shoot":
 { Args: { "p_approval_id": string }; Returns: Json
                            },
+"save_booking_space":
+{ Args: { "p_expected_revision"?: number,"p_hours": Json,"p_name": string,"p_resource_id"?: string,"p_time_zone": string }; Returns: Json
+                           },
 "stage_brand_intelligence_draft":
 { Args: { "p_brand_id": string,"p_profile": Json,"p_scores": Json,"p_staged_by": string,"p_workflow_run_id": string }; Returns: Json
                            },
 "stage_shoot_plan_revision":
 { Args: { "p_agent_thread_id"?: string,"p_brand_id": string,"p_expires_at"?: string,"p_plan": Json,"p_staged_by": string,"p_workflow_run_id": string }; Returns: Json
                            },
+"submit_booking_request":
+{ Args: { "p_buffer_after_minutes"?: number,"p_buffer_before_minutes"?: number,"p_currency": string,"p_ends_at": string,"p_expected_revision"?: number,"p_idempotency_key": string,"p_price_expires_at": string,"p_price_minor": number,"p_request_id"?: string,"p_resource_id": string,"p_shoot_id"?: string,"p_starts_at": string }; Returns: Json
+                           },
 "submit_shoot_plan_proposal":
 { Args: { "p_payload": string,"p_signature": string }; Returns: Json
+                           },
+"unblock_booking_space":
+{ Args: { "p_block_id": string,"p_resource_id": string }; Returns: Json
                            }
           }
           Enums: {

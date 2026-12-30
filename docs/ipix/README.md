@@ -19,6 +19,7 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 | --- | --- |
 | [01-openbot-feature-catalog](01-openbot-feature-catalog.md) | Feature research |
 | [02-openbot-implementation-roadmap](02-openbot-implementation-roadmap.md) | Canonical proposed product roadmap |
+| [22-booking-system-master-plan](22-booking-system-master-plan.md) | Proposed booking product, architecture and delivery roadmap |
 
 ### 20 — Architecture
 
@@ -47,7 +48,9 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 | --- | --- |
 | [README](database/README.md) | Schema planning and migration evidence |
 | [local-supabase](local-supabase.md) | Local QA runbook |
+| [studio-booking](studio-booking.md) | Book a studio: find and draft in chat, then send, approve and confirm on a signed-in page; switched off |
 | [openbot-supabase-sign-in](openbot-supabase-sign-in.md) | Sign-in with Supabase; records the owner decision of one OpenBot per customer company |
+| [in-openbot-review-screen](in-openbot-review-screen.md) | Design, not built: approve a shoot plan inside OpenBot |
 | [README](../../supabase/README.md) | SQL implementation and tests |
 
 ### 50 — Dashboards

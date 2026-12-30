@@ -67,8 +67,16 @@ create each account yourself (needs approval; not done).
 
 ## On the consent page
 
-- **Sign out** forgets the sign-in in that tab. Supabase ties each request to the first account that
-  opens it, so to use another account, start again from OpenBot.
+- Allowing an app asks for a sign-in in its own tab, because the request is bound to the first
+  account that opens it. A plan or review page that another account has signed in over refuses to
+  act until it is reloaded.
+- The sign-in is kept in the browser, so a plan or review opened in another tab does not ask again.
+  It lasts until Supabase's access token runs out (`jwt_expiry`, one hour by default) and is never
+  renewed.
+- **Sign out**, also on the plan and review pages, forgets it for every tab. Signing out of OpenBot
+  does not: on a shared computer, press **Sign out** here or close the browser's profile. Supabase
+  ties each request to the first account that opens it, so to use another account, start again from
+  OpenBot.
 - If the reply to Allow or Deny is lost, the page asks Supabase whether the request is still open
   before offering the choice again.
 
@@ -189,6 +197,9 @@ applies the Planner's rules. Another company's brand gets the same answer as one
 - What the assistant fills in counts as unconfirmed, so a draft always lists what the person must check.
 - A cost above the ceiling is flagged in the draft. The database refuses it when a plan is saved
   (migration `20261225014300`).
+- An answer with a total has `costs`: the total (and, for itemized costs, every line) as text to show
+  unchanged, and `overBudget` when the plan cannot be sent as it is. The Bot may still word its reply badly, so the
+  review page is what counts.
 - Channel specifications (IPI-1494) are not read yet, and the library has no Facebook or YouTube shots.
 
 A hung Supabase Auth or database call is cancelled after 8 seconds, and the whole request answers

@@ -19,6 +19,7 @@
 
 Use the read-only project specialists for focused investigations; the lead owns implementation and verification.
 - ipix-openbot: platform registration, channels, gateway policy and approval UI.
+- ipix-nvidia: NVIDIA inference, model access, provider streaming, tool calls and vision certification.
 - ipix-mastra: Mastra Planner, tools, workflows and runtime internals.
 - ipix-supabase: schema, Auth, RLS and database authorization.
 - ipix-langgraph: native Python/TypeScript LangGraph engines, graph state, checkpoints and engine streaming/model routing.

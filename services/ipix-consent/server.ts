@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { BOOKING_PATH, BOOKING_REVIEW_PATH, STUDIOS_PATH } from "./booking";
 import { consentConfig, shootActions } from "./config";
 import { PLAN_PATH, REVIEW_PATH } from "./person";
 import { SHOOT_PLANS_PATH, shootPlanHandler } from "./shoot-plans";
@@ -6,6 +7,12 @@ import { SHOOT_PLANS_PATH, shootPlanHandler } from "./shoot-plans";
 const config = consentConfig(process.env);
 const actions = shootActions(process.env);
 const sendForReview = shootPlanHandler(config, actions);
+
+// Off until the database has the booking functions these pages call.
+const bookingPages =
+  process.env.BOOKING_PAGES?.trim() === "true"
+    ? [BOOKING_PATH, BOOKING_REVIEW_PATH, STUDIOS_PATH]
+    : [];
 
 const build = await Bun.build({
   entrypoints: [join(import.meta.dir, "browser.ts")],
@@ -68,7 +75,8 @@ const server = Bun.serve({
     if (
       pathname === "/oauth/login" ||
       pathname === "/oauth/consent" ||
-      (actions && [PLAN_PATH, REVIEW_PATH].includes(pathname))
+      (actions && [PLAN_PATH, REVIEW_PATH].includes(pathname)) ||
+      bookingPages.includes(pathname)
     ) {
       return new Response(page, {
         headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
