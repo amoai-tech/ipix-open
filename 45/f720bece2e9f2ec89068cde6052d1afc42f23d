@@ -1,0 +1,25 @@
+app/tests/ipix-shoot-form.test.tsx
+  s_e5939c5a747104::t_8947484e0d51ce 524-529
+agent-mastra/src/mastra/readable-errors.ts
+  s_e5939c5a747104::t_2c135ddb8102e6 10-12,18
+agent-mastra/src/mastra/ipix/draft-form-view.ts
+  s_e5939c5a747104::t_be886723625e38 271-276,278
+agent-mastra/src/mastra/index.test.ts
+  s_e5939c5a747104::t_0c8d66b28913bc 2302-2306
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "45f720bece2e9f2ec89068cde6052d1afc42f23d",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
