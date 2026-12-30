@@ -25,6 +25,7 @@ function copyFixture(cwd: string) {
     "backend-images.env",
     ".openbot-upstream.json",
     "Dockerfile.railway",
+    "Dockerfile.railway.dockerignore",
     "config/openbot-runtime.json",
     "config/openbot-release",
     "docs/cosign.pub",
@@ -35,6 +36,11 @@ function copyFixture(cwd: string) {
     "shared/harnesses.json",
     "shared/harnesses.ts",
     "shared/model-lock.json",
+    // The files the dockerignore names, which the verifier requires to be tracked.
+    ...readFileSync(join(root, "Dockerfile.railway.dockerignore"), "utf8")
+      .split("\n")
+      .filter((line) => line.startsWith("!app/src/"))
+      .map((line) => line.slice(1)),
   ]) {
     mkdirSync(dirname(join(cwd, path)), { recursive: true });
     cpSync(join(root, path), join(cwd, path), { recursive: true });
@@ -176,6 +182,51 @@ test("artifact release verifier rejects omitted local source changes", () => {
     writeFileSync(join(cwd, "app/src/fixture.ts"), "export const x = 1;\n");
     writeFileSync(join(cwd, "shared/model-lock.json"), "{}");
     expect(run().exitCode).not.toBe(0);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("artifact release verifier lets only the named iPix files differ from the release", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-overlay-"));
+  try {
+    const { run } = createFixture(cwd);
+    const list = join(cwd, "Dockerfile.railway.dockerignore");
+    const original = readFileSync(list, "utf8");
+    const screen = "app/src/routes/_authed/$ipix.tsx";
+    const write = (path: string) => {
+      mkdirSync(dirname(join(cwd, path)), { recursive: true });
+      writeFileSync(join(cwd, path), "export const added = 1;\n");
+      Bun.spawnSync(["git", "add", path], { cwd });
+    };
+    write(screen);
+    expect(run().exitCode).not.toBe(0);
+    writeFileSync(list, `${original}!${screen}\n`);
+    expect(run().exitCode).toBe(0);
+    // Naming one file admits no other.
+    write("app/src/routes/_authed/other.tsx");
+    expect(run().exitCode).not.toBe(0);
+    // Nothing wider than one tracked file under app/src may be named.
+    writeFileSync(join(cwd, "app/src/untracked.ts"), "export const x = 1;\n");
+    for (const wide of [
+      "app/src/routes",
+      "app/src/routes/_authed/*.tsx",
+      "app/**",
+      "**/*.ts",
+      "app",
+      "app/public/logo.svg",
+      "app/src/untracked.ts",
+      "app/src/missing.ts",
+    ]) {
+      writeFileSync(list, `${original}!${screen}\n!${wide}\n`);
+      const refused = run();
+      expect(refused.exitCode).not.toBe(0);
+      expect(refused.stderr.toString()).toContain("must name single files");
+    }
+    writeFileSync(list, `${original}  !${screen}\n`);
+    const indented = run();
+    expect(indented.exitCode).not.toBe(0);
+    expect(indented.stderr.toString()).toContain("starting with !");
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
