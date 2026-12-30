@@ -113,7 +113,37 @@ assert not c.get("remotes")
 assert c["auth"]["site_url"] == "http://127.0.0.1:3010"
 assert c["auth"]["additional_redirect_urls"] == ["http://127.0.0.1:3010", "http://localhost:3010"]
 s = s.replace('project_id = "ipixcore"', f'project_id = "{project}"', 1)
-s = s.replace("5632", "5932")
+# Remap only explicitly reviewed port assignments; reject new port keys.
+import re
+ports = {("api", "port"): 56321, ("db", "port"): 56322,
+         ("db", "shadow_port"): 56320, ("db.pooler", "port"): 56329,
+         ("studio", "port"): 56323, ("local_smtp", "port"): 56324,
+         ("analytics", "port"): 56327}
+def port_keys(tree, prefix=""):
+    for key, value in tree.items():
+        if isinstance(value, dict):
+            yield from port_keys(value, f"{prefix}.{key}" if prefix else key)
+        elif key == "port" or key.endswith("_port"):
+            yield (prefix, key), value
+assert dict(port_keys(c)) == {**ports, ("edge_runtime", "inspector_port"): 8083}
+section = ""
+seen = set()
+lines = []
+for line in s.splitlines(keepends=True):
+    header = re.fullmatch(r"\[([^\]]+)\]\s*", line)
+    if header:
+        section = header[1]
+    match = re.fullmatch(r"(\s*)([a-z_]+)(\s*=\s*)(\d+)([^\n]*)(\n?)", line)
+    if match and (section, match[2]) in ports:
+        key = (section, match[2])
+        assert int(match[4]) == ports[key] and key not in seen
+        seen.add(key)
+        line = match[1] + match[2] + match[3] + str(ports[key] + 3000) + match[5] + match[6]
+    lines.append(line)
+assert seen == set(ports)
+s = "".join(lines)
+assert dict(port_keys(tomllib.loads(s))) == {**{key: value + 3000 for key, value in ports.items()}, ("edge_runtime", "inspector_port"): 8083}
+assert not any("5632" in line.split("#", 1)[0] for line in s.splitlines())
 # The brand MCP test needs what the hosted project has: asymmetric tokens, the OAuth
 # server, the audience hook and Edge Runtime. Scratch config only.
 import base64, json, subprocess
