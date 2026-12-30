@@ -119,6 +119,30 @@ erDiagram
 
 Proposed domain ownership: talent (models), crew, studio, location, equipment, service, existing shoot, shared booking. Every tenant-owned relationship must enforce org_id with composite keys or an equivalent proven constraint. Optional shoot link must validate exact approved revision and tenant; standalone must not invent a shoot. Profile type must match resource type. Existing talent tables and qualified function bodies must be mapped before migration; do not blindly move schemas or create a second ledger. Preserve identifiers, audit, RLS, ACLs and old API semantics. Price snapshots store integer minor units, currency, rate unit, tax/fee assumptions and validity. Use UTC half-open ranges, IANA timezone, setup/travel/cleanup buffers, capacity units and trusted freshness. Unknown availability is not free. Preserve exclusion semantics (rekey one_active_revision as described below) and serialize requirement capacity; lock in stable order and bound whole-transaction retries for 40001/40P01.
 
+### Canonical schema naming contract
+
+Talent means models and performers, not the reservation engine. Reuse the existing PostgreSQL ledger; the following is the target physical ownership, not deployed DDL.
+
+| Existing table | Target table |
+| --- | --- |
+| talent.talent_profiles | talent.talent_profiles |
+| talent.source_consents | talent.source_consents |
+| talent.resources | booking.resources |
+| talent.availability_rules | booking.availability_rules |
+| talent.availability_exceptions | booking.availability_exceptions |
+| talent.requirements | booking.requirements |
+| talent.shortlist_entries | booking.shortlist_entries |
+| talent.requests | booking.requests |
+| talent.request_revisions | booking.request_revisions |
+| talent.reservations | booking.reservations |
+| talent.events | booking.events |
+
+New core tables: booking.groups, crew.profiles, studio.studios, studio.spaces, location.locations. Reuse existing shoot domain. MVP: equipment.items, service.offers, booking.delivery_milestones, booking.packages, booking.package_revisions and booking.package_items. Create only tables required by the approved physical contract.
+
+Destination declarations: supabase/schemas/booking.sql and talent.sql; corresponding booking SQL and concurrency tests, preserving existing coverage. API domain booking; Mastra Booking Coordinator; OpenBot Bookings. No new reservation engine.
+
+Prefer identity-preserving ALTER TABLE SET SCHEMA for existing tables if dependency and compatibility rehearsal passes. Inventory pg_depend, pg_constraint, pg_trigger, pg_proc, RLS, ACLs, default privileges, qualified function bodies, generated types and callers. Update affected function definitions and grants explicitly; preserve private schema exposure. Do not assume moving tables rewrites textual function bodies. Keep old released callers compatible; if compatibility cannot be proven, defer relocation rather than duplicate the ledger. Generate a reviewed forward migration using the repository pg-delta workflow; inspect for destructive drop/recreate and replace unsafe generated operations with reviewed identity-preserving operations. Rehearse populated upgrade and fresh replay, compare row fingerprints and constraints, and run the existing smoke and concurrency suites before API implementation. No hosted migration without separate release approval.
+
 ### Physical contract gates for IPI-1594
 
 - Use non-null booking_group_id throughout requirements, shortlist entries, requests, revisions, reservations and events. Group identity is scoped by org_id; optional shoot_id belongs to the group, not the canonical ledger key. For existing rows create one group per distinct (org_id, shoot_id), persist the mapping and backfill every dependent row using that mapping. Preserve existing request, requirement, resource, revision and audit identifiers. Reject orphan or ambiguous mappings.
