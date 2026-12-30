@@ -317,9 +317,10 @@ if (window.location.pathname === "/oauth/login") {
 } else if (window.location.pathname === "/oauth/consent") {
   renderConsentPage();
 } else if (window.location.pathname === BRAND_FORM_PATH) {
+  offerSignOut();
   void renderBrandForm(
     rootElement(),
-    () => window.sessionStorage.getItem(TAB_KEY),
+    signInForThisPage(),
     async (token) => {
       const result = await client.getUser(token);
       return result.data?.user?.id;

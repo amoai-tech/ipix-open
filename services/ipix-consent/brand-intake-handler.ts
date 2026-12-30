@@ -10,10 +10,71 @@ const statusByCode = new Map([
   ["INTAKE_CONFLICT", 409],
 ]);
 
-export function brandIntakeHandler(config: ConsentConfig, origins: string[]) {
+function intakeTransport(
+  config: ConsentConfig,
+  token: string,
+  signal: AbortSignal,
+): IntakeCall {
   const authEndpoint = new URL("/auth/v1/user", config.url);
   const membershipsEndpoint = new URL("/rest/v1/org_members", config.url);
   const brandsEndpoint = new URL("/rest/v1/brands", config.url);
+  return (operation) => {
+    const options: RequestInit = {
+      method: "GET",
+      headers: {
+        apikey: config.key,
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal",
+      },
+      redirect: "error",
+      signal,
+    };
+    const destination = new URL(
+      operation.kind === "auth"
+        ? authEndpoint
+        : operation.kind === "memberships"
+          ? membershipsEndpoint
+          : brandsEndpoint,
+    );
+    switch (operation.kind) {
+      case "auth":
+        break;
+      case "memberships":
+        destination.searchParams.set("select", "org_id,role");
+        destination.searchParams.set("user_id", `eq.${operation.actor}`);
+        destination.searchParams.set("role", "in.(owner,editor)");
+        break;
+      case "read":
+        destination.searchParams.set("id", `eq.${operation.id}`);
+        destination.searchParams.set(
+          "select",
+          "id,user_id,org_id,name,brand_url",
+        );
+        break;
+      case "create":
+        options.method = "POST";
+        options.body = JSON.stringify(operation.data);
+        break;
+      default:
+        throw new Error("FORBIDDEN");
+    }
+    // Only the configured Supabase origin and exact API paths may receive credentials.
+    if (
+      destination.origin !== authEndpoint.origin ||
+      destination.username ||
+      destination.password ||
+      !["/auth/v1/user", "/rest/v1/org_members", "/rest/v1/brands"].includes(
+        destination.pathname,
+      )
+    ) {
+      throw new Error("FORBIDDEN");
+    }
+    return fetch(destination, options);
+  };
+}
+
+export function brandIntakeHandler(config: ConsentConfig, origins: string[]) {
   return async (request: Request): Promise<Response> => {
     if (!origins.length) return new Response("Not found", { status: 404 });
     const origin = request.headers.get("origin") ?? "";
@@ -43,60 +104,7 @@ export function brandIntakeHandler(config: ConsentConfig, origins: string[]) {
     if (!token) return refuse("UNAUTHENTICATED", 401);
     // One deadline for all upstream calls; only fixed service paths are constructed by the helper.
     const signal = AbortSignal.timeout(8000);
-    const call: IntakeCall = (operation) => {
-      const options: RequestInit = {
-        method: "GET",
-        headers: {
-          apikey: config.key,
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-          Prefer: "return=minimal",
-        },
-        redirect: "error",
-        signal,
-      };
-      const destination = new URL(
-        operation.kind === "auth"
-          ? authEndpoint
-          : operation.kind === "memberships"
-            ? membershipsEndpoint
-            : brandsEndpoint,
-      );
-      switch (operation.kind) {
-        case "auth":
-          break;
-        case "memberships":
-          destination.searchParams.set("select", "org_id,role");
-          destination.searchParams.set("user_id", `eq.${operation.actor}`);
-          destination.searchParams.set("role", "in.(owner,editor)");
-          break;
-        case "read":
-          destination.searchParams.set("id", `eq.${operation.id}`);
-          destination.searchParams.set(
-            "select",
-            "id,user_id,org_id,name,brand_url",
-          );
-          break;
-        case "create":
-          options.method = "POST";
-          options.body = JSON.stringify(operation.data);
-          break;
-        default:
-          throw new Error("FORBIDDEN");
-      }
-      // Only the configured Supabase origin and exact API paths may receive credentials.
-      if (
-        destination.origin !== authEndpoint.origin ||
-        destination.username ||
-        destination.password ||
-        !["/auth/v1/user", "/rest/v1/org_members", "/rest/v1/brands"].includes(
-          destination.pathname,
-        )
-      ) {
-        throw new Error("FORBIDDEN");
-      }
-      return fetch(destination, options);
-    };
+    const call = intakeTransport(config, token, signal);
     try {
       const body = await request.json().catch(() => null);
       return Response.json(await createOrResumeBrand(call, body), {

@@ -175,3 +175,72 @@ test("registration distinguishes company and origin refusals from permission den
     );
   }
 });
+
+test("conflict preserves the request id and directs users to existing brands", async () => {
+  const sent: string[] = [];
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    sent.push(String(init.body));
+    return Response.json({}, { status: 409 });
+  }) as unknown as typeof fetch;
+  await open("a");
+  field("#brand-name").value = "Maaji";
+  field("#brand-website").value = "https://maaji.com.co/";
+  await submit();
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "Check existing brands",
+  );
+  await submit();
+  expect(sent).toHaveLength(2);
+  expect(sent[0]).toBe(sent[1]);
+});
+test("a pending actor lookup cannot restore a signed-out form", async () => {
+  let token: string | null = "person";
+  let finish!: (actor: string) => void;
+  const pending = renderBrandForm(
+    document.querySelector("main"),
+    () => token,
+    () =>
+      new Promise<string>((resolve) => {
+        finish = resolve;
+      }),
+    origins,
+  );
+  token = null;
+  document.querySelector("main")!.textContent = "Signed out";
+  finish("a");
+  await pending;
+  expect(document.querySelector("form")).toBeNull();
+  expect(document.querySelector("main")?.textContent).toBe("Signed out");
+});
+
+test("storage write failure prevents submission and explains recovery", async () => {
+  let calls = 0;
+  globalThis.fetch = (() => {
+    calls++;
+    return Promise.reject(new Error("unexpected request"));
+  }) as unknown as typeof fetch;
+  await open("a");
+  field("#brand-name").value = "Maaji";
+  field("#brand-website").value = "https://maaji.com.co/";
+  const original = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "sessionStorage",
+  );
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    value: {
+      setItem: () => {
+        throw new Error("Storage unavailable");
+      },
+    },
+  });
+  try {
+    await submit();
+    expect(calls).toBe(0);
+    expect(document.querySelector('[role="status"]')?.textContent).toContain(
+      "Enable browser session storage",
+    );
+  } finally {
+    if (original) Object.defineProperty(globalThis, "sessionStorage", original);
+  }
+});

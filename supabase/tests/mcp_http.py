@@ -652,7 +652,14 @@ def check_brand_intake():
     submit(ta, 422, denied | {"website": "http://127.0.0.1"})
     submit(ta, 422, denied | {"org_id": str(uuid.uuid4())})
     submit(ta, 403, denied, "https://untrusted.example")
+    for token, actor, target_org in ((tv, viewer, org), (te, editor, org),
+                                      (app, owner, org), (ta, owner, other_org)):
+        api("/rest/v1/brands", token, "POST",
+            {"id": denied["id"], "user_id": actor, "org_id": target_org,
+             "name": "Denied direct write", "brand_url": brand["website"]},
+            expected=(401, 403))
     assert api("/rest/v1/brands?id=eq." + denied["id"], ta) == []
+    assert api("/rest/v1/brands?id=eq." + denied["id"], tb) == []
     assert api(path, ta) == rows
     print("PASS: real consent intake owner/editor, viewer/app/removed denial, retry, conflict and isolation")
 

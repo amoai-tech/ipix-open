@@ -120,6 +120,7 @@ export async function renderBrandForm(
   const actor = token
     ? await getActor(token).catch(() => undefined)
     : undefined;
+  if (token && getToken() !== token) return;
   if (!token || !actor) {
     const link = element("a", "Sign in to register your brand");
     link.href = login;
@@ -183,7 +184,15 @@ export async function renderBrandForm(
     website.disabled = true;
     let completed = false;
     try {
-      const draft = save(true);
+      if (getToken() !== token || !form.isConnected) return;
+      let draft: Draft;
+      try {
+        draft = save(true);
+      } catch {
+        status.textContent =
+          "Enable browser session storage to safely register your brand.";
+        return;
+      }
       const response = await submitRegistration(token, draft);
       if (response.status === 401) {
         status.replaceChildren(registrationLink("Sign in again", login));
@@ -193,12 +202,18 @@ export async function renderBrandForm(
         status.textContent = await registrationRefusal(response);
         return;
       }
+      if (response.status === 409) {
+        status.textContent =
+          "Registration conflicts with an existing brand. Check existing brands in iPix.";
+        return;
+      }
       if (response.status === 422) {
         invalid(website, "Enter a public website address for your brand.");
         return;
       }
       if (!response.ok) throw new Error("Registration refused");
       const result = await response.json();
+      if (!form.isConnected || getToken() !== token) return;
       if (result.id !== draft.id)
         throw new Error("Unexpected registration result");
       status.textContent = "Brand registered. Return to iPix to continue.";
