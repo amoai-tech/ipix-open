@@ -1,0 +1,38 @@
+services/ipix-consent/plan-form.ts
+  s_e5939c5a747104::t_f872490bc076ea 112-115
+  s_e5939c5a747104::t_ff3067cff26646 140-149
+  s_e5939c5a747104::t_e6a366b99b4398 150-152
+supabase/functions/mcp/draft.ts
+  s_e5939c5a747104::t_f172d3070179af 10,14,21
+agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
+  s_e5939c5a747104::t_5cfa7f61fbcdd8 123-143
+  s_e5939c5a747104::t_12d100eca64697 2
+app/tests/ipix-consent-plan.test.ts
+  s_e5939c5a747104::t_9876de3d0d555c 14
+  s_e5939c5a747104::t_355f0b2816b90c 127-144,159-174
+  s_e5939c5a747104::t_47636193c1010a 145-158
+  s_e5939c5a747104::t_d2469d93895464 175-176
+agent-mastra/src/mastra/ipix/planner.ts
+  s_e5939c5a747104::t_084e6d58cedaed 374
+  s_e5939c5a747104::t_181c03e8e06bff 6
+agent-mastra/src/mastra/ipix/planning.ts
+  s_e5939c5a747104::t_d64c66a3063c47 172-173,175
+agent-mastra/src/mastra/ipix/plan-fields.ts
+  s_e5939c5a747104::t_687bde700f7b20 22-23,25-40,113,131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "df1bbb644d69ca84114c7781dc2f19bbe430ccf0",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
