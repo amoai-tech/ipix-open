@@ -61,3 +61,22 @@ yours has it, the screen says so.
 
 The Bots' built-in screen guide comes from the upstream server, so a Bot cannot yet explain this
 screen.
+
+## Shoot plan and review
+
+A Bot's plan link and a review link can open inside OpenBot, at `/shoots/plan` and
+`/shoots/review`. Each screen shows the consent service's own page in a frame, with the query and
+fragment of the link. The form, the checks and the approval are the ones the page already has.
+
+- **Sign-in.** You sign in once inside the frame, with email and password. It is your own Supabase
+  sign-in: the connection OpenBot holds can read and draft, and the database refuses it approval.
+- **Google.** Google does not allow its sign-in inside a frame, so the button opens a new tab. That
+  sign-in does not carry into the frame when the two addresses are different sites, as two
+  `up.railway.app` addresses are.
+- **Who may frame it.** Only the addresses in `CONSENT_REDIRECT_ORIGINS`, and never the page that
+  gives an app access.
+
+To switch it on, set `VITE_IPIX_REVIEW_URL` on the OpenBot service to the consent service's address
+and rebuild it; the consent service needs the version that allows the frame. Without the variable
+the screens say review is not set up. For a Bot's plan link to open here, set the `mcp` function's
+`MCP_SHOOT_FORM_URL` to `https://<openbot>/shoots/plan`.
