@@ -1,4 +1,7 @@
-/* The look of the owner's Shoot Wizard design, in OpenBot's colors. */
+/*
+ * The look of the owner's Shoot Wizard design, in OpenBot's colors. tokens/ stays as OpenBot released
+ * it, so the generator does not know this copy: tests/ipix-consent.test.ts holds it to the scheme.
+ */
 :root {
   color-scheme: light dark;
   /* tokens/src/scheme.ts, light: background foreground card primary primary-foreground secondary muted-foreground destructive border input ring (bun run tokens:generate) */

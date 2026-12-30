@@ -12,8 +12,6 @@ export const REGIONS = [
   "desktop/src/styles.css",
   "desktop/src-tauri/src/connected/sign_in.rs",
   "desktop/src-tauri/src/first_paint.rs",
-  // The iPix sign-in and shoot plan pages, a service of their own.
-  "services/ipix-consent/style.css",
   // OpenBot Mobile's stylesheet, under HeroUI Native's names (docs/app-guidelines.md).
   "mobile/global.css",
 ] as const;

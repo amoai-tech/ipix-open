@@ -10,6 +10,7 @@ import {
   OAuthConsentController,
 } from "../services/ipix-consent/consent";
 import { safeNextPath } from "../services/ipix-consent/safe-next-path";
+import { fillRegions } from "../tokens/src/generate";
 
 const settings = {
   SUPABASE_URL: "https://project.example.test",
@@ -673,4 +674,10 @@ test("Google sign-in uses PKCE and returns to the pending request", async () => 
       body: { auth_code: "auth-code", code_verifier: start.verifier },
     },
   ]);
+});
+
+test("the pages draw with OpenBot's current colors", async () => {
+  const path = "services/ipix-consent/style.css";
+  const css = await Bun.file(`${import.meta.dir}/../${path}`).text();
+  expect(css).toBe(fillRegions(css, path));
 });
