@@ -1,0 +1,14 @@
+docs/ipix/22-booking-system-master-plan.md
+  h_d6ab5cbf015cfa 63-64,94,99-101,114,119-129,198-199,403,409-410
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a4e7f6c28e5d0926afedf99c30e3d241d386d032",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
