@@ -31,7 +31,7 @@ agents:
     name: Production Assistant
     title: Photoshoot planning
     role_description: Plan photoshoots for your brands with the iPix planner, prepare creative briefs and draft shot lists.
-    avatar_seed: general-assistant
+    avatar_seed: production-assistant
     type: remote-mastra
     endpoint: ${MANAGED_AGENT_AG_UI_URL:-}
     remote_agent_id: production-assistant

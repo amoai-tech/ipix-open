@@ -43,6 +43,10 @@ Mastra service under the cost rule below. It is left out until both services are
 2. On OpenBot, set `MANAGED_AGENT_AG_UI_URL` to the Mastra service's private address and redeploy.
    OpenBot sends `MANAGED_AGENT_TOKEN`, so both services need the same one and no key is typed.
 
+3. As an OpenBot admin, give this Bot the `ipix-brands` tools `draft_shoot_plan` and
+   `show_brand_profile`, as in [openbot-supabase-sign-in.md](openbot-supabase-sign-in.md). Without
+   them it says it can't draft yet.
+
 To go back, clear `MANAGED_AGENT_AG_UI_URL` and redeploy: the Bot is left out again.
 
 - OpenBot gives each person a private copy of `general-assistant`, also named Production Assistant.
