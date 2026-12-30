@@ -60,7 +60,8 @@ To go back, clear `MANAGED_AGENT_AG_UI_URL` and redeploy: the Bot is left out ag
 Each `draft_shoot_plan` answer appears in the chat as a form, below the conversation: change a field and
 press **Update draft**. The chat then says only what changed ("Number of images: 40 → 24"), the planner
 drafts again, and the new draft appears below, with its changes at the top. The draft before it stays
-where it was, marked as replaced and without its buttons.
+where it was, marked as replaced and without its buttons. A chat can hold several shoots: each brand
+and shoot title has its own form and its own draft numbers.
 
 - **Check and send for review** opens the review page with this draft filled in. It waits while the form
   holds a change that is not drafted yet. Sending, approving and saving still happen only there.

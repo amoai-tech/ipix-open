@@ -548,7 +548,7 @@ function guardAnswer(answer: Json, evidence: Evidence): Json {
   return { ...answer, content };
 }
 
-type Ask = (options: Json) => PromiseLike<Json>;
+export type Ask = (options: Json) => PromiseLike<Json>;
 
 /** `model`, answering only with costs the person or the iPix planner gave. */
 export function withVerifiedCosts<M>(model: M): M {

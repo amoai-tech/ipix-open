@@ -7,6 +7,7 @@
  * approving and saving stay on the review page, which signs the person in itself.
  */
 import {
+  type Ask,
   called,
   isObject,
   type Json,
@@ -21,7 +22,6 @@ import {
   PLAN_FIELDS,
   type PlanField,
   type PlanFieldName,
-  type PlanFieldValues,
   toFieldValues,
 } from "./plan-fields.ts";
 
@@ -29,6 +29,17 @@ type Component = Json & { id: string; component: string };
 export type Call = { toolName: string; input: Json };
 type Planned = Call & { name: string };
 type Draft = Planned & { id: string; answer: Json };
+/** The drafts of one shoot, oldest first. A chat can hold several shoots. */
+type Shoot = Draft[];
+
+/** A plan's fields as text. A list is one entry per line. */
+type Values = Map<PlanFieldName, string>;
+
+const FIELDS = new Map(
+  Object.entries(PLAN_FIELDS) as [PlanFieldName, PlanField][],
+);
+const field = (name: PlanFieldName) => FIELDS.get(name) as PlanField;
+const isLong = (name: PlanFieldName) => field(name).kind === "long";
 
 /** Each tab's rows, one or two fields wide. */
 const TABS: [title: string, rows: PlanFieldName[][]][] = [
@@ -46,13 +57,12 @@ const TABS: [title: string, rows: PlanFieldName[][]][] = [
     ],
   ],
 ];
-const SHOWN = TABS.flatMap(([, rows]) => rows.flat()).filter(
-  (name) => name !== "channels",
-);
+/** Long texts last: whatever follows one on a new line is then the person's own. */
+const SHOWN = TABS.flatMap(([, rows]) => rows.flat())
+  .filter((name) => name !== "channels")
+  .toSorted((one, other) => Number(isLong(one)) - Number(isLong(other)));
 const CHANNELS = PLAN_FIELDS.channels.choices as [string, string][];
-const EMPTY = "empty";
 
-const field = (name: PlanFieldName): PlanField => PLAN_FIELDS[name];
 /** "Crew size, to estimate costs" is a hint on the review page and a mouthful here. */
 const label = (name: PlanFieldName) => field(name).label.split(",")[0];
 const at = (name: string) => ({ "@path": `/${name}` });
@@ -65,65 +75,81 @@ const quoted = (text: string) => `'${text}'`;
 /** A value as the person reads it. */
 const shown = (name: PlanFieldName, value = "") =>
   field(name).choices?.find(([each]) => each === value)?.[1] ??
-  (value || EMPTY);
+  (value || "empty");
 /** The same, worked out in the browser. */
 const shownNow = (name: PlanFieldName) =>
   (field(name).choices ?? []).reduceRight(
     (otherwise, [value, text]) =>
       `(${name} == ${quoted(value)} ? ${quoted(text)} : ${otherwise})`,
-    `('' + ${name} == '' ? ${quoted(EMPTY)} : '' + ${name})`,
+    `'' + ${name}`,
   );
 
 /** What stands before a changed field's new value. A long text is not said twice. */
 const changeOf = (name: PlanFieldName, was?: string) =>
-  field(name).kind === "long"
-    ? `${label(name)} → `
-    : `${label(name)}: ${shown(name, was)} → `;
+  isLong(name) ? `${label(name)} → ` : `${label(name)}: ${shown(name, was)} → `;
 
-const channelsIn = (values: PlanFieldValues) =>
-  new Set(values.channels?.split("\n"));
-const heading = (draft: number) => `Update draft ${draft}:`;
-const fieldsOf = ({ input }: Draft) => toFieldValues(input as never);
+/** An emptied field, said without a value: any word there could be what the person typed. */
+const removed = (name: PlanFieldName) => `${label(name)} removed`;
+
+const channelsIn = (values: Values) =>
+  new Set(values.get("channels")?.split("\n"));
+const fieldsOf = ({ input }: Draft): Values =>
+  new Map(
+    Object.entries(toFieldValues(input as never)) as [PlanFieldName, string][],
+  );
+const titleOf = (draft: Draft) =>
+  `${String(draft.input.brand)}: ${fieldsOf(draft).get("shootName") ?? "new photoshoot"}`.replace(
+    /\s+/g,
+    " ",
+  );
+const newestOf = (shoot: Shoot) => shoot[shoot.length - 1];
+/** Names the shoot and the draft, so a form changes only the draft it shows. */
+const heading = (shoot: Shoot) =>
+  `Update ${titleOf(newestOf(shoot))}, draft ${shoot.length}:`;
 const surfaceOf = ({ id }: Draft) => `shoot-draft-${id}`;
 
 /** What changed between two drafts, as a person reads it. */
-function changes(before: PlanFieldValues, after: PlanFieldValues): string[] {
+function changes(before: Values, after: Values): string[] {
   const [had, has] = [channelsIn(before), channelsIn(after)];
-  return [
-    ...SHOWN.flatMap((name) =>
-      (before[name] ?? "") === (after[name] ?? "")
-        ? []
-        : field(name).kind === "long"
-          ? [`${label(name)} changed`]
-          : [changeOf(name, before[name]) + shown(name, after[name])],
-    ),
-    ...CHANNELS.flatMap(([value, text]) =>
-      had.has(value) === has.has(value)
-        ? []
-        : [`${text} ${has.has(value) ? "added" : "removed"}`],
-    ),
-  ];
+  const fields = SHOWN.flatMap((name) => {
+    const [was, is] = [before.get(name) ?? "", after.get(name) ?? ""];
+    if (was === is) return [];
+    if (!is) return [removed(name)];
+    return isLong(name)
+      ? [`${label(name)} changed`]
+      : [changeOf(name, was) + shown(name, is)];
+  });
+  const channels = CHANNELS.flatMap(([value, text]) =>
+    had.has(value) === has.has(value)
+      ? []
+      : [`${text} ${has.has(value) ? "added" : "removed"}`],
+  );
+  return [...fields, ...channels];
 }
 
-const NEEDED: Record<string, string> = {
-  crewCount: "crew size",
-  studioType: "studio type",
-  shotCount: "shot list",
-  shootDays: "shoot days",
-};
+const NEEDED = new Map([
+  ["crewCount", "crew size"],
+  ["studioType", "studio type"],
+  ["shotCount", "shot list"],
+  ["shootDays", "shoot days"],
+]);
 
 function costs(answer: Json): string {
   const budget = isObject(answer.plan) ? answer.plan.budgetResult : undefined;
   if (!isObject(budget)) return "Costs: quote required.";
   if (budget.status === "ok" && typeof budget.total === "number")
-    return `Planner's estimate: ${budget.currency} ${budget.total.toLocaleString("en-US")}. Not a quote.`;
+    return `Planner's estimate: ${String(budget.currency)} ${budget.total.toLocaleString("en-US")}. Not a quote.`;
   const missing = Array.isArray(budget.missingInputs)
-    ? budget.missingInputs.map((each) => NEEDED[String(each)] ?? String(each))
+    ? budget.missingInputs.map(
+        (each) => NEEDED.get(String(each)) ?? String(each),
+      )
     : [];
   return missing.length
     ? `Costs: quote required. The planner still needs: ${missing.join(", ")}.`
     : "Costs: quote required.";
 }
+
+const channelId = (value: string) => `channel_${value}`;
 
 function control(name: PlanFieldName): Component[] {
   if (name === "channels")
@@ -146,13 +172,13 @@ function control(name: PlanFieldName): Component[] {
         component: "Grid",
         columns: 2,
         gap: 2,
-        children: CHANNELS.map(([value]) => `channel_${value}`),
+        children: CHANNELS.map(([value]) => channelId(value)),
       },
       ...CHANNELS.map(([value, text]) => ({
-        id: `channel_${value}`,
+        id: channelId(value),
         component: "CheckBox",
         label: text,
-        value: at(`channel_${value}`),
+        value: at(channelId(value)),
       })),
     ];
   const { kind, choices } = field(name);
@@ -179,102 +205,105 @@ function control(name: PlanFieldName): Component[] {
   ];
 }
 
-/** The operations that draw `drafts`' newest, below the conversation, and close the one before it. */
-function draw(drafts: Draft[], drawn: (surface: string) => boolean): Json[] {
-  const now = drafts[drafts.length - 1];
-  const before = drafts[drafts.length - 2];
-  const surfaceId = surfaceOf(now);
-  const values = fieldsOf(now);
+/** What the browser works out as the person types: whether the form differs, and the words to send. */
+function watched(shoot: Shoot) {
+  const values = fieldsOf(newestOf(shoot));
   const has = channelsIn(values);
-  const channel = (value: string) => `channel_${value}`;
-
-  // Which fields differ from the draft, worked out in the browser as the person types.
-  const args: Json = {};
-  const differs: string[] = [];
-  const says: string[] = [];
-  for (const name of SHOWN) {
-    args[name] = at(name);
-    args[`was_${name}`] = values[name] ?? "";
-    args[`says_${name}`] = `\n${changeOf(name, values[name])}`;
+  const fields = SHOWN.map((name) => {
+    const was = values.get(name) ?? "";
     const same = `'' + ${name} == was_${name}`;
-    differs.push(`!(${same})`);
-    says.push(`(${same} ? '' : says_${name} + ${shownNow(name)})`);
-  }
-  for (const [value, text] of CHANNELS) {
-    const name = channel(value);
-    args[name] = at(name);
-    const changed = has.has(value) ? `!${name}` : name;
-    differs.push(`(${changed} ? true : false)`);
-    says.push(
-      `(${changed} ? ${quoted(`\nChannels: ${has.has(value) ? "remove" : "add"} ${text}`)} : '')`,
-    );
-  }
-  const changed = differs.join(" || ");
-  const difference = before ? changes(fieldsOf(before), values) : [];
-  const link =
-    typeof now.answer.sendLink === "string" ? now.answer.sendLink : undefined;
+    const emptied = quoted(`\n${removed(name)}`);
+    return {
+      long: isLong(name),
+      args: [
+        [name, at(name)],
+        [`was_${name}`, was],
+        [`says_${name}`, `\n${changeOf(name, was)}`],
+      ],
+      differs: `!(${same})`,
+      says: `(${same} ? '' : ('' + ${name} == '' ? ${emptied} : says_${name} + ${shownNow(name)}))`,
+    };
+  });
+  const channels = CHANNELS.map(([value, text]) => {
+    const name = channelId(value);
+    const on = has.has(value);
+    const differs = `(${on ? `!${name}` : name} ? true : false)`;
+    const change = quoted(`\nChannels: ${on ? "remove" : "add"} ${text}`);
+    return {
+      long: false,
+      args: [[name, at(name)]],
+      differs,
+      says: `(${differs} ? ${change} : '')`,
+    };
+  });
+  const all = [...fields, ...channels];
+  const said = [
+    "heading",
+    ...all.filter(({ long }) => !long).map(({ says }) => says),
+    ...all.filter(({ long }) => long).map(({ says }) => says),
+  ];
+  const args: Json = {
+    heading: heading(shoot),
+    ...Object.fromEntries(all.flatMap((each) => each.args)),
+  };
+  const changed = all.map(({ differs }) => differs).join(" || ");
+  return {
+    changed: calc(changed, args),
+    unchanged: calc(`!(${changed})`, args),
+    message: calc(said.join(" + "), args),
+  };
+}
 
-  const components: Component[] = [
+const note = (id: string, text: string): Component => ({
+  id,
+  component: "Text",
+  size: "sm",
+  color: "secondary",
+  text,
+});
+
+/** The title, what changed, what costs still need, and the buttons. */
+function top(shoot: Shoot): Component[] {
+  const now = newestOf(shoot);
+  const before = shoot.at(-2);
+  const { changed, unchanged, message } = watched(shoot);
+  const difference = before ? changes(fieldsOf(before), fieldsOf(now)) : [];
+  const said = difference.length ? `Changed: ${difference.join(". ")}. ` : "";
+  const { sendLink } = now.answer;
+  // The link holds this draft, so it waits while the form holds something else.
+  const send: Component[] =
+    typeof sendLink === "string"
+      ? [
+          {
+            id: "send",
+            component: "Button",
+            label: "Check and send for review",
+            href: sendLink,
+            disabled: changed,
+          },
+        ]
+      : [];
+  return [
     {
       id: "root",
       component: "Form",
       onSubmit: {
-        event: {
-          name: "update_shoot_draft",
-          userMessage: calc(
-            `${quoted(heading(drafts.length))} + ${says.join(" + ")}`,
-            args,
-          ),
-        },
+        event: { name: "update_shoot_draft", userMessage: message },
       },
       // The buttons come first: OpenBot folds a form this tall, and would hide them below.
       children: ["title", "status", "costs", "actions", "tabs"],
     },
-    {
-      id: "title",
-      component: "Title",
-      text: `${now.input.brand}: ${values.shootName ?? "new photoshoot"}`,
-    },
-    {
-      id: "status",
-      component: "Text",
-      size: "sm",
-      color: "secondary",
-      text: `Draft ${drafts.length}. ${difference.length ? `Changed: ${difference.join(". ")}. ` : ""}Nothing is sent, approved or saved.`,
-    },
-    {
-      id: "tabs",
-      component: "Tabs",
-      tabs: TABS.map(([title], index) => ({ title, child: `tab${index}` })),
-    },
-    ...TABS.flatMap(([, rows], tab): Component[] => [
-      {
-        id: `tab${tab}`,
-        component: "Column",
-        children: rows.map((_, row) => `tab${tab}row${row}`),
-      },
-      ...rows.flatMap((names, row): Component[] => [
-        {
-          id: `tab${tab}row${row}`,
-          component: "Grid",
-          columns: names.length,
-          children: names,
-        },
-        ...names.flatMap(control),
-      ]),
-    ]),
-    {
-      id: "costs",
-      component: "Text",
-      size: "sm",
-      color: "secondary",
-      text: costs(now.answer),
-    },
+    { id: "title", component: "Title", text: titleOf(now) },
+    note(
+      "status",
+      `Draft ${shoot.length}. ${said}Nothing is sent, approved or saved.`,
+    ),
+    note("costs", costs(now.answer)),
     {
       id: "actions",
       component: "Row",
       wrap: "wrap",
-      children: link ? ["update", "send"] : ["update"],
+      children: ["update", ...send.map(({ id }) => id)],
     },
     {
       id: "update",
@@ -282,97 +311,123 @@ function draw(drafts: Draft[], drawn: (surface: string) => boolean): Json[] {
       label: "Update draft",
       variant: "primary",
       submit: true,
-      disabled: calc(`!(${changed})`, args),
+      disabled: unchanged,
     },
-    // The link holds this draft, so it waits while the form holds something else.
-    ...(link
-      ? [
-          {
-            id: "send",
-            component: "Button",
-            label: "Check and send for review",
-            href: link,
-            disabled: calc(changed, args),
-          },
-        ]
-      : []),
+    ...send,
   ];
+}
 
-  const closed: Json[] =
-    before && drawn(surfaceOf(before))
+/** The fields. They are the same for every draft: the values are in the surface's data. */
+const FORM_FIELDS: Component[] = [
+  {
+    id: "tabs",
+    component: "Tabs",
+    tabs: TABS.map(([title], index) => ({ title, child: `tab${index}` })),
+  },
+  ...TABS.flatMap(([, rows], tab): Component[] => [
+    {
+      id: `tab${tab}`,
+      component: "Column",
+      children: rows.map((_, row) => `tab${tab}row${row}`),
+    },
+    ...rows.flatMap((names, row): Component[] => [
+      {
+        id: `tab${tab}row${row}`,
+        component: "Grid",
+        columns: names.length,
+        children: names,
+      },
+      ...names.flatMap(control),
+    ]),
+  ]),
+];
+
+/** The operations that draw a shoot's newest draft below the conversation, and close the one before. */
+function draw(shoot: Shoot, surfaces: string): Json[] {
+  const surfaceId = surfaceOf(newestOf(shoot));
+  const values = fieldsOf(newestOf(shoot));
+  const has = channelsIn(values);
+  const before = shoot.at(-2);
+  // Its height stays: a form that shrank above the reader left them on an empty screen.
+  const closed: Component[] = [
+    note(
+      "status",
+      `Draft ${shoot.length - 1}, replaced by draft ${shoot.length} below.`,
+    ),
+    { id: "actions", component: "Row", children: [] },
+  ];
+  return [
+    ...(before && surfaces.includes(`"${surfaceOf(before)}"`)
       ? [
           {
             version: "1.0",
             updateComponents: {
               surfaceId: surfaceOf(before),
-              // Its height stays: a form that shrank above the reader left them on an empty screen.
-              components: [
-                {
-                  id: "status",
-                  component: "Text",
-                  size: "sm",
-                  text: `Draft ${drafts.length - 1}, replaced by draft ${drafts.length} below.`,
-                },
-                { id: "actions", component: "Row", children: [] },
-              ],
+              components: closed,
             },
           },
         ]
-      : [];
-  return [
-    ...closed,
+      : []),
     {
       version: "1.0",
       createSurface: {
         surfaceId,
-        dataModel: {
-          ...Object.fromEntries(
-            SHOWN.map((name) => [name, values[name] ?? ""]),
-          ),
-          ...Object.fromEntries(
-            CHANNELS.map(([value]) => [channel(value), has.has(value)]),
-          ),
-        },
+        dataModel: Object.fromEntries([
+          ...SHOWN.map((name) => [name, values.get(name) ?? ""]),
+          ...CHANNELS.map(([value]) => [channelId(value), has.has(value)]),
+        ]),
       },
     },
-    { version: "1.0", updateComponents: { surfaceId, components } },
+    {
+      version: "1.0",
+      updateComponents: {
+        surfaceId,
+        components: [...top(shoot), ...FORM_FIELDS],
+      },
+    },
   ];
 }
 
 /** The planner request a sent form asks for, or nothing when it is not wholly understood. */
-function requested(text: string, drafts: Draft[]): Json | undefined {
-  const [first, ...lines] = text.split("\n");
-  const last = drafts[drafts.length - 1];
-  // A form of an earlier draft would undo what came after it.
-  if (first !== heading(drafts.length) || !lines.length) return undefined;
+function requested(text: string, last: Draft): Json | undefined {
+  const lines = text.split("\n").slice(1);
+  if (!lines.length) return undefined;
   const was = fieldsOf(last);
-  const sent: PlanFieldValues = {};
+  const sent: Values = new Map();
   const channels = channelsIn(was);
   let long: PlanFieldName | undefined;
   for (const line of lines) {
+    // After a long text begins, only another long text can follow it.
+    const name = SHOWN.find(
+      (each) =>
+        !sent.has(each) &&
+        (!long || isLong(each)) &&
+        (line === removed(each) ||
+          line.startsWith(changeOf(each, was.get(each)))),
+    );
     const [, verb, named] = /^Channels: (add|remove) (.+)$/.exec(line) ?? [];
     const channel = CHANNELS.find(([, each]) => each === named)?.[0];
-    const name = SHOWN.find((each) =>
-      line.startsWith(changeOf(each, was[each])),
-    );
-    if (channel) {
-      long = undefined;
+    if (name) {
+      const value =
+        line === removed(name)
+          ? ""
+          : line.slice(changeOf(name, was.get(name)).length);
+      sent.set(
+        name,
+        field(name).choices?.find(([, each]) => each === value)?.[0] ?? value,
+      );
+      if (isLong(name)) long = name;
+    } else if (long) sent.set(long, `${sent.get(long)}\n${line}`);
+    else if (channel) {
       if (verb === "add") channels.add(channel);
       else channels.delete(channel);
-      sent.channels = [...channels].filter(Boolean).join("\n");
-    } else if (name) {
-      const value = line.slice(changeOf(name, was[name]).length);
-      sent[name] =
-        value === EMPTY
-          ? ""
-          : (field(name).choices?.find(([, each]) => each === value)?.[0] ??
-            value);
-      long = field(name).kind === "long" ? name : undefined;
-    } else if (long) sent[long] += `\n${line}`;
-    else return undefined;
+      sent.set("channels", [...channels].filter(Boolean).join("\n"));
+    } else return undefined;
   }
-  const { request } = fromFieldValues(sent);
-  const cleared = Object.keys(sent).filter((name) => !(name in request));
+  const { request } = fromFieldValues(Object.fromEntries(sent));
+  const cleared: string[] = [...sent.keys()].filter(
+    (name) => !(name in request),
+  );
   return Object.fromEntries(
     Object.entries({ ...last.input, ...request }).filter(
       ([name]) => !cleared.includes(name),
@@ -380,18 +435,33 @@ function requested(text: string, drafts: Draft[]): Json | undefined {
   );
 }
 
-/** The call this step makes without asking the model, when it is one of the form's two. */
-export function draftFormCall(options: Json): Call | undefined {
-  const offered = new Set(list(options.tools).map(({ name }) => name));
-  if (!offered.has("render_ui")) return undefined;
-  // OpenBot's own notes to the model come as user messages, and are not the person's.
-  const messages = list(options.prompt).filter(
-    ({ role, content }) => role !== "user" || typed(textOf(content)).trim(),
-  );
+/** The shoot a new draft belongs to: the form's own, or one of the same name for the same brand. */
+function shootOf(draft: Draft, shoots: Shoot[], heard: string): Shoot {
+  const title = fieldsOf(draft).get("shootName");
+  const found =
+    shoots.findLast((shoot) => heading(shoot) === heard) ??
+    shoots.findLast((shoot) => {
+      const known = fieldsOf(newestOf(shoot)).get("shootName");
+      return (
+        newestOf(shoot).input.brand === draft.input.brand &&
+        (!title || !known || title === known)
+      );
+    });
+  if (found) return found;
+  const shoot: Shoot = [];
+  shoots.push(shoot);
+  return shoot;
+}
+
+/** Every shoot drafted in the conversation, and the surfaces drawn in it. */
+function readShoots(messages: Json[]) {
   const calls = new Map<unknown, Planned>();
-  const drafts: Draft[] = [];
+  const shoots: Shoot[] = [];
+  /** The first line of what the person said last. */
+  let heard = "";
   let surfaces = "";
-  for (const { content } of messages)
+  for (const { role, content } of messages) {
+    if (role === "user") heard = typed(textOf(content)).trim().split("\n")[0];
     for (const part of list(content)) {
       if (part.type === "tool-call") {
         const { name, input } = called(part.toolName, part.input);
@@ -407,37 +477,51 @@ export function draftFormCall(options: Json): Call | undefined {
       if (part.type !== "tool-result" || !call) continue;
       const answer = plannerAnswer(part.output);
       // A refusal or a failure is the model's to explain, and leaves the last draft standing.
-      if (answer && isObject(answer.plan))
-        drafts.push({ ...call, id: String(part.toolCallId), answer });
+      if (!answer || !isObject(answer.plan)) continue;
+      const draft = { ...call, id: String(part.toolCallId), answer };
+      shootOf(draft, shoots, heard).push(draft);
     }
-  const newest = drafts[drafts.length - 1];
-  const last = messages[messages.length - 1];
-  if (!newest || !last) return undefined;
-
-  if (last.role === "tool")
-    return list(last.content).some(({ toolCallId }) => toolCallId === newest.id)
-      ? {
-          toolName: "render_ui",
-          input: {
-            target: "chat",
-            operations: draw(drafts, (id) => surfaces.includes(`"${id}"`)),
-          },
-        }
-      : undefined;
-
-  if (last.role !== "user" || !offered.has(newest.toolName)) return undefined;
-  const request = requested(typed(textOf(last.content)).trim(), drafts);
-  if (!request) return undefined;
-  return {
-    toolName: newest.toolName,
-    input:
-      newest.toolName === "call_found_tool"
-        ? { name: newest.name, arguments: request }
-        : request,
-  };
+  }
+  return { shoots, surfaces, heard };
 }
 
-type Ask = (options: Json) => PromiseLike<Json>;
+/** The call this step makes without asking the model, when it is one of the form's two. */
+export function draftFormCall(options: Json): Call | undefined {
+  const offered = new Set(list(options.tools).map(({ name }) => name));
+  if (!offered.has("render_ui")) return undefined;
+  // OpenBot's own notes to the model come as user messages, and are not the person's.
+  const messages = list(options.prompt).filter(
+    ({ role, content }) => role !== "user" || typed(textOf(content)).trim(),
+  );
+  const { shoots, surfaces, heard } = readShoots(messages);
+  const last = messages.at(-1);
+
+  if (last?.role === "tool") {
+    const answered = new Set(
+      list(last.content).map(({ toolCallId }) => toolCallId),
+    );
+    const operations = shoots
+      .filter((shoot) => answered.has(newestOf(shoot).id))
+      .flatMap((shoot) => draw(shoot, surfaces));
+    return operations.length
+      ? { toolName: "render_ui", input: { target: "chat", operations } }
+      : undefined;
+  }
+
+  // A form of an earlier draft matches no shoot: it would undo what came after it. Two shoots that
+  // came to share a title both match, and which one was meant is the model's to ask.
+  const [shoot, ...others] = shoots.filter((each) => heading(each) === heard);
+  if (last?.role !== "user" || !shoot || others.length) return undefined;
+  const { toolName, name } = newestOf(shoot);
+  const text = typed(textOf(last.content)).trim();
+  const request = requested(text, newestOf(shoot));
+  if (!request || !offered.has(toolName)) return undefined;
+  return {
+    toolName,
+    input:
+      toolName === "call_found_tool" ? { name, arguments: request } : request,
+  };
+}
 
 /** `model`, with the draft form's two calls made for it. */
 export function withDraftForm<M>(model: M): M {

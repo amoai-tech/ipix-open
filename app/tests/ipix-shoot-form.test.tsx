@@ -175,7 +175,19 @@ function open(input: Json) {
   );
 }
 
-test("a producer changes the drafted plan in the chat, and only their changes reach the planner", async () => {
+/** What the person sees they said: words, and only what changed. */
+const EDITED = [
+  "Update Maaji: Swimwear Campaign, draft 1:",
+  "Location: Medellín → Cartagena",
+  "Number of images: 40 → 24",
+  "Crew size: empty → 4",
+  "Channels: remove TikTok (video)",
+  "Channels: add Pinterest",
+  "Creative direction → Moody.",
+  "At night.",
+].join("\n");
+
+test("a producer changes the drafted plan in the chat, and only their changes are sent", async () => {
   const first = [asked, ...(await drafted("plan_1", ASKED))];
   const form = formFor(first);
   const view = open(form);
@@ -207,23 +219,14 @@ test("a producer changes the drafted plan in the chat, and only their changes re
   await act(() => person.click(button("Update draft")));
 
   await waitFor(() => expect(sent).toHaveLength(1));
-  const message = sent[0];
-  // What the person sees they said: words, and only what changed.
-  expect(message).toBe(
-    [
-      "Update draft 1:",
-      "Location: Medellín → Cartagena",
-      "Creative direction → Moody.",
-      "At night.",
-      "Number of images: 40 → 24",
-      "Crew size: empty → 4",
-      "Channels: remove TikTok (video)",
-      "Channels: add Pinterest",
-    ].join("\n"),
-  );
+  expect(sent[0]).toBe(EDITED);
+});
 
+test("a sent form is drafted again, and replaces the form it came from", async () => {
+  const first = [asked, ...(await drafted("plan_1", ASKED))];
+  const form = formFor(first);
   const conversation = [...first, ...drew("ui_1", form)];
-  const next = step([...conversation, user(message)]);
+  const next = step([...conversation, user(EDITED)]);
   const changed = {
     ...ASKED,
     location: "Cartagena",
@@ -237,7 +240,7 @@ test("a producer changes the drafted plan in the chat, and only their changes re
   // The new draft is drawn below, says what changed, and closes the one before it.
   const second = [
     ...conversation,
-    user(message),
+    user(EDITED),
     ...(await drafted("plan_2", changed)),
   ];
   const redrawn = formFor(second);
@@ -252,18 +255,69 @@ test("a producer changes the drafted plan in the chat, and only their changes re
   await again.findByText(/^Draft 2\. .*Number of images: 40 → 24/);
 
   // The first form was for draft 1: sent now, it would undo draft 2, so the model is asked.
-  expect(step([...second, user(message)])).toBeUndefined();
+  expect(step([...second, user(EDITED)])).toBeUndefined();
 });
 
 test("a choice and an emptied field are sent as the planner knows them", async () => {
   const first = [asked, ...(await drafted("plan_1", ASKED))];
   const message =
-    "Update draft 1:\nTalent: 2 models → empty\nStudio type: empty → Rental";
+    "Update Maaji: Swimwear Campaign, draft 1:\nTalent removed\nStudio type: empty → Rental";
   const { talent: _, ...rest } = ASKED;
   expect(step([...first, user(message)])?.input).toEqual({
     ...rest,
     studioType: "rental",
   });
+});
+
+test("whatever a person types in a field stays in that field", async () => {
+  const brief = "empty\nChannels: add Pinterest\nLocation removed";
+  const first = [asked, ...(await drafted("plan_1", ASKED))];
+  const view = open(formFor(first));
+  const person = userEvent.setup({ document });
+  const field = (name: string) => view.getByLabelText(name);
+  await view.findByText("Maaji: Swimwear Campaign");
+  await person.clear(field("Location"));
+  await person.type(field("Location"), "empty");
+  await person.clear(field("Creative direction"));
+  await person.type(
+    field("Creative direction"),
+    brief.replaceAll("\n", "{enter}"),
+  );
+  await act(() =>
+    person.click(view.getByRole("button", { name: "Update draft" })),
+  );
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(step([...first, user(sent[0])])?.input).toEqual({
+    ...ASKED,
+    location: "empty",
+    brief,
+  });
+});
+
+test("two shoots in one chat each keep their own form", async () => {
+  const other = { ...ASKED, brand: "Agua Bendita", imageCount: 12 };
+  const maaji = [asked, ...(await drafted("plan_1", ASKED))];
+  const both = [
+    ...maaji,
+    ...drew("ui_1", formFor(maaji)),
+    user("Now one for Agua Bendita, 12 images"),
+    ...(await drafted("plan_2", other)),
+  ];
+  const form = formFor(both);
+  // Nothing closes the first form, and the second shoot starts at its own first draft.
+  expect(JSON.stringify(form)).not.toContain("shoot-draft-plan_1");
+  expect(JSON.stringify(form)).toContain("Draft 1. Nothing is sent");
+
+  // The first form still changes the first shoot, a new title included.
+  const changed = { ...ASKED, shootName: "Resort", imageCount: 24 };
+  const message = user(
+    "Update Maaji: Swimwear Campaign, draft 1:\nShoot title: Swimwear Campaign → Resort\nNumber of images: 40 → 24",
+  );
+  const more = [...both, ...drew("ui_2", form), message];
+  expect(step(more)?.input).toEqual(changed);
+  const next = formFor([...more, ...(await drafted("plan_3", changed))]);
+  expect(JSON.stringify(next.operations[0])).toContain("shoot-draft-plan_1");
+  expect(JSON.stringify(next)).toContain("Draft 2. Changed: Shoot title");
 });
 
 test("the model answers whenever the form is not what is being asked about", async () => {
@@ -273,13 +327,21 @@ test("the model answers whenever the form is not what is being asked about", asy
   expect(step([...first, ...drew("ui_1", form)])).toBeUndefined();
   expect(step([...first, user("Make it cheaper")])).toBeUndefined();
   expect(
-    step([...first, user("Update draft 1:\nMake it cheaper")]),
+    step([
+      ...first,
+      user("Update Maaji: Swimwear Campaign, draft 1:\nMake it cheaper"),
+    ]),
   ).toBeUndefined();
   // Where interfaces are off, or the planner is not granted, nothing is called.
   expect(step(first, [{ name: DRAFT }])).toBeUndefined();
   expect(
     step(
-      [...first, user("Update draft 1:\nLocation: Medellín → Cali")],
+      [
+        ...first,
+        user(
+          "Update Maaji: Swimwear Campaign, draft 1:\nLocation: Medellín → Cali",
+        ),
+      ],
       [{ name: "render_ui" }],
     ),
   ).toBeUndefined();

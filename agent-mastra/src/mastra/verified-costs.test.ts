@@ -777,7 +777,9 @@ test("a draft is drawn as a form without asking the model, and holds only given 
   expect(JSON.stringify(drawn.args)).toContain("USD 4,865");
 
   // Pressing Update draft asks the planner again, for the same plan with the change in it.
-  const change = user("Update draft 1:\nBudget ceiling: 5000 → 6000");
+  const change = user(
+    "Update QA test brand A: new photoshoot, draft 1:\nBudget ceiling: 5000 → 6000",
+  );
   const sent = await turn(model, [...priced, change], ["render_ui"]);
   expect(sent.calls).toEqual([DRAFT]);
   expect(sent.args).toEqual([{ ...plan, budgetCeiling: 6000 }]);
