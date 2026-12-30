@@ -1,0 +1,14 @@
+.github/workflows/ci.yml
+  h_d6ab5cbf015cfa 1458-1459,1586-1587
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "09fa895d37b0af78931aafb3d1db388a12ef8368",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
