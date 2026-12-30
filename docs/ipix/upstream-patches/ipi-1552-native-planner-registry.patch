@@ -1,20 +1,29 @@
 diff --git a/agent-mastra/Dockerfile b/agent-mastra/Dockerfile
-index e66397346e1ab4de8fde9f8b16a21068bafed451..efea56c4d2cf16d64b21afcd8829c2d50e15f769 100644
+index e66397346e1ab4de8fde9f8b16a21068bafed451..8420f74f597f88a7d5422fdbcea54740a91c3f47 100644
 --- a/agent-mastra/Dockerfile
 +++ b/agent-mastra/Dockerfile
-@@ -3,7 +3,10 @@
+@@ -1,9 +1,19 @@
+ # Mastra, as a Bot. Bun and Mastra's own server, because Mastra serves its AG-UI route itself
+ # rather than handing back a handler to mount.
++# BuildKit skips the unselected manifests, including private files in native builds.
++ARG MASTRA_DEPENDENCIES=agent-mastra
++FROM scratch AS manifests-agent-mastra
++COPY agent-mastra/package.json agent-mastra/bun.lock /deps/
++FROM scratch AS manifests-ipix-mastra-runtime
++COPY ipix-mastra-runtime/package.json ipix-mastra-runtime/bun.lock /deps/
++FROM manifests-${MASTRA_DEPENDENCIES} AS manifests
++
  FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b
  
  WORKDIR /app
 -COPY agent-mastra/package.json agent-mastra/bun.lock ./
-+COPY agent-mastra/package.json agent-mastra/bun.lock /deps/native/
-+COPY ipix-mastra-runtime/package.json ipix-mastra-runtime/bun.lock /deps/private/
-+ARG MASTRA_DEPENDENCIES=agent-mastra
-+RUN case "$MASTRA_DEPENDENCIES" in agent-mastra) cp /deps/native/* ./ ;; ipix-mastra-runtime) cp /deps/private/* ./ ;; *) exit 1 ;; esac && rm -rf /deps
++ARG MASTRA_DEPENDENCIES
++RUN case "$MASTRA_DEPENDENCIES" in agent-mastra|ipix-mastra-runtime) ;; *) exit 1 ;; esac
++COPY --from=manifests /deps/ ./
  # Without the dev dependencies: the AG-UI bridge and client are for the tests, which dial this Bot
  # as OpenBot does.
  RUN bun install --frozen-lockfile --production
-@@ -25,4 +28,6 @@ RUN bunx mastra build --dir src/mastra
+@@ -25,4 +35,6 @@ RUN bunx mastra build --dir src/mastra
  
  ENV PORT=4213
  EXPOSE 4213
@@ -10167,10 +10176,10 @@ index 0000000000000000000000000000000000000000..d69b73a0015b211985e2767fce6d4d93
 +bun "$work/compare.ts" "$old/$rules" "$new/$rules" "http://127.0.0.1:$port/" || { docker logs --tail 30 "$name"; exit 1; }
 diff --git a/agent-mastra/test/qa/nvidia-live.qa.ts b/agent-mastra/test/qa/nvidia-live.qa.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..979145f65477aa41cc8699d43cd39de227ecd536
+index 0000000000000000000000000000000000000000..0075512e2635408bf7e70bf425e1f997f53d72e0
 --- /dev/null
 +++ b/agent-mastra/test/qa/nvidia-live.qa.ts
-@@ -0,0 +1,565 @@
+@@ -0,0 +1,571 @@
 +import assert from "node:assert/strict";
 +import { setTimeout as sleep } from "node:timers/promises";
 +import { getRemoteAgents } from "@ag-ui/mastra";
@@ -10649,7 +10658,12 @@ index 0000000000000000000000000000000000000000..979145f65477aa41cc8699d43cd39de2
 +  );
 +} catch (error) {
 +  // Only report fixed assertion messages from this source, never provider details.
-+  const message = qaFailure(deadline.signal, budget.exceeded, error);
++  const message = qaFailure(
++    deadline.signal,
++    budget.exceeded,
++    error,
++    pacer.coolingDown,
++  );
 +  const safeMessages = new Set([
 +    "QA deadline exceeded",
 +    "QA request budget exceeded",
@@ -10665,6 +10679,7 @@ index 0000000000000000000000000000000000000000..979145f65477aa41cc8699d43cd39de2
 +    "Reader not reached",
 +    "Tool attempted but reader not reached",
 +    "Reader timeout",
++    "Provider cooldown",
 +    "Reader abort not observed",
 +    "Run not settled",
 +    "Model stream not reached",
@@ -11059,16 +11074,16 @@ index 0000000000000000000000000000000000000000..872932002655aa06f30e1e48aa8e8075
 +}
 diff --git a/agent-mastra/test/qa/qa-live-control.test.ts b/agent-mastra/test/qa/qa-live-control.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2767491d19d05076cfe5e55a2cf1abd34a5a2553
+index 0000000000000000000000000000000000000000..ab24ca2ebb3d662dc470b910594a821a0fc93759
 --- /dev/null
 +++ b/agent-mastra/test/qa/qa-live-control.test.ts
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,90 @@
 +import { expect, test } from "bun:test";
 +import {
 +  cleanupQA,
++  createProviderPacer,
 +  createRequestBudget,
 +  qaFailure,
-+  createProviderPacer,
 +} from "./qa-live-control";
 +
 +test("request sixteen and subsequent retries are blocked", () => {
@@ -11133,12 +11148,32 @@ index 0000000000000000000000000000000000000000..2767491d19d05076cfe5e55a2cf1abd3
 +  signal.abort();
 +  await expect(pacer.wait(signal.signal)).rejects.toThrow();
 +});
++
++test("provider cooldown explains phase timeouts only while active", () => {
++  let now = 0;
++  const pacer = createProviderPacer(
++    () => now,
++    () => Promise.resolve(),
++  );
++  const signal = new AbortController().signal;
++  const failure = (message: string) =>
++    qaFailure(signal, false, new Error(message), pacer.coolingDown);
++  for (const status of [429, 503]) {
++    pacer.observe(status, "60");
++    now += 50000;
++    expect(failure("Reader timeout")).toBe("Provider cooldown");
++    expect(failure("Model start timeout")).toBe("Provider cooldown");
++    expect(failure("Guidance missing")).toBe("Guidance missing");
++    now += 10000;
++    expect(failure("Reader timeout")).toBe("Reader timeout");
++  }
++});
 diff --git a/agent-mastra/test/qa/qa-live-control.ts b/agent-mastra/test/qa/qa-live-control.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..044c7367b097b322ac8f28817382b4c45a21ea06
+index 0000000000000000000000000000000000000000..142c33ab25187816ad3937fdd92f5d013ea382e3
 --- /dev/null
 +++ b/agent-mastra/test/qa/qa-live-control.ts
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,96 @@
 +// QA-only controls; no production provider policy.
 +export function createRequestBudget(limit: number) {
 +  let count = 0;
@@ -11165,10 +11200,17 @@ index 0000000000000000000000000000000000000000..044c7367b097b322ac8f28817382b4c4
 +  signal: AbortSignal,
 +  exceeded: boolean,
 +  error: unknown,
++  coolingDown = false,
 +) {
 +  if (signal.aborted) return "QA deadline exceeded";
 +  if (exceeded) return "QA request budget exceeded";
-+  return error instanceof Error ? error.message : "";
++  const message = error instanceof Error ? error.message : "";
++  if (
++    coolingDown &&
++    (message === "Reader timeout" || message === "Model start timeout")
++  )
++    return "Provider cooldown";
++  return message;
 +}
 +
 +export function cleanupQA(actions: (() => void)[]) {
@@ -11190,7 +11232,11 @@ index 0000000000000000000000000000000000000000..044c7367b097b322ac8f28817382b4c4
 +) {
 +  let next = 0;
 +  let failures = 0;
++  let cooldownUntil = 0;
 +  return {
++    get coolingDown() {
++      return cooldownUntil > now();
++    },
 +    async wait(signal: AbortSignal) {
 +      signal.throwIfAborted();
 +      while (next > now()) {
@@ -11202,6 +11248,7 @@ index 0000000000000000000000000000000000000000..044c7367b097b322ac8f28817382b4c4
 +    observe(status: number, retryAfter: string | null) {
 +      if (status !== 429 && status !== 503) {
 +        failures = 0;
++        cooldownUntil = 0;
 +        return;
 +      }
 +      failures++;
@@ -11219,6 +11266,7 @@ index 0000000000000000000000000000000000000000..044c7367b097b322ac8f28817382b4c4
 +            Number.isFinite(delay) ? delay : 0,
 +          ),
 +      );
++      cooldownUntil = next;
 +    },
 +  };
 +}

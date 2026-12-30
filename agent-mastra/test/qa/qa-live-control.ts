@@ -24,10 +24,17 @@ export function qaFailure(
   signal: AbortSignal,
   exceeded: boolean,
   error: unknown,
+  coolingDown = false,
 ) {
   if (signal.aborted) return "QA deadline exceeded";
   if (exceeded) return "QA request budget exceeded";
-  return error instanceof Error ? error.message : "";
+  const message = error instanceof Error ? error.message : "";
+  if (
+    coolingDown &&
+    (message === "Reader timeout" || message === "Model start timeout")
+  )
+    return "Provider cooldown";
+  return message;
 }
 
 export function cleanupQA(actions: (() => void)[]) {
@@ -49,7 +56,11 @@ export function createProviderPacer(
 ) {
   let next = 0;
   let failures = 0;
+  let cooldownUntil = 0;
   return {
+    get coolingDown() {
+      return cooldownUntil > now();
+    },
     async wait(signal: AbortSignal) {
       signal.throwIfAborted();
       while (next > now()) {
@@ -61,6 +72,7 @@ export function createProviderPacer(
     observe(status: number, retryAfter: string | null) {
       if (status !== 429 && status !== 503) {
         failures = 0;
+        cooldownUntil = 0;
         return;
       }
       failures++;
@@ -78,6 +90,7 @@ export function createProviderPacer(
             Number.isFinite(delay) ? delay : 0,
           ),
       );
+      cooldownUntil = next;
     },
   };
 }

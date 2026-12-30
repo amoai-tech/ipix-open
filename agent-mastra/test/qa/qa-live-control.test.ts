@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import {
   cleanupQA,
+  createProviderPacer,
   createRequestBudget,
   qaFailure,
-  createProviderPacer,
 } from "./qa-live-control";
 
 test("request sixteen and subsequent retries are blocked", () => {
@@ -67,4 +67,24 @@ test("provider pacing honors retry-after and cancellation without extra requests
   pacer.observe(200, null);
   signal.abort();
   await expect(pacer.wait(signal.signal)).rejects.toThrow();
+});
+
+test("provider cooldown explains phase timeouts only while active", () => {
+  let now = 0;
+  const pacer = createProviderPacer(
+    () => now,
+    () => Promise.resolve(),
+  );
+  const signal = new AbortController().signal;
+  const failure = (message: string) =>
+    qaFailure(signal, false, new Error(message), pacer.coolingDown);
+  for (const status of [429, 503]) {
+    pacer.observe(status, "60");
+    now += 50000;
+    expect(failure("Reader timeout")).toBe("Provider cooldown");
+    expect(failure("Model start timeout")).toBe("Provider cooldown");
+    expect(failure("Guidance missing")).toBe("Guidance missing");
+    now += 10000;
+    expect(failure("Reader timeout")).toBe("Reader timeout");
+  }
 });

@@ -476,7 +476,12 @@ try {
   );
 } catch (error) {
   // Only report fixed assertion messages from this source, never provider details.
-  const message = qaFailure(deadline.signal, budget.exceeded, error);
+  const message = qaFailure(
+    deadline.signal,
+    budget.exceeded,
+    error,
+    pacer.coolingDown,
+  );
   const safeMessages = new Set([
     "QA deadline exceeded",
     "QA request budget exceeded",
@@ -492,6 +497,7 @@ try {
     "Reader not reached",
     "Tool attempted but reader not reached",
     "Reader timeout",
+    "Provider cooldown",
     "Reader abort not observed",
     "Run not settled",
     "Model stream not reached",
