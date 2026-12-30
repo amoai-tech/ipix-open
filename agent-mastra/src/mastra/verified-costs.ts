@@ -21,31 +21,76 @@ type Evidence = {
   form?: string;
 };
 
-const NUMBER = String.raw`\d[\d,]*(?:\.\d+)?(?:\s?[kKmM])?(?![\w%])`;
-const TO = String.raw`\s?(?:-|–|—|to)\s?[$€£]?\s?`;
-const CODE = "USD|CAD|AUD|EUR|GBP";
-const BEFORE = new RegExp(
-  String.raw`(US\$|[$€£]|\b(?:${CODE})\b)[\s*_~$]{0,4}(${NUMBER})(?:${TO}(${NUMBER}))?`,
-  "gi",
-);
-const AFTER = new RegExp(
-  String.raw`(?:(${NUMBER})${TO})?(${NUMBER})[\s*_]{0,3}((?:${CODE}|dollars?|bucks|euros?|pounds?)\b|[€£]|\$(?!\s?\d))`,
-  "gi",
-);
-const QUANTITY = String.raw`(?![\d,.]*\s*(?:finished |product |final )?(?:image|photo|video|reel|shot|asset|product|look|item|piece|px|×|x\d))`;
-const LABELLED = new RegExp(
-  String.raw`\b(?:costs?|fees?|prices?|rates?|budget|(?:sub)?total|ceiling|spend)\b[^\p{L}\d\n]{0,10}${QUANTITY}(${NUMBER})`,
-  "giu",
-);
+/** Characters read of one line, one planner answer, or all a person typed; more is never trusted. */
+const LONGEST = 200_000;
+/** Characters looked through for OpenBot's own rules, before the person's words are counted. */
+const RAW = 5 * LONGEST;
+/** Amounts kept of what a person typed, newest first. */
+const MOST = 5_000;
+
+// Bounded: an endless run of digits is retried from each one, and would hold up every other answer.
+// "2.500.000" is how Spanish writes 2,500,000, and no price has three decimals.
+const NUMBER =
+  /(?:\d{1,3}(?:\.\d{3}){1,5}(?:,\d\d)?(?![.,]?\d)|\d[\d,]{0,20}(?:\.\d+)?)(?:\s?(?:[km]|thousand|million|mil|mill[oó]n(?:es)?))?(?![\w%])/gi;
+/** What tells money from a count stands this near the number. */
+const NEAR = 40;
+const RANGE = /^\s?(?:-|–|—|to)\s?[$€£]?\s?$/i;
+const SIGN_BEFORE =
+  /(US\$|[$€£]|\b(?:USD|CAD|AUD|EUR|GBP|COP|MXN|BRL)\b)[\s*_~$]{0,4}$/i;
+const SIGN_AFTER =
+  /^[\s*_]{0,3}(?:de )?((?:USD|CAD|AUD|EUR|GBP|COP|MXN|BRL|dollars?|bucks|euros?|pounds?|pesos?|d[oó]lares)\b|[€£]|\$(?!\s?\d))/i;
+const COST_WORD_BEFORE =
+  /\b(?:costs?|fees?|prices?|rates?|charges?|budget|(?:sub)?total|ceiling|spend|comes (?:to|in at)|costos?|precios?|tarifas?|presupuesto|cuesta|cobra)\b(?: (?:is|are|would be|ser[ií]a))?(?: (?:about|around|roughly|approximately|de|unos|aproximadamente|alrededor de)){0,2}[^\p{L}\d\n]{0,10}$/iu;
+const COST_ITEM_BEFORE =
+  /\b(?:crew|studio|editing|photographer|talent|styling|fot[oó]grafo|estudio|edici[oó]n)\b[\s*_]{0,3}[:=–—-][^\p{L}\d\n]{0,10}$/iu;
+const COUNTED_AFTER =
+  /^\s*(?:finished |product |final |de )?(?:view|impression|follower|visita|seguidor|image|photo|video|reel|shot|asset|product|look|item|piece|im[aá]gen|foto|v[ií]deo|(?:models|modelos|hours|horas)\b|px|[x×]\s?\d+\s?(?:px|cm|mm|m|ft|in)\b|sq|(?:ft|m)?²|(?:ft|m)2\b)/i;
+/** Nothing after the number says what it counts. */
+const BARE_AFTER =
+  /^[\s*_]{0,3}(?:[-–—]\s?\d[\d,.]{0,12}[\s*_]{0,3})?(?:$|[.,;)|](?!\d)|\s[-–—(]|(?:each|cada un[oa]|total|in total|en total|for the day)\b)/i;
+/** "Insurance: 200", "Wardrobe - 350": a label, with the number as its value. */
+const LABEL_BEFORE =
+  /[^.;,|\n:=]{2,38}(?:[:=]|\s[-–—])[\s*_~]{0,4}(?:(?:about|around|roughly|approximately|approx\.?|unos) )?$/i;
+const COUNTED_LABEL =
+  /\b(?:images?|photos?|videos?|frames?|reels?|shots?|looks?|assets?|products?|models?|items?|pieces?|deliverables?|views?|impressions?|followers?|reach|audience|count|number|quantity|qty|iso|size|weight|units?|width|height|resolution|duration|length|runtime|minutes?|hours?|seconds|words?|characters?|pages?|id|code|zip|phone|version|altitude|elevation|distance|temperature|kelvin|balance|capacity|guests?|people|seats?|room|flight|pantone|colou?rs?|lens|time|call|wrap|start|end|arrival|lunch|sunset|sunrise|dawn|dusk|im[aá]genes|fotos?|v[ií]deos?|productos?|modelos?|cantidad|n[uú]mero|personas|hora|altitud)\b/iu;
+/** "Number of props" counts them, where "Video crew" and "Post-production (30 images)" cost money. */
+const QUANTITY_LABEL =
+  /\b(?:number|count|quantity|qty|weight|size|width|height|length|duration|cantidad|n[uú]mero)\b[^()\n]*$/iu;
+const ITEM_BEFORE =
+  /\b(?:crew|studio|equipment|editing|photographer|videographer|stylist|talent|styling|catering|insurance|permits?|travel|transport|wardrobe|props|retouching|post-production|make-?up|estudio|equipo|seguro)(?: (?:rental|hire|artist))?(?:\s\([^)\n]{0,20}\))?[^\p{L}\d\n]{1,6}(?:(?:about|around|roughly|approximately|approx\.?|unos) )?$/iu;
+const COVERS_AFTER = /^[\s*_]{1,3}(?:should|would|will|could) cover\b/i;
+const AT_BEFORE = /\bat (?:about |around )?$/i;
+const EACH_AFTER = /^ each\b/i;
+/** "at 7 each morning" is a time. */
+const DAILY_AFTER = /^ each (?:day|morning|afternoon|evening|night|week)\b/i;
+const RUNS_BEFORE =
+  /\b(?:runs?|lands? near) (?:(?:about|around|roughly|approximately|approx\.?|unos) )?$/i;
+const RATE_AFTER =
+  /^\s?(?:\/|per |an? |each |por |al )\s?(?:(?:half|full)[- ])?(?:day|hour|person|model|image|photo|video|reel|shot|look|d[ií]a|hora|persona|modelo|imagen|foto)\b/i;
+// "We take 200 a day" is photos; "photographers take 1,500 a day" is a fee.
+const MAKING_BEFORE =
+  /(?:\b(?:shoot|capture|deliver|edit)|(?:^|[.:*-]\s?|\b(?:we|to|can) )take)\s(?:about |around |up to )?$/i;
+/** "We shoot at 30 per hour" is a pace. From 100 up it is a fee. */
+const PACE_BEFORE = /\b(?:shoot|capture|deliver) at (?:about |around )?$/i;
+const SET_ASIDE_BEFORE =
+  /\b(?:allow|allocate|reserve|set aside|put aside|pay|destina|reserva|asigna)\b[^\p{L}\d\n]{1,5}(?:(?:about|around|roughly|up to|another|unos)\b[^\p{L}\d\n]{1,5})?$/iu;
+const SET_ASIDE_AFTER = /^[\s*_]{1,4}(?:for|on|to|towards?|para|en)\s/i;
+const FOR_PEOPLE_AFTER =
+  /^[\s*_]{1,4}(?:for|para) (?:the |a |your |el |la )?(?:crew|photographer|videographer|stylist|editor|talent|catering|equipo|fot[oó]grafo)\b/i;
 const IN_WORDS =
-  /\b(?:hundred|thousand|million)\b[^.\d\n]{0,12}\b(?:dollars|bucks|euros|pounds|USD|EUR|GBP)\b/i;
+  /\b(?:hundred|\w*cientos|(?<!\d\s?)(?:thousand|million|mil|mill[oó]n(?:es)?))\b[^.\d\n]{0,12}\b(?:dollars|bucks|euros|pounds|pesos|d[oó]lares|USD|EUR|GBP)\b/i;
+/** More digits than NUMBER reads, so its start, and the sign before it, would be missed. */
+const OVERSIZED =
+  /(?:[$€£]|\b(?:USD|CAD|AUD|EUR|GBP|COP|MXN|BRL)\b)[\s*_~$]{0,4}\d[\d,]{21}/i;
 const COST_COLUMN =
-  /\b(?:costs?|prices?|rates?|fees?|budget|amount|USD)\b|[$€£]/i;
+  /\b(?:costs?|prices?|rates?|fees?|budget|amount|USD|costos?|precios?|tarifas?|presupuesto|monto|COP)\b|[$€£]/i;
 const COST_KEY = /cost|price|fee|budget|amount/i;
-const COST_LINE = /\b(?:sub)?total\b|\bestimate[ds]?\b|\bcosts?\b/i;
+const COST_LINE =
+  /\b(?:total|subtotal|estimate|estimated|estimates|cost|costs|costo|costos)\b/i;
 const CEILING_LINE =
-  /\b(?:budget|ceiling|limit|max(?:imum)?|within|under|against|cap)\b|\byour \**[$€£]/i;
-const GIVEN_COST = /\b(?:costs?|fees?|rates?|charges?|quoted?)\b/i;
+  /\b(?:budget|ceiling|limit|max(?:imum)?|within|under|against|cap|presupuesto|l[ií]mite|m[aá]ximo)\b|\byour \**[$€£]/i;
+const GIVEN_COST =
+  /\b(?:costs?|fees?|rates?|charges?|quoted?|costos?|tarifas?|cuesta|cobra)\b/i;
 
 const PLANNER =
   /^(?:mcp__)?ipix[-_]brands__draft_shoot_plan$|^composeShootPlan$/;
@@ -58,11 +103,18 @@ const list = (value: unknown): Json[] =>
   Array.isArray(value) ? value.filter(isObject) : [];
 
 function amount(text: string, currency?: string): Amount {
-  const scale = /k$/i.test(text) ? 1000 : /m$/i.test(text) ? 1_000_000 : 1;
-  return {
-    value: Number.parseFloat(text.replaceAll(",", "")) * scale,
-    currency,
-  };
+  const scale = /(?:k|thousand|mil)$/i.test(text)
+    ? 1000
+    : /(?:m|million|mill[oó]n(?:es)?)$/i.test(text)
+      ? 1_000_000
+      : 1;
+  const plain = /^\d{1,3}\.\d{3}(?!\d)/.test(text)
+    ? text.replaceAll(".", "").replace(",", ".")
+    : // "1500,50" and "1,5 millones": only three digits after a comma are a group.
+      /^\d+,\d{1,2}(?![\d,])/.test(text)
+      ? text.replace(",", ".")
+      : text.replaceAll(",", "");
+  return { value: Number.parseFloat(plain) * scale, currency };
 }
 
 /** Any dollar may be written "$", so only a named currency says which one. */
@@ -70,34 +122,79 @@ function currencyOf(written: string): string | undefined {
   if (/^(?:€|euros?)$/i.test(written)) return "EUR";
   if (/^(?:£|pounds?)$/i.test(written)) return "GBP";
   if (/^(?:US\$|USD)$/i.test(written)) return "USD";
-  return /^(?:CAD|AUD|EUR|GBP)$/i.test(written) ? written.toUpperCase() : "$";
+  return /^(?:CAD|AUD|EUR|GBP|COP|MXN|BRL)$/i.test(written)
+    ? written.toUpperCase()
+    : "$";
 }
 
 /**
  * Every amount of money on a line.
- * shortcut: a bare number in a sentence ("the crew is 1500 a day") is not seen as money; read each
- * answer against a structured cost list if models start writing them that way.
+ * shortcut: a bare number in a sentence that says nothing of money ("the crew needs 1500") is not
+ * seen; have costs drawn only from the planner's own figures if models write that.
  */
 function amountsIn(line: string): Amount[] {
   const found: Amount[] = [];
-  const add = (
-    currency: string | undefined,
-    ...texts: (string | undefined)[]
-  ) => {
-    for (const text of texts) if (text) found.push(amount(text, currency));
-  };
-  for (const [, sign = "", first, second] of line.matchAll(BEFORE))
-    add(currencyOf(sign), first, second);
-  for (const [, first, second, sign = ""] of line.matchAll(AFTER))
-    add(currencyOf(sign), first, second);
-  for (const [, text = ""] of line.matchAll(LABELLED)) {
-    const each = amount(text);
-    // Below 100 it is a count, and "Budget 2027" is a year.
-    const year = /^(?:19|20)\d\d$/.test(text);
-    if (each.value >= 100 && !year) found.push(each);
+  let last: { end: number; text: string; signed?: string } | undefined;
+  for (const { 0: text, index } of line.matchAll(NUMBER)) {
+    const end = index + text.length;
+    const before = line.slice(Math.max(0, index - NEAR), index);
+    const after = line.slice(end, end + NEAR);
+    const range =
+      last && index - last.end < NEAR && RANGE.test(line.slice(last.end, index))
+        ? last
+        : undefined;
+    const own = SIGN_BEFORE.exec(before)?.[1];
+    const later = SIGN_AFTER.exec(after)?.[1];
+    const sign = own ?? later ?? range?.signed;
+    if (sign) found.push(amount(text, currencyOf(sign)));
+    // Both ends of "1,500–2,000 USD" are money.
+    if (later && range && !range.signed)
+      found.push(amount(range.text, currencyOf(later)));
+    if (!sign && saysMoney(before, after)) {
+      const each = amount(text);
+      // Below 100 it is a count, unless "at 15 per image". "Budget 2027" is a year, and
+      // "Crew: 0730" a time, but "Fee: 0500" is a fee.
+      const other =
+        /^20[1-4]\d$/.test(text) ||
+        (/^0\d+$/.test(text) && !COST_WORD_BEFORE.test(before));
+      const rate =
+        AT_BEFORE.test(before) &&
+        !PACE_BEFORE.test(before) &&
+        !DAILY_AFTER.test(after) &&
+        (RATE_AFTER.test(after) || EACH_AFTER.test(after));
+      if ((each.value >= 100 || rate) && !other) found.push(each);
+    }
+    last = { end, text, signed: sign };
   }
-  if (IN_WORDS.test(line)) found.push({ value: Number.NaN });
+  if (IN_WORDS.test(line) || OVERSIZED.test(line))
+    found.push({ value: Number.NaN });
   return found;
+}
+
+/** Whether the words around a number with no currency make it a cost. */
+const saysMoney = (before: string, after: string) =>
+  !COUNTED_AFTER.test(after) &&
+  (COST_WORD_BEFORE.test(before) ||
+    COST_ITEM_BEFORE.test(before) ||
+    (RATE_AFTER.test(after) && !MAKING_BEFORE.test(before)) ||
+    (SET_ASIDE_BEFORE.test(before) && SET_ASIDE_AFTER.test(after)) ||
+    FOR_PEOPLE_AFTER.test(after) ||
+    (COVERS_AFTER.test(after) && !COUNTED_LABEL.test(ownLabel(before))) ||
+    (AT_BEFORE.test(before) &&
+      EACH_AFTER.test(after) &&
+      !DAILY_AFTER.test(after)) ||
+    (BARE_AFTER.test(after) && labelled(before)));
+
+/** Without what an earlier part of the line says: "Duration: 2 days, catering: 600". */
+const ownLabel = (before: string) =>
+  before.slice(Math.max(...[...".,;|"].map((s) => before.lastIndexOf(s))) + 1);
+
+/** Whether what stands before a number with no unit names it as a cost, and not as a quantity. */
+function labelled(before: string): boolean {
+  if (ITEM_BEFORE.test(before)) return !QUANTITY_LABEL.test(ownLabel(before));
+  if (RUNS_BEFORE.test(before)) return true;
+  const label = LABEL_BEFORE.exec(before)?.[0];
+  return !!label && /\p{L}/u.test(label) && !COUNTED_LABEL.test(label);
 }
 
 const same = (one: Amount, other: Amount) =>
@@ -121,6 +218,7 @@ function lineReader(evidence: Evidence): (line: string) => boolean {
   let header = "";
   let columns: number[] | undefined;
   return (line) => {
+    if (line.length > LONGEST) return false;
     const cells = line.split("|");
     const bare: Amount[] = [];
     if (cells.length < 2) columns = undefined;
@@ -130,9 +228,7 @@ function lineReader(evidence: Evidence): (line: string) => boolean {
         .flatMap((cell, index) => (COST_COLUMN.test(cell) ? [index] : []));
     else
       for (const index of columns ?? [])
-        for (const [text] of (cells[index] ?? "").matchAll(
-          new RegExp(NUMBER, "g"),
-        ))
+        for (const [text] of (cells[index] ?? "").matchAll(NUMBER))
           bare.push(amount(text));
     header = line;
     return [...amountsIn(line), ...bare].every((each) =>
@@ -176,16 +272,17 @@ function plannerAnswer(output: unknown): Json | undefined {
   const value = isObject(output) && "value" in output ? output.value : output;
   if (isObject(value)) return value;
   const text = typeof value === "string" ? value : textOf(value);
+  if (text.length > LONGEST) return undefined;
   const answer = parsed(
     text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1),
   );
   return isObject(answer) ? answer : undefined;
 }
 
-/** What the person typed: OpenBot's own notes to the model come as user messages too. */
-const typed = (content: unknown) =>
-  textOf(content).replace(
-    /<system-reminder>[\s\S]*?(?:<\/system-reminder>|$)/g,
+/** What the person typed: OpenBot's own notes and rules for the model come as user messages too. */
+const typed = (text: string) =>
+  text.replace(
+    /<(system-reminder|conversation_instructions|openbot_working_rules|your_tools|your_tool_names)\b[^>]{0,200}>[\s\S]*?(?:<\/\1>|$)/g,
     "",
   );
 
@@ -195,14 +292,29 @@ function evidenceIn(prompt: unknown): Evidence {
   if (formUrl?.startsWith("https://")) evidence.form = formUrl;
   const planner = new Set<unknown>();
   let latest: Json | undefined;
-  for (const message of list(prompt)) {
-    if (message.role === "user")
-      for (const line of typed(message.content).split(/\n|(?<=[.!?])\s/))
-        evidence[
-          GIVEN_COST.test(line) && !CEILING_LINE.test(line)
-            ? "costs"
-            : "ceilings"
-        ].push(...amountsIn(line));
+  const messages = list(prompt);
+  // Newest first, so a long paste never crowds out what they said after it.
+  let left = LONGEST;
+  let kept = 0;
+  for (const { role, content } of messages.toReversed()) {
+    if (role !== "user") continue;
+    const text = typed(textOf(content).slice(0, RAW));
+    // Cut at a line's end: half a number is not what they typed.
+    const whole =
+      text.length <= left
+        ? text
+        : text.slice(0, Math.max(0, text.lastIndexOf("\n", left)));
+    left -= Math.min(left, text.length);
+    for (const line of whole.split(/\n|(?<=[.!?])\s/)) {
+      if (kept >= MOST) break;
+      const amounts = amountsIn(line).slice(0, MOST - kept);
+      kept += amounts.length;
+      evidence[
+        GIVEN_COST.test(line) && !CEILING_LINE.test(line) ? "costs" : "ceilings"
+      ].push(...amounts);
+    }
+  }
+  for (const message of messages)
     for (const part of list(message.content)) {
       if (
         part.type === "tool-call" &&
@@ -213,7 +325,6 @@ function evidenceIn(prompt: unknown): Evidence {
       if (part.type === "tool-result" && planner.has(part.toolCallId))
         latest = plannerAnswer(part.output) ?? {};
     }
-  }
   if (!latest) return evidence;
   // Only ever our own form: this goes into a link the person is told to open.
   const link = String(latest.sendLink);
@@ -275,7 +386,8 @@ function callBacked(part: Json, evidence: Evidence): boolean {
       (typeof value === "number" ||
         (typeof value === "string" && /^\s*\d[\d,.]*\s*$/.test(value)));
     if (bare) {
-      const each = amount(String(value).trim());
+      const each =
+        typeof value === "number" ? { value } : amount(String(value).trim());
       return backed(each, key.replace(/([A-Z])/g, " $1"), evidence);
     }
     return typeof value !== "string" || readable(value, evidence);
@@ -357,7 +469,10 @@ function guardStream(evidence: Evidence): TransformStream<Part, Part> {
           break;
         case "text-delta": {
           const text = texts.get(id);
-          if (text) text.held += String(part.delta);
+          const delta = String(part.delta);
+          if (text) text.held += delta;
+          // Nothing is whole yet; looking through all of it for each word would be slow.
+          if (!delta.includes("\n")) return;
           return release(id, out, false);
         }
         case "text-end":
