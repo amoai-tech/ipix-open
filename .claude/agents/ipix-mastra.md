@@ -3,6 +3,7 @@ name: ipix-mastra
 description: "Read-only specialist for Mastra Planner logic, AI tools, workflows, model routing, memory and runtime streaming. Not for platform UI or database policy."
 model: inherit
 tools: Read, Glob, Grep
+disallowedTools: mcp__memory
 permissionMode: dontAsk
 maxTurns: 30
 skills:
