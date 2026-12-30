@@ -1,0 +1,41 @@
+.github/workflows/ci.yml
+  s_e5939c5a747104::t_c699515cb0cfda 2363
+.github/workflows/ipix-mastra-image.yml
+  s_e5939c5a747104::t_81c54210ebcd2f 61-64,66,83,101
+.gitignore
+  s_e5939c5a747104::t_d908a629526a35 72-75
+agent-mastra/Dockerfile
+  s_e5939c5a747104::t_c8ed476dce7186 6-7
+agent-mastra/bun.lock
+  s_e5939c5a747104::t_2997e1c91553fc 10-11,18,48,50,56,118,210-211,228,230,232,234,244,246,248,398-401,444,506,548,698-699,702,806,1202-1212,1220-1224,1236,1240-1241,1252-1253,1258-1259,1264-1265,1268-1269,1274-1275,1288-1291,1294-1295,1306-1310,1312-1326
+agent-mastra/package.json
+  s_e5939c5a747104::t_4530afe67afb0c 8-9,16
+renovate.json
+  s_e5939c5a747104::t_8d144f2fdc0935 24-27
+scripts/check-ipix-mastra-pins.sh
+  s_e5939c5a747104::t_7252cc0a664a3d 6,10
+scripts/ci-changes.ts
+  s_e5939c5a747104::t_27bc82991c9756 288-289
+scripts/ipix-mastra-docker-smoke.sh
+  s_e5939c5a747104::t_ca7b481cf042a8 9-10
+scripts/ipix-mastra-policy.test.ts
+  s_e5939c5a747104::t_94d6f0bda2b27d 6,26-29,66,78
+scripts/prepare-ipix-mastra-qa.sh
+  s_e5939c5a747104::t_90a18da99678ea 1-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0e55bd36352767287d78f40ccbce7108b8abb67b",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
