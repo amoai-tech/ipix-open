@@ -16,7 +16,30 @@ export type PlanField = {
   many?: true;
   /** Only for some plans, so shown apart. */
   extra?: true;
+  /** The shot library matches these words, so others are shown and named, never dropped unseen. */
+  library?: true;
 };
+
+/**
+ * The only values the shot reference library uses, with what a person reads. It is matched exactly
+ * (ignoring case), so other wording ("Swimwear / fashion", "2 models") rejects every reference.
+ */
+const PRODUCT_CATEGORY_LABELS = {
+  clothing: "Clothing",
+  accessories: "Accessories",
+  beauty: "Beauty",
+  home_goods: "Home goods",
+  ai_services: "AI services",
+};
+const MODEL_TYPE_LABELS = {
+  full_body: "Full body",
+  half_body: "Half body",
+  hands: "Hands",
+};
+const valuesOf = <T extends Record<string, string>>(labels: T) =>
+  Object.keys(labels) as [keyof T & string, ...(keyof T & string)[]];
+export const PRODUCT_CATEGORIES = valuesOf(PRODUCT_CATEGORY_LABELS);
+export const MODEL_TYPES = valuesOf(MODEL_TYPE_LABELS);
 
 const CHANNELS: Record<Channel, string> = {
   instagram_feed: "Instagram feed",
@@ -86,7 +109,13 @@ export const PLAN_FIELDS = {
   equipment: { label: "Equipment", kind: "text" },
   scheduleNotes: { label: "Production notes", kind: "long" },
   campaignContext: { label: "Campaign background", kind: "long", extra: true },
-  productCategory: { label: "Product category", kind: "text", extra: true },
+  productCategory: {
+    label: "Product category",
+    kind: "choice",
+    choices: Object.entries(PRODUCT_CATEGORY_LABELS),
+    library: true,
+    extra: true,
+  },
   productNames: {
     label: "Products or looks",
     kind: "lines",
@@ -99,7 +128,13 @@ export const PLAN_FIELDS = {
     hint: "One on each line",
     extra: true,
   },
-  modelType: { label: "Model type", kind: "text", extra: true },
+  modelType: {
+    label: "Model type",
+    kind: "choice",
+    choices: Object.entries(MODEL_TYPE_LABELS),
+    library: true,
+    extra: true,
+  },
   risks: {
     label: "Risks",
     kind: "lines",
@@ -158,6 +193,12 @@ const RATES: string[] = [
 ] satisfies Rate[];
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
+/** A library word however it was capitalised, as the library reads it; anything else as written. */
+export function libraryWord(field: PlanField, value: string) {
+  const word = value.trim().toLowerCase();
+  return field.choices?.some(([each]) => each === word) ? word : value;
+}
+
 export function toFieldValues(
   request: Partial<ComposeShootPlanInput>,
 ): PlanFieldValues {
@@ -170,9 +211,10 @@ export function toFieldValues(
     ),
   };
   return Object.fromEntries(
-    Object.keys(PLAN_FIELDS).flatMap((name) => {
+    Object.entries<PlanField>(PLAN_FIELDS).flatMap(([name, field]) => {
       const value = values[name];
       if (value === undefined) return [];
+      if (field.library) return [[name, libraryWord(field, String(value))]];
       return [
         [
           name,
@@ -194,7 +236,14 @@ export function fromFieldValues(values: PlanFieldValues) {
     const text = values[name as PlanFieldName]?.trim();
     if (!text) continue;
     const lines = text.split("\n").map(oneLine).filter(Boolean);
-    if (name === "expenses") {
+    if (field.library) {
+      const word = libraryWord(field, text);
+      if (field.choices?.some(([each]) => each === word)) request[name] = word;
+      else
+        problems.push(
+          `${field.label}: choose one from the list, not "${text}"`,
+        );
+    } else if (name === "expenses") {
       request.expenses = lines.flatMap((line) => {
         const [, label, amount] = /^(.*\S)\s*:\s*(\d+(?:\.\d{1,2})?)$/.exec(
           line,

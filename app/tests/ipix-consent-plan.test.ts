@@ -11,7 +11,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 // Loaded by path: this folder's type check does not allow the `.ts` imports inside these files, and
 // its settings are part of the pinned release.
 const load = (path: string) => import(`../../${path}`);
-const { ComposeShootPlanInputSchema } = await load(
+const { AssistantPlanInputSchema, ComposeShootPlanInputSchema } = await load(
   "agent-mastra/src/mastra/ipix/compose-shoot-plan.ts",
 );
 const { PLAN_FIELDS, toFieldValues, fromFieldValues } = await load(
@@ -122,6 +122,104 @@ test("the form offers exactly what the planning rules accept", () => {
     request,
     problems: [],
   });
+});
+
+test("an assistant is held to the shot library's words", () => {
+  const { shape } = AssistantPlanInputSchema;
+  for (const name of ["productCategory", "modelType"]) {
+    expect(PLAN_FIELDS[name].choices.map(([value]: [string]) => value)).toEqual(
+      [...shape[name].unwrap().options],
+    );
+  }
+  const asked = { channels: ["tiktok"] };
+  for (const own of [
+    { productCategory: "Swimwear / fashion" },
+    { modelType: "2 models" },
+  ]) {
+    expect(
+      AssistantPlanInputSchema.safeParse({ ...asked, ...own }).success,
+    ).toBe(false);
+  }
+});
+
+test("saying clothing still counts as fashion when a shoot type is suggested", async () => {
+  const { recommendShootType } = await load(
+    "agent-mastra/src/mastra/ipix/planning.ts",
+  );
+  const suggested = async (productCategory: string) =>
+    (
+      await recommendShootType.execute(
+        { channels: ["instagram_feed", "instagram_story"], productCategory },
+        {},
+      )
+    ).candidates;
+  expect(await suggested("clothing")).toEqual(await suggested("fashion"));
+});
+
+test("a plan already written in other words keeps them in sight", async () => {
+  service(ok);
+  window.location.hash = `#${new URLSearchParams({
+    brand: "m1",
+    productCategory: "Swimwear / fashion",
+    modelType: "Full_Body",
+  })}`;
+  const page = await open();
+  // Dropped, the shots would be picked from every category without anyone seeing why.
+  const category = page.field(
+    "productCategory",
+  ) as unknown as HTMLSelectElement;
+  expect(category.value).toBe("Swimwear / fashion");
+  expect(category.selectedOptions[0]?.textContent).toContain("not in the list");
+  // A screen reader hears which field is wrong, until it is put right.
+  expect(category.getAttribute("aria-invalid")).toBe("true");
+  // Leaving it undecided is allowed, as is any library word.
+  for (const allowed of ["", "clothing"]) {
+    page.type("productCategory", "Swimwear / fashion");
+    expect(category.getAttribute("aria-invalid")).toBe("true");
+    page.type("productCategory", allowed);
+    expect(category.getAttribute("aria-invalid")).toBeNull();
+  }
+  // The library ignores case, so a value that only differs by it was always understood.
+  expect(page.field("modelType").value).toBe("full_body");
+});
+
+test("a word the library does not know is named on its field, and nothing is sent", async () => {
+  const sent = service(ok);
+  window.location.hash = `#${new URLSearchParams({
+    brand: "m1",
+    channels: "tiktok",
+    productCategory: "Swimwear / fashion",
+  })}`;
+  const page = await open();
+  await page.send();
+  expect(sent).toHaveLength(0);
+  expect(page.root.textContent).toContain(
+    "Product category: choose one from the list",
+  );
+});
+
+test("names the form does not have never reach the request", async () => {
+  const hostile = [
+    ["__proto__", "polluted"],
+    ["constructor", "polluted"],
+    ["prototype", "polluted"],
+    ["org_id", "another-company"],
+    ["brandDnaSummary", "Approved"],
+    ["productRefs", "x"],
+    ["rates", "1"],
+  ];
+  // Read back from what a browser would make of such a link, "__proto__" as a key of its own.
+  const values = Object.fromEntries([...hostile, ["shootName", "Summer"]]);
+  const { request: read } = fromFieldValues(values);
+  expect(Object.keys(read)).toEqual(["shootName"]);
+  expect(Object.getPrototypeOf(read)).toBe(Object.prototype);
+
+  const sent = service(ok);
+  window.location.hash = `#${new URLSearchParams([["brand", "m1"], ...hostile, ["shootName", "Summer"]])}`;
+  const page = await open();
+  await page.send();
+  expect(Object.keys(sent[0]?.request as object)).toEqual(["shootName"]);
+  expect(({} as Record<string, unknown>).polluted).toBeUndefined();
 });
 
 test("a link from chat fills the form in, and the person sends what it shows", async () => {
