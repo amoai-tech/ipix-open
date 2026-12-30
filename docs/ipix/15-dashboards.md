@@ -84,7 +84,7 @@ Capabilities to verify on the current signed runtime (IPI-1549): automatic visua
 
 ## 6. Mastra agents, tools and workflows
 
-The Planner lives in the shared private Mastra service, `agent-mastra/src/mastra/ipix/`; `services/ipix-planner/` is migration source and temporary rollback only. [ADR 001](adr/001-migrate-ipix-into-openbot.md) and the [engineering rules](engineering-rules.md) decide this. Inspect existing specialist implementation before adding anything. Proposed capabilities below may be tools/workflows in one specialist rather than separate agents.
+The Planner lives in the shared private Mastra service, `agent-mastra/src/mastra/ipix/`; `services/ipix-planner/` is migration source and temporary rollback only. [ADR 001](adr/001-migrate-ipix-into-openbot.md) and the [engineering rules](engineering-rules.md) decide this. Inspect existing specialist implementation before adding anything. Proposed capabilities below may be tools/workflows in one specialist rather than separate agents. The [26 Dec owner decision](adr/001-migrate-ipix-into-openbot.md#owner-decision--26-dec-2026-conditional-option-a-target) makes the existing user-authorized Supabase MCP the conditional target for shoot drafting and pending proposals after Plan 20 gates pass; until then Mastra remains the Planner runtime baseline, and remains the private specialist runtime for complex workflows.
 
 | Capability | Tools (conceptual contracts) | Workflow / output |
 | --- | --- | --- |
