@@ -1,0 +1,27 @@
+.github/workflows/ipix-mastra-image.yml
+  s_4095465782b81c::t_671230f8ab808b 70,72
+agent-mastra/test/qa/qa-nvidia-evidence.test.ts
+  s_4095465782b81c::t_6e9e16bcb1f71a 22,73-81,105
+agent-mastra/test/qa/qa-nvidia-evidence.ts
+  s_4095465782b81c::t_43cba30ac58bec 87
+scripts/model-compat.ts
+  s_4095465782b81c::t_f40f32537dfe16 653,1424,1543-1546,1893-1911
+scripts/model-lock.test.ts
+  s_4095465782b81c::t_17dbd26e478649 630-648
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4b77441750ea543b5055359412b2b2303f7f4afd",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
