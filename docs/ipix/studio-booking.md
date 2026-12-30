@@ -26,6 +26,8 @@ Nobody needs the Bot: the form also works opened on its own.
   (`find_booking_spaces`), so neither the Bot nor the browser does date math.
 - A draft travels after `#` in the link, which browsers never send to a server. The page then removes it from
   the address. The Bot leaves out a price nobody gave.
+- A studio is found by name whatever the capitals or extra spaces. For part of a name, or one typed without its
+  accents, the Bot shows the studios that fit and asks which one. The saved name never changes.
 - "Free" is the answer at that moment. Approving asks again under lock, so two people cannot hold one time.
 - A hold ends after 48 hours, when the quote ends or when the booking starts, whichever comes first.
 - Opening hours count for 180 days. The studios page says when they run out, more loudly in the last 30 days;
