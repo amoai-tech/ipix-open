@@ -19,7 +19,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-BASE = "http://127.0.0.1:56321"
+BASE = "http://127.0.0.1:59321"
 MCP = BASE + "/functions/v1/mcp"
 CALLBACK = "http://127.0.0.1:3010/mcp-callback"  # the smoke script allowlists this one
 status = json.loads(Path(sys.argv[1]).read_text())
@@ -255,7 +255,7 @@ def check_quantities_and_brand_dna(a, b, profile):
     # The link carries what was asked to the form, after "#" so no server logs it.
     form, _, fields = draft(a, "Maaji", channels=both, imageCount=30)["sendLink"].partition("#")
     fields = dict(urllib.parse.parse_qsl(fields))
-    assert form == "http://127.0.0.1:56330/oauth/plan"
+    assert form == "http://127.0.0.1:59330/oauth/plan"
     brand = api("/rest/v1/brands?select=id&name=eq.Maaji", a)[0]["id"]
     assert fields == {"brand": brand, "channels": "\n".join(both), "imageCount": "30"}
 
@@ -337,7 +337,7 @@ def check_drafting():
           "removed member, forged input and tokens, refreshed sign-in, empty library, no writes.")
 
 
-ORIGIN = "http://127.0.0.1:56330"  # the form's own page
+ORIGIN = "http://127.0.0.1:59330"  # the form's own page
 
 
 def send(token, body, origin=ORIGIN, method="POST"):
@@ -347,7 +347,7 @@ def send(token, body, origin=ORIGIN, method="POST"):
         headers["Authorization"] = "Bearer " + token
     if origin:
         headers["Origin"] = origin
-    code, answer, raw = http("http://127.0.0.1:56330/oauth/shoot-plans", headers,
+    code, answer, raw = http("http://127.0.0.1:59330/oauth/shoot-plans", headers,
                              json.dumps(body).encode() if method == "POST" else None, method)
     allowed = answer.get("Access-Control-Allow-Origin")
     assert allowed == (ORIGIN if origin == ORIGIN else None), "cross-origin access"
@@ -479,7 +479,7 @@ def check_send_refusals(uid, person, other, app_token, brand):
                    {"budgetResult": {"status": "ok", "total": 1}}):
         assert send(person, plan_request(brand, **forged))[1]["code"] == "INVALID_INPUT"
     assert send(person, plan_request(brand) | {"plan": {}})[0] == 422
-    code, _, _ = http("http://127.0.0.1:56330/oauth/shoot-plans",
+    code, _, _ = http("http://127.0.0.1:59330/oauth/shoot-plans",
                       {"Origin": ORIGIN, "Authorization": "Bearer " + person},
                       b" " * (300 * 1024), "POST")
     assert code == 413, f"oversized request: HTTP {code}"
