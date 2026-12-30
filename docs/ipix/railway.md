@@ -32,6 +32,29 @@ Verify missing, malformed, invalid and conflicting headers are rejected, then ve
 
 Credential incident/rotation procedure (staging only): disable the connected Bot and stop new runs if exposure is suspected; review access and gateway renewal logs without printing secrets. Obtain separate rotation approval, generate a replacement in the approved secret store, update only the affected credential: for the connected token update Mastra and the encrypted Bot Key; for the managed token update Mastra and the OpenBot service reference together. Verify health, new-token acceptance, old-token rejection and gateway renewal before re-enabling the Bot. Revoke affected run passes where supported; otherwise keep access disabled until their verified expiry. Never reuse an exposed token for rollback. Record the incident and verification evidence without secret values. This procedure is documented only; no rotation is authorized or performed.
 
+### Run the Production Assistant on Mastra (IPI-1493)
+
+`config/ipix/agents.yaml` ships a second Production Assistant, `production-assistant`, which runs on the
+Mastra service under the cost rule below. It is left out until both services are configured, in this order:
+
+1. On the Mastra service, set `IPIX_PRODUCTION_ASSISTANT_ENABLED=true`. OpenBot's New Bot form then
+   refuses this service, because it connects only to one that runs a single agent. Bots already
+   connected keep working.
+2. On OpenBot, set `MANAGED_AGENT_AG_UI_URL` to the Mastra service's private address and redeploy.
+   OpenBot sends `MANAGED_AGENT_TOKEN`, so both services need the same one and no key is typed.
+
+3. As an OpenBot admin, give this Bot the `ipix-brands` tools `draft_shoot_plan` and
+   `show_brand_profile`, as in [openbot-supabase-sign-in.md](openbot-supabase-sign-in.md). Without
+   them it says it can't draft yet.
+
+To go back, clear `MANAGED_AGENT_AG_UI_URL` and redeploy: the Bot is left out again.
+
+- OpenBot gives each person a private copy of `general-assistant`, also named Production Assistant.
+  Changing the package never changes a copy already given out, so those copies still answer outside the
+  cost rule until they are deleted. The new Bot's title is "Photoshoot planning".
+- `OPENBOT_OWN_GENERAL_ASSISTANT=false` stops new copies; everyone then shares one.
+- The chat's model choice does not reach this Bot. It answers on the Mastra service's `BOT_MODEL`.
+
 ### Costs a connected Bot may show (IPI-1493)
 
 The Mastra service reads each answer before OpenBot gets it. An amount of money passes only when the
@@ -40,9 +63,9 @@ and says how to go on; what came before it stays. Cards, charts, files and messa
 same rule, and it cannot be switched off. Set `IPIX_PLAN_FORM_URL` to the `https://` address of
 `/oauth/plan` so a stopped answer links to the form; without it, the answer names the form only.
 
-- It covers every Bot on this Mastra service, the Production Planner included. The Production Assistant in `config/ipix` runs on
-  the engine packed inside the OpenBot image, which this code cannot reach: there the rule is only an
-  instruction, and a model can break it.
+- It covers every Bot on this Mastra service, the Production Planner included, and the Production
+  Assistant once it is switched to this service (below). The `general-assistant` one runs on the engine
+  packed inside the OpenBot image: there the rule is only an instruction, and a model can break it.
 - The app must be added to OpenBot as `ipix-brands`. A planner answer from any other name counts for
   nothing.
 - An answer appears a line at a time, and a card or file once it is whole.
