@@ -520,9 +520,11 @@ test("a deployment can point the send button at its own review page, keeping the
     expect(await href()).toBe(
       "https://openbot.example/shoots/plan#brand=1&imageCount=40",
     );
-    // An address that is not a web page is ignored.
-    process.env.IPIX_SHOOT_FORM_URL = "javascript:alert(1)";
-    expect(await href()).toBe(REVIEW);
+    // Only a secure address is taken; plain http is for this machine alone.
+    for (const unsafe of ["javascript:alert(1)", "http://openbot.example/x"]) {
+      process.env.IPIX_SHOOT_FORM_URL = unsafe;
+      expect(await href()).toBe(REVIEW);
+    }
   } finally {
     delete process.env.IPIX_SHOOT_FORM_URL;
   }

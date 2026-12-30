@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { recorded } from "../../../shared/aimock-recorded";
 import { samplingToDrop } from "../../../shared/model-call-policy";
 import { buildOpenBotInstructions, openbotBaseInstructions } from "./index";
+import { withReadableErrors } from "./readable-errors";
 import { normalizeChatCompletionChunk } from "./tool-call-index";
 
 // It starts real processes (scripts/test-timeouts.ts): at least 15 s; its tests need tools a laptop may lack, so it was not timed here, not bun's default 5 s.
@@ -2291,55 +2292,82 @@ describe("OpenBot Mastra renews a run's pass that ran out", () => {
  * OpenBot's bridge reads a failed stream as Error(payload.error), so an object there reaches the
  * person as "[object Object]" (IPI-1611).
  */
-test("a model failure mid-run reaches OpenBot as a sentence, not an object", async () => {
-  const provider = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: () =>
-      Response.json(
-        { error: { message: "upstream detail nobody should read" } },
-        { status: 502, headers: { "x-should-retry": "false" } },
-      ),
-  });
-  try {
-    const { stdout, stderr } = await runProbe(
-      [
-        Bun.argv[0],
-        "--no-env-file",
-        "-e",
+test.each([
+  [
+    502,
+    "The AI model service could not answer (error 502). Send your message again.",
+  ],
+  [
+    401,
+    "The AI model service refused this request (error 401). Sending it again will not help: tell your administrator.",
+  ],
+])(
+  "a model failure (%i) reaches OpenBot as a sentence, not an object",
+  async (status, said) => {
+    const provider = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () =>
+        Response.json(
+          { error: { message: "upstream detail nobody should read" } },
+          { status, headers: { "x-should-retry": "false" } },
+        ),
+    });
+    try {
+      const { stdout, stderr } = await runProbe(
         [
-          'const { createHonoServer } = await import(Bun.resolveSync("@mastra/deployer/server", process.cwd() + "/agent-mastra/src/mastra"));',
-          'const { mastra } = await import("./agent-mastra/src/mastra/index.ts");',
-          "const app = await createHonoServer(mastra, { browserStream: false });",
-          'const response = await app.request("/api/agents/openbot/stream", {',
-          '  method: "POST", headers: { "x-openbot-agent-token": "test-token", "content-type": "application/json" },',
-          '  body: JSON.stringify({ messages: "Say hello" }),',
-          "});",
-          "console.log(await response.text());",
-        ].join("\n"),
-      ],
-      {
-        PATH: process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin",
-        MASTRA_TELEMETRY_DISABLED: "true",
-        DO_NOT_TRACK: "1",
-        NODE_ENV: "test",
-        MANAGED_AGENT_TOKEN: "test-token",
-        BOT_PROVIDER: "anthropic",
-        BOT_MODEL: "claude-sonnet-5-5",
-        ANTHROPIC_API_KEY: "deployment-gateway-token",
-        ANTHROPIC_BASE_URL: new URL("/v1", provider.url).toString(),
-      },
-      12_000,
-    );
-    const failed = stdout
-      .split("\n")
-      .filter((line) => line.startsWith("data: {"))
-      .map((line) => JSON.parse(line.slice(6)))
-      .find(({ type }) => type === "error");
-    expect(failed?.payload.error, stdout + stderr).toBe(
-      "The AI model service could not answer (error 502). Send your message again.",
-    );
-  } finally {
-    await provider.stop(true);
-  }
-}, 20_000);
+          Bun.argv[0],
+          "--no-env-file",
+          "-e",
+          [
+            'const { createHonoServer } = await import(Bun.resolveSync("@mastra/deployer/server", process.cwd() + "/agent-mastra/src/mastra"));',
+            'const { mastra } = await import("./agent-mastra/src/mastra/index.ts");',
+            "const app = await createHonoServer(mastra, { browserStream: false });",
+            'const response = await app.request("/api/agents/openbot/stream", {',
+            '  method: "POST", headers: { "x-openbot-agent-token": "test-token", "content-type": "application/json" },',
+            '  body: JSON.stringify({ messages: "Say hello" }),',
+            "});",
+            "console.log(await response.text());",
+          ].join("\n"),
+        ],
+        {
+          PATH: process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin",
+          MASTRA_TELEMETRY_DISABLED: "true",
+          DO_NOT_TRACK: "1",
+          NODE_ENV: "test",
+          MANAGED_AGENT_TOKEN: "test-token",
+          BOT_PROVIDER: "anthropic",
+          BOT_MODEL: "claude-sonnet-5-5",
+          ANTHROPIC_API_KEY: "deployment-gateway-token",
+          ANTHROPIC_BASE_URL: new URL("/v1", provider.url).toString(),
+        },
+        12_000,
+      );
+      const failed = stdout
+        .split("\n")
+        .filter((line) => line.startsWith("data: {"))
+        .map((line) => JSON.parse(line.slice(6)))
+        .find(({ type }) => type === "error");
+      expect(failed?.payload.error, stdout + stderr).toBe(said);
+    } finally {
+      await provider.stop(true);
+    }
+  },
+  20_000,
+);
+
+test("a failure is rewritten with or without a space after data:, however it is split", async () => {
+  const line =
+    'data:{"type":"error","payload":{"error":{"statusCode":502,"requestBodyValues":"the prompt"}}}\r\n\r\n';
+  const half = Math.floor(line.length / 2);
+  const body = new ReadableStream({
+    start(out) {
+      for (const part of [line.slice(0, half), line.slice(half)])
+        out.enqueue(new TextEncoder().encode(part));
+      out.close();
+    },
+  });
+  const text = await withReadableErrors(new Response(body)).text();
+  expect(text).toContain("could not answer (error 502)");
+  expect(text).not.toContain("the prompt");
+});

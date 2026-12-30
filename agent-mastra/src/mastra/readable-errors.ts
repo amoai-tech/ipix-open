@@ -6,18 +6,27 @@
  */
 const sentence = (error: unknown) => {
   const status = (error as { statusCode?: unknown } | null)?.statusCode;
-  return `The AI model service could not answer${typeof status === "number" ? ` (error ${status})` : ""}. Send your message again.`;
+  const code = typeof status === "number" ? ` (error ${status})` : "";
+  // A refusal (a bad key, too long a conversation) is the same on the next try; 408 and 429 are not.
+  return typeof status === "number" &&
+    status >= 400 &&
+    status < 500 &&
+    status !== 408 &&
+    status !== 429
+    ? `The AI model service refused this request${code}. Sending it again will not help: tell your administrator.`
+    : `The AI model service could not answer${code}. Send your message again.`;
 };
 
 function said(line: string) {
-  if (!line.startsWith("data: {") || !line.includes('"error"')) return line;
+  // The space after "data:" is optional in an event stream.
+  if (!line.startsWith("data:") || !line.includes('"error"')) return line;
   try {
-    const part = JSON.parse(line.slice(6));
+    const part = JSON.parse(line.slice(5));
     const error = part?.payload?.error;
     if (part?.type !== "error" || !error || typeof error !== "object")
       return line;
     part.payload.error = sentence(error);
-    return `data: ${JSON.stringify(part)}`;
+    return `data: ${JSON.stringify(part)}${line.endsWith("\r") ? "\r" : ""}`;
   } catch {
     return line;
   }

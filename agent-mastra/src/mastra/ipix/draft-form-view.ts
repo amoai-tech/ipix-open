@@ -269,7 +269,8 @@ const note = (id: string, text: string): Component => ({
  */
 function ownReviewPage(link: unknown) {
   const page = process.env.IPIX_SHOOT_FORM_URL?.trim() ?? "";
-  if (typeof link !== "string" || !/^https?:\/\/[^#]+$/.test(page)) return link;
+  const secure = /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/])[^#]+$/;
+  if (typeof link !== "string" || !secure.test(page)) return link;
   const draft = link.indexOf("#");
   return draft < 0 ? link : page + link.slice(draft);
 }
