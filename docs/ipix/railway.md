@@ -48,7 +48,8 @@ same rule, and it cannot be switched off. Set `IPIX_PLAN_FORM_URL` to the `https
 - An answer appears a line at a time, and a card or file once it is whole.
 - Prices found by web research are stopped too, sources or not.
 - A bare number is recognised as money after a cost word ("fee: 1,500") or as a rate ("1500 a day"),
-  from 100 up. Spanish cost words and pesos count too, and so does "allow 1500 for the crew". Other
-  wording, such as "1500 should cover the crew", does not.
+  from 100 up. Spanish cost words and pesos count too, and so does "allow 1500 for the crew". So does
+  a number alone after a label ("Insurance: 200"), unless the label names a quantity ("Shot count:
+  120"). Other wording with no currency, such as "add another 600", can still get through.
 - One line, one planner answer, or everything the person typed is read up to 200,000 characters. A
   longer line is stopped, and a cost given beyond that does not count as given.
