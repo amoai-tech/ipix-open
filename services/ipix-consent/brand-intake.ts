@@ -6,6 +6,7 @@ export type IntakeRequest =
   | { kind: "memberships"; actor: string }
   | { kind: "read"; id: string }
   | { kind: "create"; data: Record<string, unknown> };
+// eslint-disable-next-line no-unused-vars -- a parameter name in a type
 export type IntakeCall = (request: IntakeRequest) => Promise<Response>;
 
 const inputSchema = z.strictObject({

@@ -73,6 +73,7 @@ function createForm(draft: Draft | null) {
 export async function renderBrandForm(
   root: HTMLElement,
   getToken: () => string | null,
+  // eslint-disable-next-line no-unused-vars -- a parameter name in a type
   getActor: (token: string) => Promise<string | undefined>,
   origins: string[],
 ) {
