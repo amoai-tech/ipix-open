@@ -1,0 +1,55 @@
+agent-mastra/src/mastra/verified-costs.test.ts
+  s_90534998af4bef::t_9f24d2441c9a01 227
+  s_90534998af4bef::t_9dd3c3fe98d831 773-775,777,780-783,785-786,789,793,796
+  s_90534998af4bef::t_fb3d8246cd947b 212-216
+  s_90534998af4bef::t_4cec7c6083416f 259-261
+  s_90534998af4bef::t_6d3869f2cd7ae8 763-772,776,778-779,784,787-788,790-792,794-795,797
+agent-mastra/src/mastra/verified-costs.ts
+  s_90534998af4bef::t_970e6d49257dfa 271
+  s_90534998af4bef::t_84b084e23de7cf 283
+  s_90534998af4bef::t_53004c08098828 243
+  s_90534998af4bef::t_1a2c3d5004ce6c 13
+  s_90534998af4bef::t_afbb98e7a9c40c 102
+  s_90534998af4bef::t_127b0c9914c38b 95
+  s_90534998af4bef::t_f70d50943047ad 100
+  s_90534998af4bef::t_d8b747009e7b9b 260
+docs/ipix/railway.md
+  s_90534998af4bef::t_05ecfeb54d2d59 58-72
+agent-mastra/src/mastra/index.ts
+  s_90534998af4bef::t_edf7dbd5390b7d 354
+  s_90534998af4bef::t_dfb6c26af30d15 361-363
+  s_90534998af4bef::t_fe8356a05c3382 33
+agent-mastra/src/mastra/ipix/draft-form.ts
+  s_90534998af4bef::t_9fce40737d49c1 435
+  s_90534998af4bef::t_0cce63a5e69b26 111,308,311,316
+  s_90534998af4bef::t_7f645b21d12efe 391
+  s_90534998af4bef::t_68ccd200b64f79 470-477
+  s_90534998af4bef::t_22fbef4e9b9476 1-29,32,34-110,112-229,232-242,244-307,309-310,312-315,317-329,331-390,392-399,405-434,436-469,478-480
+  s_90534998af4bef::t_4ca07a389b8ba4 33,230-231,243
+  s_90534998af4bef::t_85cf9d1bbd81e0 400-404
+  s_90534998af4bef::t_877b1d58944260 30-31
+  s_90534998af4bef::t_5d8081ebe36314 330
+app/tests/ipix-shoot-form.test.tsx
+  s_90534998af4bef::t_996c4392350347 1-123,125-198,200,202-214,216-228,230-233,240-244,246-284
+  s_90534998af4bef::t_751a19845e3948 124
+  s_90534998af4bef::t_4876157b394f78 234-239
+  s_90534998af4bef::t_ad7374b52594c3 199,201,215,229,245
+agent-mastra/src/mastra/ipix/production-assistant.ts
+  s_90534998af4bef::t_da7964153c7ac3 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9e7de1f8d86b24097cca7c86c84b12be514e43d0",
+  "prompts": {},
+  "sessions": {
+    "s_90534998af4bef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87756a7a-65a3-4087-b671-73eb8af9350b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
