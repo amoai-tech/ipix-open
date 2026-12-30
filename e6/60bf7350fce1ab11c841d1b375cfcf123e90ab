@@ -1,0 +1,27 @@
+agent-mastra/src/mastra/ipix/plan-fields.ts
+  s_e5939c5a747104::t_b663119aa6824c 197
+  s_e5939c5a747104::t_368a46faf911c8 19-20,116,135,196,198-201,214,217,239-243,245-246
+  s_e5939c5a747104::t_83b7ef228d6a66 244
+services/ipix-consent/plan-form.ts
+  s_e5939c5a747104::t_4d4a7d2772423d 113,140
+  s_e5939c5a747104::t_75b59f32f16349 138-139,148
+  s_e5939c5a747104::t_7fbbe1e1537ade 5
+app/tests/ipix-consent-plan.test.ts
+  s_e5939c5a747104::t_dbad06efa38c59 177-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e660bf7350fce1ab11c841d1b375cfcf123e90ab",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
