@@ -1,0 +1,26 @@
+tests/ipix-runtime-pin.test.ts
+  s_e5939c5a747104::t_105b73ed37d987 209-225
+  s_e5939c5a747104::t_b2e0a2b80532dc 39-43
+scripts/verify-ipix-release-pin.sh
+  s_e5939c5a747104::t_2b5b3a877db903 109-120,124
+docs/ipix/native-screens.md
+  s_e5939c5a747104::t_1634fe3bcb1cef 10-11
+app/src/components/brands/brands-screen.tsx
+  s_e5939c5a747104::t_b3351d72303eec 30-39,41-43,186-233,244-249,267-273,281-283,297-328,370-372,386,388-392
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1e79eee674e0d6229f6aad3b425f132b399c87f9",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
