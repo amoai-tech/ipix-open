@@ -1,0 +1,26 @@
+supabase/tests/mcp_http.py
+  s_e5939c5a747104::t_a7671a5a399eaa 278-285
+agent-mastra/src/mastra/ipix/plan-fields.ts
+  s_e5939c5a747104::t_c24c8e7ca12982 102-113
+  s_e5939c5a747104::t_abe897a858ef70 126-135
+  s_e5939c5a747104::t_5f7776568579f5 21-33
+supabase/functions/mcp/draft.ts
+  s_e5939c5a747104::t_2ebb486e819e1f 13-17
+  s_e5939c5a747104::t_183065a77a6cf4 46-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1b0bbe7b460295a3fcd9da9cc85927deee3463e1",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
