@@ -10,7 +10,7 @@
  * typed and what the planner answered are read from there, never from the model's own words.
  */
 
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 type Part = Json & { type: string };
 type Amount = { value: number; currency?: string };
 type Evidence = {
@@ -92,14 +92,14 @@ const CEILING_LINE =
 const GIVEN_COST =
   /\b(?:costs?|fees?|rates?|charges?|quoted?|costos?|tarifas?|cuesta|cobra)\b/i;
 
-const PLANNER =
+export const PLANNER =
   /^(?:mcp__)?ipix[-_]brands__draft_shoot_plan$|^composeShootPlan$/;
 /** Look something up and draw nothing, so what they are asked may name any price. */
 const LOOKS_UP = /(?:^|_)(?:search|fetch|recall|load)(?:_|$)/;
 
-const isObject = (value: unknown): value is Json =>
+export const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-const list = (value: unknown): Json[] =>
+export const list = (value: unknown): Json[] =>
   Array.isArray(value) ? value.filter(isObject) : [];
 
 function amount(text: string, currency?: string): Amount {
@@ -240,7 +240,7 @@ function lineReader(evidence: Evidence): (line: string) => boolean {
 const readable = (text: string, evidence: Evidence) =>
   text.split("\n").every(lineReader(evidence));
 
-function textOf(content: unknown): string {
+export function textOf(content: unknown): string {
   if (typeof content === "string") return content;
   return list(content)
     .map(({ text }) => (typeof text === "string" ? text : ""))
@@ -257,7 +257,7 @@ function parsed(text: unknown): unknown {
 }
 
 /** The tool a call is for, looked up by name or not, and what it was given. */
-function called(
+export function called(
   name: unknown,
   input: unknown,
 ): { name: string; input: unknown } {
@@ -268,7 +268,7 @@ function called(
 }
 
 /** The planner's answer, from the text or JSON it came back as. */
-function plannerAnswer(output: unknown): Json | undefined {
+export function plannerAnswer(output: unknown): Json | undefined {
   const value = isObject(output) && "value" in output ? output.value : output;
   if (isObject(value)) return value;
   const text = typeof value === "string" ? value : textOf(value);
@@ -280,11 +280,18 @@ function plannerAnswer(output: unknown): Json | undefined {
 }
 
 /** What the person typed: OpenBot's own notes and rules for the model come as user messages too. */
-const typed = (text: string) =>
+export const typed = (text: string) =>
   text.replace(
     /<(system-reminder|conversation_instructions|openbot_working_rules|your_tools|your_tool_names)\b[^>]{0,200}>[\s\S]*?(?:<\/\1>|$)/g,
     "",
   );
+
+/** A new ceiling sent by the draft form (ipix/draft-form.ts): money, however small or like a year. */
+function newCeiling(line: string): Amount[] {
+  if (!line.startsWith("Budget ceiling: ")) return [];
+  const value = Number(line.split(" → ").at(1));
+  return Number.isFinite(value) ? [{ value }] : [];
+}
 
 function evidenceIn(prompt: unknown): Evidence {
   const evidence: Evidence = { costs: [], ceilings: [] };
@@ -307,7 +314,10 @@ function evidenceIn(prompt: unknown): Evidence {
     left -= Math.min(left, text.length);
     for (const line of whole.split(/\n|(?<=[.!?])\s/)) {
       if (kept >= MOST) break;
-      const amounts = amountsIn(line).slice(0, MOST - kept);
+      const amounts = [...newCeiling(line), ...amountsIn(line)].slice(
+        0,
+        MOST - kept,
+      );
       kept += amounts.length;
       evidence[
         GIVEN_COST.test(line) && !CEILING_LINE.test(line) ? "costs" : "ceilings"
@@ -548,7 +558,7 @@ function guardAnswer(answer: Json, evidence: Evidence): Json {
   return { ...answer, content };
 }
 
-type Ask = (options: Json) => PromiseLike<Json>;
+export type Ask = (options: Json) => PromiseLike<Json>;
 
 /** `model`, answering only with costs the person or the iPix planner gave. */
 export function withVerifiedCosts<M>(model: M): M {
