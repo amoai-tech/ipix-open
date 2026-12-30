@@ -1,0 +1,32 @@
+agent-mastra/src/mastra/ipix/draft-form-view.ts
+  s_90534998af4bef::t_952e7916f5a816 62
+  s_90534998af4bef::t_e35a9662730409 95-98
+  s_90534998af4bef::t_7687d6a7341cd3 342,355,360
+agent-mastra/src/mastra/ipix/draft-form.ts
+  s_90534998af4bef::t_fd6c96ae37b145 27,105-113,148-151
+  s_90534998af4bef::t_5e22ba3c977368 122,135-137,168-173
+app/tests/ipix-shoot-form.test.tsx
+  s_90534998af4bef::t_44666c62e37005 371-417
+  s_90534998af4bef::t_a5c6dae3411b4e 259-260
+agent-mastra/src/mastra/verified-costs.test.ts
+  s_90534998af4bef::t_ab6f338ca934af 787-796
+agent-mastra/src/mastra/verified-costs.ts
+  s_90534998af4bef::t_0943ef3b6c0971 312-316
+  s_90534998af4bef::t_85531982f81dfe 92-93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "09f78db0cd5a8a825da3e743f177e278de0108dc",
+  "prompts": {},
+  "sessions": {
+    "s_90534998af4bef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87756a7a-65a3-4087-b671-73eb8af9350b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
