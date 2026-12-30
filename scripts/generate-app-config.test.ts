@@ -63,6 +63,33 @@ test("the app build consumes the selected tenant theme and clears it when disabl
     await writeFile(join(tenant, "brand.yaml"), brand);
     expect((await run()).code).toBe(0);
     expect(await readFile(output, "utf8")).not.toContain("--primary");
+    const registration = join(tenant, "registration-url.txt");
+    const generated = join(root, "app/src/lib/generated/application-config.ts");
+    expect(await readFile(generated, "utf8")).not.toContain(
+      '"registrationUrl":',
+    );
+    await writeFile(
+      registration,
+      "https://consent.example.com/oauth/register-brand",
+    );
+    expect((await run()).code).toBe(0);
+    expect(await readFile(generated, "utf8")).toContain(
+      '"registrationUrl": "https://consent.example.com/oauth/register-brand"',
+    );
+    for (const invalid of [
+      "http://consent.example.com/oauth/register-brand",
+      "https://user:pass@consent.example.com/oauth/register-brand",
+      "https://consent.example.com/oauth/register-brand?return=evil",
+      "https://consent.example.com/other",
+    ]) {
+      await writeFile(registration, invalid);
+      expect((await run()).code).not.toBe(0);
+    }
+    await rm(registration);
+    expect((await run()).code).toBe(0);
+    expect(await readFile(generated, "utf8")).not.toContain(
+      '"registrationUrl":',
+    );
     const styles = await readFile(
       resolve(import.meta.dir, "../app/src/styles.css"),
       "utf8",

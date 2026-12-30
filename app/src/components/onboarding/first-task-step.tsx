@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { fallbackBot } from "@/lib/channels/start";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
+import { appConfig } from "@/lib/generated/application-config";
 import { type Failure, failureOf } from "@/lib/load-failure";
 import { usePickedBotModel, usePickerCatalogue } from "@/lib/models/run-model";
 import { newId } from "@/lib/new-id";
@@ -400,6 +401,26 @@ export function FirstTaskStep({ finish }: StepProps) {
                 <div className="flex flex-col gap-4" data-setup-recap="">
                   {setup?.rows.length ? (
                     <ActivityRows rows={setup.rows} />
+                  ) : null}
+                  {appConfig.registrationUrl ? (
+                    <div className="flex flex-col items-start gap-2">
+                      <p>Register your fashion brand to get started.</p>
+                      <Button
+                        disabled={busy}
+                        onClick={() => {
+                          if (!appConfig.registrationUrl) return;
+                          const url = new URL(appConfig.registrationUrl);
+                          url.searchParams.set(
+                            "return",
+                            new URL("/", window.location.origin).href,
+                          );
+                          window.location.assign(url.href);
+                        }}
+                        type="button"
+                      >
+                        Register your brand
+                      </Button>
+                    </div>
                   ) : null}
                   <p>Give me a task and you can follow my work here.</p>
                 </div>

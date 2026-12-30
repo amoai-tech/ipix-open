@@ -19,6 +19,7 @@ import {
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { appConfig } from "@/lib/generated/application-config";
 import {
   firstTaskSuggestions,
   useFirstTaskHandOff,
@@ -376,4 +377,42 @@ describe("home's hand-off", () => {
     await Bun.sleep(50);
     expect(sent).toEqual([]);
   });
+});
+
+test("registration is optional and uses the configured consent endpoint", async () => {
+  const previous = appConfig.registrationUrl;
+  try {
+    delete appConfig.registrationUrl;
+    serveOnboarding("cloud-member");
+    const standard = openOnboarding("/onboarding?step=task");
+    await card(standard);
+    expect(
+      standard.queryByRole("button", { name: "Register your brand" }),
+    ).toBeNull();
+    standard.unmount();
+    appConfig.registrationUrl =
+      "https://consent.example.com/oauth/register-brand";
+    const ipix = openOnboarding("/onboarding?step=task");
+    const button = await ipix.findByRole("button", {
+      name: "Register your brand",
+    });
+    expect(button).toBeTruthy();
+    expect(await startTask(ipix)).toBeTruthy();
+    const assign = window.location.assign;
+    const followed: string[] = [];
+    window.location.assign = (address) => {
+      followed.push(String(address));
+    };
+    try {
+      fireEvent.click(button);
+      expect(followed).toEqual([
+        "https://consent.example.com/oauth/register-brand?return=http%3A%2F%2Flocalhost%3A3010%2F",
+      ]);
+    } finally {
+      window.location.assign = assign;
+    }
+  } finally {
+    if (previous === undefined) delete appConfig.registrationUrl;
+    else appConfig.registrationUrl = previous;
+  }
 });
