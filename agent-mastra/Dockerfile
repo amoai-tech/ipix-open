@@ -27,4 +27,4 @@ ENV PORT=4213
 EXPOSE 4213
 # Preload empty-provider normalization before CLI imports; use installed pinned CLI.
 USER bun
-CMD ["bun", "--preload", "/app/src/mastra/provider-env.ts", "/app/node_modules/mastra/dist/index.js", "start"]
+CMD ["bun", "--preload", "/app/src/mastra/provider-env.ts", "/app/node_modules/.bin/mastra", "start"]
