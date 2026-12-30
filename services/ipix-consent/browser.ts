@@ -298,7 +298,7 @@ if (window.location.pathname === "/oauth/login") {
 } else if (window.location.pathname === BRAND_FORM_PATH) {
   void renderBrandForm(
     rootElement(),
-    () => window.sessionStorage.getItem(SESSION_KEY),
+    () => window.sessionStorage.getItem(TAB_KEY),
     async (token) => {
       const result = await client.getUser(token);
       return result.data?.user?.id;

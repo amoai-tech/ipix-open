@@ -290,3 +290,12 @@ describe("consent sign-in page with Google", () => {
     expect(submitButton()?.disabled).toBe(false);
   });
 });
+
+test("brand registration route renders using the signed-in tab session", async () => {
+  window.sessionStorage.setItem("ipix-consent-session", "token");
+  reply = async () => Response.json({ id: "brand-owner" });
+  await open(`${origin}/oauth/register-brand`);
+  expect(document.querySelector("#brand-name")).not.toBeNull();
+  expect(document.querySelector("#brand-website")).not.toBeNull();
+  expect(tokenCalls).toBe(1);
+});
