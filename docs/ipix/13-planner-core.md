@@ -1,5 +1,7 @@
 # IPI-1493 — Production Planner compute core
 
+> **Historical (PR #17, 16 Dec 2026).** This describes `services/ipix-planner/`, now migration source and temporary rollback only. The current Planner is in `agent-mastra/src/mastra/ipix/`; follow [ADR 001](adr/001-migrate-ipix-into-openbot.md) and the [engineering rules](engineering-rules.md). The validation and budget rules below remain useful as requirements; check them against the current code and tests.
+
 - **Purpose:** One private Mastra specialist, `production-planner`, for the existing Production Assistant. It turns a verified request and trusted references into a structured, reviewable shoot draft and never saves or approves it.
 - **Status:** Draft implementation for PR #17. Deterministic compute and isolated native streaming are verified with synthetic fixtures only. Real customer identity and authorized Supabase readers, durable approval/save, Chief of Staff handoff and staging deployment remain unverified dependent work.
 - **Owner:** IPI-1493. Dependencies: IPI-1492 and IPI-1494 (authorization and readers), IPI-1495 (exact-revision approval and save), IPI-1541 (native Chief of Staff handoff), IPI-1542 (private staging deployment).
