@@ -73,6 +73,33 @@ function createForm(draft: Draft | null) {
   return { form, name, website, status, submit };
 }
 
+function submitRegistration(token: string, draft: Draft) {
+  return fetch("/oauth/brand-intake", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(draft),
+    redirect: "error",
+  });
+}
+
+async function registrationRefusal(response: Response): Promise<string> {
+  const refusal = await response.json().catch(() => null);
+  if (refusal?.code === "ORGANIZATION_SELECTION_REQUIRED")
+    return "A single eligible company is required. Contact your administrator.";
+  if (refusal?.code === "FORBIDDEN_ORIGIN")
+    return "Brand registration is not configured for this address. Contact your administrator.";
+  return "Your account does not have permission to register this brand.";
+}
+
+function registrationLink(label: string, href: string) {
+  const link = element("a", label);
+  link.href = href;
+  return link;
+}
+
 export async function renderBrandForm(
   root: HTMLElement,
   getToken: () => string | null,
@@ -156,30 +183,14 @@ export async function renderBrandForm(
     website.disabled = true;
     let completed = false;
     try {
-      const { id, ...fields } = save(true);
-      const response = await fetch("/oauth/brand-intake", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ id, ...fields }),
-        redirect: "error",
-      });
+      const draft = save(true);
+      const response = await submitRegistration(token, draft);
       if (response.status === 401) {
-        const link = element("a", "Sign in again");
-        link.href = login;
-        status.replaceChildren(link);
+        status.replaceChildren(registrationLink("Sign in again", login));
         return;
       }
       if (response.status === 403) {
-        const refusal = await response.json().catch(() => null);
-        status.textContent =
-          refusal?.code === "ORGANIZATION_SELECTION_REQUIRED"
-            ? "A single eligible company is required. Contact your administrator."
-            : refusal?.code === "FORBIDDEN_ORIGIN"
-              ? "Brand registration is not configured for this address. Contact your administrator."
-              : "Your account does not have permission to register this brand.";
+        status.textContent = await registrationRefusal(response);
         return;
       }
       if (response.status === 422) {
@@ -188,13 +199,10 @@ export async function renderBrandForm(
       }
       if (!response.ok) throw new Error("Registration refused");
       const result = await response.json();
-      if (result.id !== id) throw new Error("Unexpected registration result");
+      if (result.id !== draft.id)
+        throw new Error("Unexpected registration result");
       status.textContent = "Brand registered. Return to iPix to continue.";
-      if (back) {
-        const link = element("a", "Continue to iPix");
-        link.href = back;
-        root.append(link);
-      }
+      if (back) root.append(registrationLink("Continue to iPix", back));
       completed = true;
       return;
     } catch {

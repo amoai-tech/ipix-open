@@ -44,45 +44,46 @@ export function brandIntakeHandler(config: ConsentConfig, origins: string[]) {
     // One deadline for all upstream calls; only fixed service paths are constructed by the helper.
     const signal = AbortSignal.timeout(8000);
     const call: IntakeCall = (operation) => {
-      let destination: URL;
-      const data = operation.kind === "create" ? operation.data : undefined;
-      switch (operation.kind) {
-        case "auth":
-          destination = new URL(authEndpoint);
-          break;
-        case "memberships":
-          destination = new URL(membershipsEndpoint);
-          destination.searchParams.set("select", "org_id,role");
-          destination.searchParams.set("user_id", `eq.${operation.actor}`);
-          destination.searchParams.set("role", "in.(owner,editor)");
-          break;
-        case "read":
-          destination = new URL(brandsEndpoint);
-          destination.searchParams.set("id", `eq.${operation.id}`);
-          destination.searchParams.set(
-            "select",
-            "id,user_id,org_id,name,brand_url",
-          );
-          break;
-        case "create":
-          destination = new URL(brandsEndpoint);
-          break;
-        default:
-          throw new Error("FORBIDDEN");
-      }
-      // Destinations are constructed only from trusted configuration and fixed paths.
-      return fetch(destination, {
-        method: data ? "POST" : "GET",
+      const options: RequestInit = {
+        method: "GET",
         headers: {
           apikey: config.key,
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
           Prefer: "return=minimal",
         },
-        body: data ? JSON.stringify(data) : undefined,
         redirect: "error",
         signal,
-      });
+      };
+      // Each operation selects a fixed server-configured endpoint; inputs are query data only.
+      switch (operation.kind) {
+        case "auth":
+          return fetch(authEndpoint, options);
+        case "memberships": {
+          const destination = new URL(membershipsEndpoint);
+          destination.searchParams.set("select", "org_id,role");
+          destination.searchParams.set("user_id", `eq.${operation.actor}`);
+          destination.searchParams.set("role", "in.(owner,editor)");
+          return fetch(destination, options);
+        }
+        case "read": {
+          const destination = new URL(brandsEndpoint);
+          destination.searchParams.set("id", `eq.${operation.id}`);
+          destination.searchParams.set(
+            "select",
+            "id,user_id,org_id,name,brand_url",
+          );
+          return fetch(destination, options);
+        }
+        case "create":
+          return fetch(brandsEndpoint, {
+            ...options,
+            method: "POST",
+            body: JSON.stringify(operation.data),
+          });
+        default:
+          throw new Error("FORBIDDEN");
+      }
     };
     try {
       const body = await request.json().catch(() => null);
