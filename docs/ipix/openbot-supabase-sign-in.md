@@ -209,6 +209,14 @@ address. The person checks every field, changes what is wrong and sends it; the 
 that tab until then, through a reload or a new sign-in. The page's own address must be in
 `SHOOT_ACTION_ALLOWED_ORIGINS`.
 
+Nobody needs the assistant to plan a shoot. Opened without a plan in its address, `/oauth/plan` is an
+empty form: the person signs in, picks a brand, fills it in and sends it. Use it when the assistant or
+the iPix brands app is unavailable.
+
+A form filled in from chat marks each field **Filled in by the assistant. Check it.** or **Not filled in
+yet.** The link does not say which values the person asked for and which the assistant added, so every
+filled field is marked. A mark goes when the person changes that field.
+
 `POST /oauth/shoot-plans` on the consent service (IPI-1495) stores a plan as a pending proposal. It
 answers 404 until the service has `SHOOT_ACTION_ALLOWED_ORIGINS`, the exact page addresses allowed to
 call it, comma-separated. With that set, `SHOOT_PLAN_SIGNING_KEY` must be at least 32 random
