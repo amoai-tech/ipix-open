@@ -1,0 +1,23 @@
+config/openbot-runtime.json
+  s_e5939c5a747104::t_39041850ec9106 17
+scripts/generate-app-config.test.ts
+  s_e5939c5a747104::t_20e20d11289248 67,69,77,79,89,95,97
+scripts/generate-app-config.ts
+  s_e5939c5a747104::t_b1583e766ac532 70-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "33aa91ae8ec810901c71016430dee1b7bcd444af",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
