@@ -1,0 +1,18 @@
+docs/ipix/12-chief-of-staff-agent-plan.md
+  h_d6ab5cbf015cfa 18,655
+docs/ipix/14-roadmap-v2.md
+  h_d6ab5cbf015cfa 300
+docs/ipix/15-dashboards.md
+  h_d6ab5cbf015cfa 87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "87c1bb7ee8860fc39a5c27ab7a920b54aa81371d",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
