@@ -1,0 +1,16 @@
+scripts/model-compat.ts
+  h_d6ab5cbf015cfa 1455-1460,1541-1548,1550
+scripts/model-lock.test.ts
+  h_d6ab5cbf015cfa 1,591-611
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dd99f142cb3b05c66103bde8fc933b034b4f4d21",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
