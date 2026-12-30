@@ -7,6 +7,7 @@ import {
   brandDnaSummary,
 } from "../../../agent-mastra/src/mastra/ipix/brand-dna.ts";
 import {
+  AssistantPlanInputSchema,
   ComposeShootPlanInputSchema,
   composeShootPlan,
 } from "../../../agent-mastra/src/mastra/ipix/compose-shoot-plan.ts";
@@ -17,7 +18,7 @@ import { companyOf, failed, READ_FAILED } from "./tool.ts";
 // Left out: product identities, which nothing here can check yet, and brand DNA, which is read from
 // the brand's approved profile and never taken from an assistant.
 const RequestSchema = z
-  .strictObject(ComposeShootPlanInputSchema.shape)
+  .strictObject(AssistantPlanInputSchema.shape)
   .omit({ productRefs: true, brandDnaSummary: true });
 
 /** Drafts with the Planner's own rules. Reads as the signed-in person; saves and approves nothing. */
