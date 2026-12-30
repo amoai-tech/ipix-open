@@ -83,6 +83,16 @@ Neither example is a dashboard screen, so neither replaces the native screens ab
 
 `show_brand_profile` returns brand basics only, so a Business Intelligence Bot over it can list and count brands, not score them.
 
+Other references, read on 30 Dec 2026 and not run:
+
+| Reference | What it is | Take | Leave |
+| --- | --- | --- | --- |
+| [Mastra GenUI Data Explorer](https://github.com/mastra-ai/template-genui-data-explorer) | Next.js app: the agent picks charts and tables from a catalog, and the server fills them only with checked query results | The rule that the model chooses the view and never writes the numbers. Use it for Brand DNA and scores | Its app, runtime and sample database. The standalone repository declares no licence: confirm before copying code |
+| [OpenBot v1.4.3 `agent-mastra`](https://github.com/CopilotKit/OpenBot/tree/v1.4.3/agent-mastra) | The harness iPix already runs. iPix adds the planner, verified costs and tests, and differs in `index.ts` | Merge through the upgrade (IPI-1592) | Replacing the iPix folder |
+| [CopilotKit `canvas/mastra`](https://github.com/CopilotKit/CopilotKit/tree/main/examples/canvas/mastra) | Older Next.js card canvas with shared agent state | The card and shared-state ideas | The code: CopilotKit 1.10, Mastra 0.16 |
+| [CopilotKit `integrations/mastra`](https://github.com/CopilotKit/CopilotKit/tree/main/examples/integrations/mastra) | Current starter app with its own runtime and page | A version reference for `@ag-ui/mastra` 2.1.1, which iPix already pins | The app shell |
+| [CopilotKit `canvas/mastra-pm`](https://github.com/CopilotKit/CopilotKit/tree/main/examples/canvas/mastra-pm) | Project board that follows the agent's working memory | A pattern for a later production task board | The app. Whether OpenBot draws a connected Bot's shared state is not verified |
+
 ### What real data needs
 
 - **Native screen:** no released operation lets it read a connected app (checked v1.3.1 and v1.4.3). OpenBot's component data calls run only its own two audit functions.
