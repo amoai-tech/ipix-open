@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MODEL_TYPES, PRODUCT_CATEGORIES } from "./plan-fields.ts";
 import {
   assumedField,
   completionGaps,
@@ -118,6 +119,27 @@ const ComposeShootPlanInputSchema = z
 export type ComposeShootPlanInput = z.infer<typeof ComposeShootPlanInputSchema>;
 // Exported for tests that check input bounds directly.
 export { ComposeShootPlanInputSchema };
+
+/**
+ * What an assistant is offered, on the MCP tool and the Planner alike: the same rules, with the
+ * units and words it would otherwise guess. A person's own request is not held to these.
+ */
+export const AssistantPlanInputSchema = ComposeShootPlanInputSchema.safeExtend({
+  budgetCeiling: ComposeShootPlanInputSchema.shape.budgetCeiling.describe(
+    "The most the person will spend, in whole currency units, not cents: 5000 means 5,000",
+  ),
+  productNames: ComposeShootPlanInputSchema.shape.productNames.describe(
+    "Names of real products the person or the brand gave. Never placeholders: leave out if unnamed",
+  ),
+  productCategory: z
+    .enum(PRODUCT_CATEGORIES)
+    .optional()
+    .describe("Kind of product. Swimwear and fashion are clothing"),
+  modelType: z
+    .enum(MODEL_TYPES)
+    .optional()
+    .describe("How much of a model is in frame, not how many models"),
+});
 
 export type ShootPlanReaders = {
   loadChannelSpecs: LoadChannelSpecs;
