@@ -1,0 +1,46 @@
+app/tests/ipix-consent-booking.test.ts
+  h_d6ab5cbf015cfa 1-393
+docs/ipix/README.md
+  h_d6ab5cbf015cfa 50
+docs/ipix/studio-booking.md
+  h_d6ab5cbf015cfa 1-58
+scripts/ipix-supabase-local-smoke.sh
+  h_d6ab5cbf015cfa 29,386,388,391-393,396
+services/ipix-consent/booking.ts
+  h_d6ab5cbf015cfa 1-490
+services/ipix-consent/browser.ts
+  h_d6ab5cbf015cfa 1-7,18,22,85-93,291-292,299,301-304,340-358
+services/ipix-consent/server.ts
+  h_d6ab5cbf015cfa 2,21-26,90-91
+services/ipix-consent/session.ts
+  h_d6ab5cbf015cfa 20
+services/ipix-consent/studios.ts
+  h_d6ab5cbf015cfa 1-307
+supabase/README.md
+  h_d6ab5cbf015cfa 76,88
+supabase/database.types.ts
+  h_d6ab5cbf015cfa 152-154,176-178
+supabase/functions/mcp/booking.ts
+  h_d6ab5cbf015cfa 1-157
+supabase/functions/mcp/index.ts
+  h_d6ab5cbf015cfa 13,92-94
+supabase/migrations/20261230142303_booking_find_spaces.sql
+  h_d6ab5cbf015cfa 1-87
+supabase/schemas/booking_spaces.sql
+  h_d6ab5cbf015cfa 178-223,241-250,267-274
+supabase/tests/booking_functions.sql
+  h_d6ab5cbf015cfa 35,297-326
+supabase/tests/mcp_http.py
+  h_d6ab5cbf015cfa 20,183,529-596,668
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70262748b056a93326162fddeb78980e39e79d3f",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
