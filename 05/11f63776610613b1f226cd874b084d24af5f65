@@ -1,0 +1,19 @@
+docs/ipix/15-dashboards.md
+  s_e5939c5a747104::t_c4f342b9f808a3 37,69,71,73-94,117,119-126,128,130,132,134-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0511f63776610613b1f226cd874b084d24af5f65",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
