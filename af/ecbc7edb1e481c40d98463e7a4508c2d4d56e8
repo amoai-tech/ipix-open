@@ -1,0 +1,33 @@
+agent-mastra/Dockerfile
+  s_e5939c5a747104::t_4d7bf82cc2621b 6-7
+agent-mastra/bun.lock
+  s_e5939c5a747104::t_c25c4f43785246 10-11,18,48,50,56,118,210-211,228,230,232,234,244,246,248,398-401,444,506,548,698-699,702,806,1202-1212,1220-1224,1236,1240-1241,1252-1253,1258-1259,1264-1265,1268-1269,1274-1275,1288-1291,1294-1295,1306-1310,1312-1326
+agent-mastra/ipix-runtime/bun.lock
+  s_e5939c5a747104::t_4a26117564e589 1-1294
+agent-mastra/ipix-runtime/package.json
+  s_e5939c5a747104::t_724685f28ffcaf 1-20
+agent-mastra/package.json
+  s_e5939c5a747104::t_73cc18f4a3b110 8-9,16
+renovate.json
+  s_e5939c5a747104::t_f2256884dcd5a8 35-51
+scripts/check-ipix-mastra-pins.sh
+  s_e5939c5a747104::t_f14fb5986da969 9-20,25,34-35
+scripts/ipix-mastra-docker-smoke.sh
+  s_e5939c5a747104::t_4983d1e8b19ec4 18-22,38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "afecbc7edb1e481c40d98463e7a4508c2d4d56e8",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
