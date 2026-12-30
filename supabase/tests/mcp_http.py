@@ -300,6 +300,10 @@ def check_drafting():
         # What an assistant supplies is never the person's confirmation.
         assert plan["status"] == "needs_input"
         assert plan["budgetResult"]["expensesSource"] == "model"
+        costs = answer["costs"]
+        assert costs["lines"] == [f"Crew: USD {minor / 100:,.2f}"]
+        assert costs["total"] == f"USD {minor / 100:,.2f}"
+        assert ("overBudget" in costs) == over
 
     check_quantities_and_brand_dna(a, b, profile)
     assert "more than one" in draft(a, "Twice", True)
