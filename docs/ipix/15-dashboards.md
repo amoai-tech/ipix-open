@@ -14,7 +14,7 @@ Deliver Overview, Brands, Shoots and Production Planner as one Core vertical sli
 
 ## 1A. Shared dashboard architecture (direction set 29 Dec 2026; final approval follows a local proof)
 
-Applies to all 14 plans. Where this conflicts with later sections or a numbered plan, this section wins. Checked against source for the pinned v1.3.1 release; nothing has been run yet.
+Applies to all 14 plans. Where this conflicts with later sections or a numbered plan, this section wins. Checked against the pinned v1.3.1 release, plus a partial local run of an uncommitted Brands screen (29 Dec 2026). **The proof is not complete:** real brand data, an AI reply, tool calls and two-company isolation are not verified.
 
 ### Rules
 
@@ -25,18 +25,37 @@ Applies to all 14 plans. Where this conflicts with later sections or a numbered 
 5. A score, image or metric with no authorized source is left out in real use. Simulated values appear only in a labeled local preview.
 6. The selected brand sent to chat is a hint. The server rechecks identity, membership and ownership on every read and write.
 
-### What the source shows (not yet run)
+### What the source and the local run show
 
 | Need | Finding |
 | --- | --- |
 | Sidebar entry | Add a route and an entry in `app/src/lib/navigation.ts` |
 | Chat beside the screen | Reuse `ChannelChat` in the screen's detail panel; do not mount CopilotKit's sidebar or popup |
-| Selected-brand context | CopilotKit `useAgentContext`. Not proven for built-in or connected Bots |
+| Selected-brand context | CopilotKit `useAgentContext`. LOCAL: the run request for the built-in Production Assistant carried the open (sample) brand. Not proven that a model reads it (no AI credit), nor for connected Bots |
 | Read brand data | The only browser-callable tool endpoint found belongs to Pages (`.../artifacts/{artifactId}/page/apps/call`). It needs a carrier Page, "apps in pages" on, and the person's consent. Component `/call` runs only OpenBot's own data functions. **Use for the proof only**, read actions only; consent is per artifact, so edit access to the carrier must stay with its owner |
 | Shipping | `Dockerfile.railway` builds the frontend from the release archive, not this repository. A native screen needs an approved build change, kept through upgrades |
 | Screen guide | The server's guide is in the upstream image, so a Bot cannot yet explain a new screen |
 
 Stop and ask the owner if reading data needs a server change, tenant isolation fails, or deployment would need more than the approved build change.
+
+### Reusable screen patterns (local run, sample data)
+
+| Part | Use | Local result |
+| --- | --- | --- |
+| Navigation | Route under `_authed/_app`, entry in `lib/navigation.ts`, entry in `-screen-guide.json` | Seen in the sidebar |
+| Frame | `PageShell width="wide"` inside `DetailPanel` | Desktop, dark and 390px phone checked |
+| Chat | "Ask iPix" creates a conversation; `ChannelChat` in the panel, `ConversationApprovals` as `waiting` | Opens beside the screen; full screen on phone |
+| Data | `lib/<entity>/queries.ts` factory, the shared `queryClient`, render nothing while pending | Factory proven with sample data only |
+| Cards | `Card` has no padding of its own: add it on `CardContent`. `Progress` for scores, `SearchInput`, `Badge`, `PageEmpty` | Checked |
+| Context | `useAgentContext` with a short description and the name only | Reached the server |
+
+Local run: a separate Compose project for the database and storage and the released v1.3.1 server image serving the built frontend. A single-user container needs `OPENBOT_INSTALL_TOKEN`, as `scripts/start.sh` sets it.
+
+### Data access: recommendation
+
+The released server has no operation that lets a screen run a connected app's tool; only the Pages route does. Do not ship a dashboard on a carrier Page. Ask upstream OpenBot for a read-only "call this app's tool as me" operation in the API, then point the entity factory at the generated client. Browser access to Supabase is not an option: it would be a second sign-in and API client.
+
+Real brand data is also blocked locally: only the staging callback is registered in `ipix_private.mcp_oauth_clients`, so a localhost OpenBot cannot get an accepted token without an approved hosted change.
 
 ### Implementation sequence
 
@@ -55,7 +74,7 @@ References: [OpenBot v1.3.1 source](https://github.com/CopilotKit/OpenBot/tree/v
 
 | Step | Today |
 | --- | --- |
-| Open Brands, select Maaji | Page built (PR #141); not published |
+| Open Brands, select Maaji | Native screen built locally (uncommitted); not yet with real data. Dashboard task: [IPI-1354](https://linear.app/amo100/issue/IPI-1354) |
 | View Brand DNA | Missing: `show_brand_profile` returns no DNA content, scores or images |
 | Ask the assistant to analyze | Chat exists; no brand research tool |
 | Interactive answer | Native generated UI catalog exists; not proven with iPix data |
