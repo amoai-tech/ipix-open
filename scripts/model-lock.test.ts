@@ -603,7 +603,9 @@ test("independent NVIDIA evidence cannot advance upstream certification", () => 
       "agent-claude-sdk": { source: { "claude-agent-sdk": "9.9.9" } },
     },
   };
-  expect(providerIdOf(independent.results[0]!)).toBeUndefined();
+  const evidence = independent.results[0];
+  if (!evidence) throw new Error("Missing NVIDIA evidence fixture");
+  expect(providerIdOf(evidence)).toBeUndefined();
   expect(buildLock(before, [independent], "2026-12-30")).toEqual(before);
   expect(
     providerIdOf({ provider: "NVIDIA", providerId: "openai" }),

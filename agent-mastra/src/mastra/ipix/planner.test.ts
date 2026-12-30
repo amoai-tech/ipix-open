@@ -250,6 +250,43 @@ test("a granted streamed run reaches the tool after the gate has returned", asyn
   }
 });
 
+function plannerFixtureResponse(first: boolean, args: unknown): Response {
+  const delta = first
+    ? {
+        role: "assistant",
+        tool_calls: [
+          {
+            index: 0,
+            id: "call_1",
+            type: "function",
+            function: {
+              name: "composeShootPlan",
+              arguments: JSON.stringify(args),
+            },
+          },
+        ],
+      }
+    : { role: "assistant", content: "Draft only" };
+  const frames = [
+    { delta, finish_reason: null },
+    { delta: {}, finish_reason: first ? "tool_calls" : "stop" },
+  ].map(
+    (choice) =>
+      "data: " +
+      JSON.stringify({
+        id: "f",
+        created: 1,
+        model: "f",
+        object: "chat.completion.chunk",
+        choices: [{ index: 0, ...choice }],
+      }) +
+      "\n\n",
+  );
+  return new Response(`${frames.join("")}data: [DONE]\n\n`, {
+    headers: { "content-type": "text/event-stream" },
+  });
+}
+
 test.each([
   [
     "valid",
@@ -310,40 +347,7 @@ test.each([
         }
         calls++;
         const first = calls === 1;
-        const delta = first
-          ? {
-              role: "assistant",
-              tool_calls: [
-                {
-                  index: 0,
-                  id: "call_1",
-                  type: "function",
-                  function: {
-                    name: "composeShootPlan",
-                    arguments: JSON.stringify(args),
-                  },
-                },
-              ],
-            }
-          : { role: "assistant", content: "Draft only" };
-        const frames = [
-          { delta, finish_reason: null },
-          { delta: {}, finish_reason: first ? "tool_calls" : "stop" },
-        ].map(
-          (choice) =>
-            "data: " +
-            JSON.stringify({
-              id: "f",
-              created: 1,
-              model: "f",
-              object: "chat.completion.chunk",
-              choices: [{ index: 0, ...choice }],
-            }) +
-            "\n\n",
-        );
-        return new Response(`${frames.join("")}data: [DONE]\n\n`, {
-          headers: { "content-type": "text/event-stream" },
-        });
+        return plannerFixtureResponse(first, args);
       },
     });
     try {

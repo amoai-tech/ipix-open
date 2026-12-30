@@ -5311,10 +5311,10 @@ index 0000000000000000000000000000000000000000..4ca2878d307f5bdae67484c03396b60d
 +});
 diff --git a/agent-mastra/src/mastra/ipix/planner.test.ts b/agent-mastra/src/mastra/ipix/planner.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9c8d1f89f420cdfe7dc95af2fbc6535b56caeb4e
+index 0000000000000000000000000000000000000000..859a7644e435b13521bf54c2a8276b363fef3ef0
 --- /dev/null
 +++ b/agent-mastra/src/mastra/ipix/planner.test.ts
-@@ -0,0 +1,843 @@
+@@ -0,0 +1,847 @@
 +import { expect, test } from "bun:test";
 +import { createOpenAI } from "@ai-sdk/openai";
 +import { Mastra } from "@mastra/core/mastra";
@@ -5567,6 +5567,43 @@ index 0000000000000000000000000000000000000000..9c8d1f89f420cdfe7dc95af2fbc6535b
 +  }
 +});
 +
++function plannerFixtureResponse(first: boolean, args: unknown): Response {
++  const delta = first
++    ? {
++        role: "assistant",
++        tool_calls: [
++          {
++            index: 0,
++            id: "call_1",
++            type: "function",
++            function: {
++              name: "composeShootPlan",
++              arguments: JSON.stringify(args),
++            },
++          },
++        ],
++      }
++    : { role: "assistant", content: "Draft only" };
++  const frames = [
++    { delta, finish_reason: null },
++    { delta: {}, finish_reason: first ? "tool_calls" : "stop" },
++  ].map(
++    (choice) =>
++      "data: " +
++      JSON.stringify({
++        id: "f",
++        created: 1,
++        model: "f",
++        object: "chat.completion.chunk",
++        choices: [{ index: 0, ...choice }],
++      }) +
++      "\n\n",
++  );
++  return new Response(`${frames.join("")}data: [DONE]\n\n`, {
++    headers: { "content-type": "text/event-stream" },
++  });
++}
++
 +test.each([
 +  [
 +    "valid",
@@ -5627,40 +5664,7 @@ index 0000000000000000000000000000000000000000..9c8d1f89f420cdfe7dc95af2fbc6535b
 +        }
 +        calls++;
 +        const first = calls === 1;
-+        const delta = first
-+          ? {
-+              role: "assistant",
-+              tool_calls: [
-+                {
-+                  index: 0,
-+                  id: "call_1",
-+                  type: "function",
-+                  function: {
-+                    name: "composeShootPlan",
-+                    arguments: JSON.stringify(args),
-+                  },
-+                },
-+              ],
-+            }
-+          : { role: "assistant", content: "Draft only" };
-+        const frames = [
-+          { delta, finish_reason: null },
-+          { delta: {}, finish_reason: first ? "tool_calls" : "stop" },
-+        ].map(
-+          (choice) =>
-+            "data: " +
-+            JSON.stringify({
-+              id: "f",
-+              created: 1,
-+              model: "f",
-+              object: "chat.completion.chunk",
-+              choices: [{ index: 0, ...choice }],
-+            }) +
-+            "\n\n",
-+        );
-+        return new Response(`${frames.join("")}data: [DONE]\n\n`, {
-+          headers: { "content-type": "text/event-stream" },
-+        });
++        return plannerFixtureResponse(first, args);
 +      },
 +    });
 +    try {
