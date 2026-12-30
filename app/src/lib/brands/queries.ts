@@ -1,0 +1,87 @@
+import { queryOptions } from "@tanstack/react-query";
+import { z } from "zod";
+import { agentListQueryOptions } from "@/lib/agents/queries";
+import { client } from "@/lib/client";
+import { agentPluginsQueryOptions } from "@/lib/plugins/queries";
+
+// The tool leaves an empty field out, so a missing one is read as not set.
+const brand = z.object({
+  name: z.string().min(1),
+  intake_status: z.string(),
+  brand_url: z.string().nullable().default(null),
+  instagram_handle: z.string().nullable().default(null),
+  approved_profile_at: z.string().nullable().default(null),
+  approved_profile_version: z.number().nullable().default(null),
+  // In the design but not returned by show_brand_profile yet: each shows only when it is there.
+  cover_url: z.string().nullish(),
+  dna: z.number().nullish(),
+  pillars: z
+    .array(z.object({ name: z.string(), score: z.number() }))
+    .optional(),
+});
+const answer = z.object({
+  brands: z.array(brand),
+  note: z.string().optional(),
+});
+
+export type Brand = z.infer<typeof brand>;
+
+// The app's ID, the same one config/ipix/skills.yaml names. No other app can have it.
+const BRANDS_ACTION = "ipix-brands/show_brand_profile";
+const UNREADABLE = "iPix brands sent data this screen can't read.";
+
+export const brandKeys = {
+  all: ["brands"] as const,
+};
+
+function read(text: string) {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(UNREADABLE);
+  }
+  const parsed = answer.safeParse(data);
+  if (!parsed.success) throw new Error(UNREADABLE);
+  return parsed.data;
+}
+
+/**
+ * The person's brands, read through their own "iPix brands" connection, and the Bot they were read
+ * with. `botId` is null when none of the person's Bots has the app.
+ *
+ * The call is `/api/plugins/call`: the server checks the person, the Bot and the Bot's grant. It is
+ * not in api/openapi.yaml yet (api/client-boundary.allow.ts).
+ */
+export function brandListQueryOptions() {
+  return queryOptions({
+    queryKey: brandKeys.all,
+    queryFn: async ({ client: cache, signal }) => {
+      let botId: string | null = null;
+      const bots = await cache.fetchQuery(agentListQueryOptions());
+      // By ID, not by the list's order: the server's rules and audit record are per Bot.
+      for (const bot of [...bots].sort((a, b) => a.id.localeCompare(b.id))) {
+        const held = await cache.fetchQuery(agentPluginsQueryOptions(bot.id));
+        if (held.tools.some((t) => t.ref === BRANDS_ACTION && t.read)) {
+          botId = bot.id;
+          break;
+        }
+      }
+      if (!botId) return { botId, brands: [] as Brand[], note: undefined };
+      const response = await client("/api/plugins/call", {
+        method: "POST",
+        body: { ref: BRANDS_ACTION, agentId: botId, args: {} },
+        fallback: "Couldn't load your brands.",
+        signal,
+      });
+      const { text, isError } = (await response.json()) as {
+        text: string;
+        isError: boolean;
+      };
+      // A failed tool answers with a sentence saying why.
+      if (isError) throw new Error(text);
+      return { botId, ...read(text) };
+    },
+    retry: false,
+  });
+}

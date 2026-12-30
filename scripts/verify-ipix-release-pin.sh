@@ -103,9 +103,26 @@ if [[ -f "$runtime_pin" ]]; then
   baseline="$(jq -er .sourceBaseline.commit "$pin")"
   [[ "$baseline" =~ ^[0-9a-f]{40}$ ]]
   git merge-base --is-ancestor "$baseline" HEAD
+  # iPix's own screens: the app/src files Dockerfile.railway.dockerignore admits to the build, which
+  # copies them over the release's source. Only there may app/src differ from the release.
+  excludes=()
+  while IFS= read -r path; do
+    if [[ -d "$path" ]]; then
+      echo "Dockerfile.railway.dockerignore must name single files, not a directory: $path" >&2
+      exit 1
+    fi
+    excludes+=(":(exclude,literal)$path")
+  done < <(sed -n 's/^!\(app\/src\/.*\)$/\1/p' Dockerfile.railway.dockerignore)
+  # They are written against the integrated source, so they must not be copied over a newer release.
+  if [[ ${#excludes[@]} -gt 0 ]]; then
+    test "$version" = "$source_version" || {
+      echo "Bring the integrated source to $version before shipping iPix screen files over it" >&2
+      exit 1
+    }
+  fi
   git diff --exit-code "$baseline" -- package.json bun.lock extension/package.json management-agent/package.json app/src app/public app/index.html app/artifact-print.html app/vite.config.ts app/tsconfig.json app/package.json tokens shared scripts/generate-app-config.ts tsconfig.base.json \
     ':(exclude)scripts/generate-app-config.ts' ':(exclude)shared/harnesses.json' \
-    ':(exclude)shared/harnesses.ts' ':(exclude)shared/model-lock.json' >&2
+    ':(exclude)shared/harnesses.ts' ':(exclude)shared/model-lock.json' ${excludes[@]+"${excludes[@]}"} >&2
   sha256() {
     if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
     else shasum -a 256 "$1" | cut -d' ' -f1; fi

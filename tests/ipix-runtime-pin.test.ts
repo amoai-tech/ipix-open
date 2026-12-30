@@ -25,6 +25,7 @@ function copyFixture(cwd: string) {
     "backend-images.env",
     ".openbot-upstream.json",
     "Dockerfile.railway",
+    "Dockerfile.railway.dockerignore",
     "config/openbot-runtime.json",
     "config/openbot-release",
     "docs/cosign.pub",
@@ -176,6 +177,34 @@ test("artifact release verifier rejects omitted local source changes", () => {
     writeFileSync(join(cwd, "app/src/fixture.ts"), "export const x = 1;\n");
     writeFileSync(join(cwd, "shared/model-lock.json"), "{}");
     expect(run().exitCode).not.toBe(0);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("artifact release verifier lets only the named iPix files differ from the release", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ipix-runtime-overlay-"));
+  try {
+    const { run } = createFixture(cwd);
+    const list = join(cwd, "Dockerfile.railway.dockerignore");
+    const original = readFileSync(list, "utf8");
+    const screen = "app/src/routes/_authed/$ipix.tsx";
+    const write = (path: string) => {
+      mkdirSync(dirname(join(cwd, path)), { recursive: true });
+      writeFileSync(join(cwd, path), "export const added = 1;\n");
+      Bun.spawnSync(["git", "add", path], { cwd });
+    };
+    write(screen);
+    expect(run().exitCode).not.toBe(0);
+    writeFileSync(list, `${original}!${screen}\n`);
+    expect(run().exitCode).toBe(0);
+    // Naming one file admits no other.
+    write("app/src/routes/_authed/other.tsx");
+    expect(run().exitCode).not.toBe(0);
+    writeFileSync(list, `${original}!app/src/routes\n`);
+    const directory = run();
+    expect(directory.exitCode).not.toBe(0);
+    expect(directory.stderr.toString()).toContain("must name single files");
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
