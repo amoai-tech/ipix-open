@@ -74,3 +74,7 @@ exact expected revision and Core version, live mode, successful exit and
 required scenario coverage. It validates record consistency, not provenance:
 the existing live runner now emits a scoped JSON record after successful assertions and cleanup, using the clean Git revision and installed Core version. Independent verification of the actual run is still required. The historical log is not promoted to a certification record.
 This module does not update the upstream model lock or certify its providers.
+
+### Independent runtime dependencies
+
+Native OpenBot uses `agent-mastra/package.json` and `bun.lock`. The private iPix image selects `ipix-mastra-runtime` with the Docker build argument `MASTRA_DEPENDENCIES`. Both build the same canonical `agent-mastra/src`. Private live QA copies committed source and tests into an ignored workspace using `scripts/prepare-ipix-mastra-qa.sh`, installs the private frozen lock, and verifies both NVIDIA models against that revision and lock. Each model has a 15-request cap. Upstream model certification remains independent.
