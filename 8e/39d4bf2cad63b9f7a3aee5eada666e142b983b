@@ -1,0 +1,25 @@
+agent-mastra/src/mastra/ipix/planner.test.ts
+  s_4095465782b81c::t_4e9f8876f1f015 253-404
+agent-mastra/test/qa/qa-native-nvidia.test.ts
+  s_4095465782b81c::t_ae952d32ff6c60 4,13,23-33,90-96
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.md
+  s_4095465782b81c::t_7a341d992bfb87 7
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.patch
+  s_4095465782b81c::t_a68807f2811008 5181,5184,5437-5588,10998,11001,11005,11014,11024-11034,11091-11097
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8e39d4bf2cad63b9f7a3aee5eada666e142b983b",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
