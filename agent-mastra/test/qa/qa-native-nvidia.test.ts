@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Agent } from "@mastra/core/agent";
 import { StreamErrorRetryProcessor } from "@mastra/core/processors";
+import { createProductionPlanner } from "../../src/mastra/ipix/planner";
 
 test("native NVIDIA router sends the registered model to the hosted endpoint", async () => {
   const original = globalThis.fetch;
@@ -9,6 +10,7 @@ test("native NVIDIA router sends the registered model to the hosted endpoint", a
   process.env.NVIDIA_API_KEY = fixtureKey;
   let calls = 0;
   let fail = false;
+  let plannerRequest = false;
   globalThis.fetch = Object.assign(
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
@@ -18,6 +20,17 @@ test("native NVIDIA router sends the registered model to the hosted endpoint", a
       expect(request.headers.get("authorization")).toBe(`Bearer ${fixtureKey}`);
       const body = await request.json();
       expect(body.model).toBe("nvidia/nemotron-3.5-lightning-30b-a3b");
+      if (plannerRequest) {
+        const tool = body.tools?.find(
+          (entry: { function?: { name: string } }) =>
+            entry.function?.name === "composeShootPlan",
+        )?.function;
+        expect(tool).toBeDefined();
+        expect(tool.strict ?? false).toBe(false);
+        expect(tool.parameters.required).toEqual(["channels"]);
+        expect(tool.parameters.properties.budgetCeiling).toBeDefined();
+        expect(tool.parameters.properties.productCategory).toBeDefined();
+      }
       calls++;
       if (fail) return new Response("fixture outage", { status: 502 });
       if (body.stream) {
@@ -74,6 +87,13 @@ test("native NVIDIA router sends the registered model to the hosted endpoint", a
       agent.generate("Synthetic outage", { maxSteps: 1 }),
     ).rejects.toThrow();
     expect(calls).toBe(3);
+    fail = false;
+    plannerRequest = true;
+    const planner = createProductionPlanner(
+      "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+    );
+    await planner.agent.generate("Draft a fictional shoot", { maxSteps: 1 });
+    expect(calls).toBe(4);
   } finally {
     globalThis.fetch = original;
     if (oldKey === undefined) delete process.env.NVIDIA_API_KEY;

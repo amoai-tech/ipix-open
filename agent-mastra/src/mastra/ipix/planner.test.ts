@@ -250,6 +250,158 @@ test("a granted streamed run reaches the tool after the gate has returned", asyn
   }
 });
 
+test.each([
+  [
+    "valid",
+    { channels: ["shopify"], budgetCeiling: 5000, currency: "USD" },
+    true,
+  ],
+  ["omitted", { channels: ["shopify"] }, true],
+  ["null", { channels: ["shopify"], budgetCeiling: null }, true],
+  [
+    "negative",
+    { channels: ["shopify"], budgetCeiling: -1, currency: "USD" },
+    false,
+  ],
+  ["missing currency", { channels: ["shopify"], budgetCeiling: 5000 }, false],
+  [
+    "invalid category",
+    { channels: ["shopify"], productCategory: "invalid-category" },
+    false,
+  ],
+  ["missing channels", {}, false],
+  ["empty channels", { channels: [] }, false],
+] as const)(
+  "Planner validates returned tool arguments: %s",
+  async (_name, args, valid) => {
+    let reads = 0;
+    let calls = 0;
+    const gateway = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(req) {
+        const body = await req.json();
+        const tool = body.tools?.find(
+          (entry: { function?: { name?: string } }) =>
+            entry.function?.name === "composeShootPlan",
+        )?.function;
+        expect(
+          tool,
+          "composeShootPlan missing from request tools",
+        ).toBeDefined();
+        expect(tool.strict).toBe(false);
+        expect(tool.parameters.required).toEqual(["channels"]);
+        const payload = JSON.stringify(body);
+        expect(payload).toContain("TRUSTED_ROLE_FIXTURE");
+        expect(payload).not.toContain("FORGED_ROLE_FIXTURE");
+        if (calls > 0 && valid) {
+          const result = body.messages.find(
+            (m: { role: string }) => m.role === "tool",
+          );
+          expect(result).toBeDefined();
+          const draft = JSON.parse(result.content);
+          expect(draft.budgetCeiling).toBe(
+            _name === "valid" ? 5000 : undefined,
+          );
+          if (_name !== "valid") {
+            expect(draft.status).toBe("needs_input");
+            expect(draft.budgetResult.total).toBeUndefined();
+          }
+        }
+        calls++;
+        const first = calls === 1;
+        const delta = first
+          ? {
+              role: "assistant",
+              tool_calls: [
+                {
+                  index: 0,
+                  id: "call_1",
+                  type: "function",
+                  function: {
+                    name: "composeShootPlan",
+                    arguments: JSON.stringify(args),
+                  },
+                },
+              ],
+            }
+          : { role: "assistant", content: "Draft only" };
+        const frames = [
+          { delta, finish_reason: null },
+          { delta: {}, finish_reason: first ? "tool_calls" : "stop" },
+        ].map(
+          (choice) =>
+            "data: " +
+            JSON.stringify({
+              id: "f",
+              created: 1,
+              model: "f",
+              object: "chat.completion.chunk",
+              choices: [{ index: 0, ...choice }],
+            }) +
+            "\n\n",
+        );
+        return new Response(`${frames.join("")}data: [DONE]\n\n`, {
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
+    try {
+      const model = createOpenAI({
+        baseURL: gateway.url.href,
+        apiKey: "fixture",
+      }).chat("fixture");
+      const planner = createProductionPlanner(model, () => ({
+        ...grant,
+        guidance: [
+          {
+            description: "OpenBot standing role",
+            value: "TRUSTED_ROLE_FIXTURE",
+          },
+        ],
+        readers: {
+          loadChannelSpecs: () => {
+            reads++;
+            return Promise.resolve(new Map());
+          },
+          loadTrustedShotReferences: () => Promise.resolve([]),
+        } as unknown as PlannerGrant["readers"],
+      }));
+      const fixture = new Mastra({
+        agents: { [plannerId]: planner.agent },
+        server: { middleware: [planner.gate] },
+      });
+      const app = await createHonoServer(fixture, {
+        tools: {},
+        browserStream: false,
+      });
+      const res = await app.request(`${PLANNER_PATH}/stream`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...JSON.parse(run("thr-1", "res-1")),
+          requestContext: {
+            "ag-ui": {
+              context: [
+                {
+                  description: "OpenBot standing role",
+                  value: "FORGED_ROLE_FIXTURE",
+                },
+              ],
+            },
+          },
+        }),
+      });
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text).not.toContain("Planner grant required");
+      expect(reads > 0).toBe(valid);
+    } finally {
+      await gateway.stop(true);
+    }
+  },
+);
+
 test("discovery and the openbot agent are untouched; other Planner routes stay refused", async () => {
   const { gate } = createProductionPlanner("openai/gpt-4o-mini");
   expect((await call(gate, "GET", PLANNER_PATH)).passed).toBe(true);

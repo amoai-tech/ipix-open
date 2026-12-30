@@ -5178,10 +5178,10 @@ index 0000000000000000000000000000000000000000..4ca2878d307f5bdae67484c03396b60d
 +});
 diff --git a/agent-mastra/src/mastra/ipix/planner.test.ts b/agent-mastra/src/mastra/ipix/planner.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..98c39c69e672c60a9d0ebbb90202f545b39048b1
+index 0000000000000000000000000000000000000000..9c8d1f89f420cdfe7dc95af2fbc6535b56caeb4e
 --- /dev/null
 +++ b/agent-mastra/src/mastra/ipix/planner.test.ts
-@@ -0,0 +1,691 @@
+@@ -0,0 +1,843 @@
 +import { expect, test } from "bun:test";
 +import { createOpenAI } from "@ai-sdk/openai";
 +import { Mastra } from "@mastra/core/mastra";
@@ -5433,6 +5433,158 @@ index 0000000000000000000000000000000000000000..98c39c69e672c60a9d0ebbb90202f545
 +    await gateway.stop(true);
 +  }
 +});
++
++test.each([
++  [
++    "valid",
++    { channels: ["shopify"], budgetCeiling: 5000, currency: "USD" },
++    true,
++  ],
++  ["omitted", { channels: ["shopify"] }, true],
++  ["null", { channels: ["shopify"], budgetCeiling: null }, true],
++  [
++    "negative",
++    { channels: ["shopify"], budgetCeiling: -1, currency: "USD" },
++    false,
++  ],
++  ["missing currency", { channels: ["shopify"], budgetCeiling: 5000 }, false],
++  [
++    "invalid category",
++    { channels: ["shopify"], productCategory: "invalid-category" },
++    false,
++  ],
++  ["missing channels", {}, false],
++  ["empty channels", { channels: [] }, false],
++] as const)(
++  "Planner validates returned tool arguments: %s",
++  async (_name, args, valid) => {
++    let reads = 0;
++    let calls = 0;
++    const gateway = Bun.serve({
++      hostname: "127.0.0.1",
++      port: 0,
++      async fetch(req) {
++        const body = await req.json();
++        const tool = body.tools?.find(
++          (entry: { function?: { name?: string } }) =>
++            entry.function?.name === "composeShootPlan",
++        )?.function;
++        expect(
++          tool,
++          "composeShootPlan missing from request tools",
++        ).toBeDefined();
++        expect(tool.strict).toBe(false);
++        expect(tool.parameters.required).toEqual(["channels"]);
++        const payload = JSON.stringify(body);
++        expect(payload).toContain("TRUSTED_ROLE_FIXTURE");
++        expect(payload).not.toContain("FORGED_ROLE_FIXTURE");
++        if (calls > 0 && valid) {
++          const result = body.messages.find(
++            (m: { role: string }) => m.role === "tool",
++          );
++          expect(result).toBeDefined();
++          const draft = JSON.parse(result.content);
++          expect(draft.budgetCeiling).toBe(
++            _name === "valid" ? 5000 : undefined,
++          );
++          if (_name !== "valid") {
++            expect(draft.status).toBe("needs_input");
++            expect(draft.budgetResult.total).toBeUndefined();
++          }
++        }
++        calls++;
++        const first = calls === 1;
++        const delta = first
++          ? {
++              role: "assistant",
++              tool_calls: [
++                {
++                  index: 0,
++                  id: "call_1",
++                  type: "function",
++                  function: {
++                    name: "composeShootPlan",
++                    arguments: JSON.stringify(args),
++                  },
++                },
++              ],
++            }
++          : { role: "assistant", content: "Draft only" };
++        const frames = [
++          { delta, finish_reason: null },
++          { delta: {}, finish_reason: first ? "tool_calls" : "stop" },
++        ].map(
++          (choice) =>
++            "data: " +
++            JSON.stringify({
++              id: "f",
++              created: 1,
++              model: "f",
++              object: "chat.completion.chunk",
++              choices: [{ index: 0, ...choice }],
++            }) +
++            "\n\n",
++        );
++        return new Response(`${frames.join("")}data: [DONE]\n\n`, {
++          headers: { "content-type": "text/event-stream" },
++        });
++      },
++    });
++    try {
++      const model = createOpenAI({
++        baseURL: gateway.url.href,
++        apiKey: "fixture",
++      }).chat("fixture");
++      const planner = createProductionPlanner(model, () => ({
++        ...grant,
++        guidance: [
++          {
++            description: "OpenBot standing role",
++            value: "TRUSTED_ROLE_FIXTURE",
++          },
++        ],
++        readers: {
++          loadChannelSpecs: () => {
++            reads++;
++            return Promise.resolve(new Map());
++          },
++          loadTrustedShotReferences: () => Promise.resolve([]),
++        } as unknown as PlannerGrant["readers"],
++      }));
++      const fixture = new Mastra({
++        agents: { [plannerId]: planner.agent },
++        server: { middleware: [planner.gate] },
++      });
++      const app = await createHonoServer(fixture, {
++        tools: {},
++        browserStream: false,
++      });
++      const res = await app.request(`${PLANNER_PATH}/stream`, {
++        method: "POST",
++        headers: { "content-type": "application/json" },
++        body: JSON.stringify({
++          ...JSON.parse(run("thr-1", "res-1")),
++          requestContext: {
++            "ag-ui": {
++              context: [
++                {
++                  description: "OpenBot standing role",
++                  value: "FORGED_ROLE_FIXTURE",
++                },
++              ],
++            },
++          },
++        }),
++      });
++      expect(res.status).toBe(200);
++      const text = await res.text();
++      expect(text).not.toContain("Planner grant required");
++      expect(reads > 0).toBe(valid);
++    } finally {
++      await gateway.stop(true);
++    }
++  },
++);
 +
 +test("discovery and the openbot agent are untouched; other Planner routes stay refused", async () => {
 +  const { gate } = createProductionPlanner("openai/gpt-4o-mini");
@@ -10843,13 +10995,14 @@ index 0000000000000000000000000000000000000000..b8bfbfe6129fe70f3e0b8ceec52abb09
 +}
 diff --git a/agent-mastra/test/qa/qa-native-nvidia.test.ts b/agent-mastra/test/qa/qa-native-nvidia.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d347bd254af661458ffe40db2fe29ac7f37315aa
+index 0000000000000000000000000000000000000000..da6a2c878905a6a57d390936292b808464a40115
 --- /dev/null
 +++ b/agent-mastra/test/qa/qa-native-nvidia.test.ts
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,102 @@
 +import { expect, test } from "bun:test";
 +import { Agent } from "@mastra/core/agent";
 +import { StreamErrorRetryProcessor } from "@mastra/core/processors";
++import { createProductionPlanner } from "../../src/mastra/ipix/planner";
 +
 +test("native NVIDIA router sends the registered model to the hosted endpoint", async () => {
 +  const original = globalThis.fetch;
@@ -10858,6 +11011,7 @@ index 0000000000000000000000000000000000000000..d347bd254af661458ffe40db2fe29ac7
 +  process.env.NVIDIA_API_KEY = fixtureKey;
 +  let calls = 0;
 +  let fail = false;
++  let plannerRequest = false;
 +  globalThis.fetch = Object.assign(
 +    async (input: RequestInfo | URL, init?: RequestInit) => {
 +      const request = new Request(input, init);
@@ -10867,6 +11021,17 @@ index 0000000000000000000000000000000000000000..d347bd254af661458ffe40db2fe29ac7
 +      expect(request.headers.get("authorization")).toBe(`Bearer ${fixtureKey}`);
 +      const body = await request.json();
 +      expect(body.model).toBe("nvidia/nemotron-3.5-lightning-30b-a3b");
++      if (plannerRequest) {
++        const tool = body.tools?.find(
++          (entry: { function?: { name: string } }) =>
++            entry.function?.name === "composeShootPlan",
++        )?.function;
++        expect(tool).toBeDefined();
++        expect(tool.strict ?? false).toBe(false);
++        expect(tool.parameters.required).toEqual(["channels"]);
++        expect(tool.parameters.properties.budgetCeiling).toBeDefined();
++        expect(tool.parameters.properties.productCategory).toBeDefined();
++      }
 +      calls++;
 +      if (fail) return new Response("fixture outage", { status: 502 });
 +      if (body.stream) {
@@ -10923,6 +11088,13 @@ index 0000000000000000000000000000000000000000..d347bd254af661458ffe40db2fe29ac7
 +      agent.generate("Synthetic outage", { maxSteps: 1 }),
 +    ).rejects.toThrow();
 +    expect(calls).toBe(3);
++    fail = false;
++    plannerRequest = true;
++    const planner = createProductionPlanner(
++      "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
++    );
++    await planner.agent.generate("Draft a fictional shoot", { maxSteps: 1 });
++    expect(calls).toBe(4);
 +  } finally {
 +    globalThis.fetch = original;
 +    if (oldKey === undefined) delete process.env.NVIDIA_API_KEY;
