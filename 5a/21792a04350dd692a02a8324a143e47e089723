@@ -1,0 +1,22 @@
+agent-mastra/src/mastra/ipix/draft-form-view.ts
+  s_90534998af4bef::t_0bdf49e246900e 1-375
+agent-mastra/src/mastra/ipix/draft-form.ts
+  s_90534998af4bef::t_87a000bbf4275f 21,23-39,184-187,189
+  s_90534998af4bef::t_73645fe68cf59b 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5a21792a04350dd692a02a8324a143e47e089723",
+  "prompts": {},
+  "sessions": {
+    "s_90534998af4bef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87756a7a-65a3-4087-b671-73eb8af9350b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
