@@ -55,35 +55,47 @@ export function brandIntakeHandler(config: ConsentConfig, origins: string[]) {
         redirect: "error",
         signal,
       };
-      // Each operation selects a fixed server-configured endpoint; inputs are query data only.
+      const destination = new URL(
+        operation.kind === "auth"
+          ? authEndpoint
+          : operation.kind === "memberships"
+            ? membershipsEndpoint
+            : brandsEndpoint,
+      );
       switch (operation.kind) {
         case "auth":
-          return fetch(authEndpoint, options);
-        case "memberships": {
-          const destination = new URL(membershipsEndpoint);
+          break;
+        case "memberships":
           destination.searchParams.set("select", "org_id,role");
           destination.searchParams.set("user_id", `eq.${operation.actor}`);
           destination.searchParams.set("role", "in.(owner,editor)");
-          return fetch(destination, options);
-        }
-        case "read": {
-          const destination = new URL(brandsEndpoint);
+          break;
+        case "read":
           destination.searchParams.set("id", `eq.${operation.id}`);
           destination.searchParams.set(
             "select",
             "id,user_id,org_id,name,brand_url",
           );
-          return fetch(destination, options);
-        }
+          break;
         case "create":
-          return fetch(brandsEndpoint, {
-            ...options,
-            method: "POST",
-            body: JSON.stringify(operation.data),
-          });
+          options.method = "POST";
+          options.body = JSON.stringify(operation.data);
+          break;
         default:
           throw new Error("FORBIDDEN");
       }
+      // Only the configured Supabase origin and exact API paths may receive credentials.
+      if (
+        destination.origin !== authEndpoint.origin ||
+        destination.username ||
+        destination.password ||
+        !["/auth/v1/user", "/rest/v1/org_members", "/rest/v1/brands"].includes(
+          destination.pathname,
+        )
+      ) {
+        throw new Error("FORBIDDEN");
+      }
+      return fetch(destination, options);
     };
     try {
       const body = await request.json().catch(() => null);
