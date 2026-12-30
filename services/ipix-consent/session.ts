@@ -17,7 +17,7 @@ function claimsOf(token: string): { exp?: unknown; sub?: unknown } {
   }
 }
 
-function ranOut(token: string) {
+export function ranOut(token: string) {
   const { exp } = claimsOf(token);
   return typeof exp === "number" && exp * 1000 <= Date.now();
 }
