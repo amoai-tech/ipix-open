@@ -41,8 +41,16 @@ export function brandIntakeHandler(config: ConsentConfig, origins: string[]) {
     if (!token) return refuse("UNAUTHENTICATED", 401);
     // One deadline for all upstream calls; only fixed service paths are constructed by the helper.
     const signal = AbortSignal.timeout(8000);
-    const call: Call = (url, data) =>
-      fetch(url, {
+    const call: Call = (url, data) => {
+      const target = new URL(url);
+      if (
+        target.origin !== config.url ||
+        !["/auth/v1/user", "/rest/v1/org_members", "/rest/v1/brands"].includes(
+          target.pathname,
+        )
+      )
+        throw new Error("FORBIDDEN");
+      return fetch(new URL(target.pathname + target.search, config.url), {
         method: data ? "POST" : "GET",
         headers: {
           apikey: config.key,
@@ -54,6 +62,7 @@ export function brandIntakeHandler(config: ConsentConfig, origins: string[]) {
         redirect: "error",
         signal,
       });
+    };
     try {
       const body = await request.json().catch(() => null);
       return Response.json(await createOrResumeBrand(call, config.url, body), {

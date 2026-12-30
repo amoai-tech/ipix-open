@@ -12,17 +12,20 @@ const input = {
 function fixture(role = "owner") {
   let row: Record<string, unknown> | undefined;
   let writes = 0;
-  const call: Call = async (url, data) => {
-    if (url.endsWith("/auth/v1/user")) return Response.json({ id: actor });
+  const call: Call = (url, data) => {
+    if (url.endsWith("/auth/v1/user"))
+      return Promise.resolve(Response.json({ id: actor }));
     if (url.includes("/org_members?"))
-      return Response.json(role === "viewer" ? [] : [{ org_id: org, role }]);
+      return Promise.resolve(
+        Response.json(role === "viewer" ? [] : [{ org_id: org, role }]),
+      );
     if (data) {
-      if (row) return new Response(null, { status: 409 });
+      if (row) return Promise.resolve(new Response(null, { status: 409 }));
       row = data;
       writes++;
-      return new Response(null, { status: 201 });
+      return Promise.resolve(new Response(null, { status: 201 }));
     }
-    return Response.json(row ? [row] : []);
+    return Promise.resolve(Response.json(row ? [row] : []));
   };
   return { call, writes: () => writes };
 }
@@ -50,9 +53,7 @@ test("viewer cannot write", async () => {
   expect(f.writes()).toBe(0);
 });
 test("unsafe hints and injected organization are rejected before transport", async () => {
-  const call: Call = async () => {
-    throw new Error("unexpected transport");
-  };
+  const call: Call = () => Promise.reject(new Error("unexpected transport"));
   for (const website of [
     "http://127.0.0.1",
     "http://host.local",

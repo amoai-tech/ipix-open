@@ -1,4 +1,5 @@
 // Basic personal-session intake. URLs are declared hints, never fetched here.
+import { isIP } from "node:net";
 import { z } from "zod";
 import type { Call } from "./person";
 
@@ -17,7 +18,18 @@ function publicHint(value: string): string {
     url.username ||
     url.password ||
     url.port ||
-    !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(host) ||
+    isIP(host) !== 0 ||
+    !host.includes(".") ||
+    !host
+      .split(".")
+      .every(
+        (label) =>
+          label.length > 0 &&
+          label.length <= 63 &&
+          /^[a-z0-9-]+$/i.test(label) &&
+          !label.startsWith("-") &&
+          !label.endsWith("-"),
+      ) ||
     /\.(?:local|localhost|internal|test|invalid|example|onion)$/i.test(host)
   )
     throw new Error("INVALID_INPUT");
@@ -39,7 +51,7 @@ export async function createOrResumeBrand(
   const website = publicHint(input.website);
   const user = await call(`${base}/auth/v1/user`);
   if (!user.ok) throw new Error("UNAUTHENTICATED");
-  const actor = z.object({ id: z.guid() }).parse(await user.json()).id;
+  const actor: string = z.object({ id: z.guid() }).parse(await user.json()).id;
   const memberships = await call(
     `${base}/rest/v1/org_members?select=org_id,role&user_id=eq.${actor}&role=in.(owner,editor)`,
   );
@@ -48,7 +60,7 @@ export async function createOrResumeBrand(
     .array(z.object({ org_id: z.guid(), role: z.enum(["owner", "editor"]) }))
     .parse(await memberships.json());
   if (rows.length !== 1) throw new Error("ORGANIZATION_SELECTION_REQUIRED");
-  const org = rows[0]?.org_id;
+  const org: string = rows[0].org_id;
   const path = `${base}/rest/v1/brands`;
   const read = async () => {
     const response = await call(
@@ -66,9 +78,9 @@ export async function createOrResumeBrand(
         }),
       )
       .parse(await response.json());
+    if (result.length !== 1) throw new Error("INTAKE_CONFLICT");
     const row = result[0];
     if (
-      !row ||
       row.user_id !== actor ||
       row.org_id !== org ||
       row.name !== input.name ||
