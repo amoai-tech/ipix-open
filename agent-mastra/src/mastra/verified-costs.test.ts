@@ -784,6 +784,16 @@ test("a draft is drawn as a form without asking the model, and holds only given 
   expect(sent.calls).toEqual([DRAFT]);
   expect(sent.args).toEqual([{ ...plan, budgetCeiling: 6000 }]);
 
+  // A form of a draft that has been replaced is refused in words: the model never sees it.
+  const newer = drafted(PRICED, { input: { ...plan, budgetCeiling: 6000 } });
+  const late = await turn(
+    model,
+    [...priced, change, ...newer, change],
+    ["render_ui"],
+  );
+  expect(late.calls).toEqual([]);
+  expect(late.said).toContain("Draft 1 was replaced by draft 2");
+
   // The model gave the planner a ceiling nobody named, so the form with it is not drawn.
   const input = { ...plan, budgetCeiling: 9000 };
   const invented = await turn(

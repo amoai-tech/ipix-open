@@ -23,7 +23,7 @@ import { generativeUiProviderOptions, OPENBOT_UI } from "@/lib/copilot/a2ui";
 const load = (path: string) =>
   import(`../../agent-mastra/src/mastra/ipix/${path}`);
 const { composeShootPlan } = await load("compose-shoot-plan.ts");
-const { draftFormCall } = await load("draft-form.ts");
+const { draftFormCall, replacedFormReply } = await load("draft-form.ts");
 
 /**
  * The shoot plan form a producer edits in the chat (IPI-1508), through OpenBot's real components:
@@ -255,8 +255,13 @@ test("a sent form is drafted again, and replaces the form it came from", async (
   const again = open(redrawn);
   await again.findByText(/^Draft 2\. .*Number of images: 40 → 24/);
 
-  // The first form was for draft 1: sent now, it would undo draft 2, so the model is asked.
-  expect(step([...second, user(EDITED)])).toBeUndefined();
+  // The first form was for draft 1: sent now, it is refused, and the model never sees it.
+  const late = { prompt: [...second, user(EDITED)], tools: TOOLS };
+  expect(draftFormCall(late)).toBeUndefined();
+  expect(replacedFormReply(late)).toContain("Draft 1 was replaced by draft 2");
+  expect(
+    replacedFormReply({ ...late, prompt: [...first, user(EDITED)] }),
+  ).toBeUndefined();
 });
 
 test("a choice and an emptied field are sent as the planner knows them", async () => {
@@ -268,6 +273,27 @@ test("a choice and an emptied field are sent as the planner knows them", async (
     ...rest,
     studioType: "rental",
   });
+});
+
+test("a cleared number is removed, not sent as zero", async () => {
+  const first = [asked, ...(await drafted("plan_1", ASKED))];
+  const view = open(formFor(first));
+  const person = userEvent.setup({ document });
+  await view.findByText("Maaji: Swimwear Campaign");
+  const update = () =>
+    view.getByRole("button", { name: "Update draft" }) as HTMLButtonElement;
+  await person.click(view.getByRole("tab", { name: "Budget and dates" }));
+  // Emptied by key: clear() alone does not reach React for a number in this DOM.
+  await person.clear(view.getByLabelText("Budget ceiling"));
+  await person.type(view.getByLabelText("Budget ceiling"), "7{Backspace}");
+  await waitFor(() => expect(update().disabled).toBe(false));
+  await act(() => person.click(update()));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toBe(
+    "Update Maaji: Swimwear Campaign, draft 1:\nBudget ceiling removed",
+  );
+  const { budgetCeiling: _, ...rest } = ASKED;
+  expect(step([...first, user(sent[0])])?.input).toEqual(rest);
 });
 
 test("whatever a person types in a field stays in that field", async () => {

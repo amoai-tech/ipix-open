@@ -23,6 +23,8 @@ const FIELDS = new Map(
 );
 export const field = (name: PlanFieldName) => FIELDS.get(name) as PlanField;
 export const isLong = (name: PlanFieldName) => field(name).kind === "long";
+const isNumber = (name: PlanFieldName) =>
+  ["count", "money"].includes(field(name).kind);
 
 /** Each tab's rows, one or two fields wide. */
 const TABS: [title: string, rows: PlanFieldName[][]][] = [
@@ -184,7 +186,7 @@ function control(name: PlanFieldName): Component[] {
     {
       ...base,
       component: "TextField",
-      ...(kind === "count" || kind === "money" ? { variant: "number" } : {}),
+      ...(isNumber(name) ? { variant: "number" } : {}),
     },
   ];
 }
@@ -195,8 +197,12 @@ function watched(shoot: Shoot) {
   const has = channelsIn(values);
   const fields = SHOWN.map((name) => {
     const was = values.get(name) ?? "";
-    const same = `'' + ${name} == was_${name}`;
-    const empty = `'' + ${name} == ''`;
+    // OpenBot keeps a cleared number as 0, which no field here takes.
+    const now = isNumber(name)
+      ? `('' + ${name} == '0' ? '' : '' + ${name})`
+      : `'' + ${name}`;
+    const same = `${now} == was_${name}`;
+    const empty = `${now} == ''`;
     const text = `says_${name} + ${shownNow(name)}`;
     const change = isLong(name) ? quoted(`\n${rewritten(name)}`) : text;
     return {

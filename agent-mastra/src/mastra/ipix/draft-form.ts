@@ -156,14 +156,33 @@ function readShoots(messages: Json[]) {
   return { shoots, surfaces, heard };
 }
 
-/** The call this step makes without asking the model, when it is one of the form's two. */
-export function draftFormCall(options: Json): Call | undefined {
-  const offered = new Set(list(options.tools).map(({ name }) => name));
-  if (!offered.has("render_ui")) return undefined;
-  // OpenBot's own notes to the model come as user messages, and are not the person's.
-  const messages = list(options.prompt).filter(
+const offeredIn = (options: Json) =>
+  new Set(list(options.tools).map(({ name }) => name));
+/** OpenBot's own notes to the model come as user messages, and are not the person's. */
+const messagesIn = (options: Json) =>
+  list(options.prompt).filter(
     ({ role, content }) => role !== "user" || typed(textOf(content)).trim(),
   );
+
+/** What a form of an earlier draft is answered with: the model could redraft it over what came after. */
+export function replacedFormReply(options: Json): string | undefined {
+  const messages = messagesIn(options);
+  if (!offeredIn(options).has("render_ui") || messages.at(-1)?.role !== "user")
+    return undefined;
+  const { shoots, heard } = readShoots(messages);
+  if (shoots.some((shoot) => heading(shoot) === heard)) return undefined;
+  for (const shoot of shoots)
+    for (let draft = 1; draft < shoot.length; draft++)
+      if (heading(shoot.slice(0, draft)) === heard)
+        return `Draft ${draft} was replaced by draft ${shoot.length}, so nothing was changed. Please make the change in the form of draft ${shoot.length}.`;
+  return undefined;
+}
+
+/** The call this step makes without asking the model, when it is one of the form's two. */
+export function draftFormCall(options: Json): Call | undefined {
+  const offered = offeredIn(options);
+  if (!offered.has("render_ui")) return undefined;
+  const messages = messagesIn(options);
   const { shoots, surfaces, heard } = readShoots(messages);
   const last = messages.at(-1);
 
@@ -179,8 +198,7 @@ export function draftFormCall(options: Json): Call | undefined {
       : undefined;
   }
 
-  // A form of an earlier draft matches no shoot: it would undo what came after it. Two shoots that
-  // came to share a title both match, and which one was meant is the model's to ask.
+  // Two shoots that came to share a title both match, and which one was meant is the model's to ask.
   const named = shoots.filter((each) => heading(each) === heard);
   if (last?.role !== "user" || named.length !== 1) return undefined;
   const draft = newestOf(named[0]);
@@ -195,6 +213,26 @@ export function draftFormCall(options: Json): Call | undefined {
   };
 }
 
+function callParts({ toolName, input }: Call): Json[] {
+  const id = `shoot-${crypto.randomUUID()}`;
+  const delta = JSON.stringify(input);
+  return [
+    { type: "tool-input-start", id, toolName },
+    { type: "tool-input-delta", id, delta },
+    { type: "tool-input-end", id },
+    { type: "tool-call", toolCallId: id, toolName, input: delta },
+  ];
+}
+
+function textParts(delta: string): Json[] {
+  const id = `shoot-${crypto.randomUUID()}`;
+  return [
+    { type: "text-start", id },
+    { type: "text-delta", id, delta },
+    { type: "text-end", id },
+  ];
+}
+
 /** `model`, with the draft form's two calls made for it. */
 export function withDraftForm<M>(model: M): M {
   const inner = model as unknown as Json & { doGenerate: Ask; doStream: Ask };
@@ -205,21 +243,19 @@ export function withDraftForm<M>(model: M): M {
     supportedUrls: inner.supportedUrls,
     doGenerate: (options: Json) => inner.doGenerate(options),
     doStream: async (options: Json) => {
+      const reply = replacedFormReply(options);
       const call = draftFormCall(options);
-      if (!call) return inner.doStream(options);
-      const id = `shoot-${crypto.randomUUID()}`;
-      const { toolName } = call;
-      const input = JSON.stringify(call.input);
+      if (!reply && !call) return inner.doStream(options);
       const none = { total: 0 };
       const parts: Json[] = [
         { type: "stream-start", warnings: [] },
-        { type: "tool-input-start", id, toolName },
-        { type: "tool-input-delta", id, delta: input },
-        { type: "tool-input-end", id },
-        { type: "tool-call", toolCallId: id, toolName, input },
+        ...(call ? callParts(call) : textParts(reply ?? "")),
         {
           type: "finish",
-          finishReason: { unified: "tool-calls", raw: undefined },
+          finishReason: {
+            unified: call ? "tool-calls" : "stop",
+            raw: undefined,
+          },
           usage: { inputTokens: none, outputTokens: none },
         },
       ];
