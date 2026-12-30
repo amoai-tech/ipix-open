@@ -526,6 +526,9 @@ jobs:
       - name: Every pin is a stable release
         run: bun scripts/check-stable-pins.ts
       - run: bun run typecheck
+      # iPix preview is local-only and must not alter the signed release source.
+      - name: iPix onboarding preview types
+        run: bunx --no-install tsc --noEmit -p app/ipix-preview/tsconfig.json
       # Desktop is not a root workspace; its test files still belong to its TypeScript project.
       - run: bun install --frozen-lockfile
         working-directory: desktop
