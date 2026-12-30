@@ -56,7 +56,25 @@ jobs:
           [[ "$REF" =~ ^[0-9a-f]{40}$ ]]
           test "$REF" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$REF"
+      - uses: $/.github/actions/setup-bun
+      - name: Install exact private runtime
+        working-directory: agent-mastra
+        run: bun install --frozen-lockfile
+      - name: Certify NVIDIA before publishing
+        working-directory: agent-mastra
+        env:
+          IPIX_LIVE_QA: "1"
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          set -euo pipefail
+          bun --no-env-file test/qa/nvidia-live.qa.ts | tee "$RUNNER_TEMP/nvidia-qa.log"
+          bun --no-env-file test/qa/verify-nvidia-release.ts "$RUNNER_TEMP/nvidia-qa.log"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build and smoke-test before registry push
+        run: |
+          set -euo pipefail
+          docker build -f agent-mastra/Dockerfile -t ipix-mastra:release-check .
+          bash scripts/ipix-mastra-docker-smoke.sh ipix-mastra:release-check
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io

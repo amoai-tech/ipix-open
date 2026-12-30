@@ -42,6 +42,9 @@ assert.equal(
   "QA requires a clean worktree",
 );
 const identity = {
+  lockSha256: new Bun.CryptoHasher("sha256")
+    .update(await Bun.file(new URL("../../bun.lock", import.meta.url)).arrayBuffer())
+    .digest("hex"),
   revision: revision.stdout.toString().trim(),
   core: (
     await Bun.file(

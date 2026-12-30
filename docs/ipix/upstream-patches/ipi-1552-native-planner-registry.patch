@@ -3198,11 +3198,12 @@ index 0000000000000000000000000000000000000000..83fbcd7735ace90aa5f260b3a69a36b0
 +});
 diff --git a/agent-mastra/src/mastra/ipix/compose-shoot-plan.ts b/agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..312a3d29deb4768c1029dfd4597ec85b30bada93
+index 0000000000000000000000000000000000000000..aa6d1e664d0820e1f384e4215ab8be9f5ffd7a33
 --- /dev/null
 +++ b/agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
-@@ -0,0 +1,459 @@
+@@ -0,0 +1,481 @@
 +import { z } from "zod";
++import { MODEL_TYPES, PRODUCT_CATEGORIES } from "./plan-fields.ts";
 +import {
 +  assumedField,
 +  completionGaps,
@@ -3322,6 +3323,27 @@ index 0000000000000000000000000000000000000000..312a3d29deb4768c1029dfd4597ec85b
 +export type ComposeShootPlanInput = z.infer<typeof ComposeShootPlanInputSchema>;
 +// Exported for tests that check input bounds directly.
 +export { ComposeShootPlanInputSchema };
++
++/**
++ * What an assistant is offered, on the MCP tool and the Planner alike: the same rules, with the
++ * units and words it would otherwise guess. A person's own request is not held to these.
++ */
++export const AssistantPlanInputSchema = ComposeShootPlanInputSchema.safeExtend({
++  budgetCeiling: ComposeShootPlanInputSchema.shape.budgetCeiling.describe(
++    "The most the person will spend, in whole currency units, not cents: 5000 means 5,000",
++  ),
++  productNames: ComposeShootPlanInputSchema.shape.productNames.describe(
++    "Names of real products the person or the brand gave. Never placeholders: leave out if unnamed",
++  ),
++  productCategory: z
++    .enum(PRODUCT_CATEGORIES)
++    .optional()
++    .describe("Kind of product. Swimwear and fashion are clothing"),
++  modelType: z
++    .enum(MODEL_TYPES)
++    .optional()
++    .describe("How much of a model is in frame, not how many models"),
++});
 +
 +export type ShootPlanReaders = {
 +  loadChannelSpecs: LoadChannelSpecs;
@@ -4356,10 +4378,10 @@ index 0000000000000000000000000000000000000000..0419339d3808f3946ff6da93c6a7acb7
 +}
 diff --git a/agent-mastra/src/mastra/ipix/plan-fields.ts b/agent-mastra/src/mastra/ipix/plan-fields.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f856b9389abd1cf2ecd1304a9a950667c0d04cb9
+index 0000000000000000000000000000000000000000..05ce4194e98d74ddd7b9a9621115bbf0a3f40c39
 --- /dev/null
 +++ b/agent-mastra/src/mastra/ipix/plan-fields.ts
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,268 @@
 +import type { ComposeShootPlanInput } from "./compose-shoot-plan.ts";
 +
 +/**
@@ -4378,7 +4400,30 @@ index 0000000000000000000000000000000000000000..f856b9389abd1cf2ecd1304a9a950667
 +  many?: true;
 +  /** Only for some plans, so shown apart. */
 +  extra?: true;
++  /** The shot library matches these words, so others are shown and named, never dropped unseen. */
++  library?: true;
 +};
++
++/**
++ * The only values the shot reference library uses, with what a person reads. It is matched exactly
++ * (ignoring case), so other wording ("Swimwear / fashion", "2 models") rejects every reference.
++ */
++const PRODUCT_CATEGORY_LABELS = {
++  clothing: "Clothing",
++  accessories: "Accessories",
++  beauty: "Beauty",
++  home_goods: "Home goods",
++  ai_services: "AI services",
++};
++const MODEL_TYPE_LABELS = {
++  full_body: "Full body",
++  half_body: "Half body",
++  hands: "Hands",
++};
++const valuesOf = <T extends Record<string, string>>(labels: T) =>
++  Object.keys(labels) as [keyof T & string, ...(keyof T & string)[]];
++export const PRODUCT_CATEGORIES = valuesOf(PRODUCT_CATEGORY_LABELS);
++export const MODEL_TYPES = valuesOf(MODEL_TYPE_LABELS);
 +
 +const CHANNELS: Record<Channel, string> = {
 +  instagram_feed: "Instagram feed",
@@ -4448,7 +4493,13 @@ index 0000000000000000000000000000000000000000..f856b9389abd1cf2ecd1304a9a950667
 +  equipment: { label: "Equipment", kind: "text" },
 +  scheduleNotes: { label: "Production notes", kind: "long" },
 +  campaignContext: { label: "Campaign background", kind: "long", extra: true },
-+  productCategory: { label: "Product category", kind: "text", extra: true },
++  productCategory: {
++    label: "Product category",
++    kind: "choice",
++    choices: Object.entries(PRODUCT_CATEGORY_LABELS),
++    library: true,
++    extra: true,
++  },
 +  productNames: {
 +    label: "Products or looks",
 +    kind: "lines",
@@ -4461,7 +4512,13 @@ index 0000000000000000000000000000000000000000..f856b9389abd1cf2ecd1304a9a950667
 +    hint: "One on each line",
 +    extra: true,
 +  },
-+  modelType: { label: "Model type", kind: "text", extra: true },
++  modelType: {
++    label: "Model type",
++    kind: "choice",
++    choices: Object.entries(MODEL_TYPE_LABELS),
++    library: true,
++    extra: true,
++  },
 +  risks: {
 +    label: "Risks",
 +    kind: "lines",
@@ -4520,6 +4577,12 @@ index 0000000000000000000000000000000000000000..f856b9389abd1cf2ecd1304a9a950667
 +] satisfies Rate[];
 +const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 +
++/** A library word however it was capitalised, as the library reads it; anything else as written. */
++export function libraryWord(field: PlanField, value: string) {
++  const word = value.trim().toLowerCase();
++  return field.choices?.some(([each]) => each === word) ? word : value;
++}
++
 +export function toFieldValues(
 +  request: Partial<ComposeShootPlanInput>,
 +): PlanFieldValues {
@@ -4532,9 +4595,10 @@ index 0000000000000000000000000000000000000000..f856b9389abd1cf2ecd1304a9a950667
 +    ),
 +  };
 +  return Object.fromEntries(
-+    Object.keys(PLAN_FIELDS).flatMap((name) => {
++    Object.entries<PlanField>(PLAN_FIELDS).flatMap(([name, field]) => {
 +      const value = values[name];
 +      if (value === undefined) return [];
++      if (field.library) return [[name, libraryWord(field, String(value))]];
 +      return [
 +        [
 +          name,
@@ -4556,7 +4620,14 @@ index 0000000000000000000000000000000000000000..f856b9389abd1cf2ecd1304a9a950667
 +    const text = values[name as PlanFieldName]?.trim();
 +    if (!text) continue;
 +    const lines = text.split("\n").map(oneLine).filter(Boolean);
-+    if (name === "expenses") {
++    if (field.library) {
++      const word = libraryWord(field, text);
++      if (field.choices?.some(([each]) => each === word)) request[name] = word;
++      else
++        problems.push(
++          `${field.label}: choose one from the list, not "${text}"`,
++        );
++    } else if (name === "expenses") {
 +      request.expenses = lines.flatMap((line) => {
 +        const [, label, amount] = /^(.*\S)\s*:\s*(\d+(?:\.\d{1,2})?)$/.exec(
 +          line,
@@ -5804,7 +5875,7 @@ index 0000000000000000000000000000000000000000..98c39c69e672c60a9d0ebbb90202f545
 +}, 5000);
 diff --git a/agent-mastra/src/mastra/ipix/planner.ts b/agent-mastra/src/mastra/ipix/planner.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..519461dde6b8f630f276c3e4674c54c0681d1963
+index 0000000000000000000000000000000000000000..7d821447fc2b4b8d52ec4f48e7d225cc3f62832b
 --- /dev/null
 +++ b/agent-mastra/src/mastra/ipix/planner.ts
 @@ -0,0 +1,489 @@
@@ -5813,7 +5884,7 @@ index 0000000000000000000000000000000000000000..519461dde6b8f630f276c3e4674c54c0
 +import { createTool } from "@mastra/core/tools";
 +import { z } from "zod";
 +import {
-+  ComposeShootPlanInputSchema,
++  AssistantPlanInputSchema,
 +  composeShootPlan,
 +  type ShootPlanReaders,
 +} from "./compose-shoot-plan";
@@ -6184,7 +6255,7 @@ index 0000000000000000000000000000000000000000..519461dde6b8f630f276c3e4674c54c0
 +    // Preserve optional fields for OpenAI-compatible NVIDIA tool calls.
 +    // Server-side Zod validation remains strict.
 +    strict: false,
-+    inputSchema: ComposeShootPlanInputSchema,
++    inputSchema: AssistantPlanInputSchema,
 +    outputSchema: ShootPlanSchema,
 +    execute: async (input, context) => {
 +      const grant = current();
@@ -6448,10 +6519,10 @@ index 0000000000000000000000000000000000000000..5c6050647e697b83bfba4399c3b81ec9
 +}
 diff --git a/agent-mastra/src/mastra/ipix/planning.ts b/agent-mastra/src/mastra/ipix/planning.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..45e0c10c919d5b666551cf9e15208c79abe3b3f8
+index 0000000000000000000000000000000000000000..3fbb7a79ea9414eae8f62c65482e9b8edbe0a577
 --- /dev/null
 +++ b/agent-mastra/src/mastra/ipix/planning.ts
-@@ -0,0 +1,907 @@
+@@ -0,0 +1,909 @@
 +import { z } from "zod";
 +import {
 +  buildShotListFromReferences,
@@ -6623,8 +6694,10 @@ index 0000000000000000000000000000000000000000..45e0c10c919d5b666551cf9e15208c79
 +  execute: (input) => {
 +    const { brief = "", productCategory = "", brandDnaSummary = "" } = input;
 +    const channels = dedupeChannels(input.channels);
++    // "clothing" is the shot library's word for what the boosters below call fashion.
++    const sector = /^clothing$/i.test(productCategory) ? "fashion" : "";
 +    const contextText =
-+      `${brief} ${productCategory} ${brandDnaSummary}`.toLowerCase();
++      `${brief} ${productCategory} ${sector} ${brandDnaSummary}`.toLowerCase();
 +
 +    const scores = new Map<string, number>();
 +    for (const [type, matchChannels] of Object.entries(
@@ -9805,10 +9878,10 @@ index 0000000000000000000000000000000000000000..d69b73a0015b211985e2767fce6d4d93
 +bun "$work/compare.ts" "$old/$rules" "$new/$rules" "http://127.0.0.1:$port/" || { docker logs --tail 30 "$name"; exit 1; }
 diff --git a/agent-mastra/test/qa/nvidia-live.qa.ts b/agent-mastra/test/qa/nvidia-live.qa.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..25b4f243b77234614862c942b533159dd29667be
+index 0000000000000000000000000000000000000000..7073e8eea089e7003711e151f85ee33f97d3a5c9
 --- /dev/null
 +++ b/agent-mastra/test/qa/nvidia-live.qa.ts
-@@ -0,0 +1,534 @@
+@@ -0,0 +1,537 @@
 +import assert from "node:assert/strict";
 +import { getRemoteAgents } from "@ag-ui/mastra";
 +import { createOpenAI } from "@ai-sdk/openai";
@@ -9853,6 +9926,9 @@ index 0000000000000000000000000000000000000000..25b4f243b77234614862c942b533159d
 +  "QA requires a clean worktree",
 +);
 +const identity = {
++  lockSha256: new Bun.CryptoHasher("sha256")
++    .update(await Bun.file(new URL("../../bun.lock", import.meta.url)).arrayBuffer())
++    .digest("hex"),
 +  revision: revision.stdout.toString().trim(),
 +  core: (
 +    await Bun.file(
@@ -10847,10 +10923,10 @@ index 0000000000000000000000000000000000000000..d347bd254af661458ffe40db2fe29ac7
 +});
 diff --git a/agent-mastra/test/qa/qa-nvidia-evidence.test.ts b/agent-mastra/test/qa/qa-nvidia-evidence.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..88cb67b0e89adb13e494f8935cf25d944f6dd071
+index 0000000000000000000000000000000000000000..7a1a2d5c9633c6055b6d2cda7eb14d26dddd0827
 --- /dev/null
 +++ b/agent-mastra/test/qa/qa-nvidia-evidence.test.ts
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,53 @@
 +import { expect, test } from "bun:test";
 +import {
 +  type NvidiaEvidence,
@@ -10859,7 +10935,7 @@ index 0000000000000000000000000000000000000000..88cb67b0e89adb13e494f8935cf25d94
 +  validNvidiaEvidence,
 +} from "./qa-nvidia-evidence";
 +
-+const expected = { revision: "a".repeat(40), core: "1.91.0" };
++const expected = { revision: "a".repeat(40), core: "1.91.0", lockSha256: "c".repeat(64) };
 +const fixture: NvidiaEvidence = {
 +  provider: nvidiaProvider.id,
 +  model: nvidiaProvider.model,
@@ -10899,12 +10975,17 @@ index 0000000000000000000000000000000000000000..88cb67b0e89adb13e494f8935cf25d94
 +    ),
 +  ).toBe(false);
 +});
++
++test("lockfile identity must match and be a SHA-256 digest", () => {
++  expect(validNvidiaEvidence(fixture, { ...expected, lockSha256: "d".repeat(64) })).toBe(false);
++  expect(validNvidiaEvidence({ ...fixture, lockSha256: "" }, expected)).toBe(false);
++});
 diff --git a/agent-mastra/test/qa/qa-nvidia-evidence.ts b/agent-mastra/test/qa/qa-nvidia-evidence.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3dcde5a3acc87caa580ccbc8327f9bfd43a860e4
+index 0000000000000000000000000000000000000000..ef92ba23a7fed0cb0de575e02b5a85944d184bf6
 --- /dev/null
 +++ b/agent-mastra/test/qa/qa-nvidia-evidence.ts
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,48 @@
 +// Separate iPix QA evidence; never consumed by the upstream model-lock writer.
 +export const nvidiaProvider = {
 +  id: "nvidia",
@@ -10928,6 +11009,7 @@ index 0000000000000000000000000000000000000000..3dcde5a3acc87caa580ccbc8327f9bfd
 +  endpoint: string;
 +  revision: string;
 +  core: string;
++  lockSha256: string;
 +  mode: "live" | "replay";
 +  exitCode: number;
 +  scenarios: readonly string[];
@@ -10935,7 +11017,7 @@ index 0000000000000000000000000000000000000000..3dcde5a3acc87caa580ccbc8327f9bfd
 +
 +export function validNvidiaEvidence(
 +  evidence: NvidiaEvidence,
-+  expected: { revision: string; core: string },
++  expected: { revision: string; core: string; lockSha256: string },
 +): boolean {
 +  return (
 +    evidence.provider === nvidiaProvider.id &&
@@ -10945,6 +11027,8 @@ index 0000000000000000000000000000000000000000..3dcde5a3acc87caa580ccbc8327f9bfd
 +    evidence.revision === expected.revision &&
 +    /^\d+\.\d+\.\d+$/.test(expected.core) &&
 +    evidence.core === expected.core &&
++    /^[a-f0-9]{64}$/.test(expected.lockSha256) &&
++    evidence.lockSha256 === expected.lockSha256 &&
 +    evidence.mode === "live" &&
 +    evidence.exitCode === 0 &&
 +    requiredScenarios.every((scenario) => evidence.scenarios.includes(scenario))
@@ -11454,6 +11538,29 @@ index 0000000000000000000000000000000000000000..906376757b934e9a020d3a80396a8624
 +    },
 +  };
 +}
+diff --git a/agent-mastra/test/qa/verify-nvidia-release.ts b/agent-mastra/test/qa/verify-nvidia-release.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d3d0d3b4fb7f572406df5627508dc569e1061895
+--- /dev/null
++++ b/agent-mastra/test/qa/verify-nvidia-release.ts
+@@ -0,0 +1,17 @@
++import assert from "node:assert/strict";
++import { validNvidiaEvidence } from "./qa-nvidia-evidence";
++
++const log = await Bun.file(process.argv[2]).text();
++const records = log.split("\n").filter((line) => line.startsWith("NVIDIA_QA_EVIDENCE "));
++assert.equal(records.length, 1, "Exactly one successful live QA record required");
++const revision = Bun.spawnSync(["git", "rev-parse", "HEAD"]);
++assert.equal(revision.exitCode, 0);
++const core = (await Bun.file(new URL("../../node_modules/@mastra/core/package.json", import.meta.url)).json()).version;
++assert.equal(core, "1.91.0");
++const lockSha256 = new Bun.CryptoHasher("sha256")
++  .update(await Bun.file(new URL("../../bun.lock", import.meta.url)).arrayBuffer())
++  .digest("hex");
++assert(validNvidiaEvidence(JSON.parse(records[0].slice("NVIDIA_QA_EVIDENCE ".length)), {
++  revision: revision.stdout.toString().trim(), core, lockSha256,
++}), "NVIDIA release certification mismatch");
++console.log("NVIDIA release certification verified");
 diff --git a/agent-mastra/test/reasoning-turns.ts b/agent-mastra/test/reasoning-turns.ts
 index 82001d1006f69bd53064013dddf3525ecc3cd1c8..4998dce64c717d56171b1ae26d413160b3283b23 100644
 --- a/agent-mastra/test/reasoning-turns.ts

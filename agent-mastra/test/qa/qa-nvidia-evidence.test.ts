@@ -6,7 +6,7 @@ import {
   validNvidiaEvidence,
 } from "./qa-nvidia-evidence";
 
-const expected = { revision: "a".repeat(40), core: "1.91.0" };
+const expected = { revision: "a".repeat(40), core: "1.91.0", lockSha256: "c".repeat(64) };
 const fixture: NvidiaEvidence = {
   provider: nvidiaProvider.id,
   model: nvidiaProvider.model,
@@ -45,4 +45,9 @@ test("replay, failed and incomplete QA cannot certify NVIDIA", () => {
       expected,
     ),
   ).toBe(false);
+});
+
+test("lockfile identity must match and be a SHA-256 digest", () => {
+  expect(validNvidiaEvidence(fixture, { ...expected, lockSha256: "d".repeat(64) })).toBe(false);
+  expect(validNvidiaEvidence({ ...fixture, lockSha256: "" }, expected)).toBe(false);
 });

@@ -3,7 +3,7 @@ import { Agent } from "@mastra/core/agent";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import {
-  ComposeShootPlanInputSchema,
+  AssistantPlanInputSchema,
   composeShootPlan,
   type ShootPlanReaders,
 } from "./compose-shoot-plan";
@@ -374,7 +374,7 @@ export function createProductionPlanner(
     // Preserve optional fields for OpenAI-compatible NVIDIA tool calls.
     // Server-side Zod validation remains strict.
     strict: false,
-    inputSchema: ComposeShootPlanInputSchema,
+    inputSchema: AssistantPlanInputSchema,
     outputSchema: ShootPlanSchema,
     execute: async (input, context) => {
       const grant = current();

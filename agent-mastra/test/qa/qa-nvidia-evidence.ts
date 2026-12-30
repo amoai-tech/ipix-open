@@ -21,6 +21,7 @@ export type NvidiaEvidence = {
   endpoint: string;
   revision: string;
   core: string;
+  lockSha256: string;
   mode: "live" | "replay";
   exitCode: number;
   scenarios: readonly string[];
@@ -28,7 +29,7 @@ export type NvidiaEvidence = {
 
 export function validNvidiaEvidence(
   evidence: NvidiaEvidence,
-  expected: { revision: string; core: string },
+  expected: { revision: string; core: string; lockSha256: string },
 ): boolean {
   return (
     evidence.provider === nvidiaProvider.id &&
@@ -38,6 +39,8 @@ export function validNvidiaEvidence(
     evidence.revision === expected.revision &&
     /^\d+\.\d+\.\d+$/.test(expected.core) &&
     evidence.core === expected.core &&
+    /^[a-f0-9]{64}$/.test(expected.lockSha256) &&
+    evidence.lockSha256 === expected.lockSha256 &&
     evidence.mode === "live" &&
     evidence.exitCode === 0 &&
     requiredScenarios.every((scenario) => evidence.scenarios.includes(scenario))
