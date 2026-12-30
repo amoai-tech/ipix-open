@@ -551,7 +551,18 @@ def check_brand_intake():
     denied = brand | {"id": str(uuid.uuid4())}
     submit(tv, 403, denied)
     submit(app, 403, denied)
+    other_org = api("/rest/v1/org_members?select=org_id", tb)[0]["org_id"]
+    submit(ta, 403, denied | {"organizationId": other_org})
+    selected = brand | {"id": str(uuid.uuid4()), "organizationId": org}
+    assert submit(te, 200, selected) == {"id": selected["id"]}
+    assert submit(te, 200, selected) == {"id": selected["id"]}
+    selected_path = "/rest/v1/brands?id=eq." + selected["id"]
+    assert api(selected_path, tb) == []
+    selected_rows = api(selected_path, ta)
+    assert len(selected_rows) == 1 and selected_rows[0]["org_id"] == org
+    submit(te, 403, selected | {"organizationId": other_org})
     remove_member(editor)
+    submit(te, 403, selected)
     submit(te, 403, denied)
     submit(None, 401, denied)
     submit("invalid", 401, denied)
