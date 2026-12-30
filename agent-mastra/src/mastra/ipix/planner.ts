@@ -397,6 +397,8 @@ export function createProductionPlanner(
       ].join("\n\n"),
     model,
     maxRetries: 0,
+    // Planner runs are request-bound: disconnect must abort, not detach.
+    durable: false,
     defaultOptions: { maxSteps: 3 },
     tools: { composeShootPlan: draft },
   });

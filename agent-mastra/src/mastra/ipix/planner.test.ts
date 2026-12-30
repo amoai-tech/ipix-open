@@ -150,8 +150,9 @@ test("a granted streamed run reaches the tool after the gate has returned", asyn
     port: 0,
     async fetch(req) {
       const body = await req.json();
-      const tool = body.tools?.find((entry: { function?: { name?: string } }) =>
-        entry.function?.name === "composeShootPlan",
+      const tool = body.tools?.find(
+        (entry: { function?: { name?: string } }) =>
+          entry.function?.name === "composeShootPlan",
       )?.function;
       expect(tool, "composeShootPlan missing from request tools").toBeDefined();
       expect(tool.strict).toBe(false);
@@ -535,3 +536,120 @@ test("stopping a run mid-draft cancels the read under way and starts no other", 
     await gateway.stop(true);
   }
 });
+
+test("AG-UI Stop closes only the cancelled customer's active model stream", async () => {
+  const { getRemoteAgents } = await import("@ag-ui/mastra");
+  const { MastraClient } = await import("@mastra/client-js");
+  const started = Promise.withResolvers<void>();
+  const stopped = Promise.withResolvers<void>();
+  const both = Promise.withResolvers<void>();
+  const finishB = Promise.withResolvers<void>();
+  const cancelled = new Set<string>();
+  let arrivals = 0;
+  const gateway = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req) {
+      const payload = JSON.stringify(await req.json());
+      const customer = payload.includes("QUESTION_A") ? "A" : "B";
+      const stop = () => {
+        cancelled.add(customer);
+        if (customer === "A") stopped.resolve();
+      };
+      req.signal.addEventListener("abort", stop, { once: true });
+      const encoder = new TextEncoder();
+      return new Response(
+        new ReadableStream({
+          async start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                'data: {"id":"f","created":1,"model":"fixture","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"Draft"},"finish_reason":null}]}\n\n',
+              ),
+            );
+            if (customer === "A") started.resolve();
+            if (++arrivals === 2) both.resolve();
+            if (customer === "B") {
+              await finishB.promise;
+              controller.enqueue(
+                encoder.encode(
+                  'data: {"id":"f","created":1,"model":"fixture","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":" completed"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+                ),
+              );
+              controller.close();
+            }
+          },
+          cancel: stop,
+        }),
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+  });
+  const planner = createProductionPlanner(
+    createOpenAI({ baseURL: gateway.url.href, apiKey: "fixture" }).chat(
+      "fixture",
+    ),
+    async (req) => {
+      const body = await req.json();
+      const customer = body.memory.resource === "res-A" ? "A" : "B";
+      return {
+        ...grant,
+        actor: `actor-${customer}`,
+        organization: `org-${customer}`,
+        resource: `res-${customer}`,
+        thread: `thr-${customer}`,
+      };
+    },
+  );
+  const app = await createHonoServer(
+    new Mastra({
+      agents: { [plannerId]: planner.agent },
+      server: { middleware: [planner.gate] },
+    }),
+    { tools: {}, browserStream: false },
+  );
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (req) => app.fetch(req),
+  });
+  try {
+    const client = new MastraClient({ baseUrl: server.url.origin, retries: 0 });
+    const makeAgent = async (customer: string) => {
+      const agent = (
+        await getRemoteAgents({
+          mastraClient: client,
+          resourceId: `res-${customer}`,
+        })
+      )[plannerId];
+      agent.threadId = `thr-${customer}`;
+      agent.messages = [
+        { id: `m-${customer}`, role: "user", content: `QUESTION_${customer}` },
+      ];
+      return agent;
+    };
+    const [a, b] = await Promise.all([makeAgent("A"), makeAgent("B")]);
+    const runningA = a.runAgent({}).catch((error) => {
+      if (error?.name !== "AbortError") throw error;
+    });
+    const runningB = b.runAgent({});
+    await started.promise;
+    await both.promise;
+    a.abortRun();
+    await stopped.promise;
+    expect([...cancelled]).toEqual(["A"]);
+    finishB.resolve();
+    await Promise.all([runningA, runningB]);
+    expect(
+      b.messages.some(
+        (message) =>
+          message.role === "assistant" &&
+          String(message.content).includes("completed"),
+      ),
+    ).toBe(true);
+    expect(cancelled.has("B")).toBe(false);
+  } finally {
+    finishB.resolve();
+    server.stop(true);
+    gateway.stop(true);
+  }
+}, 5000);
