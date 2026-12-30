@@ -202,7 +202,8 @@ test("reader already rejected by the exact Stop signal remains cancellable", asy
     },
   }).getReader();
   const activity = observeActiveReader(reader, stop.signal);
-  stop.abort();
+  stop.abort(new DOMException("Stop", "AbortError"));
+  expect(upstream.reason).toBe(stop.signal.reason);
   await activity.beginCancellation();
   await cancelProviderReader(reader, upstream, stop.signal);
   await activity.observation;
