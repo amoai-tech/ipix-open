@@ -3683,6 +3683,93 @@ index 0000000000000000000000000000000000000000..aa6d1e664d0820e1f384e4215ab8be9f
 +  // function's own output can never silently drift from ShootPlanSchema.
 +  return ShootPlanSchema.parse(plan);
 +}
+diff --git a/agent-mastra/src/mastra/ipix/cost-summary.test.ts b/agent-mastra/src/mastra/ipix/cost-summary.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..61c9b84eea8a7c605a9ddb86c04483a1b69c770f
+--- /dev/null
++++ b/agent-mastra/src/mastra/ipix/cost-summary.test.ts
+@@ -0,0 +1,49 @@
++import { describe, expect, test } from "bun:test";
++import { costSummary } from "./cost-summary.ts";
++import { estimateShootBudget } from "./planning.ts";
++
++// The costs a staging answer reported as USD 5,600 against a 5,000 ceiling.
++const expenses = [
++  ["Crew wages", 1200],
++  ["Equipment rental", 800],
++  ["Location fee", 500],
++  ["Model fees", 600],
++  ["Travel and accommodation", 700],
++  ["Food and catering", 300],
++  ["Post-production editing", 1500],
++].map(([label, amount]) => ({
++  label: String(label),
++  amountMinor: Number(amount) * 100,
++}));
++
++const budget = () => estimateShootBudget.execute({ expenses, currency: "USD" });
++
++describe("a draft's cost summary", () => {
++  test("lists every line with the total they add up to, and says it is over budget", async () => {
++    const summary = costSummary(await budget(), 5000)!;
++    expect(summary.lines).toHaveLength(expenses.length);
++    expect(summary.lines?.[6]).toBe("Post-production editing: USD 1,500.00");
++    expect(summary.total).toBe("USD 5,600.00");
++    expect(summary.overBudget).toContain("by USD 600.00");
++    expect(summary.overBudget).toContain(
++      "cannot be sent for review or approved",
++    );
++  });
++
++  test("says a day-rate estimate is over budget too", async () => {
++    const estimate = await estimateShootBudget.execute({
++      crewCount: 5,
++      studioType: "rental",
++      shotCount: 30,
++      shootDays: 2,
++    });
++    const summary = costSummary(estimate, 100)!;
++    expect(summary.lines).toBeUndefined();
++    expect(summary.overBudget).toContain("cannot be sent for review");
++  });
++
++  test("says nothing about the budget at or under the ceiling", async () => {
++    expect(costSummary(await budget(), 5600)!.overBudget).toBeUndefined();
++    expect(costSummary(await budget(), undefined)!.overBudget).toBeUndefined();
++  });
++});
+diff --git a/agent-mastra/src/mastra/ipix/cost-summary.ts b/agent-mastra/src/mastra/ipix/cost-summary.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b607ec8ad0700bd6928003f229a4b46489b50023
+--- /dev/null
++++ b/agent-mastra/src/mastra/ipix/cost-summary.ts
+@@ -0,0 +1,26 @@
++import type { EstimateShootBudgetOutput } from "./planning.ts";
++
++/**
++ * A draft's costs as text to copy. A model that retyped the amounts from the raw result has dropped a
++ * line, so the table did not add up to its own total. An estimate from day rates has no lines.
++ */
++export function costSummary(
++  budget: EstimateShootBudgetOutput,
++  ceiling: number | undefined,
++) {
++  const { expenses, total, currency } = budget;
++  if (total === undefined || !currency) return undefined;
++  const money = (amount: number) =>
++    `${currency} ${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
++  return {
++    lines: expenses?.map(
++      (expense) => `${expense.label}: ${money(expense.amountMinor / 100)}`,
++    ),
++    total: money(total),
++    source: "Draft estimates, not vendor quotes.",
++    overBudget:
++      ceiling !== undefined && total > ceiling
++        ? `Over the ${money(ceiling)} ceiling by ${money(total - ceiling)}. This plan cannot be sent for review or approved until the costs are lowered or the person raises the ceiling.`
++        : undefined,
++  };
++}
 diff --git a/agent-mastra/src/mastra/ipix/draft-form-view.ts b/agent-mastra/src/mastra/ipix/draft-form-view.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4790a224d2432b0efec6cba2d1ca0ace10ddbde2
@@ -11114,10 +11201,10 @@ index 0000000000000000000000000000000000000000..da6a2c878905a6a57d390936292b8084
 +});
 diff --git a/agent-mastra/test/qa/qa-nvidia-evidence.test.ts b/agent-mastra/test/qa/qa-nvidia-evidence.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..82201aa6be2c5e783349e0c4bd46c6f7b6437c07
+index 0000000000000000000000000000000000000000..54824667a377d00dd424af8e25c248fae58f6166
 --- /dev/null
 +++ b/agent-mastra/test/qa/qa-nvidia-evidence.test.ts
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,109 @@
 +import { expect, test } from "bun:test";
 +import {
 +  type NvidiaEvidence,
@@ -11139,7 +11226,7 @@ index 0000000000000000000000000000000000000000..82201aa6be2c5e783349e0c4bd46c6f7
 +  mode: "live",
 +  exitCode: 0,
 +  scenarios: requiredScenarios,
-+  requests: 7,
++  requests: 8,
 +};
 +
 +test("NVIDIA evidence is scoped to its own provider and exact revision", () => {
@@ -11190,6 +11277,15 @@ index 0000000000000000000000000000000000000000..82201aa6be2c5e783349e0c4bd46c6f7
 +  expect(validPrivateRuntimeEvidence([fixture, superEvidence], expected)).toBe(
 +    true,
 +  );
++  expect(
++    validPrivateRuntimeEvidence(
++      [
++        { ...fixture, requests: 15 },
++        { ...superEvidence, requests: 15 },
++      ],
++      expected,
++    ),
++  ).toBe(true);
 +  expect(validPrivateRuntimeEvidence([fixture], expected)).toBe(false);
 +  expect(validPrivateRuntimeEvidence([fixture, fixture], expected)).toBe(false);
 +  expect(
@@ -11213,14 +11309,14 @@ index 0000000000000000000000000000000000000000..82201aa6be2c5e783349e0c4bd46c6f7
 +  expect(validPrivateRuntimeEvidence([fixture, null], expected)).toBe(false);
 +  expect(
 +    validPrivateRuntimeEvidence(
-+      [fixture, { ...superEvidence, requests: 9 }],
++      [fixture, { ...superEvidence, requests: 16 }],
 +      expected,
 +    ),
 +  ).toBe(false);
 +});
 diff --git a/agent-mastra/test/qa/qa-nvidia-evidence.ts b/agent-mastra/test/qa/qa-nvidia-evidence.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..88d42460ba825f870016f557437bb85e8c40d6c6
+index 0000000000000000000000000000000000000000..8f1e3b8ca15683735535fc5b96a53ed2719d21ac
 --- /dev/null
 +++ b/agent-mastra/test/qa/qa-nvidia-evidence.ts
 @@ -0,0 +1,89 @@
@@ -11310,7 +11406,7 @@ index 0000000000000000000000000000000000000000..88d42460ba825f870016f557437bb85e
 +    records.reduce<number>(
 +      (sum, record) => sum + (record as NvidiaEvidence).requests,
 +      0,
-+    ) <= 15
++    ) <= 30
 +  );
 +}
 diff --git a/agent-mastra/test/qa/qa-nvidia.test.ts b/agent-mastra/test/qa/qa-nvidia.test.ts

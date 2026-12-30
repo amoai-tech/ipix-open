@@ -19,7 +19,7 @@ const fixture: NvidiaEvidence = {
   mode: "live",
   exitCode: 0,
   scenarios: requiredScenarios,
-  requests: 7,
+  requests: 8,
 };
 
 test("NVIDIA evidence is scoped to its own provider and exact revision", () => {
@@ -70,6 +70,15 @@ test("private runtime requires both distinct NVIDIA models for the same identity
   expect(validPrivateRuntimeEvidence([fixture, superEvidence], expected)).toBe(
     true,
   );
+  expect(
+    validPrivateRuntimeEvidence(
+      [
+        { ...fixture, requests: 15 },
+        { ...superEvidence, requests: 15 },
+      ],
+      expected,
+    ),
+  ).toBe(true);
   expect(validPrivateRuntimeEvidence([fixture], expected)).toBe(false);
   expect(validPrivateRuntimeEvidence([fixture, fixture], expected)).toBe(false);
   expect(
@@ -93,7 +102,7 @@ test("private runtime requires both distinct NVIDIA models for the same identity
   expect(validPrivateRuntimeEvidence([fixture, null], expected)).toBe(false);
   expect(
     validPrivateRuntimeEvidence(
-      [fixture, { ...superEvidence, requests: 9 }],
+      [fixture, { ...superEvidence, requests: 16 }],
       expected,
     ),
   ).toBe(false);

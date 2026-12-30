@@ -650,6 +650,7 @@ export type Result = {
 
 /** One results file: the rows, and the model clients each image carried. */
 export type Results = {
+  mode?: "live" | "replay";
   results: Result[];
   /** By harness, then image tag: package name to version. */
   clients?: Record<string, Record<string, Record<string, string>>>;
@@ -1420,6 +1421,7 @@ async function check(argv: string[]): Promise<number> {
       options.out,
       `${JSON.stringify(
         {
+          mode: options.live ? "live" : "replay",
           results,
           clients,
           ...(options.model ? { narrowed: options.model.source } : {}),
@@ -1538,8 +1540,10 @@ export function buildLock(
   date: string,
   retired: Partial<Record<LockProvider, Record<string, string>>> = {},
 ): ModelLock {
-  const eligible = runs.filter((run) =>
-    run.results.every((row) => providerIdOf(row) !== undefined),
+  const eligible = runs.filter(
+    (run) =>
+      run.mode !== "replay" &&
+      run.results.every((row) => providerIdOf(row) !== undefined),
   );
   const results = eligible.flatMap((run) => run.results);
   const clients = Object.assign(
@@ -1886,7 +1890,25 @@ function lockCommand(argv: string[]): number {
           }
         ).retired ?? {})
       : {};
-  const next = buildLock(previous, readResults(files), date, retired);
+  const runs = readResults(files);
+  for (const [index, run] of runs.entries()) {
+    if (run.mode !== "live") {
+      console.error(
+        `Cannot certify from ${files[index]}: explicit live evidence required`,
+      );
+      return 1;
+    }
+    const rejected = run.results.filter(
+      (row) => providerIdOf(row) === undefined,
+    );
+    if (rejected.length) {
+      console.error(
+        `Cannot certify from ${files[index]}: unmapped providers: ${rejected.map((row) => `${row.provider}/${row.providerId ?? "missing"}`).join(", ")}`,
+      );
+      return 1;
+    }
+  }
+  const next = buildLock(previous, runs, date, retired);
   const text = `${JSON.stringify(next, null, 2)}\n`;
   const changed = !existsSync(path) || readFileSync(path, "utf8") !== text;
   if (changed) writeFileSync(path, text);

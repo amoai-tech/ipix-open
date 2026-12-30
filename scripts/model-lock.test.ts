@@ -627,3 +627,22 @@ test("failed-only source runs cannot advance certified client versions", () => {
   };
   expect(buildLock(before, [failed], "2026-12-30")).toEqual(before);
 });
+
+test("offline replay cannot advance live model certification", () => {
+  const before = buildLock(undefined, [run], "2026-11-17");
+  expect(
+    buildLock(
+      before,
+      [
+        {
+          ...run,
+          mode: "replay",
+          clients: {
+            "agent-claude-sdk": { source: { "claude-agent-sdk": "9.9.9" } },
+          },
+        },
+      ],
+      "2026-12-30",
+    ),
+  ).toEqual(before);
+});

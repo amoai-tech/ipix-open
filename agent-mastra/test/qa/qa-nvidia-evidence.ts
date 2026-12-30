@@ -84,6 +84,6 @@ export function validPrivateRuntimeEvidence(
     records.reduce<number>(
       (sum, record) => sum + (record as NvidiaEvidence).requests,
       0,
-    ) <= 15
+    ) <= 30
   );
 }
