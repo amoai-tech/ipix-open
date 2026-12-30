@@ -35,7 +35,7 @@ function request(body: unknown, source = origin, token = "personal-test") {
 test("registration only contacts configured Supabase endpoints and never follows redirects", async () => {
   const paths: string[] = [];
   let row: unknown;
-  globalThis.fetch = (async (destination: URL, init: RequestInit) => {
+  globalThis.fetch = ((destination: URL, init: RequestInit) => {
     expect(destination.origin).toBe(upstream);
     expect(init.redirect).toBe("error");
     expect(new Headers(init.headers).get("authorization")).toBe(
@@ -44,10 +44,10 @@ test("registration only contacts configured Supabase endpoints and never follows
     paths.push(destination.pathname);
     switch (destination.pathname) {
       case "/auth/v1/user":
-        return Response.json({ id: actor });
+        return Promise.resolve(Response.json({ id: actor }));
       case "/rest/v1/org_members":
         expect(destination.searchParams.get("user_id")).toBe(`eq.${actor}`);
-        return Response.json([{ org_id: org, role: "owner" }]);
+        return Promise.resolve(Response.json([{ org_id: org, role: "owner" }]));
       case "/rest/v1/brands":
         if (init.method === "POST") {
           row = JSON.parse(String(init.body));
@@ -56,10 +56,10 @@ test("registration only contacts configured Supabase endpoints and never follows
             org_id: org,
             user_id: actor,
           });
-          return new Response(null, { status: 201 });
+          return Promise.resolve(new Response(null, { status: 201 }));
         }
         expect(destination.searchParams.get("id")).toBe(`eq.${input.id}`);
-        return Response.json([row]);
+        return Promise.resolve(Response.json([row]));
       default:
         throw new Error("Unexpected destination");
     }
@@ -77,9 +77,9 @@ test("registration only contacts configured Supabase endpoints and never follows
 
 test("untrusted origin, missing credentials and invalid website never reach transport", async () => {
   let calls = 0;
-  globalThis.fetch = (async () => {
+  globalThis.fetch = (() => {
     calls++;
-    throw new Error("Unexpected transport");
+    return Promise.reject(new Error("Unexpected transport"));
   }) as unknown as typeof fetch;
   const handle = brandIntakeHandler(config, [origin]);
   expect((await handle(request(input, "https://evil.example"))).status).toBe(

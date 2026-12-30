@@ -6,7 +6,7 @@ export type IntakeRequest =
   | { kind: "memberships"; actor: string }
   | { kind: "read"; id: string }
   | { kind: "create"; data: Record<string, unknown> };
-export type IntakeCall = (...args: [IntakeRequest]) => Promise<Response>;
+export type IntakeCall = (_request: IntakeRequest) => Promise<Response>;
 
 const inputSchema = z.strictObject({
   id: z.guid(),
