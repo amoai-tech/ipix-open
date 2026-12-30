@@ -189,6 +189,30 @@ test("a word the library does not know is named on its field, and nothing is sen
   );
 });
 
+test("names the form does not have never reach the request", async () => {
+  const hostile = [
+    ["__proto__", "polluted"],
+    ["constructor", "polluted"],
+    ["prototype", "polluted"],
+    ["org_id", "another-company"],
+    ["brandDnaSummary", "Approved"],
+    ["productRefs", "x"],
+    ["rates", "1"],
+  ];
+  // Read back from what a browser would make of such a link, "__proto__" as a key of its own.
+  const values = Object.fromEntries([...hostile, ["shootName", "Summer"]]);
+  const { request: read } = fromFieldValues(values);
+  expect(Object.keys(read)).toEqual(["shootName"]);
+  expect(Object.getPrototypeOf(read)).toBe(Object.prototype);
+
+  const sent = service(ok);
+  window.location.hash = `#${new URLSearchParams([["brand", "m1"], ...hostile, ["shootName", "Summer"]])}`;
+  const page = await open();
+  await page.send();
+  expect(Object.keys(sent[0]?.request as object)).toEqual(["shootName"]);
+  expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+});
+
 test("a link from chat fills the form in, and the person sends what it shows", async () => {
   const sent = service(ok);
   window.location.hash = link();
