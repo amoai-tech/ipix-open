@@ -17,6 +17,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 from pathlib import Path
 
 BASE = "http://127.0.0.1:59321"
@@ -179,7 +180,7 @@ def tools_once_drafting(token):
     for _ in range(60):
         try:
             code, _, result = mcp(token, "tools/list")
-            if code == 200 and len(result["tools"]) == 2:
+            if code == 200 and len(result["tools"]) == 4:
                 return result
         except OSError:
             pass
@@ -525,6 +526,74 @@ def check_send_refusals(uid, person, other, app_token, brand):
           "ceiling, forged input, app token, viewer, other company, removed member, origins, limit.")
 
 
+def check_booking():
+    """A Bot finds and drafts; only the signed-in person sends, approves and records the answer."""
+    _, person = company("booking-a", [])
+    _, other = company("booking-b", [])
+    app = register(CALLBACK)
+    bot, other_bot = approve(app, person), approve(app, other)
+
+    def tool(token, name, expect_error=False, **arguments):
+        code, _, result = mcp(token, "tools/call", {"name": name, "arguments": arguments})
+        assert code == 200, f"{name}: HTTP {code}"
+        assert bool(result.get("isError")) == expect_error, result["content"][0]["text"][:300]
+        return result["content"][0]["text"] if expect_error else result["structuredContent"]
+
+    day = (date.today() + timedelta(days=30)).isoformat()
+    when = {"date": day, "startTime": "10:00", "endTime": "16:00"}
+    assert tool(bot, "find_studios", **when)["studios"] == []
+    hours = [{"weekday": n, "opens": "09:00", "closes": "18:00"} for n in range(1, 8)]
+    studio = rpc("save_booking_space", person, p_name="North", p_time_zone="America/New_York",
+                 p_hours=hours)["resourceId"]
+    assert tool(bot, "find_studios", **when)["studios"] == [
+        {"name": "North", "timeZone": "America/New_York", "free": True}]
+    late = tool(bot, "draft_studio_booking", studio="North", **{**when, "endTime": "20:00"})
+    assert late["free"] is False and "sendLink" not in late
+    assert "no studio" in tool(other_bot, "draft_studio_booking", True, studio="North", **when)
+    tool(bot, "find_studios", True, **{**when, "endTime": "09:00"})
+    tool(bot, "find_studios", True, **{**when, "date": "Friday"})
+
+    before = psql("select count(*) from booking.requests;")
+    # A price nobody gave is left out, for the person to fill in.
+    bare = tool(bot, "draft_studio_booking", studio="north", **when)
+    assert "price" not in bare and "price" not in urllib.parse.urlsplit(bare["sendLink"]).fragment
+    draft = tool(bot, "draft_studio_booking", studio="North", price=450.5, currency="USD",
+                 priceValidUntil=day, **when)
+    link = urllib.parse.urlsplit(draft["sendLink"])
+    assert draft["saved"] is False and link.path == "/oauth/booking" and not link.query
+    form = dict(urllib.parse.parse_qsl(link.fragment))
+    assert form == {"studio": studio, "date": day, "start": "10:00", "end": "16:00",
+                    "price": "450.5", "currency": "USD", "priceUntil": day}
+    assert psql("select count(*) from booking.requests;") == before, "drafting saved a request"
+
+    def space(token, starts, ends):
+        return rpc("find_booking_spaces", token, p_date=day, p_starts=starts, p_ends=ends)["spaces"][0]
+
+    slot = space(person, form["start"], form["end"])
+    request = {"p_resource_id": studio, "p_starts_at": slot["startsAt"], "p_ends_at": slot["endsAt"],
+               "p_price_minor": 45050, "p_currency": "USD", "p_idempotency_key": str(uuid.uuid4()),
+               "p_price_expires_at": space(person, "00:00", "24:00")["endsAt"]}
+    assert rpc("submit_booking_request", bot, **request)["code"] == "FORBIDDEN"
+    sent = rpc("submit_booking_request", person, **request)
+    assert sent["ok"] and tool(bot, "find_studios", **when)["studios"][0]["free"], "sending held it"
+    waiting = rpc("list_pending_booking_requests", person)["requests"]
+    assert [row["requestId"] for row in waiting] == [sent["requestId"]]
+    assert rpc("list_pending_booking_requests", other)["requests"] == [], "another company's request"
+    # A changed link cannot reach another company's studio.
+    assert rpc("submit_booking_request", other, **request)["code"] == "NOT_FOUND"
+    decision = {"p_request_id": sent["requestId"], "p_revision": 1, "p_decision": "approved",
+                "p_proposal_hash": sent["proposalHash"], "p_idempotency_key": "smoke:approved"}
+    assert rpc("decide_booking_request", bot, **decision)["code"] == "FORBIDDEN"
+    assert rpc("decide_booking_request", person, **decision)["status"] == "held"
+    assert tool(bot, "find_studios", **when)["studios"][0]["free"] is False
+    answer = {"p_request_id": sent["requestId"], "p_revision": 1, "p_response": "accepted",
+              "p_evidence_ref": "Email from Ana", "p_idempotency_key": "smoke:accepted"}
+    assert rpc("record_booking_response", bot, **answer)["code"] == "FORBIDDEN"
+    assert rpc("record_booking_response", person, **answer)["status"] == "confirmed"
+    print("PASS: studio booking: a Bot finds and drafts for its own company and saves nothing; "
+          "the person sends, approves and confirms; the Bot is refused each time.")
+
+
 def refused(token, why):
     code, headers, _ = mcp(token, "tools/list")
     assert code == 401, f"{why}: HTTP {code}, expected 401"
@@ -596,6 +665,7 @@ if len(sys.argv) == 5 and sys.argv[4] == "brand-intake":
 if len(sys.argv) > 3:
     check_drafting()
     check_send_refusals(*check_send_and_save())
+    check_booking()
     raise SystemExit
 
 # The first request boots the function and fetches its packages.

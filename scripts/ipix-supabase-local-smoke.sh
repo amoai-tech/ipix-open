@@ -26,6 +26,7 @@ bbb101e0bbfe70389df6f76a004eba0f38576380ee2bc1b93c87c03ec2d9c7b3  20261230073841
 471b40b35ef7979d00f95d350a5849df2bc08c9b6d61cffafd8ebdb6d0f991ea  20261230114500_booking_groups.sql
 4d13505742e3ccd4d025c3551976577a0e5d756233fb6c8dd09cb21e26f37b4f  20261230125233_booking_api.sql
 c0ad7daf32962e7e5fd76132dc43a29198a34dc4990abd3abbf8b5fffa482318  20261230132545_booking_spaces.sql
+1736a93226481da15afafb582ec1dfc7c75e9902b3641b8953cc61cfc6ebb355  20261230142303_booking_find_spaces.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -382,13 +383,17 @@ consent
 [[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: http://127.0.0.1:3010' http://127.0.0.1:59330/oauth/shoot-plans)" == 404 ]]
 [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:59330/oauth/review)" == 404 ]]
 [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:59330/oauth/plan)" == 404 ]]
+[[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:59330/oauth/booking)" == 404 ]]
 signing_key="$(openssl rand -hex 32)"
-consent -e BRAND_INTAKE_ALLOWED_ORIGINS=http://127.0.0.1:59330 -e SHOOT_ACTION_ALLOWED_ORIGINS=http://127.0.0.1:59330 -e SHOOT_PLAN_SIGNING_KEY="$signing_key"
+consent -e BRAND_INTAKE_ALLOWED_ORIGINS=http://127.0.0.1:59330 -e SHOOT_ACTION_ALLOWED_ORIGINS=http://127.0.0.1:59330 -e SHOOT_PLAN_SIGNING_KEY="$signing_key" -e BOOKING_PAGES=true
 [[ "$(curl -fsS http://127.0.0.1:59330/oauth/review)" == *'/consent.js'* ]]
 [[ "$(curl -fsS http://127.0.0.1:59330/oauth/plan)" == *'/consent.js'* ]]
+for page in booking booking/review studios; do
+  [[ "$(curl -fsS "http://127.0.0.1:59330/oauth/$page")" == *'/consent.js'* ]]
+done
 python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem" "supabase_db_$project" brand-intake
 # Everything above ran with the drafting tool off. Serve the same function again with it on.
-printf 'MCP_DRAFT_SHOOT_PLAN=true\nMCP_SHOOT_FORM_URL=http://127.0.0.1:59330/oauth/plan\n' >"$scratch/draft.env"
+printf 'MCP_DRAFT_SHOOT_PLAN=true\nMCP_SHOOT_FORM_URL=http://127.0.0.1:59330/oauth/plan\nMCP_BOOKING_FORM_URL=http://127.0.0.1:59330/oauth/booking\n' >"$scratch/draft.env"
 cli functions serve --network-id "$network" --env-file "$scratch/draft.env" >"$scratch/serve.log" 2>&1 &
 serve_pid=$!
 draft_code=0

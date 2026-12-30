@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { BOOKING_PATH, BOOKING_REVIEW_PATH, STUDIOS_PATH } from "./booking";
 import { BRAND_FORM_PATH } from "./brand-form";
 import { BRAND_INTAKE_PATH, brandIntakeHandler } from "./brand-intake-handler";
 import {
@@ -16,6 +17,12 @@ const formOrigin = brandFormOrigin(process.env);
 const intake = brandIntakeHandler(config, intakeOrigins);
 const actions = shootActions(process.env);
 const sendForReview = shootPlanHandler(config, actions);
+
+// Off until the database has the booking functions these pages call.
+const bookingPages =
+  process.env.BOOKING_PAGES?.trim() === "true"
+    ? [BOOKING_PATH, BOOKING_REVIEW_PATH, STUDIOS_PATH]
+    : [];
 
 const build = await Bun.build({
   entrypoints: [join(import.meta.dir, "browser.ts")],
@@ -80,7 +87,8 @@ const server = Bun.serve({
       pathname === "/oauth/consent" ||
       (intakeOrigins.includes(formOrigin ?? origin) &&
         pathname === BRAND_FORM_PATH) ||
-      (actions && [PLAN_PATH, REVIEW_PATH].includes(pathname))
+      (actions && [PLAN_PATH, REVIEW_PATH].includes(pathname)) ||
+      bookingPages.includes(pathname)
     ) {
       return new Response(page, {
         headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
