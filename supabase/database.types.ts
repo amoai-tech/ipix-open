@@ -149,6 +149,9 @@ isOneToOne: false
 "decide_shoot_plan_revision":
 { Args: { "p_approval_id": string,"p_decision": string,"p_idempotency_key": string,"p_note"?: string,"p_plan_hash": string,"p_revision": number }; Returns: Json
                            },
+"find_booking_spaces":
+{ Args: { "p_date": string,"p_ends": string,"p_starts": string }; Returns: Json
+                           },
 "get_approved_brand_intelligence":
 { Args: { "p_brand_id": string }; Returns: Json
                            },

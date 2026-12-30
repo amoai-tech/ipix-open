@@ -10,6 +10,7 @@ import {
   withSupabase,
 } from "npm:@supabase/server@1.10.0";
 
+import { registerBookingTools } from "./booking.ts";
 import { boundedFetch, unavailable, withDeadline } from "./deadline.ts";
 import { registerDraftTool } from "./draft.ts";
 import { acceptsMcpToken, sessionFailureStatus } from "./policy.ts";
@@ -88,6 +89,9 @@ const serve = !resource
               Deno.env.get("MCP_SHOOT_FORM_URL")?.trim() || undefined,
             );
           }
+          // Off unless the booking page's address is set.
+          const bookingUrl = Deno.env.get("MCP_BOOKING_FORM_URL")?.trim();
+          if (bookingUrl) registerBookingTools(server, supabase, bookingUrl);
           return server;
         }).fetch(request);
       },

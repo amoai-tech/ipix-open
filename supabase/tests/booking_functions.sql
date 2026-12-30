@@ -32,7 +32,7 @@ begin
   foreach zone in array array['anon','service_role'] loop
     assert not exists (select from pg_proc p where p.proname in
       ('submit_booking_request','decide_booking_request','record_booking_response','get_booking_request','begin_booking_command',
-       'booking_writer','save_booking_space','block_booking_space','unblock_booking_space','list_booking_spaces')
+       'booking_writer','save_booking_space','block_booking_space','unblock_booking_space','list_booking_spaces','find_booking_spaces')
       and has_function_privilege(zone, p.oid, 'EXECUTE')), zone || ' can call a booking function';
   end loop;
   assert not has_function_privilege('authenticated', 'ipix_private.begin_booking_command(text,jsonb)', 'EXECUTE')
@@ -294,6 +294,21 @@ begin
     and r.state = 'confirmed' and r.occupied = tstzrange(s,e)), 'Schedule edit changed a confirmed booking';
   two := public.save_booking_space('North Studio',zone,hours,(one->>'resourceId')::uuid,5);
   assert two->'outsideHours' = '[]', 'Booking inside the hours flagged: ' || two::text;
+  -- Free by the studio's own clock: not booked, not closed, inside the hours.
+  foreach j in array array[person,app] loop
+    perform set_config('request.jwt.claims',j::text,true);
+    select x into strict two from jsonb_array_elements(public.find_booking_spaces(day,'13:00','15:00')->'spaces') x where x->>'resourceId' = one->>'resourceId';
+    assert two->>'free' = 'true' and (two->>'startsAt')::timestamptz = (day + time '13:00') at time zone zone
+      and (two->>'endsAt')::timestamptz = (day + time '15:00') at time zone zone, two::text;
+  end loop;
+  perform set_config('request.jwt.claims',person::text,true);
+  assert public.submit_booking_request((one->>'resourceId')::uuid,(two->>'startsAt')::timestamptz,(two->>'endsAt')::timestamptz,45000,'USD',quote,'north-free')->>'status' = 'pending', 'A free time was refused';
+  assert (select bool_and(not (x->>'free')::boolean) from (values (day,time '11:00',time '13:30'),(day,'12:00','13:00'),(day,'08:00','09:30'),(day,'17:00','24:00'),(day + 1,'13:00','15:00')) t(d,f,u),
+    jsonb_array_elements(public.find_booking_spaces(t.d,t.f,t.u)->'spaces') x where x->>'resourceId' = one->>'resourceId'), 'Booked, closed or out of hours shown as free';
+  assert public.find_booking_spaces(day,'15:00','13:00')->>'code' = 'INVALID_INPUT'
+    and public.find_booking_spaces(null,'13:00','15:00')->>'code' = 'INVALID_INPUT'
+    and public.find_booking_spaces('infinity','13:00','15:00')->>'code' = 'INVALID_INPUT'
+    and public.find_booking_spaces(current_date + 366,'13:00','15:00')->>'code' = 'INVALID_INPUT', 'Bad time accepted';
   raise notice 'PASS: studios, hours and closed dates; app and viewer writes, bad input and blocks over a booking are refused';
 end $$;
 rollback;
