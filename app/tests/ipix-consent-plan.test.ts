@@ -170,6 +170,10 @@ test("a plan already written in other words keeps them in sight", async () => {
   ) as unknown as HTMLSelectElement;
   expect(category.value).toBe("Swimwear / fashion");
   expect(category.selectedOptions[0]?.textContent).toContain("not in the list");
+  // A screen reader hears which field is wrong, until it is put right.
+  expect(category.getAttribute("aria-invalid")).toBe("true");
+  page.type("productCategory", "clothing");
+  expect(category.getAttribute("aria-invalid")).toBeNull();
   // The library ignores case, so a value that only differs by it was always understood.
   expect(page.field("modelType").value).toBe("full_body");
 });
