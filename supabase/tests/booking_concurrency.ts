@@ -81,6 +81,7 @@ try {
     firstStep: (tx: typeof db) => Promise<unknown>,
     secondStep: (tx: typeof db) => Promise<unknown>,
     expected: string,
+    beforeCommit: () => Promise<unknown> = async () => {},
   ) {
     let second: Promise<unknown> | undefined;
     await db.begin(async (first) => {
@@ -103,7 +104,10 @@ try {
       while (!settled) {
         const [row] =
           await db`select count(*)::int as n from pg_stat_activity where application_name='booking-concurrency-qa' and wait_event_type='Lock'`;
-        if (row.n === 1) return;
+        if (row.n === 1) {
+          await beforeCommit();
+          return;
+        }
         await Bun.sleep(100);
       }
       throw new Error("Second session did not wait on first transaction");
@@ -159,12 +163,36 @@ try {
   await race(1, "no_double_booking", solo, "confirmed", 1);
   console.log("PASS: standalone booking cannot take a unit a shoot is booking");
   await clear();
+  await db`insert into booking.reservations(org_id,booking_group_id,request_id,revision,requirement_id,resource_id,unit_no,allocation_unit,state,hold_until)
+    values (${org},${group},${req},1,${q},${r},1,1,'held',clock_timestamp()+interval '3 seconds')`;
+  await contend(
+    (tx) =>
+      tx`select from booking.request_revisions where request_id=${req} and revision=1 for update`,
+    (tx) =>
+      tx`update booking.reservations set state='confirmed' where request_id=${req} and state='held'`,
+    "Hold expired",
+    () =>
+      db`select pg_sleep_until(hold_until + interval '100 milliseconds') from booking.reservations where request_id=${req} and state='held'`,
+  );
+  console.log("PASS: a hold that expires while confirmation waits is refused");
+  await clear();
   await contend(
     (tx) => decide(tx, group, req, 1, "rejected"),
     (tx) => insert(tx, 1),
     "Approved booking decision required",
   );
   console.log("PASS: a concurrent rejection blocks the reservation");
+  await insert(db, 1, 1, req2, "held");
+  await decide(db, group, req2, 1, "rejected");
+  await assert.rejects(
+    db.begin(
+      (tx) =>
+        tx`update booking.reservations set state='confirmed' where request_id=${req2} and state='held'`,
+    ),
+    /Approved booking decision required/,
+  );
+  await active();
+  console.log("PASS: a later rejection blocks confirmation and keeps the hold");
 } finally {
   await db.close();
 }

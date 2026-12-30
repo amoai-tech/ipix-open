@@ -162,9 +162,6 @@ begin
     if new.state in ('released','expired') then
       return new;
     end if;
-    if old.state = 'held' and new.state = 'confirmed' and old.hold_until <= clock_timestamp() then
-      raise exception 'Hold expired' using errcode = '23514';
-    end if;
   end if;
   -- The row lock makes a concurrent decision on this revision wait; an older snapshot would miss it.
   if current_setting('transaction_isolation') <> 'read committed' then
@@ -206,6 +203,10 @@ begin
   )
   then
     raise exception 'Invalid revision or resource unit' using errcode = '23514';
+  end if;
+  -- Checked after every lock above: a hold can expire while this waits.
+  if tg_op = 'UPDATE' and old.state = 'held' and new.state = 'confirmed' and old.hold_until <= clock_timestamp() then
+    raise exception 'Hold expired' using errcode = '23514';
   end if;
   new.occupied := tstzrange(
     proposal.starts_at - make_interval(mins => proposal.buffer_before_minutes),
