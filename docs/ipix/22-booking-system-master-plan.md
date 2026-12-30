@@ -80,7 +80,7 @@ flowchart TD
 
 Do not introduce another chat, auth, approval, memory, booking database or orchestration framework. Verify installed component APIs and lockfile before choosing hooks. OpenBot native cards first; CopilotKit custom components only for missing functionality. Follow [app guidelines](../app-guidelines.md) and [design system](../design-system.md).
 
-## 5. Logical ERD (not approved physical DDL)
+## 5. Logical ERD (target domains, including later phases)
 
 ```mermaid
 erDiagram
@@ -119,9 +119,100 @@ erDiagram
 
 Proposed domain ownership: talent (models), crew, studio, location, equipment, service, existing shoot, shared booking. Every tenant-owned relationship must enforce org_id with composite keys or an equivalent proven constraint. Optional shoot link must validate exact approved revision and tenant; standalone must not invent a shoot. Profile type must match resource type. Existing talent tables and qualified function bodies must be mapped before migration; do not blindly move schemas or create a second ledger. Preserve identifiers, audit, RLS, ACLs and old API semantics. Price snapshots store integer minor units, currency, rate unit, tax/fee assumptions and validity. Use UTC half-open ranges, IANA timezone, setup/travel/cleanup buffers, capacity units and trusted freshness. Unknown availability is not free. Preserve exclusion semantics (rekey one_active_revision as described below) and serialize requirement capacity; lock in stable order and bound whole-transaction retries for 40001/40P01.
 
+### Physical ERD implemented by IPI-1594
+
+This is the schema in `supabase/schemas/booking.sql` and `supabase/schemas/talent.sql` on the IPI-1594 implementation branch. It is not on the hosted database until IPI-1532 approves the release. Every foreign key below includes `org_id` unless it points at `public.organizations` or `shoot.shoots`.
+
+```mermaid
+erDiagram
+  ORGANIZATIONS ||--o{ GROUPS : owns
+  ORGANIZATIONS ||--o{ RESOURCES : owns
+  SHOOTS |o--o| GROUPS : links
+  RESOURCES ||--o| TALENT_PROFILES : describes
+  TALENT_PROFILES ||--o{ SOURCE_CONSENTS : records
+  RESOURCES ||--o{ AVAILABILITY_RULES : schedules
+  RESOURCES ||--o{ AVAILABILITY_EXCEPTIONS : overrides
+  GROUPS ||--o{ REQUIREMENTS : needs
+  GROUPS ||--o{ REQUESTS : contains
+  REQUIREMENTS ||--o{ SHORTLIST_ENTRIES : lists
+  RESOURCES ||--o{ SHORTLIST_ENTRIES : matches
+  REQUESTS ||--o{ REQUEST_REVISIONS : versions
+  REQUEST_REVISIONS ||--o{ RESERVATIONS : allocates
+  REQUIREMENTS ||--o{ RESERVATIONS : fulfills
+  RESOURCES ||--o{ RESERVATIONS : reserves
+  REQUEST_REVISIONS ||--o{ EVENTS : audits
+  GROUPS {
+    uuid org_id PK
+    uuid id PK
+    uuid shoot_id UK "null for standalone"
+  }
+  RESOURCES {
+    uuid org_id PK
+    uuid id PK
+    text kind "person, space or equipment"
+    int capacity
+    text time_zone
+  }
+  REQUIREMENTS {
+    uuid org_id PK
+    uuid booking_group_id PK
+    uuid id PK
+    text role_name
+    int quantity
+  }
+  REQUESTS {
+    uuid org_id PK
+    uuid booking_group_id PK
+    uuid id PK
+  }
+  REQUEST_REVISIONS {
+    uuid org_id PK
+    uuid booking_group_id PK
+    uuid request_id PK
+    int revision PK
+    int shoot_revision "null for standalone"
+    text plan_hash "null for standalone"
+    jsonb allocations
+    timestamptz starts_at
+    timestamptz ends_at
+  }
+  RESERVATIONS {
+    uuid org_id PK
+    uuid booking_group_id PK
+    uuid request_id PK
+    int revision PK
+    uuid resource_id PK
+    int unit_no PK
+    uuid requirement_id FK
+    int allocation_unit
+    tstzrange occupied
+    text state "held, confirmed, released or expired"
+    timestamptz hold_until
+  }
+  EVENTS {
+    uuid org_id PK
+    uuid booking_group_id PK
+    uuid request_id PK
+    int revision PK
+    uuid actor_id PK
+    text event_type PK
+    text command_key PK
+    jsonb payload
+    text payload_hash
+  }
+  SHORTLIST_ENTRIES {
+    uuid org_id PK
+    uuid booking_group_id PK
+    uuid requirement_id PK
+    uuid resource_id PK
+  }
+```
+
+A shoot has at most one group. The database, not the caller, refuses a reservation unless its exact revision has an approved `decision` event. This applies to standalone and shoot-linked bookings alike. Any other decision blocks that revision permanently, so a change of mind needs a new revision.
+
 ### Canonical schema naming contract
 
-Talent means models and performers, not the reservation engine. Reuse the existing PostgreSQL ledger; the following is the target physical ownership, not deployed DDL.
+Talent means models and performers, not the reservation engine. Reuse the existing PostgreSQL ledger; the following is the target physical ownership, implemented by IPI-1594 and not yet deployed.
 
 | Existing table | Target table |
 | --- | --- |
@@ -137,17 +228,17 @@ Talent means models and performers, not the reservation engine. Reuse the existi
 | talent.reservations | booking.reservations |
 | talent.events | booking.events |
 
-New core tables: booking.groups, crew.profiles, studio.studios, studio.spaces, location.locations. Reuse existing shoot domain. MVP: equipment.items, service.offers, booking.delivery_milestones, booking.packages, booking.package_revisions and booking.package_items. Create only tables required by the approved physical contract.
+IPI-1594 adds one table, booking.groups. Core catalogs crew.profiles, studio.studios, studio.spaces and location.locations are added with the first screen or tool that reads them. Core equipment is a booking.resources row with kind equipment and a capacity; it has no detail table. Reuse existing shoot domain. MVP: equipment.items (serials, maintenance), service.offers, booking.delivery_milestones, booking.packages, booking.package_revisions and booking.package_items. Create only tables required by the approved physical contract.
 
-Destination declarations: supabase/schemas/booking.sql and talent.sql; corresponding booking SQL and concurrency tests, preserving existing coverage. API domain booking; Mastra Booking Coordinator; OpenBot Bookings. No new reservation engine.
+Destination declarations: supabase/schemas/booking.sql and talent.sql now; one file per later domain (crew.sql, studio.sql, location.sql, equipment.sql, service.sql), each with its own RLS and revokes; corresponding booking SQL and concurrency tests, preserving existing coverage. API domain booking; Mastra Booking Coordinator; OpenBot Bookings. No new reservation engine.
 
 Prefer identity-preserving ALTER TABLE SET SCHEMA for existing tables if dependency and compatibility rehearsal passes. Inventory pg_depend, pg_constraint, pg_trigger, pg_proc, RLS, ACLs, default privileges, qualified function bodies, generated types and callers. Update affected function definitions and grants explicitly; preserve private schema exposure. Do not assume moving tables rewrites textual function bodies. Keep old released callers compatible; if compatibility cannot be proven, defer relocation rather than duplicate the ledger. Generate a reviewed forward migration using the repository pg-delta workflow; inspect for destructive drop/recreate and replace unsafe generated operations with reviewed identity-preserving operations. Rehearse populated upgrade and fresh replay, compare row fingerprints and constraints, and run the existing smoke and concurrency suites before API implementation. No hosted migration without separate release approval.
 
 ### Physical contract gates for IPI-1594
 
-- Use non-null booking_group_id throughout requirements, shortlist entries, requests, revisions, reservations and events. Group identity is scoped by org_id; optional shoot_id belongs to the group, not the canonical ledger key. For existing rows create one group per distinct (org_id, shoot_id), persist the mapping and backfill every dependent row using that mapping. Preserve existing request, requirement, resource, revision and audit identifiers. Reject orphan or ambiguous mappings.
-- Stage the forward migration: add group and nullable backfill columns, populate and verify counts and exact mappings, validate composite foreign keys and non-null constraints, then switch keys, triggers and compatibility functions together in a reviewed transaction. Keep legacy shoot-linked API semantics. Do not enable standalone writes until the new constraints are active. Never edit the merged migration.
-- Replace one_active_revision with GiST exclusion on (org_id WITH =, booking_group_id WITH =, request_id WITH =, revision WITH <>) for held/confirmed rows. Keep no_double_booking on (org_id, resource_id, unit_no, occupied overlap) across ALL groups; never partition conflict detection by group. Rekey requirement capacity and allocation uniqueness consistently. Verify both standalone and shoot-linked concurrent requests, active revision replacement, audit preservation and cross-group conflicts.
+- Use non-null booking_group_id throughout requirements, shortlist entries, requests, revisions, reservations and events. Group identity is scoped by org_id; optional shoot_id belongs to the group, not the canonical ledger key. For existing rows create one group per distinct (org_id, shoot_id) and give it the shoot's own id, so renaming the key column maps every dependent row without rewriting it. Preserve existing request, requirement, resource, revision and audit identifiers. Reject orphan or ambiguous mappings.
+- Use one forward migration in one transaction: move the tables, create the groups, rename the key column, add the group foreign keys and replace the functions that name the old columns. All eleven hosted tables had zero rows and no callers on 30 December 2026 (read-only check), so nullable backfill columns, dual writes and compatibility wrappers are not needed. Recheck both facts immediately before the hosted release. Never edit the merged migration.
+- The rename rekeys one_active_revision to (org_id WITH =, booking_group_id WITH =, request_id WITH =, revision WITH <>) for held/confirmed rows. Keep no_double_booking on (org_id, resource_id, unit_no, occupied overlap) across ALL groups; never partition conflict detection by group. Rekey requirement capacity and allocation uniqueness consistently. Verify both standalone and shoot-linked concurrent requests, active revision replacement, audit preservation and cross-group conflicts. To replace an active revision, release its reservations and hold the new revision's in the same transaction; released is the retirement state, and the released rows stay as history.
 - Studio and package each have (org_id, id) identity. Studio spaces reference both parent studio and canonical resource using composite org_id foreign keys. Package items reference their parent package and resource using the same org_id; service items use a separately typed same-tenant service reference. Enforce exactly one resource or service reference per item; the ERD optional links alone do not enforce this. Reject cross-tenant links at the database boundary.
 - SERVICE_OFFER is not a reservable RESOURCE. DELIVERY_MILESTONE links the exact request revision and service offer with same-tenant composite keys, delivery deadline and acceptance evidence. Only physical/time-capacity resources enter RESERVATION. A service requiring a crew shift books that crew resource separately.
 - Implement deterministic availability in-house using existing rules, exceptions, UTC half-open ranges, buffers and capacity checks. Personal repositories are MODEL only, not copied core code or runtime dependencies. PostgreSQL exclusion constraints and transactional tests are authoritative: [range constraints](https://www.postgresql.org/docs/17/rangetypes.html#RANGETYPES-CONSTRAINT), [exclusion constraints](https://www.postgresql.org/docs/17/ddl-constraints.html#DDL-CONSTRAINTS-EXCLUSION). Test unknown/stale evidence, DST, adjacency, buffers, capacity, simultaneous revisions and cross-group overlap.
@@ -157,21 +248,38 @@ Prefer identity-preserving ALTER TABLE SET SCHEMA for existing tables if depende
 
 | Priority / owner | Required implementation and proof |
 | --- | --- |
-| P0 / IPI-1594 | Expand before cutover: retain legacy shoot-linked callers, backfill stable group IDs under a reviewed concurrent-write strategy, and reconcile exact row mappings and fingerprints. Use composite foreign keys with non-null tenant/key columns; validate optional shoot ownership and approved revision via the existing authoritative relationship. Test orphan, null and foreign-tenant inserts. |
-| P0 / IPI-1594 | Validate foreign keys and checks before cutover where supported. PostgreSQL does not support NOT VALID for exclusion constraints: rehearse the GiST rebuild and measure locks, use bounded lock timeout and a reviewed maintenance window if necessary. Keep the old protection until the replacement is effective in the same transaction. Abort on conflicts, lock timeout or mismatched data. |
+| P0 / IPI-1594 | Create stable group IDs and reconcile exact row mappings and fingerprints in the populated-upgrade rehearsal. Use composite foreign keys with non-null tenant/key columns; validate optional shoot ownership and approved revision via the existing authoritative relationship. Test orphan, null and foreign-tenant inserts. |
+| P0 / IPI-1594 | Validate foreign keys and checks before cutover where supported. PostgreSQL does not support NOT VALID for exclusion constraints, so the migration keeps the existing GiST indexes instead of rebuilding them. Use a bounded lock timeout. Abort on conflicts, lock timeout or mismatched data. |
 | P0 / IPI-1594 | Preserve no_double_booking across groups, including standalone versus shoot-linked allocations. The conflict scope is the existing tenant-owned canonical resource; do not claim cross-tenant marketplace inventory protection without a separately approved shared-inventory design. |
 | P0 / IPI-1595 | Derive actor and tenant from authenticated server context. Validate current membership, action, exact immutable revision/hash, quote expiry and approval evidence inside the execution boundary. Rejection, revoked membership, stale revision or forged browser/agent approval must produce no reservation. Native auto-approval settings cannot waive business approval. |
-| P1 / IPI-1595 | Lock affected requirements and resources in deterministic order, recheck trusted availability and capacity, then persist all holds and audit results in one transaction. On any failure roll back all allocations. Do not perform external supplier calls inside the transaction. |
-| P1 / IPI-1595 | Persist command identity and canonical payload hash with the durable result; same actor/action/key and same payload returns the original result after reauthorization, changed payload is rejected. Retry the entire transaction on 40001 or 40P01 with bounded backoff and jitter; exclusion conflicts are business conflicts, not blind retries. |
-| P1 / IPI-1595 | Expire holds using an authorized, idempotent transition under lock and database time. Confirmation checks expiry under the same lock. Do not use a time-dependent partial exclusion predicate; expired-but-not-transitioned holds remain blocking until safely released. Test expiry versus confirmation races and worker restart. |
-| P1 / IPI-1595 | Delivery milestones have their own status, deadline and acceptance evidence linked to the approved revision. Service-only package items use typed same-tenant references; no dummy exclusive resource. Test service delivery alongside physical reservations. |
-| P2 / IPI-1596 and IPI-1597 | Reuse native OpenBot review, cards, Pages and existing calendar integrations first. CopilotKit HITL is presentation; evaluate mandatory backend interruption only against installed APIs. Every action and refresh uses the authorized API. Calendar drag/drop creates a draft, not a confirmed booking. |
+| P0 / IPI-1595 | Lock affected requirements and resources in deterministic order, recheck trusted availability and capacity, then persist all holds and audit results in one transaction. On any failure roll back all allocations. Lock the request revision FOR UPDATE before inserting its decision, otherwise two approvers can deadlock; the database accepts reservations only at read committed isolation. Do not perform external supplier calls inside the transaction. |
+| P0 / IPI-1595 | Persist command identity and canonical payload hash with the durable result; same actor/action/key and same payload returns the original result after reauthorization, changed payload is rejected. Retry the entire transaction on 40001 or 40P01 with bounded backoff and jitter; exclusion conflicts are business conflicts, not blind retries. |
+| P0 / IPI-1595 | Expire holds using an authorized, idempotent transition under lock and database time. Confirmation checks expiry under the same lock. Do not use a time-dependent partial exclusion predicate; expired-but-not-transitioned holds remain blocking until safely released. Test expiry versus confirmation races and worker restart. |
+| MVP / later task | Delivery milestones have their own status, deadline and acceptance evidence linked to the approved revision. Service-only package items use typed same-tenant references; no dummy exclusive resource. Test service delivery alongside physical reservations. |
+| P1 / IPI-1596 and IPI-1597 | Reuse native OpenBot review, cards, Pages and existing calendar integrations first. CopilotKit HITL is presentation; evaluate mandatory backend interruption only against installed APIs. Every action and refresh uses the authorized API. Calendar drag/drop creates a draft, not a confirmed booking. |
 
 Migration proof: run the existing isolated smoke runner twice with fresh fixtures, including legacy Brand/Shoot flows, declarative parity, generated types, ACL/RLS and concurrent reservation regressions. Compare exact IDs, relationships, revisions, audit payloads and row fingerprints before and after migration; counts alone are insufficient. Exercise previous-release compatibility and rehearse recovery. Keep standalone writes disabled until all constraints, compatibility and authenticated API gates pass. No hosted migration without IPI-1532 approval.
 
 Official references for these gates: [PostgreSQL 17 ALTER TABLE](https://www.postgresql.org/docs/17/sql-altertable.html), [constraints](https://www.postgresql.org/docs/17/ddl-constraints.html), [range types](https://www.postgresql.org/docs/17/rangetypes.html), [transaction isolation](https://www.postgresql.org/docs/17/transaction-iso.html), [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [CopilotKit governed actions](https://docs.copilotkit.ai/mastra/human-in-the-loop/governed-actions). These are implementation requirements, not completed runtime tests.
 
 ## 6. User journeys and workflows
+
+Standalone and shoot-linked bookings differ only in what the database checks before a hold:
+
+```mermaid
+flowchart TD
+  A["Create booking group"] --> B{"Linked to a shoot?"}
+  B -->|No| C["Standalone: no shoot version allowed"]
+  B -->|Yes| D["Shoot approved and in the same organization"]
+  D --> E["Revision carries the exact approved shoot version"]
+  C --> F["Immutable request revision"]
+  E --> F
+  F --> G{"Decision event approved?"}
+  G -->|No| H["No reservation"]
+  G -->|Yes| I["Shoot approval rechecked if linked"]
+  I --> J["Capacity and overlap checked across all groups"]
+  J --> K["Hold all resources or none"]
+```
 
 ```mermaid
 flowchart TD
@@ -352,7 +460,7 @@ Resource        Mon       Tue       Wed
 Studio B        Held      Free      Busy
 Model A         Unknown   Free      Free
 Photographer    Confirmed Free      Busy
-Shoot readiness: 2 of 3 required allocations confirmed
+Shoot readiness: 1 of 3 required allocations confirmed
 [Resolve missing resource] [View booking]
 ```
 
@@ -394,8 +502,8 @@ flowchart LR
 
 | Phase / owner | Destination and reuse | PASS / STOP |
 | --- | --- | --- |
-| P0 IPI-1594 | supabase/schemas/talent.sql and proposed domain declarations; physical ERD, compatibility map, reviewed forward migration | Preserve rows/IDs/ACLs/constraints; standalone vs approved shoot resolved; STOP before unapproved DDL |
-| P0 IPI-1595 | Existing authorized server, API spec/generated clients, private booking RPCs, existing smoke runner | Joint availability, atomic holds, concurrency, retries, exact revision, tenant isolation; STOP on any partial allocation |
+| P0 IPI-1594 | supabase/schemas/booking.sql and talent.sql; physical ERD, reviewed forward migration | Preserve rows/IDs/ACLs/constraints; standalone vs approved shoot resolved; STOP before unapproved hosted DDL |
+| P0 IPI-1595 | The path approved shoots already use: read and draft tools in supabase/functions/mcp, submit and decide pages in services/ipix-consent, booking RPCs beside supabase/schemas/05_shoot_functions.sql, existing smoke runner. Bot app tokens never commit a booking | Joint availability, atomic holds, concurrency, retries, exact revision, tenant isolation; STOP on any partial allocation |
 | P1 IPI-1596 | agent-mastra/src/mastra/ipix/ and existing registry; config/ipix/agents.yaml | Real AG-UI streaming, review/edit/reject/approve, refresh, connected bot parity; STOP on invented data or bypass |
 | P1 IPI-1597 | Existing native screens and config/ipix/; exact component paths after inventory | Real authorized catalog/calendar/readiness, responsive/a11y, conflict readback; STOP on fake data |
 | MVP | Existing tasks first; scope new supplier invitation, package, equipment, service and calendar work after core | Scoped supplier response, quantity, recurrence, contracts, notifications; no marketplace assumption |
