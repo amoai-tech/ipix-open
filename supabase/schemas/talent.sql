@@ -311,6 +311,27 @@ $$;
 create trigger bind_reservation before insert or update on talent.reservations
 for each row execute function talent.bind_reservation();
 
+-- Serialize active claims across requests, including at repeatable read.
+create function talent.guard_requirement_capacity() returns trigger
+language plpgsql set search_path = '' as $$
+declare
+  allowed_quantity integer;
+begin
+  update talent.requirements q set quantity = q.quantity
+  where (q.org_id,q.shoot_id,q.id) = (new.org_id,new.shoot_id,new.requirement_id)
+  returning q.quantity into strict allowed_quantity;
+  if (select count(*) from talent.reservations r
+      where (r.org_id,r.shoot_id,r.requirement_id) = (new.org_id,new.shoot_id,new.requirement_id)
+        and r.state in ('held','confirmed')) > allowed_quantity then
+    raise exception 'Active requirement quantity exceeded' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+create trigger guard_requirement_capacity after insert on talent.reservations
+for each row when (new.state in ('held','confirmed'))
+execute function talent.guard_requirement_capacity();
+
 create function talent.prevent_change() returns trigger
 language plpgsql set search_path = '' as $$
 begin

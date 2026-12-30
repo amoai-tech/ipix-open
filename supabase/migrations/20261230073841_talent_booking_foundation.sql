@@ -2,7 +2,7 @@ set local check_function_bodies = off;
 
 create schema "talent";
 
-create extension if not exists "btree_gist" with schema "extensions";
+create extension if not exists "btree_gist" schema "extensions";
 
 create table "talent"."availability_exceptions" (
   "org_id"       uuid                     not null,
@@ -321,6 +321,26 @@ begin
 end;
 $function$;
 
+create or replace function talent.guard_requirement_capacity()
+  returns trigger
+  language plpgsql
+  set search_path to ''
+  AS $function$
+declare
+  allowed_quantity integer;
+begin
+  update talent.requirements q set quantity = q.quantity
+  where (q.org_id,q.shoot_id,q.id) = (new.org_id,new.shoot_id,new.requirement_id)
+  returning q.quantity into strict allowed_quantity;
+  if (select count(*) from talent.reservations r
+      where (r.org_id,r.shoot_id,r.requirement_id) = (new.org_id,new.shoot_id,new.requirement_id)
+        and r.state in ('held','confirmed')) > allowed_quantity then
+    raise exception 'Active requirement quantity exceeded' using errcode = '23514';
+  end if;
+  return new;
+end;
+$function$;
+
 create or replace function talent.guard_resource()
   returns trigger
   language plpgsql
@@ -556,12 +576,16 @@ create trigger bind_reservation
   for each row
   execute function talent.bind_reservation();
 
+create trigger guard_requirement_capacity
+  after insert on talent.reservations
+  for each row
+  when ((new.state = ANY (ARRAY['held'::text, 'confirmed'::text])))
+  execute function talent.guard_requirement_capacity();
+
 create trigger guard_resource
   before insert or update on talent.resources
   for each row
   execute function talent.guard_resource();
-
-comment on extension "btree_gist" is 'support for indexing common datatypes in GiST';
 
 comment on table "talent"."availability_exceptions" is 'Dated overrides. Only fresh trusted evidence can indicate availability.';
 
@@ -588,6 +612,8 @@ comment on table "talent"."talent_profiles" is 'Optional private casting profile
 revoke all on function "talent"."bind_reservation"() from public;
 
 revoke all on function "talent"."guard_requirement"() from public;
+
+revoke all on function "talent"."guard_requirement_capacity"() from public;
 
 revoke all on function "talent"."guard_resource"() from public;
 
