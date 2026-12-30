@@ -611,20 +611,9 @@ async function cancellationAgent(
   return agent;
 }
 
-test("AG-UI Stop closes only the cancelled customer's active model stream", async () => {
-  const { MastraClient } = await import("@mastra/client-js");
-  const started = Promise.withResolvers<undefined>();
-  const stopped = Promise.withResolvers<undefined>();
-  const both = Promise.withResolvers<undefined>();
-  const finishB = Promise.withResolvers<undefined>();
-  const cancelled = new Set<string>();
-  const gateway = cancellationGateway({
-    started,
-    stopped,
-    both,
-    finishB,
-    cancelled,
-  });
+async function cancellationServer(
+  gateway: ReturnType<typeof cancellationGateway>,
+) {
   const planner = createProductionPlanner(
     createOpenAI({ baseURL: gateway.url.href, apiKey: "fixture" }).chat(
       "fixture",
@@ -648,11 +637,28 @@ test("AG-UI Stop closes only the cancelled customer's active model stream", asyn
     }),
     { tools: {}, browserStream: false },
   );
-  const server = Bun.serve({
+  return Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch: (req) => app.fetch(req),
   });
+}
+
+test("AG-UI Stop closes only the cancelled customer's active model stream", async () => {
+  const { MastraClient } = await import("@mastra/client-js");
+  const started = Promise.withResolvers<undefined>();
+  const stopped = Promise.withResolvers<undefined>();
+  const both = Promise.withResolvers<undefined>();
+  const finishB = Promise.withResolvers<undefined>();
+  const cancelled = new Set<string>();
+  const gateway = cancellationGateway({
+    started,
+    stopped,
+    both,
+    finishB,
+    cancelled,
+  });
+  const server = await cancellationServer(gateway);
   try {
     const client = new MastraClient({ baseUrl: server.url.origin, retries: 0 });
     const [a, b] = await Promise.all([
