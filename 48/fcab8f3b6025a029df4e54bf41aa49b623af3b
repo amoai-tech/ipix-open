@@ -1,0 +1,20 @@
+app/tests/ipix-brands-screen.test.tsx
+  s_e5939c5a747104::t_2c2f557e45712d 67-68,94-95,212-237,241
+  s_e5939c5a747104::t_38270113a21d5e 238-240
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "48fcab8f3b6025a029df4e54bf41aa49b623af3b",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
