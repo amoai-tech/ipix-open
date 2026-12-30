@@ -1,10 +1,16 @@
 import { BRAND_FORM_PATH, renderBrandForm } from "./brand-form";
 import { createAuthClient } from "./client";
 import { OAuthConsentController } from "./consent";
-import { PLAN_PATH, REVIEW_PATH } from "./person";
+import { MESSAGES, PLAN_PATH, REVIEW_PATH, signInLink } from "./person";
 import { renderPlanForm } from "./plan-form";
 import { renderReview } from "./review";
 import { safeNextPath } from "./safe-next-path";
+import {
+  forgetSignIn,
+  keepSignIn,
+  signInForThisPage,
+  storedSignIn,
+} from "./session";
 import { consentView, element } from "./view";
 
 type PageConfig = {
@@ -19,7 +25,6 @@ declare global {
   }
 }
 
-const SESSION_KEY = "ipix-consent-session";
 // The verifier and the consent request it was started for.
 const PENDING_KEY = "ipix-consent-pkce";
 const BAD_DESTINATION = "Invalid consent destination.";
@@ -84,8 +89,13 @@ function takeVerifier(target: string): string | null {
   return pending.verifier;
 }
 
+// An app's request for access is bound to the first account that opens it, so it uses only the
+// sign-in made in its own tab, never one another tab left behind.
+const TAB_KEY = "ipix-consent-session";
+
 function finishSignIn(accessToken: string, target: string) {
-  window.sessionStorage.setItem(SESSION_KEY, accessToken);
+  window.sessionStorage.setItem(TAB_KEY, accessToken);
+  keepSignIn(accessToken);
   window.location.assign(target);
 }
 
@@ -236,7 +246,7 @@ function renderConsentPage() {
   );
   const controller = new OAuthConsentController({
     client,
-    getToken: () => window.sessionStorage.getItem(SESSION_KEY),
+    getToken: () => window.sessionStorage.getItem(TAB_KEY),
     replace: (url) => {
       window.location.replace(url);
     },
@@ -245,10 +255,40 @@ function renderConsentPage() {
     },
     currentUrl: () => window.location.href,
     allowedRedirectOrigins: config.allowedRedirectOrigins,
-    clearToken: () => window.sessionStorage.removeItem(SESSION_KEY),
+    clearToken: () => {
+      window.sessionStorage.removeItem(TAB_KEY);
+      forgetSignIn();
+    },
   });
   controller.subscribe(consentView(rootElement(), controller, window.location));
   void controller.setAuthorization(authorizationId, "/oauth/login");
+}
+
+/** The sign-in outlives the tab, so the pages that act with it offer to end it. */
+function offerSignOut() {
+  if (!storedSignIn()) return;
+  const button = element("button", "Sign out");
+  button.type = "button";
+  button.addEventListener("click", () => {
+    const token = storedSignIn();
+    // Forget it here even if Supabase cannot be reached.
+    forgetSignIn();
+    const reload = () => window.location.reload();
+    if (token) void client.signOut(token).then(reload, reload);
+    else reload();
+  });
+  rootElement().after(button);
+  // Signed out in another tab: what is on the screen was read with that sign-in.
+  const leave = () => {
+    if (storedSignIn()) return;
+    window.removeEventListener("storage", leave);
+    button.remove();
+    rootElement().replaceChildren(
+      element("p", MESSAGES.UNAUTHENTICATED),
+      signInLink(`${window.location.pathname}${window.location.search}`),
+    );
+  };
+  window.addEventListener("storage", leave);
 }
 
 if (window.location.pathname === "/oauth/login") {
@@ -266,17 +306,14 @@ if (window.location.pathname === "/oauth/login") {
     config.allowedRedirectOrigins,
   );
 } else if (window.location.pathname === REVIEW_PATH) {
+  offerSignOut();
   void renderReview(
     rootElement(),
     config,
-    () => window.sessionStorage.getItem(SESSION_KEY),
+    signInForThisPage(),
     window.location,
   );
 } else if (window.location.pathname === PLAN_PATH) {
-  void renderPlanForm(
-    rootElement(),
-    config,
-    () => window.sessionStorage.getItem(SESSION_KEY),
-    window,
-  );
+  offerSignOut();
+  void renderPlanForm(rootElement(), config, signInForThisPage(), window);
 }

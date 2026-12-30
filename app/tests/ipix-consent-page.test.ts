@@ -31,6 +31,7 @@ beforeEach(() => {
   went = [];
   reply = async () => Response.json({ access_token: "token" });
   window.sessionStorage.clear();
+  window.localStorage.clear();
 });
 afterEach(() => {
   globalThis.fetch = realFetch;
@@ -82,7 +83,7 @@ async function startGoogle(next = request) {
   return new URL(sent).searchParams.get("redirect_to") as string;
 }
 
-const storedToken = () => window.sessionStorage.getItem("ipix-consent-session");
+const storedToken = () => window.localStorage.getItem("ipix-consent-session");
 const submitForm = () =>
   document
     .querySelector("form")
@@ -107,6 +108,91 @@ describe("consent sign-in page with a password", () => {
     expect(went).toEqual([]);
     expect(alertText()).toBe("Sign-in failed. Check your email and password.");
     expect(submitButton()?.disabled).toBe(false);
+  });
+});
+
+describe("one sign-in for every tab", () => {
+  const review = "https://consent.example.test/oauth/review?approval=a1";
+  const asked: string[] = [];
+  /** A token Supabase would have issued, running out `seconds` from now. */
+  const jwt = (seconds: number) =>
+    `h.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + seconds }))}.s`;
+
+  /** A review link opens in a new tab, which starts with no session storage. */
+  async function newTab(url: string) {
+    window.sessionStorage.clear();
+    asked.length = 0;
+    reply = async () => Response.json({ msg: "no" }, { status: 500 });
+    await open(url);
+  }
+
+  test("a sign-in made in one tab is used by the review opened in another", async () => {
+    await open(login(request));
+    reply = async () => Response.json({ access_token: jwt(3600) });
+    submitForm();
+    await settle();
+    tokenCalls = 0;
+    await newTab(review);
+    expect(tokenCalls).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toContain("Your sign-in has ended");
+  });
+
+  test("a sign-in that ran out is dropped and asked for again", async () => {
+    window.localStorage.setItem("ipix-consent-session", jwt(-60));
+    tokenCalls = 0;
+    await newTab(review);
+    expect(tokenCalls).toBe(0);
+    expect(storedToken()).toBeNull();
+    expect(document.body.textContent).toContain("Your sign-in has ended");
+  });
+
+  test("signing out on the review page forgets the sign-in for every tab", async () => {
+    window.localStorage.setItem("ipix-consent-session", jwt(3600));
+    await newTab(review);
+    const reload = spyOn(window.location, "reload").mockImplementation(
+      () => {},
+    );
+    button("Sign out").click();
+    await settle();
+    expect(storedToken()).toBeNull();
+    expect(reload).toHaveBeenCalled();
+  });
+});
+
+describe("an app's request for access", () => {
+  test("asks for a sign-in in its own tab, whatever another tab left behind", async () => {
+    window.localStorage.setItem("ipix-consent-session", "somebody-else");
+    tokenCalls = 0;
+    const replaced: string[] = [];
+    const replace = spyOn(window.location, "replace").mockImplementation(
+      (to) => {
+        replaced.push(String(to));
+      },
+    );
+    await open(`https://consent.example.test${request}`);
+    // Supabase ties the request to the first account that opens it.
+    expect(tokenCalls).toBe(0);
+    expect(replaced[0]).toContain("/oauth/login");
+    replace.mockRestore();
+  });
+});
+
+describe("a plan or review left open", () => {
+  test("is taken off the screen once the person signs out in another tab", async () => {
+    window.localStorage.setItem("ipix-consent-session", "token");
+    reply = async () => Response.json({ ok: false, code: "NOT_FOUND" });
+    await open("https://consent.example.test/oauth/review?approval=a1");
+    expect(document.body.textContent).toContain("This plan does not exist.");
+    window.localStorage.removeItem("ipix-consent-session");
+    window.dispatchEvent(new Event("storage"));
+    expect(document.body.textContent).not.toContain(
+      "This plan does not exist.",
+    );
+    expect(document.body.textContent).toContain("Your sign-in has ended");
+    expect(document.querySelector("a")?.getAttribute("href")).toContain(
+      "/oauth/login",
+    );
+    expect(document.querySelector("button")).toBeNull();
   });
 });
 

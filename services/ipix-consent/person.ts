@@ -8,6 +8,8 @@ export const REVIEW_PATH = "/oauth/review";
 export const MESSAGES: Record<string, string> = {
   UNAUTHENTICATED: "Your sign-in has ended. Sign in again to continue.",
   FORBIDDEN: "This account cannot do that for this plan.",
+  OTHER_ACCOUNT:
+    "Another account signed in on this browser. Reload this page to continue.",
   NOT_FOUND: "This plan does not exist.",
   EXPIRED:
     "This plan expired before it was approved. Send it for review again.",
