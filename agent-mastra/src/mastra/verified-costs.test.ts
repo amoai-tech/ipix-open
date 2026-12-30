@@ -784,6 +784,16 @@ test("a draft is drawn as a form without asking the model, and holds only given 
   expect(sent.calls).toEqual([DRAFT]);
   expect(sent.args).toEqual([{ ...plan, budgetCeiling: 6000 }]);
 
+  // The new ceiling is the person's own, however small or like a year, so its form is drawn.
+  for (const budgetCeiling of [6000, 50, 2027]) {
+    const asks = user(
+      `Update QA test brand A: new photoshoot, draft 1:\nBudget ceiling: 5000 → ${budgetCeiling}`,
+    );
+    const again = drafted(PRICED, { input: { ...plan, budgetCeiling } });
+    const next = await turn(model, [...priced, asks, ...again], ["render_ui"]);
+    expect(next.calls).toEqual(["render_ui"]);
+  }
+
   // A form of a draft that has been replaced is refused in words: the model never sees it.
   const newer = drafted(PRICED, { input: { ...plan, budgetCeiling: 6000 } });
   const late = await turn(

@@ -256,7 +256,8 @@ test("a sent form is drafted again, and replaces the form it came from", async (
   await again.findByText(/^Draft 2\. .*Number of images: 40 → 24/);
 
   // The first form was for draft 1: sent now, it is refused, and the model never sees it.
-  const late = { prompt: [...second, user(EDITED)], tools: TOOLS };
+  const seen = [...second, ...drew("ui_2", redrawn)];
+  const late = { prompt: [...seen, user(EDITED)], tools: TOOLS };
   expect(draftFormCall(late)).toBeUndefined();
   expect(replacedFormReply(late)).toContain("Draft 1 was replaced by draft 2");
   expect(
@@ -364,6 +365,53 @@ test("a shoot named as another once was is never changed by that one's old form"
   expect(step([...prompt, user(own + change)])?.input).toEqual({
     ...ASKED,
     imageCount: 24,
+  });
+});
+
+test("a draft that was never shown leaves no trace in the next form", async () => {
+  const first = [asked, ...(await drafted("plan_1", ASKED))];
+  const shown = [...first, ...drew("ui_1", formFor(first))];
+  // The cost rule kept this one off the screen: nobody named 9000.
+  const hidden = [
+    ...shown,
+    user("Make it 24 images"),
+    ...(await drafted("plan_2", { ...ASKED, budgetCeiling: 9000 })),
+  ];
+  const form = JSON.stringify(
+    formFor([
+      ...hidden,
+      user("Keep the budget, 24 images"),
+      ...(await drafted("plan_3", { ...ASKED, imageCount: 24 })),
+    ]),
+  );
+  expect(form).toContain("Draft 2. Changed: Number of images: 40 → 24.");
+  expect(form).not.toContain("9000");
+  expect(form).toContain("Draft 1, replaced by draft 2 below.");
+  // Until then the form on the screen still works.
+  const head = "Update Maaji: Swimwear Campaign, draft 1:";
+  const change = user(`${head}\nNumber of images: 40 → 24`);
+  expect(step([...hidden, change])?.input).toEqual({
+    ...ASKED,
+    imageCount: 24,
+  });
+});
+
+test("a value drafted over two lines can still be changed", async () => {
+  const plan = { ...ASKED, location: "Studio\nMedellín" };
+  const first = [asked, ...(await drafted("plan_1", plan))];
+  const view = open(formFor(first));
+  const person = userEvent.setup({ document });
+  await view.findByText("Maaji: Swimwear Campaign");
+  const place = view.getByLabelText("Location");
+  await person.clear(place);
+  await person.type(place, "Cartagena");
+  await act(() =>
+    person.click(view.getByRole("button", { name: "Update draft" })),
+  );
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(step([...first, user(sent[0])])?.input).toEqual({
+    ...ASKED,
+    location: "Cartagena",
   });
 });
 

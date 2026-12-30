@@ -59,7 +59,7 @@ const quoted = (text: string) => `'${text}'`;
 /** A value as the person reads it. */
 const shown = (name: PlanFieldName, value = "") =>
   field(name).choices?.find(([each]) => each === value)?.[1] ??
-  (value || "empty");
+  (value.replace(/\s+/g, " ") || "empty");
 /** The same, worked out in the browser. */
 const shownNow = (name: PlanFieldName) =>
   (field(name).choices ?? []).reduceRight(
@@ -92,7 +92,10 @@ export const newestOf = (shoot: Shoot) => shoot[shoot.length - 1];
 /** Names the shoot and the draft, so a form changes only the draft it shows. */
 export const heading = (shoot: Shoot) =>
   `Update ${titleOf(newestOf(shoot))}, draft ${shoot.length}:`;
-const surfaceOf = ({ id }: Draft) => `shoot-draft-${id}`;
+/** Whether a draft's form is in what was drawn: the cost rule can keep one off the screen. */
+export const drawnIn = (surfaces: string, { id }: Draft) =>
+  surfaces.includes(`"${surfaceOf(id)}"`);
+const surfaceOf = (id: string) => `shoot-draft-${id}`;
 
 /** What changed between two drafts, as a person reads it. */
 function changes(before: Values, after: Values): string[] {
@@ -336,7 +339,7 @@ const FORM_FIELDS: Component[] = [
 
 /** The operations that draw a shoot's newest draft below the conversation, and close the one before. */
 export function draw(shoot: Shoot, surfaces: string): Json[] {
-  const surfaceId = surfaceOf(newestOf(shoot));
+  const surfaceId = surfaceOf(newestOf(shoot).id);
   const values = fieldsOf(newestOf(shoot));
   const has = channelsIn(values);
   const before = shoot.at(-2);
@@ -349,12 +352,12 @@ export function draw(shoot: Shoot, surfaces: string): Json[] {
     { id: "actions", component: "Row", children: [] },
   ];
   return [
-    ...(before && surfaces.includes(`"${surfaceOf(before)}"`)
+    ...(before && drawnIn(surfaces, before)
       ? [
           {
             version: "1.0",
             updateComponents: {
-              surfaceId: surfaceOf(before),
+              surfaceId: surfaceOf(before.id),
               components: closed,
             },
           },

@@ -24,6 +24,7 @@ import {
   channelsIn,
   type Draft,
   draw,
+  drawnIn,
   field,
   fieldsOf,
   heading,
@@ -101,6 +102,15 @@ function requested(text: string, last: Draft): Json | undefined {
   );
 }
 
+/** Drops a shoot's newest draft where only an earlier one reached the screen: that form is the one in use. */
+function dropUnseen(shoot: Shoot, surfaces: string) {
+  while (
+    !drawnIn(surfaces, newestOf(shoot)) &&
+    shoot.some((draft) => drawnIn(surfaces, draft))
+  )
+    shoot.pop();
+}
+
 /**
  * Adds a draft to its shoot: the one whose form asked for it, or one of the same brand and title.
  * Anything else is a shoot of its own, so an unrelated request never closes a form in use.
@@ -109,6 +119,7 @@ function addDraft(
   draft: Planned & Pick<Draft, "id" | "answer">,
   shoots: Shoot[],
   heard: string,
+  surfaces: string,
 ) {
   const ofBrand = shoots.filter(
     (shoot) => newestOf(shoot).input.brand === draft.input.brand,
@@ -121,8 +132,9 @@ function addDraft(
     ofBrand.findLast(
       (each) => title && fieldsOf(newestOf(each)).get("shootName") === title,
     );
-  if (shoot) shoot.push({ ...added, number: newestOf(shoot).number });
-  else shoots.push([added]);
+  if (!shoot) return void shoots.push([added]);
+  dropUnseen(shoot, surfaces);
+  shoot.push({ ...added, number: newestOf(shoot).number });
 }
 
 /** Every shoot drafted in the conversation, and the surfaces drawn in it. */
@@ -133,7 +145,10 @@ function readShoots(messages: Json[]) {
   let heard = "";
   let surfaces = "";
   for (const { role, content } of messages) {
-    if (role === "user") heard = typed(textOf(content)).trim().split("\n")[0];
+    if (role === "user") {
+      heard = typed(textOf(content)).trim().split("\n")[0];
+      for (const shoot of shoots) dropUnseen(shoot, surfaces);
+    }
     for (const part of list(content)) {
       if (part.type === "tool-call") {
         const { name, input } = called(part.toolName, part.input);
@@ -150,7 +165,12 @@ function readShoots(messages: Json[]) {
       const answer = plannerAnswer(part.output);
       // A refusal or a failure is the model's to explain, and leaves the last draft standing.
       if (!answer || !isObject(answer.plan)) continue;
-      addDraft({ ...call, id: String(part.toolCallId), answer }, shoots, heard);
+      addDraft(
+        { ...call, id: String(part.toolCallId), answer },
+        shoots,
+        heard,
+        surfaces,
+      );
     }
   }
   return { shoots, surfaces, heard };
