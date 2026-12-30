@@ -71,6 +71,18 @@ Review hardening: every user-bound shoot RPC requires an existing, unexpired ses
 - The Supabase CLI runs a migration file without a transaction, so this one has its own `begin;` and `commit;`. Without them `set local` timeouts do nothing and a failure leaves the move half done.
 - The smoke rehearses the upgrade from a populated `talent` foundation in a rolled-back transaction.
 
+## IPI-1595 booking commands
+
+Four public functions are the only way in: `submit_booking_request`, `decide_booking_request`, `record_booking_response` and `get_booking_request`. The tables stay private. Local and review-only until IPI-1532 releases it; `20261230114500` must be applied first.
+
+- One `space` per request for now. People answer `UNSUPPORTED_RESOURCE` until a consent check exists, equipment until quantities do. No function creates studios or opening hours yet.
+- The actor and organization come from the session. Owners and editors write, any member reads. An app's token (`client_id`) reads and never writes, so a Bot can draft or show a booking but cannot send, approve or answer one. As with shoots, the person who sent a request may approve it.
+- Approval names the exact revision and `proposalHash`, and holds the space in the same transaction or records nothing. The hash covers times, buffers, price and space. A hold lasts 48 hours, or until the price or the start if sooner.
+- Editing adds a revision. The caller names the one they edited (`p_expected_revision`), and an edit of an older one is `SUPERSEDED_REVISION`. Only the newest can be approved. A request that is held or confirmed must be rejected, declined or expired first. Rejecting an approved request cancels it and releases the space.
+- Availability is checked when sending and again under lock when approving. The whole span, buffers included, needs fresh trusted hours; dated exceptions override weekly hours, and anything busy or unknown blocks. Any function that later writes availability must lock the `booking.resources` row `for no key update` first.
+- The same person, key and arguments return the saved answer after the role is checked again; a changed argument is `IDEMPOTENCY_CONFLICT`. Refusals are not saved, so they can be retried with the same key. Retry the whole call on SQLSTATE `40001` or `40P01` only.
+- Times without an offset are read as UTC; callers must send one.
+
 ## Declarative quality follow-up (IPI-1513)
 
 The new CLI-generated forward migration adds ten table comments and consolidates two permissive membership DELETE policies using the same OR semantics. It changes no table/column types, RPC signatures or API grants. Existing restrictive permanent-user policy remains. The quality migration is local/review-only until separately authorized for production. Prior deployed SQL and existing tenant protections remain unchanged. Tests cover both legitimate owner removal and member departure plus peer/foreign removal denial, private RPC scope and presence of comments on all ten business tables and exact existing constraint-backed indexes. Unused-index INFO on a new empty database and six private-table RLS-without-policy notices are expected; do not weaken security to remove them. Platform event-trigger warnings and deprecated Auth settings are separate reviewed follow-ups.
