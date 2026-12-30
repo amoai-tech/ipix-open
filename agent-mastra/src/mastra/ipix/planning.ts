@@ -169,8 +169,10 @@ export const recommendShootType = planningTool({
   execute: (input) => {
     const { brief = "", productCategory = "", brandDnaSummary = "" } = input;
     const channels = dedupeChannels(input.channels);
+    // "clothing" is the shot library's word for what the boosters below call fashion.
+    const sector = /^clothing$/i.test(productCategory) ? "fashion" : "";
     const contextText =
-      `${brief} ${productCategory} ${brandDnaSummary}`.toLowerCase();
+      `${brief} ${productCategory} ${sector} ${brandDnaSummary}`.toLowerCase();
 
     const scores = new Map<string, number>();
     for (const [type, matchChannels] of Object.entries(
