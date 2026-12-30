@@ -60,7 +60,8 @@ flowchart TD
   P --> S["Stripe"]
   S --> W["Verified webhook inbox"]
   W --> A
-  D --> O
+  D --> A
+  A --> O
 ```
 
 | Layer | Reuse first | Proposed addition |
@@ -90,11 +91,14 @@ erDiagram
   SHOOT o|--o{ BOOKING_GROUP : coordinates
   RESOURCE ||--o| TALENT_PROFILE : describes
   RESOURCE ||--o| CREW_PROFILE : describes
+  ORGANIZATION ||--o{ STUDIO : owns
   STUDIO ||--|{ STUDIO_SPACE : contains
   RESOURCE ||--o| STUDIO_SPACE : represents
   RESOURCE ||--o| LOCATION : represents
   RESOURCE ||--o| EQUIPMENT_UNIT : represents
-  RESOURCE ||--o| SERVICE_OFFER : represents
+  ORGANIZATION ||--o{ SERVICE_OFFER : owns
+  SERVICE_OFFER ||--o{ DELIVERY_MILESTONE : supplies
+  REQUEST_REVISION ||--o{ DELIVERY_MILESTONE : specifies
   TALENT_PROFILE ||--o{ SOURCE_CONSENT : requires
   RESOURCE ||--o{ AVAILABILITY_RULE : schedules
   RESOURCE ||--o{ AVAILABILITY_EXCEPTION : overrides
@@ -107,11 +111,22 @@ erDiagram
   REQUIREMENT ||--o{ RESERVATION : fulfills
   RESOURCE ||--o{ RESERVATION : reserves
   REQUEST_REVISION ||--o{ BOOKING_EVENT : audits
+  ORGANIZATION ||--o{ PACKAGE : owns
   PACKAGE ||--|{ PACKAGE_ITEM : contains
   RESOURCE ||--o{ PACKAGE_ITEM : supplies
 ```
 
-Proposed domain ownership: talent (models), crew, studio, location, equipment, service, existing shoot, shared booking. Every tenant-owned relationship must enforce org_id with composite keys or an equivalent proven constraint. Optional shoot link must validate exact approved revision and tenant; standalone must not invent a shoot. Profile type must match resource type. Existing talent tables and qualified function bodies must be mapped before migration; do not blindly move schemas or create a second ledger. Preserve identifiers, audit, RLS, ACLs and old API semantics. Price snapshots store integer minor units, currency, rate unit, tax/fee assumptions and validity. Use UTC half-open ranges, IANA timezone, setup/travel/cleanup buffers, capacity units and trusted freshness. Unknown availability is not free. Preserve exclusion constraints and serialize requirement capacity; lock in stable order and bound whole-transaction retries for 40001/40P01.
+Proposed domain ownership: talent (models), crew, studio, location, equipment, service, existing shoot, shared booking. Every tenant-owned relationship must enforce org_id with composite keys or an equivalent proven constraint. Optional shoot link must validate exact approved revision and tenant; standalone must not invent a shoot. Profile type must match resource type. Existing talent tables and qualified function bodies must be mapped before migration; do not blindly move schemas or create a second ledger. Preserve identifiers, audit, RLS, ACLs and old API semantics. Price snapshots store integer minor units, currency, rate unit, tax/fee assumptions and validity. Use UTC half-open ranges, IANA timezone, setup/travel/cleanup buffers, capacity units and trusted freshness. Unknown availability is not free. Preserve exclusion semantics (rekey one_active_revision as described below) and serialize requirement capacity; lock in stable order and bound whole-transaction retries for 40001/40P01.
+
+### Physical contract gates for IPI-1594
+
+- Use non-null booking_group_id throughout requirements, shortlist entries, requests, revisions, reservations and events. Group identity is scoped by org_id; optional shoot_id belongs to the group, not the canonical ledger key. For existing rows create one group per distinct (org_id, shoot_id), persist the mapping and backfill every dependent row using that mapping. Preserve existing request, requirement, resource, revision and audit identifiers. Reject orphan or ambiguous mappings.
+- Stage the forward migration: add group and nullable backfill columns, populate and verify counts and exact mappings, validate composite foreign keys and non-null constraints, then switch keys, triggers and compatibility functions together in a reviewed transaction. Keep legacy shoot-linked API semantics. Do not enable standalone writes until the new constraints are active. Never edit the merged migration.
+- Replace one_active_revision with GiST exclusion on (org_id WITH =, booking_group_id WITH =, request_id WITH =, revision WITH <>) for held/confirmed rows. Keep no_double_booking on (org_id, resource_id, unit_no, occupied overlap) across ALL groups; never partition conflict detection by group. Rekey requirement capacity and allocation uniqueness consistently. Verify both standalone and shoot-linked concurrent requests, active revision replacement, audit preservation and cross-group conflicts.
+- Studio and package each have (org_id, id) identity. Studio spaces reference both parent studio and canonical resource using composite org_id foreign keys. Package items reference their parent package and resource using the same org_id; service items use a separately typed same-tenant service reference. Reject cross-tenant links at the database boundary.
+- SERVICE_OFFER is not a reservable RESOURCE. DELIVERY_MILESTONE links the exact request revision and service offer with same-tenant composite keys, delivery deadline and acceptance evidence. Only physical/time-capacity resources enter RESERVATION. A service requiring a crew shift books that crew resource separately.
+- Implement deterministic availability in-house using existing rules, exceptions, UTC half-open ranges, buffers and capacity checks. Personal repositories are MODEL only, not copied core code or runtime dependencies. PostgreSQL exclusion constraints and transactional tests are authoritative: [range constraints](https://www.postgresql.org/docs/17/rangetypes.html#RANGETYPES-CONSTRAINT), [exclusion constraints](https://www.postgresql.org/docs/17/ddl-constraints.html#DDL-CONSTRAINTS-EXCLUSION). Test unknown/stale evidence, DST, adjacency, buffers, capacity, simultaneous revisions and cross-group overlap.
+- All booking reads and writes, including status refresh, traverse the authorized server API. No direct database access by Mastra or OpenBot. Optional Realtime requires separate authorization design and verification before adoption.
 
 ## 6. User journeys and workflows
 
@@ -180,7 +195,8 @@ sequenceDiagram
   O->>M: Native AG-UI request
   M->>A: Read tools
   A->>D: Scoped availability and rates
-  D-->>M: Trusted options via API
+  D-->>A: Scoped results
+  A-->>M: Trusted options
   M-->>O: Editable proposal
   P->>O: Approve exact revision
   O->>A: Authorized command
@@ -384,14 +400,14 @@ Pinned iPix source at the reviewed documentation branch baseline. These are sour
 | https://github.com/CopilotKit/OpenBot and https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md | REFERENCE native platform architecture, session and tool boundaries | No forked runtime; verify installed release |
 | https://github.com/CopilotKit/CopilotKit/tree/main/examples/integrations/mastra | MODEL agent integration, interactive tools and shared state | Do not copy Next.js host or duplicate provider; inspect installed v2 exports |
 | https://docs.copilotkit.ai/mastra/generative-ui/components | REUSE native catalog for resource cards, quote forms and readiness | Allowlisted components only |
-| https://docs.copilotkit.ai/mastra/human-in-the-loop | ADAPT review presentation for exact booking revision | Native computer approval is not business authorization |
+| https://docs.copilotkit.ai/mastra/human-in-the-loop | ADAPT review presentation for exact booking revision | CopilotKit human-in-the-loop approval is a review surface, not server-side business authorization |
 | https://docs.copilotkit.ai/mastra/shared-state | MODEL editable draft synchronization | Database remains booking truth |
 | https://github.com/mastra-ai/mastra/tree/main/examples/agent | MODEL agent/tool construction in existing registry | No separate agent runtime |
 | https://github.com/mastra-ai/mastra/tree/main/examples/durable-agents | MODEL resumable execution for supplier follow-up | Verify persistence and reauthorization; no duplicate reservations |
 | https://github.com/mastra-ai/template-meeting-scheduler | MODEL date extraction and scheduling dialogue | No automatic external calendar writes |
 | https://github.com/ag-ui-protocol/ag-ui/tree/main/sdks/typescript | REFERENCE typed event and reconnect contract | No parallel transport |
-| https://github.com/hunterZh37/agentic-scheduling/blob/c60218993f561290e8485f035f90971e2fea9550/src/lib/availability/jointService.ts | ADAPT pure joint availability logic after license review | No Prisma or second ledger |
-| https://github.com/hunterZh37/agentic-scheduling/blob/c60218993f561290e8485f035f90971e2fea9550/src/lib/availability/slotCheck.ts | ADAPT deterministic interval checks | PostgreSQL constraints remain final authority |
+| https://github.com/hunterZh37/agentic-scheduling/blob/c60218993f561290e8485f035f90971e2fea9550/src/lib/availability/jointService.ts | MODEL joint availability scenarios only; implement in-house | No Prisma or second ledger |
+| https://github.com/hunterZh37/agentic-scheduling/blob/c60218993f561290e8485f035f90971e2fea9550/src/lib/availability/slotCheck.ts | MODEL interval test scenarios only; implement in-house | PostgreSQL constraints remain final authority |
 
 Execution order: IPI-1594 approves domain and ledger contract; IPI-1595 implements authorized deterministic tools; IPI-1596 adapts native agent, template and review; IPI-1597 consumes the same API in native screens. Before Ready, pin each selected upstream example to a commit, verify license and installed API compatibility, identify exact destination symbol, and record focused PASS tests. STOP on any duplicate runtime, unverified license for copied code, cross-tenant access or approval bypass. Upstream main links are discovery references only.
 
