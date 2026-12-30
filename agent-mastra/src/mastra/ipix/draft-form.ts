@@ -113,15 +113,15 @@ function addDraft(
   const ofBrand = shoots.filter(
     (shoot) => newestOf(shoot).input.brand === draft.input.brand,
   );
-  const untitled = `new photoshoot${ofBrand.length ? ` ${ofBrand.length + 1}` : ""}`;
-  const added = { ...draft, untitled };
+  const number = ofBrand.length ? ` (shoot ${ofBrand.length + 1})` : "";
+  const added = { ...draft, number };
   const title = fieldsOf(added).get("shootName");
   const shoot =
     shoots.findLast((each) => heading(each) === heard) ??
     ofBrand.findLast(
       (each) => title && fieldsOf(newestOf(each)).get("shootName") === title,
     );
-  if (shoot) shoot.push({ ...added, untitled: newestOf(shoot).untitled });
+  if (shoot) shoot.push({ ...added, number: newestOf(shoot).number });
   else shoots.push([added]);
 }
 
@@ -198,10 +198,9 @@ export function draftFormCall(options: Json): Call | undefined {
       : undefined;
   }
 
-  // Two shoots that came to share a title both match, and which one was meant is the model's to ask.
-  const named = shoots.filter((each) => heading(each) === heard);
-  if (last?.role !== "user" || named.length !== 1) return undefined;
-  const draft = newestOf(named[0]);
+  const shoot = shoots.find((each) => heading(each) === heard);
+  if (last?.role !== "user" || !shoot) return undefined;
+  const draft = newestOf(shoot);
   const { toolName, name } = draft;
   const text = typed(textOf(last.content)).trim();
   const request = requested(text, draft);

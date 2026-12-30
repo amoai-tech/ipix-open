@@ -345,6 +345,28 @@ test("a line in one long text is never taken for the other", async () => {
   ).toBeUndefined();
 });
 
+test("a shoot named as another once was is never changed by that one's old form", async () => {
+  const head = "Update Maaji: Swimwear Campaign, draft 1:";
+  const renamed = { ...ASKED, shootName: "Resort" };
+  const prompt = [
+    asked,
+    ...(await drafted("plan_1", ASKED)),
+    user(`${head}\nShoot title: Swimwear Campaign → Resort`),
+    ...(await drafted("plan_2", renamed)),
+    user("Another Maaji shoot, called Swimwear Campaign"),
+    ...(await drafted("plan_3", ASKED)),
+  ];
+  const change = "\nNumber of images: 40 → 24";
+  const old = { prompt: [...prompt, user(head + change)], tools: TOOLS };
+  expect(draftFormCall(old)).toBeUndefined();
+  expect(replacedFormReply(old)).toContain("Draft 1 was replaced by draft 2");
+  const own = "Update Maaji (shoot 2): Swimwear Campaign, draft 1:";
+  expect(step([...prompt, user(own + change)])?.input).toEqual({
+    ...ASKED,
+    imageCount: 24,
+  });
+});
+
 test("a second shoot with no title leaves the first form in use", async () => {
   const { shootName: _, ...untitled } = ASKED;
   const one = [asked, ...(await drafted("plan_1", untitled))];
@@ -356,13 +378,18 @@ test("a second shoot with no title leaves the first form in use", async () => {
   ];
   const form = formFor(two);
   expect(JSON.stringify(form)).not.toContain("shoot-draft-plan_1");
-  const edit = (title: string, was: number) =>
+  const edit = (shoot: string, was: number) =>
     step([
       ...two,
-      user(`Update Maaji: ${title}, draft 1:\nNumber of images: ${was} → 24`),
+      user(
+        `Update ${shoot}: new photoshoot, draft 1:\nNumber of images: ${was} → 24`,
+      ),
     ])?.input;
-  expect(edit("new photoshoot", 40)).toEqual({ ...untitled, imageCount: 24 });
-  expect(edit("new photoshoot 2", 12)).toEqual({ ...untitled, imageCount: 24 });
+  expect(edit("Maaji", 40)).toEqual({ ...untitled, imageCount: 24 });
+  expect(edit("Maaji (shoot 2)", 12)).toEqual({
+    ...untitled,
+    imageCount: 24,
+  });
 });
 
 test("two shoots in one chat each keep their own form", async () => {

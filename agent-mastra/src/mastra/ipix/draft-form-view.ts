@@ -10,8 +10,8 @@ import {
 type Component = Json & { id: string; component: string };
 export type Call = { toolName: string; input: Json };
 export type Planned = Call & { name: string };
-/** `untitled` names its shoot while it has no title. */
-export type Draft = Planned & { id: string; answer: Json; untitled: string };
+/** `number` tells a brand's second and later shoots apart, whatever they are called or renamed to. */
+export type Draft = Planned & { id: string; answer: Json; number: string };
 /** The drafts of one shoot, oldest first. A chat can hold several shoots. */
 export type Shoot = Draft[];
 
@@ -84,7 +84,7 @@ export const fieldsOf = ({ input }: Draft): Values =>
     Object.entries(toFieldValues(input as never)) as [PlanFieldName, string][],
   );
 const titleOf = (draft: Draft) =>
-  `${String(draft.input.brand)}: ${fieldsOf(draft).get("shootName") ?? draft.untitled}`.replace(
+  `${String(draft.input.brand)}${draft.number}: ${fieldsOf(draft).get("shootName") ?? "new photoshoot"}`.replace(
     /\s+/g,
     " ",
   );
