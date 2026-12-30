@@ -1,0 +1,21 @@
+tests/ipix-runtime-pin.test.ts
+  s_e5939c5a747104::t_1efac086abf6e3 226-229
+scripts/verify-ipix-release-pin.sh
+  s_e5939c5a747104::t_9944cda3138e9c 110-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "10be75b6f464cd7c206e5289b4567712cb0d30a2",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
