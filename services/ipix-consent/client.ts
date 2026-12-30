@@ -10,7 +10,7 @@ export type AuthResult<T> = {
 export interface AuthorizationDetails {
   authorization_id?: string;
   redirect_url?: string;
-  user?: { email?: string | null } | null;
+  user?: { id?: string; email?: string | null } | null;
   client?: { name?: string } | null;
   redirect_uri?: string;
   scope?: string;
@@ -38,7 +38,9 @@ export interface OAuthClient {
   ): Promise<{ accessToken: string }>;
   getUser(
     token: string,
-  ): Promise<AuthResult<{ user: { email?: string | null } | null }>>;
+  ): Promise<
+    AuthResult<{ user: { id?: string; email?: string | null } | null }>
+  >;
   signOut(token: string): Promise<void>;
   oauth: OAuthApi;
 }
@@ -184,7 +186,7 @@ export function createAuthClient(
       return {
         data: {
           user: isRecord(result.body)
-            ? (result.body as { email?: string | null })
+            ? (result.body as { id?: string; email?: string | null })
             : null,
         },
         error: null,

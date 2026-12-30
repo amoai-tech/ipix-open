@@ -1,3 +1,4 @@
+import { BRAND_FORM_PATH, renderBrandForm } from "./brand-form";
 import { createAuthClient } from "./client";
 import { OAuthConsentController } from "./consent";
 import { PLAN_PATH, REVIEW_PATH } from "./person";
@@ -67,7 +68,9 @@ function consentTarget(): string | null {
   );
   const target = new URL(next, window.location.origin);
   return target.origin === window.location.origin &&
-    ["/oauth/consent", PLAN_PATH, REVIEW_PATH].includes(target.pathname)
+    ["/oauth/consent", PLAN_PATH, REVIEW_PATH, BRAND_FORM_PATH].includes(
+      target.pathname,
+    )
     ? `${target.pathname}${target.search}${target.hash}`
     : null;
 }
@@ -252,6 +255,16 @@ if (window.location.pathname === "/oauth/login") {
   renderLogin();
 } else if (window.location.pathname === "/oauth/consent") {
   renderConsentPage();
+} else if (window.location.pathname === BRAND_FORM_PATH) {
+  void renderBrandForm(
+    rootElement(),
+    () => window.sessionStorage.getItem(SESSION_KEY),
+    async (token) => {
+      const result = await client.getUser(token);
+      return result.data?.user?.id;
+    },
+    config.allowedRedirectOrigins,
+  );
 } else if (window.location.pathname === REVIEW_PATH) {
   void renderReview(
     rootElement(),
