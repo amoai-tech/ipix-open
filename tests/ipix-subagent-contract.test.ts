@@ -7,6 +7,7 @@ for (const name of [
   "ipix-supabase",
   "ipix-openbot",
   "ipix-mastra",
+  "ipix-nvidia",
   "ipix-langgraph",
 ]) {
   test(`${name} has a read-only project configuration`, () => {
@@ -46,6 +47,7 @@ for (const name of [
     const preloads: Record<string, string[]> = {
       "ipix-openbot": ["ponytail-openbot"],
       "ipix-mastra": ["mastra"],
+      "ipix-nvidia": ["mastra"],
       "ipix-supabase": ["ipix-supabase"],
       "ipix-langgraph": [],
     };
@@ -150,6 +152,7 @@ test("LangGraph specialist references both native engines and shared routing", (
   for (const name of [
     "ipix-openbot",
     "ipix-mastra",
+  "ipix-nvidia",
     "ipix-supabase",
     "ipix-langgraph",
   ]) {
