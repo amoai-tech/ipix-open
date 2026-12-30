@@ -27,6 +27,10 @@ naming the first setting it lacks. It needs, in
 - `DATABASE_URL`, which Compose sets itself.
 - A sign-in choice: a provider, or `OPENBOT_SINGLE_USER=true` on a preview bound to this machine only.
   Single user cannot show that two companies are kept apart; test that with real sign-ins.
+- `OPENBOT_INSTALL_TOKEN`, for a single-user server in a container. The browser enters once through
+  `/api/install/enter?token=<token>&to=/brands`, on the address Vite serves.
+
+The server's health check is `/health`, not `/api/health`.
 
 Start Vite with `SERVER_PORT` set to the port the server publishes, or every `/api` request answers
 502:
