@@ -19,6 +19,8 @@ const brand = z.object({
     .array(z.object({ name: z.string(), score: z.number() }))
     .optional(),
 });
+// What /api/plugins/call answers: the tool's text, and whether the tool failed.
+const reply = z.object({ text: z.string(), isError: z.boolean() });
 const answer = z.object({
   brands: z.array(brand),
   note: z.string().optional(),
@@ -83,10 +85,9 @@ export function brandListQueryOptions() {
         fallback: "Couldn't load your brands.",
         signal,
       });
-      const { text, isError } = (await response.json()) as {
-        text: string;
-        isError: boolean;
-      };
+      const replied = reply.safeParse(await response.json().catch(() => null));
+      if (!replied.success) throw new Error(UNREADABLE);
+      const { text, isError } = replied.data;
       // A failed tool answers with a sentence saying why.
       if (isError) throw new Error(text);
       return { botId, ...read(text) };

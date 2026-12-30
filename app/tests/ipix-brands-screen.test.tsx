@@ -14,6 +14,7 @@ import { BrandsScreen } from "@/components/brands/brands-screen";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { agentKeys } from "@/lib/agents/queries";
 import { brandKeys } from "@/lib/brands/queries";
+import { setCurrentOrganization } from "@/lib/organizations/current";
 import { queryClient } from "@/query-client";
 import { settleReactWork } from "./settle-react-work";
 
@@ -62,6 +63,7 @@ function open({
   granted = true,
   refusal = "",
   unreadableBot = "",
+  reply = undefined as object | undefined,
 } = {}) {
   sent.length = 0;
   globalThis.fetch = Object.assign(
@@ -87,6 +89,7 @@ function open({
         });
       }
       if (url.endsWith("/api/plugins/call")) {
+        if (reply) return Response.json(reply);
         return refusal
           ? Response.json({ error: refusal }, { status: 403 })
           : Response.json({
@@ -182,4 +185,23 @@ test("calls no tool when none of the person's Bots has the app", async () => {
   const view = open({ granted: false });
   await view.findByText("No Bot has iPix brands");
   expect(sent.join()).not.toContain("/api/plugins/call");
+});
+
+test("says so when the server's reply is not a tool answer", async () => {
+  const view = open({ reply: { isError: true } });
+  await view.findByText("iPix brands sent data this screen can't read.");
+});
+
+test("drops one company's brands when the person moves to another", async () => {
+  setCurrentOrganization("company-a");
+  try {
+    const view = open();
+    await view.findByRole("button", { name: "View Maaji" });
+    cleanup();
+    expect(queryClient.getQueryData(brandKeys.all)).toBeDefined();
+    setCurrentOrganization("company-b");
+    expect(queryClient.getQueryData(brandKeys.all)).toBeUndefined();
+  } finally {
+    setCurrentOrganization(undefined);
+  }
 });
