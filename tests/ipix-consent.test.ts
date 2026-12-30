@@ -681,5 +681,8 @@ test("the pages draw with OpenBot's current colors", async () => {
   const css = await Bun.file(
     `${import.meta.dir}/../services/ipix-consent/style.css`,
   ).text();
-  expect(css).toBe(fillRegions(css, path));
+  expect(
+    css,
+    "tokens:generate does not write style.css: copy the changed colors from tokens/src/scheme.ts",
+  ).toBe(fillRegions(css, path));
 });
