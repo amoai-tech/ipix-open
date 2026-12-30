@@ -531,6 +531,12 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     // Could be a call time or a year: stopped, since a wrong price costs more than a trip to the form.
     ...["Catering: 1300", "Fee: 2,027", "Fee: 0500"],
     ...["Photo retouching: 450", "Video crew - 800"],
+    ...[
+      "The photographer will shoot at 1,500 per day",
+      "Size: M, insurance: 400",
+    ],
+    ...["Duration: 2 days, catering: 600"],
+    ...["For the 20 looks, 1500 should cover the crew"],
     ...["1500 should cover the crew", "Retouching at 15 per image"],
     ...[
       "Lighting kit: 300-450",

@@ -69,7 +69,9 @@ const RATE_AFTER =
   /^\s?(?:\/|per |an? |each |por |al )\s?(?:(?:half|full)[- ])?(?:day|hour|person|model|image|photo|video|reel|shot|look|d[ií]a|hora|persona|modelo|imagen|foto)\b/i;
 // "We take 200 a day" is photos; "photographers take 1,500 a day" is a fee.
 const MAKING_BEFORE =
-  /(?:\b(?:shoot|capture|deliver|edit)|(?:^|[.:*-]\s?|\b(?:we|to|can) )take)\s(?:about |around |up to |at )?$/i;
+  /(?:\b(?:shoot|capture|deliver|edit)|(?:^|[.:*-]\s?|\b(?:we|to|can) )take)\s(?:about |around |up to )?$/i;
+/** "We shoot at 30 per hour" is a pace. From 100 up it is a fee. */
+const PACE_BEFORE = /\b(?:shoot|capture|deliver) at (?:about |around )?$/i;
 const SET_ASIDE_BEFORE =
   /\b(?:allow|allocate|reserve|set aside|put aside|pay|destina|reserva|asigna)\b[^\p{L}\d\n]{1,5}(?:(?:about|around|roughly|up to|another|unos)\b[^\p{L}\d\n]{1,5})?$/iu;
 const SET_ASIDE_AFTER = /^[\s*_]{1,4}(?:for|on|to|towards?|para|en)\s/i;
@@ -157,6 +159,7 @@ function amountsIn(line: string): Amount[] {
         (/^0\d+$/.test(text) && !COST_WORD_BEFORE.test(before));
       const rate =
         AT_BEFORE.test(before) &&
+        !PACE_BEFORE.test(before) &&
         !DAILY_AFTER.test(after) &&
         (RATE_AFTER.test(after) || EACH_AFTER.test(after));
       if ((each.value >= 100 || rate) && !other) found.push(each);
@@ -176,15 +179,19 @@ const saysMoney = (before: string, after: string) =>
     (RATE_AFTER.test(after) && !MAKING_BEFORE.test(before)) ||
     (SET_ASIDE_BEFORE.test(before) && SET_ASIDE_AFTER.test(after)) ||
     FOR_PEOPLE_AFTER.test(after) ||
-    (COVERS_AFTER.test(after) && !COUNTED_LABEL.test(before)) ||
+    (COVERS_AFTER.test(after) && !COUNTED_LABEL.test(ownLabel(before))) ||
     (AT_BEFORE.test(before) &&
       EACH_AFTER.test(after) &&
       !DAILY_AFTER.test(after)) ||
     (BARE_AFTER.test(after) && labelled(before)));
 
+/** Without what an earlier part of the line says: "Duration: 2 days, catering: 600". */
+const ownLabel = (before: string) =>
+  before.slice(Math.max(...[...".,;|"].map((s) => before.lastIndexOf(s))) + 1);
+
 /** Whether what stands before a number with no unit names it as a cost, and not as a quantity. */
 function labelled(before: string): boolean {
-  if (ITEM_BEFORE.test(before)) return !QUANTITY_LABEL.test(before);
+  if (ITEM_BEFORE.test(before)) return !QUANTITY_LABEL.test(ownLabel(before));
   if (RUNS_BEFORE.test(before)) return true;
   const label = LABEL_BEFORE.exec(before)?.[0];
   return !!label && /\p{L}/u.test(label) && !COUNTED_LABEL.test(label);
