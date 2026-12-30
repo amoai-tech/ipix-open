@@ -57,10 +57,6 @@ main {
   margin: 0 auto;
   padding: 2rem 1rem 3rem;
 }
-/* "Sign out" comes after the page's own column: keep it on the same left edge. */
-body > button {
-  margin: 0 0 2rem calc(max(0px, (100% - var(--page)) / 2) + 1rem);
-}
 h1 {
   margin: 0 0 0.25rem;
   font-size: 1.5rem;
@@ -213,6 +209,10 @@ button.primary {
   background: var(--primary);
   color: var(--primary-foreground);
   border-color: var(--primary);
+}
+/* "Sign out" comes after the page's own column: keep it on the same left edge. */
+body > button {
+  margin: 0 0 2rem calc(max(0px, (100% - var(--page)) / 2) + 1rem);
 }
 button:disabled {
   cursor: default;
