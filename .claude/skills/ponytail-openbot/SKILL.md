@@ -23,7 +23,7 @@ For bugs, trace callers and fix the **root cause** at the shared layer rather th
 ## OpenBot guardrails
 
 - OpenBot is a Bun/React/Vite application, not iPix Next.js. Respect `openbot-data-access`, `openbot-screen-layout` and `openbot-copy`.
-- Reuse the native Mastra/AG-UI **pattern**, but do not place iPix tenant tools, secrets or permissions in the generic shared `agent-mastra` Bot. Prefer a narrowly isolated Planner service **inside this repo**; do not invent a second unrelated API client, business database or run registry.
+- Reuse native Mastra/AG-UI. Keep iPix tenant tools, secrets and permissions out of the generic Bot; register dedicated iPix specialists in `agent-mastra/`, with one private runtime per environment and per-user authorization. Follow `docs/ipix/engineering-rules.md` and ADR 001, including the conditional Supabase MCP shoot-drafting gates. The legacy Planner service is migration/temporary rollback only; do not duplicate runtimes, API clients, run registries, gateways, memory, approvals or business storage.
 - Never cut tenant authorization, exact human review, idempotent writes, data-loss safeguards, error recovery, accessibility or mandatory evidence.
 - `tasks` owns workflow and proof; domain skills own domain correctness.
 
