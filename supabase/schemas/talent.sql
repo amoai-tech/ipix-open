@@ -152,6 +152,9 @@ create table talent.reservations (
   foreign key (org_id,shoot_id,requirement_id) references talent.requirements(org_id,shoot_id,id),
   foreign key (org_id,resource_id) references talent.resources(org_id,id),
   constraint unique_allocation_unit unique (org_id,shoot_id,request_id,revision,requirement_id,resource_id,allocation_unit),
+  constraint one_active_revision exclude using gist
+    (org_id with =, shoot_id with =, request_id with =, revision with <>)
+    where (state in ('held','confirmed')),
   constraint no_double_booking exclude using gist
     (org_id with =, resource_id with =, unit_no with =, occupied with &&)
     where (state in ('held','confirmed'))
@@ -209,6 +212,22 @@ begin
   return new;
 end;
 $$;
+create function talent.guard_requirement() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'DELETE' then
+    raise exception 'Requirement history cannot be deleted' using errcode = '23514';
+  end if;
+  if (new.org_id,new.shoot_id,new.id) is distinct from (old.org_id,old.shoot_id,old.id)
+    or new.quantity < old.quantity then
+    raise exception 'Requirement identity and quantity floor are permanent' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+create trigger guard_requirement before update or delete on talent.requirements
+for each row execute function talent.guard_requirement();
+
 create trigger guard_shoot before insert or update on talent.requirements
 for each row execute function talent.guard_shoot();
 create trigger guard_shoot before insert or update on talent.requests
@@ -248,10 +267,31 @@ language plpgsql set search_path = '' as $$
 declare
   proposal talent.request_revisions%rowtype;
 begin
+  if tg_op = 'UPDATE' then
+    if (new.org_id,new.shoot_id,new.request_id,new.revision,new.requirement_id,new.resource_id,new.unit_no,new.allocation_unit,new.occupied,new.hold_until)
+       is distinct from (old.org_id,old.shoot_id,old.request_id,old.revision,old.requirement_id,old.resource_id,old.unit_no,old.allocation_unit,old.occupied,old.hold_until)
+       or not (new.state = old.state or
+         (old.state = 'held' and new.state in ('confirmed','released','expired')) or
+         (old.state = 'confirmed' and new.state = 'released')) then
+      raise exception 'Invalid reservation change' using errcode = '23514';
+    end if;
+    if new.state in ('released','expired') then
+      return new;
+    end if;
+  end if;
   select * into proposal from talent.request_revisions p
   where (p.org_id,p.shoot_id,p.request_id,p.revision) =
         (new.org_id,new.shoot_id,new.request_id,new.revision);
   if not found or not exists (
+    select from shoot.shoots s
+    join public.brands b on b.id = s.brand_id
+    join shoot.shoot_plan_approvals a on a.id = s.approval_id and a.brand_id = b.id
+    where s.id = new.shoot_id and b.org_id = new.org_id and a.status = 'approved'
+      and a.revision = s.approval_revision and a.plan_hash = s.approval_plan_hash
+      and a.plan = s.approved_plan
+      and s.approval_revision = proposal.shoot_revision and s.approval_plan_hash = proposal.plan_hash
+    for share of s,b,a
+  ) or not exists (
     select from talent.resources r where r.org_id = new.org_id and r.id = new.resource_id
       and new.unit_no <= r.capacity
   ) or not exists (

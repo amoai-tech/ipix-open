@@ -26,35 +26,46 @@ insert into talent.request_revisions(org_id,shoot_id,request_id,revision,shoot_r
 select '{org}',id,'{req}',1,approval_revision,approval_plan_hash,jsonb_build_array(jsonb_build_object('requirement_id','{q}','resource_id','{r}','quantity',1)),'2030-01-01 10:00+00','2030-01-01 12:00+00' from shoot.shoots where id='{shoot}';
 commit;""")
 
-def insert(unit):
-    return f"insert into talent.reservations(org_id,shoot_id,request_id,revision,requirement_id,resource_id,unit_no,allocation_unit,state) values ('{org}','{shoot}','{req}',1,'{q}','{r}',{unit},1,'confirmed');"
+def insert(unit, revision=1):
+    return f"insert into talent.reservations(org_id,shoot_id,request_id,revision,requirement_id,resource_id,unit_no,allocation_unit,state) values ('{org}','{shoot}','{req}',{revision},'{q}','{r}',{unit},1,'confirmed');"
 
-with subprocess.Popen(cmd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as first:
-    try:
-        first.stdin.write("begin;\n" + insert(1) + "\n")
-        first.stdin.flush()
-        assert first.stdout.readline().strip() == "BEGIN"
-        assert first.stdout.readline().strip() == "INSERT 0 1"
-        with subprocess.Popen(cmd + ["-c", "set application_name='talent-concurrency-qa'; set statement_timeout='15s'; " + insert(2)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as second:
-            try:
-                deadline = time.monotonic() + 8
-                while time.monotonic() < deadline:
-                    if sql("select count(*) from pg_stat_activity where application_name='talent-concurrency-qa' and wait_event_type='Lock'") == "1":
-                        break
-                    time.sleep(0.1)
-                else:
-                    raise AssertionError("Second session did not wait on first transaction")
-                first.stdin.write("commit;\n")
-                first.stdin.flush()
-                assert first.stdout.readline().strip() == "COMMIT"
-                out, err = second.communicate(timeout=20)
-                assert second.returncode != 0 and "unique_allocation_unit" in err, (out, err)
-            finally:
-                if second.poll() is None:
-                    second.kill()
-    finally:
-        first.stdin.close()
-        if first.poll() is None:
-            first.wait(timeout=20)
+def race(second_revision, constraint):
+    with subprocess.Popen(cmd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as first:
+        try:
+            first.stdin.write("begin;\n" + insert(1) + "\n")
+            first.stdin.flush()
+            assert first.stdout.readline().strip() == "BEGIN"
+            assert first.stdout.readline().strip() == "INSERT 0 1"
+            with subprocess.Popen(cmd + ["-c", "set application_name='talent-concurrency-qa'; set statement_timeout='15s'; " + insert(2, second_revision)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as second:
+                try:
+                    deadline = time.monotonic() + 8
+                    while time.monotonic() < deadline:
+                        if sql("select count(*) from pg_stat_activity where application_name='talent-concurrency-qa' and wait_event_type='Lock'") == "1":
+                            break
+                        time.sleep(0.1)
+                    else:
+                        raise AssertionError("Second session did not wait on first transaction")
+                    first.stdin.write("commit;\n")
+                    first.stdin.flush()
+                    assert first.stdout.readline().strip() == "COMMIT"
+                    out, err = second.communicate(timeout=20)
+                    assert second.returncode != 0 and constraint in err, (out, err)
+                finally:
+                    if second.poll() is None:
+                        second.kill()
+        finally:
+            first.stdin.close()
+            if first.poll() is None:
+                first.wait(timeout=20)
+
+race(1, "unique_allocation_unit")
 assert sql(f"select count(*) from talent.reservations where request_id='{req}'") == "1"
 print("PASS: concurrent allocation claim blocked; exactly one reservation persisted")
+
+sql(f"""delete from talent.reservations where request_id='{req}';
+insert into talent.request_revisions(org_id,shoot_id,request_id,revision,shoot_revision,plan_hash,allocations,starts_at,ends_at)
+select org_id,shoot_id,request_id,2,shoot_revision,plan_hash,allocations,starts_at,ends_at
+from talent.request_revisions where request_id='{req}' and revision=1;""")
+race(2, "one_active_revision")
+assert sql(f"select count(*) from talent.reservations where request_id='{req}'") == "1"
+print("PASS: concurrent cross-revision claim blocked; exactly one reservation persisted")

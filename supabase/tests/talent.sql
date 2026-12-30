@@ -47,6 +47,63 @@ begin
     raise exception 'Duplicate allocation slot accepted';
   exception when unique_violation then null;
   end;
+  update talent.requirements set quantity=3 where id=q;
+  begin
+    update talent.requirements set quantity=1 where id=q;
+    raise exception 'Quantity decrease accepted';
+  exception when check_violation then null;
+  end;
+  insert into talent.request_revisions(org_id,shoot_id,request_id,revision,shoot_revision,plan_hash,allocations,starts_at,ends_at)
+    values(o,s.id,req,2,s.approval_revision,s.approval_plan_hash,a,'2030-01-01 10:00+00','2030-01-01 12:00+00');
+  begin
+    insert into talent.reservations(org_id,shoot_id,request_id,revision,requirement_id,resource_id,unit_no,allocation_unit,state)
+      values(o,s.id,req,2,q,r,3,1,'confirmed');
+    raise exception 'Concurrent active revision accepted';
+  exception when exclusion_violation then null;
+  end;
+  begin
+    update talent.reservations set unit_no=3 where request_id=req and unit_no=1;
+    raise exception 'Identity change accepted';
+  exception when check_violation then null;
+  end;
+  update talent.reservations set state='released' where request_id=req;
+  begin
+    update talent.reservations set state='confirmed' where request_id=req;
+    raise exception 'Reactivation accepted';
+  exception when check_violation then null;
+  end;
+  insert into talent.reservations(org_id,shoot_id,request_id,revision,requirement_id,resource_id,unit_no,allocation_unit,state)
+    values(o,s.id,req,2,q,r,3,1,'confirmed');
+  update shoot.shoot_plan_approvals set status='cancelled' where id=s.approval_id;
+  begin
+    insert into talent.reservations(org_id,shoot_id,request_id,revision,requirement_id,resource_id,unit_no,allocation_unit,state)
+      values(o,s.id,req,2,q,r,2,2,'confirmed');
+    raise exception 'Cancelled shoot approval accepted';
+  exception when check_violation then null;
+  end;
+  update talent.reservations set state='released' where request_id=req and revision=2;
+  raise notice 'PASS: stale approval denied; release still allowed';
+  raise notice 'PASS: quantity floor, identity, terminal states and revision replacement';
   raise notice 'PASS: aggregate requirements, resource capacity, approved quantity and unique allocation slots';
+end $$;
+rollback;
+
+-- Verify extension installation is repeatable and private ACLs are effective.
+begin;
+create extension if not exists btree_gist with schema extensions;
+do $$
+declare role_name text;
+begin
+  foreach role_name in array array['anon','authenticated','service_role'] loop
+    if has_schema_privilege(role_name,'talent','USAGE,CREATE')
+      or exists(select from pg_class c join pg_namespace n on n.oid=c.relnamespace
+        where n.nspname='talent' and c.relkind='r'
+        and has_table_privilege(role_name,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+      or exists(select from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+        where n.nspname='talent' and has_function_privilege(role_name,p.oid,'EXECUTE')) then
+      raise exception 'Unexpected booking privileges: %',role_name;
+    end if;
+  end loop;
+  raise notice 'PASS: repeat extension installation and effective booking ACLs';
 end $$;
 rollback;
