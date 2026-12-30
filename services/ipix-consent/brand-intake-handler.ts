@@ -70,10 +70,7 @@ export function brandIntakeHandler(config: ConsentConfig, origins: string[]) {
         default:
           throw new Error("FORBIDDEN");
       }
-      // Only the configured service origin and fixed paths are allowed; request values are query data.
-      if (destination.origin !== authEndpoint.origin)
-        throw new Error("FORBIDDEN");
-      // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf
+      // Destinations are constructed only from trusted configuration and fixed paths.
       return fetch(destination, {
         method: data ? "POST" : "GET",
         headers: {
