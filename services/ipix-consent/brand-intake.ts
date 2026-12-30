@@ -100,6 +100,7 @@ export async function createOrResumeBrand(call: IntakeCall, raw: unknown) {
     if (result.length !== 1) throw new Error("INTAKE_CONFLICT");
     const row = result[0];
     if (
+      row.id.toLowerCase() !== requestId.toLowerCase() ||
       row.user_id !== actor ||
       row.org_id !== org ||
       row.name !== input.name ||

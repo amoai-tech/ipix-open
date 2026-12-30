@@ -125,3 +125,33 @@ test("edit and revert after uncertain registration preserves the submitted id ac
   expect(sent).toHaveLength(2);
   expect(sent[0]).toBe(sent[1]);
 });
+
+test("validation focuses the rejected field and clears its message on edit", async () => {
+  let calls = 0;
+  globalThis.fetch = (() => {
+    calls++;
+    return Promise.resolve(Response.json({}, { status: 422 }));
+  }) as unknown as typeof fetch;
+  await open("a");
+  const name = field("#brand-name");
+  const website = field("#brand-website");
+  name.value = "   ";
+  website.value = "https://host.local";
+  await submit();
+  expect(document.activeElement === name).toBe(true);
+  expect(calls).toBe(0);
+  name.value = "Maaji";
+  name.dispatchEvent(new Event("input", { bubbles: true }));
+  await submit();
+  expect(calls).toBe(1);
+  expect(document.activeElement === website).toBe(true);
+  expect(website.getAttribute("aria-invalid")).toBe("true");
+  const status = document.querySelector('[role="status"]')!;
+  expect(website.getAttribute("aria-describedby")).toBe(status.id);
+  expect(status.textContent).toContain("website");
+  website.value = "https://maaji.com.co/";
+  website.dispatchEvent(new Event("input", { bubbles: true }));
+  expect(website.hasAttribute("aria-invalid")).toBe(false);
+  expect(website.hasAttribute("aria-describedby")).toBe(false);
+  expect(status.textContent).toBe("");
+});

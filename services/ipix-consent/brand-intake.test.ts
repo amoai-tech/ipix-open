@@ -154,3 +154,24 @@ test("explicit company selection requires current owner or editor membership", a
     }),
   ).rejects.toThrow("FORBIDDEN");
 });
+
+test("readback must match the requested brand even for the same owner", async () => {
+  const f = fixture();
+  const call: IntakeCall = (op) =>
+    op.kind === "read"
+      ? Promise.resolve(
+          Response.json([
+            {
+              id: crypto.randomUUID(),
+              user_id: actor,
+              org_id: org,
+              name: input.name,
+              brand_url: input.website,
+            },
+          ]),
+        )
+      : f.call(op);
+  await expect(createOrResumeBrand(call, input)).rejects.toThrow(
+    "INTAKE_CONFLICT",
+  );
+});

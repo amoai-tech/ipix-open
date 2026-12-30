@@ -65,6 +65,7 @@ function createForm(draft: Draft | null) {
   const websiteLabel = element("label", "Brand website");
   websiteLabel.htmlFor = "brand-website";
   const status = element("p");
+  status.id = "brand-registration-status";
   status.setAttribute("role", "status");
   const submit = element("button", "Register brand");
   submit.type = "submit";
@@ -121,10 +122,21 @@ export async function renderBrandForm(
     }
     return nextDraft;
   };
-  form.addEventListener("input", () => {
-    if (busy) return;
-    name.removeAttribute("aria-invalid");
-    name.removeAttribute("aria-describedby");
+  const invalid = (field: HTMLInputElement, message: string) => {
+    status.textContent = message;
+    field.setAttribute("aria-invalid", "true");
+    field.setAttribute("aria-describedby", status.id);
+    field.disabled = false;
+    field.focus();
+  };
+  form.addEventListener("input", (event) => {
+    if (busy || submit.disabled) return;
+    const field = event.target === name ? name : website;
+    if (field.hasAttribute("aria-invalid")) {
+      field.removeAttribute("aria-invalid");
+      field.removeAttribute("aria-describedby");
+      status.textContent = "";
+    }
     try {
       save();
     } catch {
@@ -133,22 +145,17 @@ export async function renderBrandForm(
     }
   });
   const register = async () => {
-    if (busy) return;
+    if (busy || submit.disabled) return;
+    if (!name.value.trim() || name.value.trim().length > name.maxLength) {
+      invalid(name, "Enter a brand name of up to 200 characters.");
+      return;
+    }
     busy = true;
     submit.disabled = true;
     name.disabled = true;
     website.disabled = true;
     let completed = false;
     try {
-      if (!name.value.trim()) {
-        status.id = "brand-registration-status";
-        status.textContent = "Enter a brand name.";
-        name.setAttribute("aria-invalid", "true");
-        name.setAttribute("aria-describedby", status.id);
-        name.disabled = false;
-        name.focus();
-        return;
-      }
       const { id, ...fields } = save(true);
       const response = await fetch("/oauth/brand-intake", {
         method: "POST",
@@ -165,11 +172,13 @@ export async function renderBrandForm(
         status.replaceChildren(link);
         return;
       }
-      if (response.status === 403 || response.status === 422) {
+      if (response.status === 403) {
         status.textContent =
-          response.status === 403
-            ? "Your account does not have permission to register this brand."
-            : "Check the brand name and public website address.";
+          "Your account does not have permission to register this brand.";
+        return;
+      }
+      if (response.status === 422) {
+        invalid(website, "Enter a public website address for your brand.");
         return;
       }
       if (!response.ok) throw new Error("Registration refused");
