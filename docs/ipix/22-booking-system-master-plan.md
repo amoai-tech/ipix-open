@@ -255,6 +255,40 @@ Server-first API spec + generated clients, server implementation, then app consu
 
 References are design inputs, not certification of vendor internals. Pinned examples follow the existing Linear reference addenda; recheck license and compatibility before copying. Official implementation references: https://docs.copilotkit.ai/mastra, https://docs.copilotkit.ai/mastra/human-in-the-loop/index, https://mastra.ai/docs, https://docs.ag-ui.com/, https://supabase.com/docs/guides/database/postgres/row-level-security, https://www.postgresql.org/docs/17/btree-gist.html, https://supabase.com/docs/guides/local-development/declarative-database-schemas, https://docs.railway.com/. Mermaid syntax: https://mermaid.js.org/syntax/entityRelationshipDiagram.html and https://mermaid.js.org/syntax/flowchart.html.
 
+### 11.1. Implementation reference map — native iPix first
+
+Pinned iPix source at the reviewed documentation branch baseline. These are source references, not claims that booking features already exist.
+
+| Step | Exact source / symbol | Reuse and destination guidance | PASS evidence |
+| --- | --- | --- | --- |
+| Core / native chat | [app/src/lib/copilot/provider.tsx](https://github.com/amoai-tech/ipix-open/blob/3f0908ba55391112b7aaf63bba7b3fa4c98ef066/app/src/lib/copilot/provider.tsx) — `CopilotProvider` | REUSE existing provider; no second runtime | Authenticated streaming and reconnect |
+| Core / booking cards | [app/src/lib/copilot/a2ui.ts](https://github.com/amoai-tech/ipix-open/blob/3f0908ba55391112b7aaf63bba7b3fa4c98ef066/app/src/lib/copilot/a2ui.ts) — `OPENBOT_UI` | REUSE standard cards, tables, inputs and actions; no unrestricted renderer | Typed quote and invalid props rejected |
+| Core / portfolios | [app/src/lib/copilot/gallery-registry.ts](https://github.com/amoai-tech/ipix-open/blob/3f0908ba55391112b7aaf63bba7b3fa4c98ef066/app/src/lib/copilot/gallery-registry.ts) — `galleryComponent` | ADAPT existing gallery; no new media store | Authorized images and denied foreign IDs |
+| Core / editable proposal | [agent-mastra/src/mastra/ipix/draft-form.ts](https://github.com/amoai-tech/ipix-open/blob/3f0908ba55391112b7aaf63bba7b3fa4c98ef066/agent-mastra/src/mastra/ipix/draft-form.ts) — `draftFormCall` | ADAPT render_ui and exact draft review; no shoot-specific assumptions | Edit survives streaming; reject writes nothing |
+| Core / agent registration | [agent-mastra/src/mastra/index.ts](https://github.com/amoai-tech/ipix-open/blob/3f0908ba55391112b7aaf63bba7b3fa4c98ef066/agent-mastra/src/mastra/index.ts) — `mastra` | REUSE shared registry; no second Mastra service | Native agent discovery and streaming |
+| Core / typed tools | [agent-mastra/src/mastra/ipix/planning-tool.ts](https://github.com/amoai-tech/ipix-open/blob/3f0908ba55391112b7aaf63bba7b3fa4c98ef066/agent-mastra/src/mastra/ipix/planning-tool.ts) — `planningTool` | MODEL typed wrapper; inspect authorization before reuse | Invalid inputs and foreign IDs refused |
+| Core / delegation | [agent-mastra/src/mastra/ipix/production-assistant.ts](https://github.com/amoai-tech/ipix-open/blob/3f0908ba55391112b7aaf63bba7b3fa4c98ef066/agent-mastra/src/mastra/ipix/production-assistant.ts) — `productionAssistantInstructions` | ADAPT instructions and delegation; no autonomous approval | Booking request routes to correct tool |
+| Core / booking template | [shared/bot-templates/plan-my-day.ts](https://github.com/amoai-tech/ipix-open/blob/3f0908ba55391112b7aaf63bba7b3fa4c98ef066/shared/bot-templates/plan-my-day.ts) — `PLAN_MY_DAY_TEMPLATE` | ADAPT read-first, render_ui, updateComponents; no calendar auto-write | One surface, real slots, explicit approval |
+| Core / distribution | [config/ipix/agents.yaml](https://github.com/amoai-tech/ipix-open/blob/3f0908ba55391112b7aaf63bba7b3fa4c98ef066/config/ipix/agents.yaml) — `agent configuration` | ADAPT existing distribution; no upstream example edits | Agent available through native configuration |
+
+### 11.2. Official upstream repositories and adaptation steps
+
+| Reference | Apply to booking | Avoid / verify |
+| --- | --- | --- |
+| https://github.com/CopilotKit/OpenBot and https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md | REFERENCE native platform architecture, session and tool boundaries | No forked runtime; verify installed release |
+| https://github.com/CopilotKit/CopilotKit/tree/main/examples/integrations/mastra | MODEL agent integration, interactive tools and shared state | Do not copy Next.js host or duplicate provider; inspect installed v2 exports |
+| https://docs.copilotkit.ai/mastra/generative-ui/components | REUSE native catalog for resource cards, quote forms and readiness | Allowlisted components only |
+| https://docs.copilotkit.ai/mastra/human-in-the-loop | ADAPT review presentation for exact booking revision | Native computer approval is not business authorization |
+| https://docs.copilotkit.ai/mastra/shared-state | MODEL editable draft synchronization | Database remains booking truth |
+| https://github.com/mastra-ai/mastra/tree/main/examples/agent | MODEL agent/tool construction in existing registry | No separate agent runtime |
+| https://github.com/mastra-ai/mastra/tree/main/examples/durable-agents | MODEL resumable execution for supplier follow-up | Verify persistence and reauthorization; no duplicate reservations |
+| https://github.com/mastra-ai/template-meeting-scheduler | MODEL date extraction and scheduling dialogue | No automatic external calendar writes |
+| https://github.com/ag-ui-protocol/ag-ui/tree/main/sdks/typescript | REFERENCE typed event and reconnect contract | No parallel transport |
+| https://github.com/hunterZh37/agentic-scheduling/blob/c60218993f561290e8485f035f90971e2fea9550/src/lib/availability/jointService.ts | ADAPT pure joint availability logic after license review | No Prisma or second ledger |
+| https://github.com/hunterZh37/agentic-scheduling/blob/c60218993f561290e8485f035f90971e2fea9550/src/lib/availability/slotCheck.ts | ADAPT deterministic interval checks | PostgreSQL constraints remain final authority |
+
+Execution order: IPI-1594 approves domain and ledger contract; IPI-1595 implements authorized deterministic tools; IPI-1596 adapts native agent, template and review; IPI-1597 consumes the same API in native screens. Before Ready, pin each selected upstream example to a commit, verify license and installed API compatibility, identify exact destination symbol, and record focused PASS tests. STOP on any duplicate runtime, unverified license for copied code, cross-tenant access or approval bypass. Upstream main links are discovery references only.
+
 ## 12. Acceptance and release
 
 - Local: run existing isolated smoke (bash scripts/ipix-supabase-local-smoke.sh), focused booking concurrency and real HTTP tests, generated types, lint, build and CI. Preserve old Brand/Shoot behavior. Verify no double booking, adjacent slots, buffers, DST, capacity, stale rate/consent/revision, expired hold, supplier decline, duplicate command, opposite lock order and no partial writes.
