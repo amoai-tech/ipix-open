@@ -1,0 +1,21 @@
+app/tests/code-highlighting-lazy.probe.tsx
+  s_90534998af4bef::t_03c30d8639993e 17-19
+  s_90534998af4bef::t_ff1444f8c985a5 76-78
+  s_90534998af4bef::t_03b4357d428c05 41-54,56-75,79-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "31da1e87c2087c41267cc0031cb572ad3226f76b",
+  "prompts": {},
+  "sessions": {
+    "s_90534998af4bef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87756a7a-65a3-4087-b671-73eb8af9350b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
