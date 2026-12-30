@@ -277,6 +277,8 @@ def check_drafting():
     assert sorted(tool["inputSchema"]["required"]) == ["brand", "channels"]
     # The shot library matches these exactly: the assistant is told its words, and no others pass.
     fields = tool["inputSchema"]["properties"]
+    # Costs are in cents and the ceiling is not; unsaid, $5,000 was sent as 500000.
+    assert "not cents" in fields["budgetCeiling"]["description"]
     assert "clothing" in fields["productCategory"]["enum"]
     assert "full_body" in fields["modelType"]["enum"]
     draft(a, "Maaji", True, productCategory="Swimwear / fashion")

@@ -43,6 +43,17 @@ export function registerDraftTool(
           .min(1)
           .max(200)
           .describe("Brand name exactly as show_brand_profile returns it"),
+        budgetCeiling: z
+          .number()
+          .finite()
+          .positive()
+          .optional()
+          .describe(
+            "The most the person will spend, in whole currency units, not cents: 5000 means 5,000",
+          ),
+        productNames: RequestSchema.shape.productNames.describe(
+          "Names of real products the person or the brand gave. Never placeholders: leave out if unnamed",
+        ),
         productCategory: z
           .enum(PRODUCT_CATEGORIES)
           .optional()
