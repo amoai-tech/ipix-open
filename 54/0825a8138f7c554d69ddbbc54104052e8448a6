@@ -1,0 +1,16 @@
+bun.lock
+  h_d6ab5cbf015cfa 18,1060,1382
+package.json
+  h_d6ab5cbf015cfa 47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "540825a8138f7c554d69ddbbc54104052e8448a6",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
