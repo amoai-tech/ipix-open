@@ -1,0 +1,45 @@
+docs/ipix/railway.md
+  s_90534998af4bef::t_baa0410221d6fa 51-53
+agent-mastra/src/mastra/verified-costs.test.ts
+  s_90534998af4bef::t_fb001962d63d6a 560-564,566-567,575
+  s_90534998af4bef::t_f8dba42fe1e6f3 532-533,537,539-541,543
+  s_90534998af4bef::t_271526dcf80b5a 534-536
+  s_90534998af4bef::t_0f6389e1f02834 523-531
+  s_90534998af4bef::t_a2712b41d9d226 568-569,572,574
+  s_90534998af4bef::t_8469805c185792 570-571
+  s_90534998af4bef::t_0912bb318dcc55 538
+  s_90534998af4bef::t_1648728f8a863a 542
+  s_90534998af4bef::t_cff3d7b0a8572c 565
+  s_90534998af4bef::t_834fff665e26be 573
+agent-mastra/src/mastra/verified-costs.ts
+  s_90534998af4bef::t_6dc847272e0c1e 170
+  s_90534998af4bef::t_c0ce75d3c0cf9a 48,51,54,56,58-59
+  s_90534998af4bef::t_e42d2e4e253210 55
+  s_90534998af4bef::t_8d19c22063e494 168-169,171-174,176-178
+  s_90534998af4bef::t_7481c7f4c6955b 175
+  s_90534998af4bef::t_6926a2243cbdc1 61
+  s_90534998af4bef::t_513b50b70a022c 60
+  s_90534998af4bef::t_a849d7639fd9c2 49-50
+  s_90534998af4bef::t_c17c3750cd2942 149-151
+  s_90534998af4bef::t_8bcb69c0ebc672 43
+  s_90534998af4bef::t_63100bd994a37c 52-53
+  s_90534998af4bef::t_604a5bf9d502a6 124-125
+  s_90534998af4bef::t_6e8e2214e9ccf8 57
+  s_90534998af4bef::t_ff1cfb7183e662 147-148,152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "15ac36cc46cd98979a0277a7c6fdfe6cc6ce6337",
+  "prompts": {},
+  "sessions": {
+    "s_90534998af4bef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87756a7a-65a3-4087-b671-73eb8af9350b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
