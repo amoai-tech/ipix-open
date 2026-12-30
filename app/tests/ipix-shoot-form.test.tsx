@@ -521,7 +521,12 @@ test("a deployment can point the send button at its own review page, keeping the
       "https://openbot.example/shoots/plan#brand=1&imageCount=40",
     );
     // Only a secure address is taken; plain http is for this machine alone.
-    for (const unsafe of ["javascript:alert(1)", "http://openbot.example/x"]) {
+    for (const unsafe of [
+      "javascript:alert(1)",
+      "http://openbot.example/x",
+      "https://:443/shoots/plan",
+      "http://localhost:80@openbot.example/x",
+    ]) {
       process.env.IPIX_PLAN_FORM_URL = unsafe;
       expect(await href()).toBe(REVIEW);
     }

@@ -7,13 +7,15 @@
 const sentence = (error: unknown) => {
   const status = (error as { statusCode?: unknown } | null)?.statusCode;
   const code = typeof status === "number" ? ` (error ${status})` : "";
-  // A refusal (a bad key, too long a conversation) is the same on the next try; 408 and 429 are not.
+  // Too long a conversation is theirs to shorten; 408 and 429 pass; any other refusal is not theirs.
+  if (status === 400 || status === 413)
+    return `The AI model service refused this request${code}. Start a new chat or send a shorter message. If it happens again, tell your administrator.`;
   return typeof status === "number" &&
     status >= 400 &&
     status < 500 &&
     status !== 408 &&
     status !== 429
-    ? `The AI model service refused this request${code}. Start a new chat or send a shorter message. If it happens again, tell your administrator.`
+    ? `The AI model service refused this request${code}. Tell your administrator.`
     : `The AI model service could not answer${code}. Send your message again.`;
 };
 

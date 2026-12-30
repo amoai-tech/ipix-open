@@ -268,11 +268,14 @@ const note = (id: string, text: string): Component => ({
  * staging and production, so the address it writes cannot suit both (IPI-1611).
  */
 function ownReviewPage(link: unknown) {
-  const page = process.env.IPIX_PLAN_FORM_URL?.trim() ?? "";
-  const secure = /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/])[^#]+$/;
-  if (typeof link !== "string" || !secure.test(page)) return link;
+  const page = URL.parse(process.env.IPIX_PLAN_FORM_URL?.trim() ?? "");
+  const local = ["localhost", "127.0.0.1"].includes(page?.hostname ?? "");
+  const secure =
+    page?.protocol === "https:" || (page?.protocol === "http:" && local);
+  if (typeof link !== "string" || !page || !secure) return link;
+  if (page.username || page.password || page.hash) return link;
   const draft = link.indexOf("#");
-  return draft < 0 ? link : page + link.slice(draft);
+  return draft < 0 ? link : page.href + link.slice(draft);
 }
 
 /** The link holds this draft, so it waits while the form holds something else. */

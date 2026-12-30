@@ -2299,7 +2299,11 @@ test.each([
   ],
   [
     401,
-    "The AI model service refused this request (error 401). Start a new chat or send a shorter message. If it happens again, tell your administrator.",
+    "The AI model service refused this request (error 401). Tell your administrator.",
+  ],
+  [
+    413,
+    "The AI model service refused this request (error 413). Start a new chat or send a shorter message. If it happens again, tell your administrator.",
   ],
 ])(
   "a model failure (%i) reaches OpenBot as a sentence, not an object",
