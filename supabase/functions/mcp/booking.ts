@@ -34,6 +34,27 @@ const answer = (result: Record<string, unknown>) => ({
   structuredContent: result,
 });
 
+// One form for a letter with its accent, however it was typed.
+const spelling = (name: string) => name.normalize("NFC").toLowerCase();
+const sameName = (name: string) => spelling(name).trim().replace(/\s+/g, " ");
+const withoutAccents = (name: string) =>
+  sameName(name).normalize("NFD").replace(/\p{M}/gu, "");
+
+/** The studio a person means. One that is only close is offered as a choice, never picked for them. */
+function studioNamed(studios: Studio[], said: string) {
+  const same = studios.filter(({ name }) => sameName(name) === sameName(said));
+  // Two names can differ only in their spaces; the exact spelling tells them apart.
+  const exact = same.find(({ name }) => spelling(name) === spelling(said));
+  const match = exact ?? (same.length === 1 ? same[0] : undefined);
+  const words = withoutAccents(said).split(" ");
+  const close = same.length
+    ? same
+    : studios.filter(({ name }) =>
+        words.every((word) => withoutAccents(name).includes(word)),
+      );
+  return { match, close: close.map(({ name }) => name) };
+}
+
 /** The database decides what is free, for the signed-in person's own company. */
 async function studiosAt(
   supabase: SupabaseClient,
@@ -91,14 +112,16 @@ export function registerBookingTools(
     "draft_studio_booking",
     {
       description:
-        "Draft a booking for one of the company's studios. Pass only what the person said: leave out a price, currency or price date they did not give, never invent one. Nothing is sent, held or approved. When the answer has sendLink, give it to the person unchanged as a link: there they check the booking, send it and approve it themselves.",
+        "Draft a booking for one of the company's studios. Pass only what the person said: leave out a price, currency or price date they did not give, never invent one. Nothing is sent, held or approved. When the answer has choices, ask the person which studio they mean and never pick for them. When it has sendLink, give it to the person unchanged as a link: there they check the booking, send it and approve it themselves.",
       inputSchema: z.strictObject({
         studio: z
           .string()
           .trim()
           .min(1)
           .max(120)
-          .describe("Studio name exactly as find_studios returns it"),
+          .describe(
+            "Studio name as the person said it, or as find_studios returns it",
+          ),
         ...When,
         price: z
           .number()
@@ -117,9 +140,18 @@ export function registerBookingTools(
     async ({ studio, price, currency, priceValidUntil, ...when }) => {
       const found = await studiosAt(supabase, when);
       if (found.refusal) return found.refusal;
-      const match = found.studios.find(
-        ({ name }) => name.toLowerCase() === studio.toLowerCase(),
-      );
+      const { match, close } = studioNamed(found.studios, studio);
+      if (!match && close.length) {
+        const more = close.length > 10;
+        return answer({
+          saved: false,
+          choices: close.slice(0, 10),
+          more: more || undefined,
+          note: more
+            ? "More studios fit than are listed. Ask the person which one they mean, or for more of its name."
+            : "No studio has exactly that name. Ask the person which of these they mean.",
+        });
+      }
       // The same answer for a studio that does not exist and one of another company.
       if (!match) return failed("Your company has no studio with that name.");
       const values = {
