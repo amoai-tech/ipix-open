@@ -1,0 +1,21 @@
+supabase/tests/mcp_http.py
+  s_e5939c5a747104::t_adb2fbb6b3f6aa 280-281
+supabase/functions/mcp/draft.ts
+  s_e5939c5a747104::t_b528c1926c1bdf 46-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "90f3970bae2d26445a6ba37bad0beb787c74fe44",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
