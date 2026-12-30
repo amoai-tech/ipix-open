@@ -37,9 +37,9 @@ Credential incident/rotation procedure (staging only): disable the connected Bot
 `config/ipix/agents.yaml` ships a second Production Assistant, `production-assistant`, which runs on the
 Mastra service under the cost rule below. It is left out until both services are configured, in this order:
 
-1. On the Mastra service, set `IPIX_PRODUCTION_ASSISTANT_ENABLED=true`. OpenBot's New Bot form then
-   refuses this service, because it connects only to one that runs a single agent. Bots already
-   connected keep working.
+1. On the Mastra service, set `IPIX_PRODUCTION_ASSISTANT_ENABLED=true`. OpenBot connects a Bot only
+   to a service that lists a single agent, so a request with a Bot's own key is shown the general
+   agent alone. New and already connected Bots keep working.
 2. On OpenBot, set `MANAGED_AGENT_AG_UI_URL` to the Mastra service's private address and redeploy.
    OpenBot sends `MANAGED_AGENT_TOKEN`, so both services need the same one and no key is typed.
 
@@ -54,6 +54,23 @@ To go back, clear `MANAGED_AGENT_AG_UI_URL` and redeploy: the Bot is left out ag
   cost rule until they are deleted. The new Bot's title is "Photoshoot planning".
 - `OPENBOT_OWN_GENERAL_ASSISTANT=false` stops new copies; everyone then shares one.
 - The chat's model choice does not reach this Bot. It answers on the Mastra service's `BOT_MODEL`.
+
+### The shoot plan form in the chat (IPI-1508)
+
+Each `draft_shoot_plan` answer appears in the chat as a form, below the conversation: change a field and
+press **Update draft**. The chat then says only what changed ("Number of images: 40 → 24"), the planner
+drafts again, and the new draft appears below, with its changes at the top. The draft before it stays
+where it was, marked as replaced and without its buttons. A chat can hold several shoots: each brand
+and shoot title has its own form and its own draft numbers, the chat's second shoot says
+"Shoot 2 draft 1", and a shoot with no title is one of its own. So a change asked for in words, not in the form, opens a second form when the shoot has no title.
+
+- **Check and send for review** opens the review page with this draft filled in. It waits while the form
+  holds a change that is not drafted yet. Sending, approving and saving still happen only there.
+- The Mastra service writes the form and the planner request itself, not the model, so no field is lost
+  or made up on the way. Fields the form does not show are carried along.
+- It is drawn with OpenBot's own components, through the `render_ui` tool every Bot is offered. Where
+  that is off (`OPENBOT_GENERATIVE_UI=false`), the Bot answers in words as before.
+- The cost rule below covers the form too.
 
 ### Costs a connected Bot may show (IPI-1493)
 

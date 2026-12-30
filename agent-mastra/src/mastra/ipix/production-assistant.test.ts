@@ -32,6 +32,7 @@ afterAll(() => provider.stop(true));
 Object.assign(process.env, {
   MASTRA_TELEMETRY_DISABLED: "true",
   MANAGED_AGENT_TOKEN: "test-managed-token",
+  CONNECTED_BOT_TOKEN: "test-connected-token",
   BOT_PROVIDER: "openai",
   BOT_MODEL: "gpt-4.1-mini",
   OPENAI_API_KEY: "test",
@@ -70,6 +71,20 @@ test("the package's Production Assistant is served here, on OpenBot's managed ad
     channels: { permitted_agents: string[] }[];
   };
   expect(channels[0]?.permitted_agents).toContain("production-assistant");
+});
+
+test("a Bot connected with its own key is still offered one agent, so OpenBot can match it", async () => {
+  const listed = async (headers: Record<string, string>) => {
+    const response = await app.request("/api/agents", { headers });
+    expect(response.status).toBe(200);
+    return Object.keys((await response.json()) as object).sort();
+  };
+  const managed = { "x-openbot-agent-token": "test-managed-token" };
+  const connected = { authorization: "Bearer test-connected-token" };
+  expect(await listed(managed)).toEqual(["openbot", "production-assistant"]);
+  expect(await listed(connected)).toEqual(["openbot"]);
+  expect(await listed({ ...managed, ...connected })).toEqual(["openbot"]);
+  expect((await app.request("/api/agents")).status).toBe(401);
 });
 
 test("it is told its brief and OpenBot's guidance, and stops at a cost nobody gave", async () => {

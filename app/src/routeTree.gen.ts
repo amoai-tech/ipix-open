@@ -27,6 +27,7 @@ import { Route as AuthedAppApprovalsRouteImport } from './routes/_authed/_app/ap
 import { Route as AuthedAppArtifactsRouteImport } from './routes/_authed/_app/artifacts'
 import { Route as AuthedAppBotRouteImport } from './routes/_authed/_app/bot'
 import { Route as AuthedAppBotAdminRouteImport } from './routes/_authed/_app/bot-admin'
+import { Route as AuthedAppBrandsRouteImport } from './routes/_authed/_app/brands'
 import { Route as AuthedAppBrowserRouteImport } from './routes/_authed/_app/browser'
 import { Route as AuthedAppMemoryRouteImport } from './routes/_authed/_app/memory'
 import { Route as AuthedAppReachabilityRouteImport } from './routes/_authed/_app/reachability'
@@ -293,6 +294,11 @@ const AuthedAppBotRoute = AuthedAppBotRouteImport.update({
 const AuthedAppBotAdminRoute = AuthedAppBotAdminRouteImport.update({
   id: '/bot-admin',
   path: '/bot-admin',
+  getParentRoute: () => AuthedAppRoute,
+} as any)
+const AuthedAppBrandsRoute = AuthedAppBrandsRouteImport.update({
+  id: '/brands',
+  path: '/brands',
   getParentRoute: () => AuthedAppRoute,
 } as any)
 const AuthedAppBrowserRoute = AuthedAppBrowserRouteImport.update({
@@ -1311,6 +1317,7 @@ export interface FileRoutesByFullPath {
   '/artifacts': typeof AuthedAppArtifactsRoute
   '/bot': typeof AuthedAppBotRoute
   '/bot-admin': typeof AuthedAppBotAdminRouteWithChildren
+  '/brands': typeof AuthedAppBrandsRoute
   '/browser': typeof AuthedAppBrowserRoute
   '/memory': typeof AuthedAppMemoryRoute
   '/reachability': typeof AuthedAppReachabilityRoute
@@ -1504,6 +1511,7 @@ export interface FileRoutesByTo {
   '/approvals': typeof AuthedAppApprovalsRoute
   '/artifacts': typeof AuthedAppArtifactsRoute
   '/bot': typeof AuthedAppBotRoute
+  '/brands': typeof AuthedAppBrandsRoute
   '/browser': typeof AuthedAppBrowserRoute
   '/memory': typeof AuthedAppMemoryRoute
   '/reachability': typeof AuthedAppReachabilityRoute
@@ -1701,6 +1709,7 @@ export interface FileRoutesById {
   '/_authed/_app/artifacts': typeof AuthedAppArtifactsRoute
   '/_authed/_app/bot': typeof AuthedAppBotRoute
   '/_authed/_app/bot-admin': typeof AuthedAppBotAdminRouteWithChildren
+  '/_authed/_app/brands': typeof AuthedAppBrandsRoute
   '/_authed/_app/browser': typeof AuthedAppBrowserRoute
   '/_authed/_app/memory': typeof AuthedAppMemoryRoute
   '/_authed/_app/reachability': typeof AuthedAppReachabilityRoute
@@ -1901,6 +1910,7 @@ export interface FileRouteTypes {
     | '/artifacts'
     | '/bot'
     | '/bot-admin'
+    | '/brands'
     | '/browser'
     | '/memory'
     | '/reachability'
@@ -2094,6 +2104,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/artifacts'
     | '/bot'
+    | '/brands'
     | '/browser'
     | '/memory'
     | '/reachability'
@@ -2290,6 +2301,7 @@ export interface FileRouteTypes {
     | '/_authed/_app/artifacts'
     | '/_authed/_app/bot'
     | '/_authed/_app/bot-admin'
+    | '/_authed/_app/brands'
     | '/_authed/_app/browser'
     | '/_authed/_app/memory'
     | '/_authed/_app/reachability'
@@ -2609,6 +2621,13 @@ declare module '@tanstack/react-router' {
       path: '/bot-admin'
       fullPath: '/bot-admin'
       preLoaderRoute: typeof AuthedAppBotAdminRouteImport
+      parentRoute: typeof AuthedAppRoute
+    }
+    '/_authed/_app/brands': {
+      id: '/_authed/_app/brands'
+      path: '/brands'
+      fullPath: '/brands'
+      preLoaderRoute: typeof AuthedAppBrandsRouteImport
       parentRoute: typeof AuthedAppRoute
     }
     '/_authed/_app/browser': {
@@ -4134,6 +4153,7 @@ interface AuthedAppRouteChildren {
   AuthedAppArtifactsRoute: typeof AuthedAppArtifactsRoute
   AuthedAppBotRoute: typeof AuthedAppBotRoute
   AuthedAppBotAdminRoute: typeof AuthedAppBotAdminRouteWithChildren
+  AuthedAppBrandsRoute: typeof AuthedAppBrandsRoute
   AuthedAppBrowserRoute: typeof AuthedAppBrowserRoute
   AuthedAppMemoryRoute: typeof AuthedAppMemoryRoute
   AuthedAppReachabilityRoute: typeof AuthedAppReachabilityRoute
@@ -4221,6 +4241,7 @@ const AuthedAppRouteChildren: AuthedAppRouteChildren = {
   AuthedAppArtifactsRoute: AuthedAppArtifactsRoute,
   AuthedAppBotRoute: AuthedAppBotRoute,
   AuthedAppBotAdminRoute: AuthedAppBotAdminRouteWithChildren,
+  AuthedAppBrandsRoute: AuthedAppBrandsRoute,
   AuthedAppBrowserRoute: AuthedAppBrowserRoute,
   AuthedAppMemoryRoute: AuthedAppMemoryRoute,
   AuthedAppReachabilityRoute: AuthedAppReachabilityRoute,

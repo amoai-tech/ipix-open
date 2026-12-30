@@ -4,7 +4,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 image=ipix-railway-check:local
 printf 'Source revision: %s\n' "$(git rev-parse HEAD)"
-reviewed_status="$(git status --porcelain --untracked-files=all --ignored -- config/ipix Dockerfile.railway Dockerfile.railway.dockerignore config/openbot-runtime.json backend-images.env scripts/check-ipix-railway-image.sh)"
+# iPix's screen files that enter the build. Named one by one: app/src also holds generated files,
+# which the dockerignore keeps out of the build.
+screens=()
+while IFS= read -r path; do screens+=("$path"); done < <(sed -n 's/^!\(app\/src\/.*\)$/\1/p' Dockerfile.railway.dockerignore)
+reviewed_status="$(git status --porcelain --untracked-files=all --ignored -- config/ipix Dockerfile.railway Dockerfile.railway.dockerignore config/openbot-runtime.json backend-images.env scripts/check-ipix-railway-image.sh ${screens[@]+"${screens[@]}"})"
 if [[ -n "$reviewed_status" ]]; then
     echo "Build inputs differ from reviewed revision" >&2
     exit 1
@@ -88,6 +92,8 @@ docker run --rm --pull=never --network none --user apiuser --entrypoint /bin/sh 
         exit 1
     fi
     find /app/app/dist/assets -type f -name "*.js" -exec grep -lF iPix {} + | grep . >/dev/null
+    # The iPix screen is in the build, beside the release screens.
+    find /app/app/dist/assets -type f -name "*.js" -exec grep -lF ipix-brands/show_brand_profile {} + | grep . >/dev/null
     for name in brand agents channels model knowledge; do
         path="/app/config/ipix/$name.yaml"
         test -s "$path"

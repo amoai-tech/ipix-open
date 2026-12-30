@@ -30,6 +30,7 @@ import {
 } from "../../../shared/model-providers";
 import { reasoningTagsFetch } from "../../../shared/reasoning-tags";
 import { signingFetch } from "./gemini-signatures";
+import { withDraftForm } from "./ipix/draft-form";
 import { createProductionPlanner, plannerId } from "./ipix/planner";
 import {
   productionAssistantId,
@@ -350,14 +351,16 @@ function runPassFrom(
 }
 
 // Built at start, so a provider this Bot cannot drive is refused before it serves anything.
-const deploymentModel = withVerifiedCosts(await buildModel());
+const deploymentModel = withVerifiedCosts(withDraftForm(await buildModel()));
 
 // A run that brought its own gateway token answers on a model that calls with it.
 const runModel = async ({
   requestContext,
 }: OpenBotInstructionArgs): Promise<Awaited<ReturnType<typeof buildModel>>> => {
   const pass = runPassFrom(requestContext);
-  return pass ? withVerifiedCosts(await buildModel(pass)) : deploymentModel;
+  return pass
+    ? withVerifiedCosts(withDraftForm(await buildModel(pass)))
+    : deploymentModel;
 };
 
 /** An agent OpenBot connects to: its tools, memory and approvals come from OpenBot with each run. */
@@ -449,6 +452,19 @@ export const mastra = new Mastra({
           return context.json({ error: "unauthorised" }, 401);
         }
         return next();
+      },
+      // OpenBot matches a connected Bot only to the one agent a server lists, and fails that person's
+      // whole chat otherwise. Its key marks it: the packaged Bots name their agent and send none.
+      async (context, next) => {
+        await next();
+        if (
+          new URL(context.req.url).pathname === "/api/agents" &&
+          context.req.raw.headers.has("authorization") &&
+          context.res.ok
+        ) {
+          const listed = (await context.res.json()) as Record<string, unknown>;
+          context.res = context.json({ openbot: listed.openbot });
+        }
       },
       planner.gate,
     ],

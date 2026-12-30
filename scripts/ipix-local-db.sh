@@ -17,7 +17,7 @@ chmod 700 "$root" "$root/home"
 docker_local() { env -i PATH="$PATH" HOME="$root/home" DOCKER_HOST=unix:///var/run/docker.sock docker "$@"; }
 cli() { env -i PATH="$PATH" HOME="$root/home" DOCKER_HOST=unix:///var/run/docker.sock supabase --workdir "$root" "$@"; }
 python3 -I -c 'import sys,tomllib; assert sys.version_info >= (3,11)' || fail "Requires Python 3.11 or later."
-[[ "$(cli --version 2>/dev/null)" == 3.2.0 ]] || fail "Requires Supabase CLI 3.2.0."
+[[ "$(cli --version 2>/dev/null)" == 3.8.0 ]] || fail "Requires Supabase CLI 3.8.0."
 # Materialize only Git-tracked canonical SQL. Existing QA baseline changes are
 # not applied implicitly; use an explicitly new fixture if migration set changes.
 python3 -I - "$source_root" "$root" <<'PY'
