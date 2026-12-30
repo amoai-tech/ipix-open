@@ -1,0 +1,18 @@
+agent-mastra/src/mastra/verified-costs.test.ts
+  h_d6ab5cbf015cfa 523-554,571-596,657-660
+agent-mastra/src/mastra/verified-costs.ts
+  h_d6ab5cbf015cfa 43,48-67,73-74,132-133,155-165,181-198
+docs/ipix/railway.md
+  h_d6ab5cbf015cfa 51-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "edd196f6e6b34b5092f0dbe378832e63db5885ff",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
