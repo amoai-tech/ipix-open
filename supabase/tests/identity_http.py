@@ -8,7 +8,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-BASE = "http://127.0.0.1:56321"
+BASE = "http://127.0.0.1:59321"
 status = json.loads(Path(sys.argv[1]).read_text())
 assert status["API_URL"].rstrip("/") == BASE, "Unexpected API target"
 key = status.get("PUBLISHABLE_KEY") or status.get("ANON_KEY")
