@@ -25,6 +25,7 @@ e2bad34824aa73279978b24e33b8568aa33f8127210534b45c71dffaa4cd473c  20261227005511
 bbb101e0bbfe70389df6f76a004eba0f38576380ee2bc1b93c87c03ec2d9c7b3  20261230073841_talent_booking_foundation.sql
 471b40b35ef7979d00f95d350a5849df2bc08c9b6d61cffafd8ebdb6d0f991ea  20261230114500_booking_groups.sql
 4d13505742e3ccd4d025c3551976577a0e5d756233fb6c8dd09cb21e26f37b4f  20261230125233_booking_api.sql
+a17435b60a9696714dcebfeb97ded7bb70ec5f4dae58ded363998e12dc77f73d  20261230132545_booking_spaces.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -352,11 +353,11 @@ docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v O
   cat "$root/supabase/tests/booking_upgrade_after.sql"
   printf '%s\n' 'rollback;'
 } | docker_local exec -i "supabase_db_$project" psql -X -q -U postgres -d postgres -v ON_ERROR_STOP=1 -f -
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/booking_http_fixture.sql"
 local_psql "create table booking.smoke_identity (project text not null); insert into booking.smoke_identity values ('$project');" >/dev/null
 env -i PATH="$PATH" HOME="$scratch/home" bun --no-env-file "$root/supabase/tests/booking_concurrency.ts" "$project" "$scratch/status.json"
 local_psql "drop table booking.smoke_identity;" >/dev/null
-docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/booking_http_fixture.sql"
-local_psql "select jsonb_build_object('studio',r.id,'shoot',(select s.id from shoot.shoots s join public.brands b on b.id=s.brand_id where b.org_id=r.org_id)) from booking.resources r where r.display_name='HTTP QA studio';" >"$scratch/booking-fixture.json"
+local_psql "select jsonb_build_object('shoot',s.id) from shoot.shoots s join public.brands b on b.id=s.brand_id join public.org_members m on m.org_id=b.org_id join auth.users u on u.id=m.user_id where u.email='ipi1516-owner-b@example.com';" >"$scratch/booking-fixture.json"
 python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" booking "$scratch/identity-session.json" "$scratch/booking-fixture.json"
 cli db lint --schema public,ipix_private,shoot,talent,booking --level warning --fail-on warning
 cli db advisors --type security --level warn --fail-on error

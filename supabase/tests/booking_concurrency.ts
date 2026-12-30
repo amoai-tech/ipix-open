@@ -198,6 +198,94 @@ try {
   );
   await active();
   console.log("PASS: a later rejection blocks confirmation and keeps the hold");
+
+  // Two people of one company, so the lock on the space decides and not the per-person one.
+  const as = async (tx: typeof db, email: string) => {
+    const [row] =
+      await tx`select set_config('request.jwt.claims',jsonb_build_object('sub',u.id,'session_id',s.id,'is_anonymous',false)::text,true) as claims
+      from auth.users u join auth.sessions s on s.user_id=u.id where u.email=${email} and (s.not_after is null or s.not_after>now()) limit 1`;
+    assert.ok(row, email);
+  };
+  const owner = "ipi1516-owner-b@example.com";
+  const editor = "ipi1516-editor@example.com";
+  const ok = <T extends { ok: boolean; code?: string }>(answer: T) => {
+    if (!answer.ok) throw new Error(answer.code);
+    return answer;
+  };
+  const hours = JSON.stringify(
+    [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+      weekday,
+      opens: "00:00",
+      closes: "24:00",
+    })),
+  );
+  const starts = new Date(Date.now() + 3 * 86_400_000);
+  const ends = new Date(starts.getTime() + 3_600_000);
+  async function space(name: string, quoteSeconds: number) {
+    return await db.begin(async (tx) => {
+      await as(tx, owner);
+      const [added] =
+        await tx`select public.save_booking_space(${name},'UTC',${hours}::text::jsonb) as a`;
+      const id = ok(added.a).resourceId;
+      const [sent] =
+        await tx`select public.submit_booking_request(${id},${starts},${ends},100,'USD',clock_timestamp()+make_interval(secs=>${quoteSeconds}),${name}) as a`;
+      return { name, id, ...ok(sent.a) };
+    });
+  }
+  type Space = Awaited<ReturnType<typeof space>>;
+  const approve = async (tx: typeof db, email: string, on: Space) => {
+    await as(tx, email);
+    const [row] =
+      await tx`select public.decide_booking_request(${on.requestId},1,${on.proposalHash},'approved',${`${on.name} yes`}) as a`;
+    ok(row.a);
+  };
+  const block = async (tx: typeof db, email: string, on: Space) => {
+    await as(tx, email);
+    const [row] =
+      await tx`select public.block_booking_space(${on.id},${starts},${ends}) as a`;
+    ok(row.a);
+  };
+  const first = await space("Race approve then block", 3600);
+  await contend(
+    (tx) => approve(tx, owner, first),
+    (tx) => block(tx, editor, first),
+    "ACTIVE_RESERVATION",
+  );
+  const second = await space("Race block then approve", 3600);
+  await contend(
+    (tx) => block(tx, owner, second),
+    (tx) => approve(tx, editor, second),
+    "UNAVAILABLE",
+  );
+  const third = await space("Race close then approve", 3600);
+  await contend(
+    async (tx) => {
+      await as(tx, owner);
+      const [row] =
+        await tx`select public.save_booking_space(${third.name},'UTC','[]',${third.id}) as a`;
+      ok(row.a);
+    },
+    (tx) => approve(tx, editor, third),
+    "UNAVAILABLE",
+  );
+  console.log(
+    "PASS: closing a studio and approving a booking for it never both win",
+  );
+  // Confirmed in time but not committed yet, and the hold runs out before someone closes the studio.
+  const last = await space("Race confirm then block", 3);
+  await db.begin((tx) => approve(tx, owner, last));
+  await contend(
+    async (tx) => {
+      await as(tx, owner);
+      const [row] =
+        await tx`select public.record_booking_response(${last.requestId},1,'accepted','email','last ok') as a`;
+      ok(row.a);
+      await tx`select pg_sleep_until(hold_until + interval '100 milliseconds') from booking.reservations where request_id=${last.requestId}`;
+    },
+    (tx) => block(tx, editor, last),
+    "ACTIVE_RESERVATION",
+  );
+  console.log("PASS: a studio cannot be closed over a booking being confirmed");
 } finally {
   await db.close();
 }

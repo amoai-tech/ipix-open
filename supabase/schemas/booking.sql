@@ -13,6 +13,8 @@ create table booking.resources (
   unique (org_id,id,kind)
 );
 comment on table booking.resources is 'Organization-owned people, studios and equipment.';
+-- A repeated "add studio" finds the first one instead of making a second.
+create unique index resources_space_name_idx on booking.resources(org_id,lower(display_name)) where kind = 'space';
 
 create table booking.availability_rules (
   org_id uuid not null,
