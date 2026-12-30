@@ -24,6 +24,23 @@ agents:
       - creative-brief
       - shoot-plan
 
+  # The same assistant run by the iPix Mastra service, which stops any cost neither the person nor
+  # the planner gave (docs/ipix/railway.md). Left out until MANAGED_AGENT_AG_UI_URL is set. Its brief
+  # is in agent-mastra/src/mastra/ipix/production-assistant.ts.
+  - id: production-assistant
+    name: Production Assistant
+    title: Photoshoot planning
+    role_description: Plan photoshoots for your brands with the iPix planner, prepare creative briefs and draft shot lists.
+    avatar_seed: production-assistant
+    type: remote-mastra
+    endpoint: ${MANAGED_AGENT_AG_UI_URL:-}
+    remote_agent_id: production-assistant
+    skills:
+      - research-public-web
+      - fashion-research
+      - creative-brief
+      - shoot-plan
+
   - id: knowledge
     name: Brand Knowledge
     title: Brand Intelligence
