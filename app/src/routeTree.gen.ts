@@ -109,6 +109,8 @@ import { Route as AuthedAppMemoryImportRouteImport } from './routes/_authed/_app
 import { Route as AuthedAppReconnectAppIdRouteImport } from './routes/_authed/_app/reconnect_.$appId'
 import { Route as AuthedAppRoutinesNewRouteImport } from './routes/_authed/_app/routines_.new'
 import { Route as AuthedAppSScreenRouteImport } from './routes/_authed/_app/s/$screen'
+import { Route as AuthedAppShootsPlanRouteImport } from './routes/_authed/_app/shoots.plan'
+import { Route as AuthedAppShootsReviewRouteImport } from './routes/_authed/_app/shoots.review'
 import { Route as AuthedAppSkillsSlugRouteImport } from './routes/_authed/_app/skills_.$slug'
 import { Route as AuthedAppSkillsNewRouteImport } from './routes/_authed/_app/skills_.new'
 import { Route as AuthedAppStartStartIdRouteImport } from './routes/_authed/_app/start.$startId'
@@ -723,6 +725,16 @@ const AuthedAppRoutinesNewRoute = AuthedAppRoutinesNewRouteImport.update({
 const AuthedAppSScreenRoute = AuthedAppSScreenRouteImport.update({
   id: '/s/$screen',
   path: '/s/$screen',
+  getParentRoute: () => AuthedAppRoute,
+} as any)
+const AuthedAppShootsPlanRoute = AuthedAppShootsPlanRouteImport.update({
+  id: '/shoots/plan',
+  path: '/shoots/plan',
+  getParentRoute: () => AuthedAppRoute,
+} as any)
+const AuthedAppShootsReviewRoute = AuthedAppShootsReviewRouteImport.update({
+  id: '/shoots/review',
+  path: '/shoots/review',
   getParentRoute: () => AuthedAppRoute,
 } as any)
 const AuthedAppSkillsSlugRoute = AuthedAppSkillsSlugRouteImport.update({
@@ -1391,6 +1403,8 @@ export interface FileRoutesByFullPath {
   '/reconnect/$appId': typeof AuthedAppReconnectAppIdRoute
   '/routines/new': typeof AuthedAppRoutinesNewRoute
   '/s/$screen': typeof AuthedAppSScreenRoute
+  '/shoots/plan': typeof AuthedAppShootsPlanRoute
+  '/shoots/review': typeof AuthedAppShootsReviewRoute
   '/skills/$slug': typeof AuthedAppSkillsSlugRoute
   '/skills/new': typeof AuthedAppSkillsNewRoute
   '/start/$startId': typeof AuthedAppStartStartIdRoute
@@ -1584,6 +1598,8 @@ export interface FileRoutesByTo {
   '/reconnect/$appId': typeof AuthedAppReconnectAppIdRoute
   '/routines/new': typeof AuthedAppRoutinesNewRoute
   '/s/$screen': typeof AuthedAppSScreenRoute
+  '/shoots/plan': typeof AuthedAppShootsPlanRoute
+  '/shoots/review': typeof AuthedAppShootsReviewRoute
   '/skills/$slug': typeof AuthedAppSkillsSlugRoute
   '/skills/new': typeof AuthedAppSkillsNewRoute
   '/start/$startId': typeof AuthedAppStartStartIdRoute
@@ -1785,6 +1801,8 @@ export interface FileRoutesById {
   '/_authed/_app/reconnect_/$appId': typeof AuthedAppReconnectAppIdRoute
   '/_authed/_app/routines_/new': typeof AuthedAppRoutinesNewRoute
   '/_authed/_app/s/$screen': typeof AuthedAppSScreenRoute
+  '/_authed/_app/shoots/plan': typeof AuthedAppShootsPlanRoute
+  '/_authed/_app/shoots/review': typeof AuthedAppShootsReviewRoute
   '/_authed/_app/skills_/$slug': typeof AuthedAppSkillsSlugRoute
   '/_authed/_app/skills_/new': typeof AuthedAppSkillsNewRoute
   '/_authed/_app/start/$startId': typeof AuthedAppStartStartIdRoute
@@ -1984,6 +2002,8 @@ export interface FileRouteTypes {
     | '/reconnect/$appId'
     | '/routines/new'
     | '/s/$screen'
+    | '/shoots/plan'
+    | '/shoots/review'
     | '/skills/$slug'
     | '/skills/new'
     | '/start/$startId'
@@ -2177,6 +2197,8 @@ export interface FileRouteTypes {
     | '/reconnect/$appId'
     | '/routines/new'
     | '/s/$screen'
+    | '/shoots/plan'
+    | '/shoots/review'
     | '/skills/$slug'
     | '/skills/new'
     | '/start/$startId'
@@ -2377,6 +2399,8 @@ export interface FileRouteTypes {
     | '/_authed/_app/reconnect_/$appId'
     | '/_authed/_app/routines_/new'
     | '/_authed/_app/s/$screen'
+    | '/_authed/_app/shoots/plan'
+    | '/_authed/_app/shoots/review'
     | '/_authed/_app/skills_/$slug'
     | '/_authed/_app/skills_/new'
     | '/_authed/_app/start/$startId'
@@ -3195,6 +3219,20 @@ declare module '@tanstack/react-router' {
       path: '/s/$screen'
       fullPath: '/s/$screen'
       preLoaderRoute: typeof AuthedAppSScreenRouteImport
+      parentRoute: typeof AuthedAppRoute
+    }
+    '/_authed/_app/shoots/plan': {
+      id: '/_authed/_app/shoots/plan'
+      path: '/shoots/plan'
+      fullPath: '/shoots/plan'
+      preLoaderRoute: typeof AuthedAppShootsPlanRouteImport
+      parentRoute: typeof AuthedAppRoute
+    }
+    '/_authed/_app/shoots/review': {
+      id: '/_authed/_app/shoots/review'
+      path: '/shoots/review'
+      fullPath: '/shoots/review'
+      preLoaderRoute: typeof AuthedAppShootsReviewRouteImport
       parentRoute: typeof AuthedAppRoute
     }
     '/_authed/_app/skills_/$slug': {
@@ -4182,6 +4220,8 @@ interface AuthedAppRouteChildren {
   AuthedAppReconnectAppIdRoute: typeof AuthedAppReconnectAppIdRoute
   AuthedAppRoutinesNewRoute: typeof AuthedAppRoutinesNewRoute
   AuthedAppSScreenRoute: typeof AuthedAppSScreenRoute
+  AuthedAppShootsPlanRoute: typeof AuthedAppShootsPlanRoute
+  AuthedAppShootsReviewRoute: typeof AuthedAppShootsReviewRoute
   AuthedAppSkillsSlugRoute: typeof AuthedAppSkillsSlugRoute
   AuthedAppSkillsNewRoute: typeof AuthedAppSkillsNewRoute
   AuthedAppStartStartIdRoute: typeof AuthedAppStartStartIdRoute
@@ -4270,6 +4310,8 @@ const AuthedAppRouteChildren: AuthedAppRouteChildren = {
   AuthedAppReconnectAppIdRoute: AuthedAppReconnectAppIdRoute,
   AuthedAppRoutinesNewRoute: AuthedAppRoutinesNewRoute,
   AuthedAppSScreenRoute: AuthedAppSScreenRoute,
+  AuthedAppShootsPlanRoute: AuthedAppShootsPlanRoute,
+  AuthedAppShootsReviewRoute: AuthedAppShootsReviewRoute,
   AuthedAppSkillsSlugRoute: AuthedAppSkillsSlugRoute,
   AuthedAppSkillsNewRoute: AuthedAppSkillsNewRoute,
   AuthedAppStartStartIdRoute: AuthedAppStartStartIdRoute,

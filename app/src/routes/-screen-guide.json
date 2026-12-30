@@ -23,6 +23,13 @@
       "partOf": "artifacts",
       "why": "One artifact full size, opened from Artifacts or a conversation's card."
     },
+    "_authed/_app/shoots.plan.tsx": {
+      "screen": "shoot_plan"
+    },
+    "_authed/_app/shoots.review.tsx": {
+      "partOf": "shoot_plan",
+      "why": "One sent plan, to approve or reject, opened from the plan form or a link."
+    },
     "_authed/_app/bot-admin.$botId.activity.tsx": {
       "partOf": "bot_admin_bot",
       "why": "The Activity tab of a Bot in Bot admin: what it is doing and has finished."

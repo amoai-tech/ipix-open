@@ -50,6 +50,14 @@ const headers = {
   "Referrer-Policy": "no-referrer",
 };
 
+// iPix's screens in OpenBot show the sign-in, plan and review pages in a frame. Only the companies'
+// own OpenBot addresses may, and never the page that gives an app access.
+const framedHeaders = {
+  "Cache-Control": headers["Cache-Control"],
+  "Referrer-Policy": headers["Referrer-Policy"],
+  "Content-Security-Policy": `frame-ancestors ${config.allowedRedirectOrigins.join(" ")}`,
+};
+
 const server = Bun.serve({
   hostname: process.env.HOST ?? "127.0.0.1",
   port: Number(process.env.PORT ?? 4175),
@@ -71,7 +79,10 @@ const server = Bun.serve({
       (actions && [PLAN_PATH, REVIEW_PATH].includes(pathname))
     ) {
       return new Response(page, {
-        headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
+        headers: {
+          ...(pathname === "/oauth/consent" ? headers : framedHeaders),
+          "Content-Type": "text/html; charset=utf-8",
+        },
       });
     }
     if (pathname === SHOOT_PLANS_PATH) return sendForReview(request);
