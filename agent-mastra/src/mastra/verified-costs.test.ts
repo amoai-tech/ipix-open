@@ -520,6 +520,38 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     "The studio is 1500–2000 USD",
     "Between $1,500–2,000",
     "Talent: 1500 model fee",
+    // No currency: a label with a bare number after it is a cost unless it says it counts something.
+    ...["Insurance: 200", "Studio rental: 500", "Model fee: 300"],
+    ...["Equipment rental: 250", "Estimated production total: 4,500"],
+    ...["Permits cost around 250", "Location permit: 250", "Parking: 120"],
+    ...["Hair and makeup: 450", "- **Drone operator:** 650", "Wardrobe - 350"],
+    ...["Equipment rental, 540", "Post-production (30 images): 900"],
+    ...["The videographer charges 900", "Your shoot comes in at 4,865"],
+    ...["Crew 2000, studio 800", "Crew: 2000", "Seguro: 300"],
+    // Could be a call time or a year: stopped, since a wrong price costs more than a trip to the form.
+    ...["Catering: 1300", "Fee: 2,027", "Fee: 0500"],
+    ...["Photo retouching: 450", "Video crew - 800"],
+    ...[
+      "The photographer will shoot at 1,500 per day",
+      "Size: M, insurance: 400",
+    ],
+    ...["Duration: 2 days, catering: 600"],
+    ...["For the 20 looks, 1500 should cover the crew"],
+    ...["1500 should cover the crew", "Retouching at 15 per image"],
+    ...[
+      "Lighting kit: 300-450",
+      "Clips at 15 each for 30 images",
+      "Studio at 500 each day",
+      "It will cost approximately 950",
+      "Your estimated spend is 4,620",
+      "El costo total sería de aproximadamente 4.500",
+      "Drone operator: around 350",
+      "Lights: 450 total",
+    ],
+    ...[
+      "The makeup artist will run about 350 for the day",
+      "Clips at 150 each",
+    ],
     "Crew: 1500 day rate",
   ])
     expect([invented, await stops(invented, ask)]).toEqual([invented, true]);
@@ -536,6 +568,32 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     "Studio: 100 m2",
     "Talent: 150 models",
     "Editing: 120 hours",
+    ...["Total images: 120", "Shot count: 120", "ISO: 400", "Call time: 0730"],
+    ...["Followers: 12,000", "Altitude: 1495", "Wrap - 1800", "Look 12: 2027"],
+    ...[
+      "Images - 150, videos - 5",
+      "Equipment: 100-400mm lens",
+      "Cantidad: 150",
+    ],
+    ...["Runtime: 120 seconds", "Expected reach: 50,000", "Launch: 2027"],
+    ...[
+      "White balance: 5600K",
+      "Weight: 1500",
+      "ISO: 400 should cover the scene",
+      "Number of props: 120",
+      "Weight of equipment: 150",
+      "We shoot at 30 per hour",
+      "Sunset: 1800",
+      "Crew: 0730",
+      "Crew call at 7 each day",
+      "Start at 9 each morning",
+      "Wrap at 1800 each evening",
+      "Shoot video at 4K, 60 fps",
+      "Total frames expected: 1,200–1,500",
+      "The video runs 120 seconds",
+      "Meet at 1800 hours",
+    ],
+    ...["The crew of 120 arrives early", "Shoot 3 per look", "Pantone: 185"],
     "Total: 1080 × 1350px",
     "200 photos per day",
     "We can shoot 200 per day",
@@ -596,6 +654,10 @@ const RUNS = [
   ...["1 ", "1-", "1 to ", "cost ", "cost: ", "Crew:", "mil ", "cientos"],
   ...["millones de ", "x", "1.111,11", "USD ", "2 million ", "a.b ", "|1"],
   ...["<your_tools>", "<your_tools ", `${"1".repeat(20)} `, "allow 1500 "],
+  ...["Label: 200, ", "a: 1 - ", "crew (", "crew 200 ", "at 15 each "],
+  // The worst found for each pattern Codacy calls unsafe: what follows a number, then what is before.
+  ...["100***- 1", "a - 100 ", "a a a a a a a a a a a a: 100 "],
+  ...["crew rental (aaaaaaaaaaaaaaaaaaaa) - about 100 ", "runs about 100 "],
 ];
 /** With the two characters added below, just as long as is still read. */
 const LONG = 199_998;
