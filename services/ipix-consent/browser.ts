@@ -1,6 +1,6 @@
 import { createAuthClient } from "./client";
 import { OAuthConsentController } from "./consent";
-import { PLAN_PATH, REVIEW_PATH } from "./person";
+import { MESSAGES, PLAN_PATH, REVIEW_PATH, signInLink } from "./person";
 import { renderPlanForm } from "./plan-form";
 import { renderReview } from "./review";
 import { safeNextPath } from "./safe-next-path";
@@ -275,6 +275,17 @@ function offerSignOut() {
     else reload();
   });
   rootElement().after(button);
+  // Signed out in another tab: what is on the screen was read with that sign-in.
+  const leave = () => {
+    if (storedSignIn()) return;
+    window.removeEventListener("storage", leave);
+    button.remove();
+    rootElement().replaceChildren(
+      element("p", MESSAGES.UNAUTHENTICATED),
+      signInLink(`${window.location.pathname}${window.location.search}`),
+    );
+  };
+  window.addEventListener("storage", leave);
 }
 
 if (window.location.pathname === "/oauth/login") {

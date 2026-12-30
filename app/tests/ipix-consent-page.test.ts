@@ -177,6 +177,25 @@ describe("an app's request for access", () => {
   });
 });
 
+describe("a plan or review left open", () => {
+  test("is taken off the screen once the person signs out in another tab", async () => {
+    window.localStorage.setItem("ipix-consent-session", "token");
+    reply = async () => Response.json({ ok: false, code: "NOT_FOUND" });
+    await open("https://consent.example.test/oauth/review?approval=a1");
+    expect(document.body.textContent).toContain("This plan does not exist.");
+    window.localStorage.removeItem("ipix-consent-session");
+    window.dispatchEvent(new Event("storage"));
+    expect(document.body.textContent).not.toContain(
+      "This plan does not exist.",
+    );
+    expect(document.body.textContent).toContain("Your sign-in has ended");
+    expect(document.querySelector("a")?.getAttribute("href")).toContain(
+      "/oauth/login",
+    );
+    expect(document.querySelector("button")).toBeNull();
+  });
+});
+
 describe("consent sign-in page with Google", () => {
   test("a refused code stores nothing and can be retried", async () => {
     const back = await startGoogle();
