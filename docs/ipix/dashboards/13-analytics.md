@@ -32,7 +32,7 @@ Mobile: header -> filter sheet -> records -> detail -> native chat
 
 ## 3. Context, chatbot and native components
 
-Apply the [shared context contract](../15-dashboards.md#4-context-and-filters). Native GenUI candidates: Chart, Table, Card; source links as text fallback (Citation version-gated). Apply the shared native GenUI and fallback requirements.
+Apply the [shared context contract](../15-dashboards.md#4-context-and-filters). Native GenUI candidates: Chart, Table, Card, SourceNote. Use plain text for source details when cards are unavailable. Apply the shared native GenUI and fallback requirements.
 
 Shared baseline (available at this module’s phase): native conversation, streaming, Stop, follow-up, refresh and accessible read-only data. This module is deferred until its phase and data gates are met.
 Advanced option: Read-only scheduled report and named surfaces. Named surfaces are experimental/version-gated; no additional provider or renderer.
@@ -74,7 +74,7 @@ Vector policy: None for numerical aggregation. No new vector store or embeddings
 
 Check provider connection, entitlement and metric scopes on every query; test disconnected, expired and insufficient-scope cases.
 
-Test disconnected, expired and insufficient-scope connections; validate current provider connection, account entitlement and scopes as well as tenant membership; reconcile source totals, units, denominator, currency, timezone and date. Source links are fallback; no unsupported Citation assumption. Read-only.
+Test disconnected, expired and insufficient-scope connections; validate current provider connection, account entitlement and scopes as well as tenant membership; reconcile source totals, units, denominator, currency, timezone and date. Validate source links before display. Read-only.
 
 ## 7. Shared implementation references
 
