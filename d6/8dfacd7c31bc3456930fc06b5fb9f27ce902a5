@@ -1,0 +1,41 @@
+services/ipix-consent/browser.ts
+  s_e5939c5a747104::t_93de61b5b87578 228-235
+Dockerfile.railway.dockerignore
+  s_e5939c5a747104::t_064589b77893b8 20-22
+app/src/routes/_authed/_app/shoots.plan.tsx
+  s_e5939c5a747104::t_f91b4b8dc87d25 1-24
+app/src/routes/-screen-guide.json
+  s_e5939c5a747104::t_f4a2b02d12ebac 26-32
+app/src/routes/_authed/_app/shoots.review.tsx
+  s_e5939c5a747104::t_c85f46d1c588f7 1-24
+app/src/components/shoots/review-frame.tsx
+  s_e5939c5a747104::t_d8c73926880257 1-35
+app/tests/ipix-review-frame.test.tsx
+  s_e5939c5a747104::t_193625f78e01c9 7-11
+  s_e5939c5a747104::t_9e514d8962eaa4 1-6,12-40
+app/tests/ipix-consent-framing.test.ts
+  s_e5939c5a747104::t_81c19bb8a0cf1a 1-56
+services/ipix-consent/server.ts
+  s_e5939c5a747104::t_4eac59760d0a10 53-60
+  s_e5939c5a747104::t_d3e5890cf6ac54 82-85
+Dockerfile.railway
+  s_e5939c5a747104::t_7f75801259fcd1 18-19
+app/src/routeTree.gen.ts
+  s_e5939c5a747104::t_02ab00314abbb9 112-113,730-739,1406-1407,1601-1602,1804-1805,2005-2006,2200-2201,2402-2403,3224-3237,4223-4224,4313-4314
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d68dfacd7c31bc3456930fc06b5fb9f27ce902a5",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
