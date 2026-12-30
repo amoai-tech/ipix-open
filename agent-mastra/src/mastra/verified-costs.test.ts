@@ -663,7 +663,6 @@ test("a line too long to read is stopped, not waved through", async () => {
 });
 
 test("twenty people asking at once, some with long pastes, are each held to their own costs", async () => {
-  const started = performance.now();
   const results = await Promise.all(
     Array.from({ length: 20 }, async (_, i) => {
       const paste = i % 2 ? "" : `${RUNS[i]?.repeat(5_000)}x\n`;
@@ -673,8 +672,7 @@ test("twenty people asking at once, some with long pastes, are each held to thei
     }),
   );
   expect(results).toEqual(Array.from({ length: 20 }, () => [false, true]));
-  expect(performance.now() - started).toBeLessThan(5_000);
-});
+}, 5_000);
 
 test("an answer cut off part way, and one that is not streamed, are held to the same rule", async () => {
   const text = "A crew day is $1,500";
