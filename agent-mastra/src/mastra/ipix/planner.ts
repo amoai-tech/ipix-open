@@ -3,7 +3,7 @@ import { Agent } from "@mastra/core/agent";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import {
-  ComposeShootPlanInputSchema,
+  AssistantPlanInputSchema,
   composeShootPlan,
   type ShootPlanReaders,
 } from "./compose-shoot-plan";
@@ -371,7 +371,7 @@ export function createProductionPlanner(
     id: "composeShootPlan",
     description:
       "Propose a sourced shoot draft. Only channels is required. For unknown optional fields, omit them if allowed by the transmitted schema; use null when the schema requires a nullable field. Never invent values or send empty strings. Missing coverage and costs require review. Never saves.",
-    inputSchema: ComposeShootPlanInputSchema,
+    inputSchema: AssistantPlanInputSchema,
     outputSchema: ShootPlanSchema,
     execute: async (input, context) => {
       const grant = current();
