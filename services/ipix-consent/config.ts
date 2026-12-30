@@ -56,3 +56,17 @@ export function consentConfig(
       .map((value) => originOf("CONSENT_REDIRECT_ORIGINS", value.trim())),
   };
 }
+
+/** Brand intake is independently disabled until explicitly configured. */
+export function brandIntakeOrigins(
+  env: Record<string, string | undefined>,
+): string[] {
+  const value = env.BRAND_INTAKE_ALLOWED_ORIGINS?.trim();
+  return value
+    ? value
+        .split(",")
+        .map((origin) =>
+          originOf("BRAND_INTAKE_ALLOWED_ORIGINS", origin.trim()),
+        )
+    : [];
+}

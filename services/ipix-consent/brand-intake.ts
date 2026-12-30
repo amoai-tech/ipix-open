@@ -9,6 +9,7 @@ const inputSchema = z.strictObject({
 });
 
 function publicHint(value: string): string {
+  if (!URL.canParse(value)) throw new Error("INVALID_INPUT");
   const url = new URL(value);
   const host = url.hostname;
   if (
@@ -32,7 +33,9 @@ export async function createOrResumeBrand(
   base: string,
   raw: unknown,
 ) {
-  const input = inputSchema.parse(raw);
+  const parsed = inputSchema.safeParse(raw);
+  if (!parsed.success) throw new Error("INVALID_INPUT");
+  const input = parsed.data;
   const website = publicHint(input.website);
   const user = await call(`${base}/auth/v1/user`);
   if (!user.ok) throw new Error("UNAUTHENTICATED");

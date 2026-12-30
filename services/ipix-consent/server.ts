@@ -1,9 +1,11 @@
 import { join } from "node:path";
-import { consentConfig, shootActions } from "./config";
+import { BRAND_INTAKE_PATH, brandIntakeHandler } from "./brand-intake-handler";
+import { brandIntakeOrigins, consentConfig, shootActions } from "./config";
 import { PLAN_PATH, REVIEW_PATH } from "./person";
 import { SHOOT_PLANS_PATH, shootPlanHandler } from "./shoot-plans";
 
 const config = consentConfig(process.env);
+const intake = brandIntakeHandler(config, brandIntakeOrigins(process.env));
 const actions = shootActions(process.env);
 const sendForReview = shootPlanHandler(config, actions);
 
@@ -74,6 +76,7 @@ const server = Bun.serve({
         headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
       });
     }
+    if (pathname === BRAND_INTAKE_PATH) return intake(request);
     if (pathname === SHOOT_PLANS_PATH) return sendForReview(request);
     return new Response("Not found", { status: 404 });
   },
