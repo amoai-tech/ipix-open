@@ -34,11 +34,11 @@ Applies to all 14 plans. Where this conflicts with later sections or a numbered 
 | Sidebar entry | Add a route and an entry in `app/src/lib/navigation.ts` |
 | Chat beside the screen | Reuse `ChannelChat` in the screen's detail panel; do not mount CopilotKit's sidebar or popup |
 | Selected-brand context | CopilotKit `useAgentContext`. LOCAL: the connected Mastra Bot named and summarized the open sample brand from it |
-| Read brand data | `POST /api/plugins/call` with `{ ref, agentId, args }`, as the signed-in person. Verified live on staging, 30 Dec 2026 (see Data access). Component `/call` runs only OpenBot's own data functions | Call it from the entity factory. No carrier Page |
-| Shipping | `Dockerfile.railway` builds the frontend from the release archive, not this repository. A native screen needs an approved build change, kept through upgrades |
+| Read brand data | `POST /api/plugins/call` with `{ ref, agentId, args }`, as the signed-in person. Verified live on staging, 30 Dec 2026 (see Data access). Call it from the screen's query factory, with no carrier Page. Component `/call` runs only OpenBot's own data functions |
+| Shipping | CI refuses any `app/src` change (`scripts/verify-ipix-release-pin.sh`), and `Dockerfile.railway` builds the frontend from the release archive. A native screen needs an approved exception in that check and an approved build change, both kept through upgrades |
 | Screen guide | The server's guide is in the upstream image, so a Bot cannot yet explain a new screen |
 
-Stop and ask the owner if reading data needs a server change, tenant isolation fails, or deployment would need more than the approved build change.
+Stop and ask the owner if reading data needs a server change, tenant isolation fails, or deployment would need more than the approved release-check exception and build change.
 
 ### Reusable screen patterns (local run, sample data)
 
@@ -119,7 +119,7 @@ Other references, read on 30 Dec 2026 and not run:
 | Finding | Where | Fix |
 | --- | --- | --- |
 | A native screen added to this repository cannot merge or ship. CI requires `app/src` to be identical to the official release, and the image builds the web app from the release download | `scripts/verify-ipix-release-pin.sh` (`git diff --exit-code` against the baseline), `Dockerfile.railway` frontend stage | Owner decision: allow a reviewed list of iPix-only files in that check, and copy the same files into the build. The alternative is Pages only |
-| The local Brands screen reads through a carrier Page | `app/src/lib/brands/queries.ts`, `routes/_authed/_app/brands.tsx` (uncommitted) | Call `/api/plugins/call`; drop `?source=` |
+| The local Brands screen reads through a carrier Page | Local, uncommitted files, not in this repository: `app/src/lib/brands/queries.ts` and `app/src/routes/_authed/_app/brands.tsx` | Call `/api/plugins/call`; drop `?source=` |
 | One brand without a name crashes the page (reproduced) | `app/ipix-pages/brands.tsx` `readBrands` (#141); same check in `overview.tsx` (#138) | Check each brand before accepting the answer |
 | In one shared test process all five Brands page tests fail; alone or isolated, 10 pass | #141 tests; CI runs files isolated | Load React after the DOM exists in the earlier file |
 | The tool sends no brand ID and at most 50 brands | `supabase/functions/mcp/tool.ts` | Add an ID and paging when a screen needs them |
