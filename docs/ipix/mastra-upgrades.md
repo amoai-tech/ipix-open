@@ -64,3 +64,14 @@ unverified; preserve the native stale-client gate and existing provider records.
 - `bash scripts/ipix-mastra-docker-smoke.sh ipix-mastra:ci-smoke`
 
 PASS before merge: exact-revision hosted CI, runtime smoke and model compatibility evidence, review effective Renovate policy, independent human approval. After approved merge verify the App dashboard and first bot PR; no automatic merge. Deployment requires separate evidence. No production data or secrets should be used for local tests.
+
+### Independent NVIDIA QA evidence validation
+
+The QA-only provider registration and evidence validator live in
+`agent-mastra/test/qa/qa-nvidia-evidence.ts`. The existing live runner reuses
+the registered endpoint and model. The validator checks provider identity,
+exact expected revision and Core version, live mode, successful exit and
+required scenario coverage. It validates record consistency, not provenance:
+a trusted evidence producer and verification of the actual run are still
+required. The historical log is not promoted to a certification record.
+This module does not update the upstream model lock or certify its providers.

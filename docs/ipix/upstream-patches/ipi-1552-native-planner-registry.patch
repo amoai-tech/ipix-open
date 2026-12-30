@@ -9805,10 +9805,10 @@ index 0000000000000000000000000000000000000000..d69b73a0015b211985e2767fce6d4d93
 +bun "$work/compare.ts" "$old/$rules" "$new/$rules" "http://127.0.0.1:$port/" || { docker logs --tail 30 "$name"; exit 1; }
 diff --git a/agent-mastra/test/qa/nvidia-live.qa.ts b/agent-mastra/test/qa/nvidia-live.qa.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..48dd4cd33a8c060d3e146ffa09a66519650ed40c
+index 0000000000000000000000000000000000000000..fe6f5b1e87859a749eb716759ac2366e80baa584
 --- /dev/null
 +++ b/agent-mastra/test/qa/nvidia-live.qa.ts
-@@ -0,0 +1,496 @@
+@@ -0,0 +1,497 @@
 +import assert from "node:assert/strict";
 +import { getRemoteAgents } from "@ag-ui/mastra";
 +import { createOpenAI } from "@ai-sdk/openai";
@@ -9828,6 +9828,7 @@ index 0000000000000000000000000000000000000000..48dd4cd33a8c060d3e146ffa09a66519
 +} from "./qa-guards";
 +import { cleanupQA, createRequestBudget, qaFailure } from "./qa-live-control";
 +import { nvidiaQARequest } from "./qa-nvidia";
++import { nvidiaProvider } from "./qa-nvidia-evidence";
 +import {
 +  finalDraftText,
 +  verifyDraftResult,
@@ -9838,8 +9839,8 @@ index 0000000000000000000000000000000000000000..48dd4cd33a8c060d3e146ffa09a66519
 +// Approved live QA only: IPIX_LIVE_QA=1 bun --no-env-file test/qa/nvidia-live.qa.ts
 +// Inject NVIDIA_API_KEY securely; never load a project .env here.
 +const key = requireLiveQA(process.env);
-+const model = "nvidia/nemotron-3.5-lightning-30b-a3b";
-+const endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
++const model = nvidiaProvider.model;
++const endpoint = nvidiaProvider.endpoint;
 +const old = process.env.BOT_KEY;
 +process.env.BOT_KEY = "local-qa-fixture";
 +let phase = "A";
@@ -10807,6 +10808,111 @@ index 0000000000000000000000000000000000000000..d347bd254af661458ffe40db2fe29ac7
 +    else process.env.NVIDIA_API_KEY = oldKey;
 +  }
 +});
+diff --git a/agent-mastra/test/qa/qa-nvidia-evidence.test.ts b/agent-mastra/test/qa/qa-nvidia-evidence.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..88cb67b0e89adb13e494f8935cf25d944f6dd071
+--- /dev/null
++++ b/agent-mastra/test/qa/qa-nvidia-evidence.test.ts
+@@ -0,0 +1,48 @@
++import { expect, test } from "bun:test";
++import {
++  type NvidiaEvidence,
++  nvidiaProvider,
++  requiredScenarios,
++  validNvidiaEvidence,
++} from "./qa-nvidia-evidence";
++
++const expected = { revision: "a".repeat(40), core: "1.91.0" };
++const fixture: NvidiaEvidence = {
++  provider: nvidiaProvider.id,
++  model: nvidiaProvider.model,
++  endpoint: nvidiaProvider.endpoint,
++  ...expected,
++  mode: "live",
++  exitCode: 0,
++  scenarios: requiredScenarios,
++};
++
++test("NVIDIA evidence is scoped to its own provider and exact revision", () => {
++  expect(validNvidiaEvidence(fixture, expected)).toBe(true);
++  for (const provider of ["openai", "anthropic", "google", "xai"])
++    expect(validNvidiaEvidence({ ...fixture, provider }, expected)).toBe(false);
++  expect(validNvidiaEvidence(fixture, { ...expected, core: "1.89.0" })).toBe(
++    false,
++  );
++  expect(
++    validNvidiaEvidence(fixture, { ...expected, revision: "b".repeat(40) }),
++  ).toBe(false);
++});
++
++test("replay, failed and incomplete QA cannot certify NVIDIA", () => {
++  expect(validNvidiaEvidence({ ...fixture, mode: "replay" }, expected)).toBe(
++    false,
++  );
++  expect(validNvidiaEvidence({ ...fixture, exitCode: 1 }, expected)).toBe(
++    false,
++  );
++  expect(validNvidiaEvidence({ ...fixture, scenarios: [] }, expected)).toBe(
++    false,
++  );
++  expect(
++    validNvidiaEvidence(
++      { ...fixture, endpoint: "https://api.openai.com/v1" },
++      expected,
++    ),
++  ).toBe(false);
++});
+diff --git a/agent-mastra/test/qa/qa-nvidia-evidence.ts b/agent-mastra/test/qa/qa-nvidia-evidence.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3dcde5a3acc87caa580ccbc8327f9bfd43a860e4
+--- /dev/null
++++ b/agent-mastra/test/qa/qa-nvidia-evidence.ts
+@@ -0,0 +1,45 @@
++// Separate iPix QA evidence; never consumed by the upstream model-lock writer.
++export const nvidiaProvider = {
++  id: "nvidia",
++  secret: "NVIDIA_API_KEY",
++  model: "nvidia/nemotron-3.5-lightning-30b-a3b",
++  endpoint: "https://integrate.api.nvidia.com/v1/chat/completions",
++} as const;
++
++export const requiredScenarios = [
++  "tool-execution",
++  "continuation",
++  "tool-cancellation",
++  "stream-cancellation",
++  "recovery",
++  "guidance",
++] as const;
++
++export type NvidiaEvidence = {
++  provider: string;
++  model: string;
++  endpoint: string;
++  revision: string;
++  core: string;
++  mode: "live" | "replay";
++  exitCode: number;
++  scenarios: readonly string[];
++};
++
++export function validNvidiaEvidence(
++  evidence: NvidiaEvidence,
++  expected: { revision: string; core: string },
++): boolean {
++  return (
++    evidence.provider === nvidiaProvider.id &&
++    evidence.model === nvidiaProvider.model &&
++    evidence.endpoint === nvidiaProvider.endpoint &&
++    /^[a-f0-9]{40}$/.test(expected.revision) &&
++    evidence.revision === expected.revision &&
++    /^\d+\.\d+\.\d+$/.test(expected.core) &&
++    evidence.core === expected.core &&
++    evidence.mode === "live" &&
++    evidence.exitCode === 0 &&
++    requiredScenarios.every((scenario) => evidence.scenarios.includes(scenario))
++  );
++}
 diff --git a/agent-mastra/test/qa/qa-nvidia.test.ts b/agent-mastra/test/qa/qa-nvidia.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e318a54aa7131c2f872606d9564cd111a2d50e42

@@ -17,6 +17,7 @@ import {
 } from "./qa-guards";
 import { cleanupQA, createRequestBudget, qaFailure } from "./qa-live-control";
 import { nvidiaQARequest } from "./qa-nvidia";
+import { nvidiaProvider } from "./qa-nvidia-evidence";
 import {
   finalDraftText,
   verifyDraftResult,
@@ -27,8 +28,8 @@ import { createDeadline, withTimeout } from "./qa-timeout";
 // Approved live QA only: IPIX_LIVE_QA=1 bun --no-env-file test/qa/nvidia-live.qa.ts
 // Inject NVIDIA_API_KEY securely; never load a project .env here.
 const key = requireLiveQA(process.env);
-const model = "nvidia/nemotron-3.5-lightning-30b-a3b";
-const endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
+const model = nvidiaProvider.model;
+const endpoint = nvidiaProvider.endpoint;
 const old = process.env.BOT_KEY;
 process.env.BOT_KEY = "local-qa-fixture";
 let phase = "A";
