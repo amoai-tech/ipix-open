@@ -39,6 +39,7 @@
   box-sizing: border-box;
 }
 body {
+  --page: 28rem;
   margin: 0;
   background: var(--background);
   color: var(--foreground);
@@ -48,13 +49,17 @@ body {
     system-ui,
     sans-serif;
 }
+body:has(section, dl) {
+  --page: 52rem;
+}
 main {
-  max-width: 28rem;
+  max-width: var(--page);
   margin: 0 auto;
   padding: 2rem 1rem 3rem;
 }
-main:has(section, dl) {
-  max-width: 52rem;
+/* "Sign out" comes after the page's own column: keep it on the same left edge. */
+body > button {
+  margin: 0 0 2rem calc(max(0px, (100% - var(--page)) / 2) + 1rem);
 }
 h1 {
   margin: 0 0 0.25rem;
@@ -144,6 +149,11 @@ textarea {
   border: 1px solid var(--input);
   border-radius: 0.625rem;
   font: inherit;
+  /* iPhone Safari zooms the page into a field under 16px. */
+  font-size: 1rem;
+}
+[aria-invalid="true"] {
+  border-color: var(--destructive);
 }
 textarea {
   resize: vertical;
