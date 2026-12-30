@@ -49,8 +49,11 @@ test("viewer cannot write", async () => {
   expect(f.writes()).toBe(0);
 });
 test("unsafe hints and injected organization are rejected before transport", async () => {
-  const call: IntakeCall = () =>
-    Promise.reject(new Error("unexpected transport"));
+  let calls = 0;
+  const call: IntakeCall = () => {
+    calls++;
+    return Promise.reject(new Error("unexpected transport"));
+  };
   for (const website of [
     "http://127.0.0.1",
     "http://host.local",
@@ -63,7 +66,8 @@ test("unsafe hints and injected organization are rejected before transport", asy
   }
   await expect(
     createOrResumeBrand(call, { ...input, org_id: org }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("INVALID_INPUT");
+  expect(calls).toBe(0);
 });
 
 test("international and fully qualified public domains are accepted", async () => {
@@ -131,7 +135,10 @@ test("explicit company selection requires current owner or editor membership", a
   ).rejects.toThrow("FORBIDDEN");
   expect(f.writes()).toBe(0);
   expect(
-    await createOrResumeBrand(call, { ...input, organizationId: other }),
+    await createOrResumeBrand(call, {
+      ...input,
+      organizationId: other.toUpperCase(),
+    }),
   ).toEqual({ id: input.id });
   expect(
     await createOrResumeBrand(call, { ...input, organizationId: other }),

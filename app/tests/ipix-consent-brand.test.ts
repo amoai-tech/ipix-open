@@ -74,11 +74,17 @@ test("failed submission restores only the same account and retries the same id",
 });
 
 test("unfinished fields survive refresh without sending a request", async () => {
+  let calls = 0;
+  globalThis.fetch = (() => {
+    calls++;
+    return Promise.reject(new Error("unexpected request"));
+  }) as unknown as typeof fetch;
   await open("a");
   field("#brand-name").value = "Maaji";
   field("#brand-name").dispatchEvent(new Event("input", { bubbles: true }));
   await open("a");
   expect(field("#brand-name").value).toBe("Maaji");
+  expect(calls).toBe(0);
 });
 
 test("corrupt draft can be replaced and successful registration disables submission", async () => {
@@ -94,4 +100,28 @@ test("corrupt draft can be replaced and successful registration disables submiss
     "Brand registered",
   );
   expect(field("#brand-name").disabled).toBe(true);
+  expect(
+    document.querySelector<HTMLButtonElement>('button[type="submit"]')
+      ?.disabled,
+  ).toBe(true);
+});
+
+test("edit and revert after uncertain registration preserves the submitted id across refresh", async () => {
+  const sent: string[] = [];
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    sent.push(String(init.body));
+    return Response.json({}, { status: 503 });
+  }) as unknown as typeof fetch;
+  await open("a");
+  field("#brand-name").value = "Maaji";
+  field("#brand-website").value = "https://maaji.com.co/";
+  await submit();
+  field("#brand-name").value = "Maaji edited";
+  field("#brand-name").dispatchEvent(new Event("input", { bubbles: true }));
+  await open("a");
+  field("#brand-name").value = "Maaji";
+  field("#brand-name").dispatchEvent(new Event("input", { bubbles: true }));
+  await submit();
+  expect(sent).toHaveLength(2);
+  expect(sent[0]).toBe(sent[1]);
 });

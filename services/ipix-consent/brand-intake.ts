@@ -71,7 +71,10 @@ export async function createOrResumeBrand(call: IntakeCall, raw: unknown) {
     .array(z.object({ org_id: z.guid(), role: z.enum(["owner", "editor"]) }))
     .parse(await memberships.json());
   const selected = input.organizationId
-    ? rows.find((row) => row.org_id === input.organizationId)
+    ? rows.find(
+        (row) =>
+          row.org_id.toLowerCase() === input.organizationId?.toLowerCase(),
+      )
     : rows.length === 1
       ? rows[0]
       : undefined;

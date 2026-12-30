@@ -49,6 +49,7 @@ function createForm(draft: Draft | null) {
   const form = element("form");
   const name = element("input");
   name.id = "brand-name";
+  name.name = "name";
   name.required = true;
   name.value = draft?.name ?? "";
   name.maxLength = 200;
@@ -56,6 +57,7 @@ function createForm(draft: Draft | null) {
   nameLabel.htmlFor = "brand-name";
   const website = element("input");
   website.id = "brand-website";
+  website.name = "website";
   website.type = "url";
   website.required = true;
   website.value = draft?.website ?? "";
@@ -97,23 +99,32 @@ export async function renderBrandForm(
     return;
   }
   const key = `${DRAFT_KEY}:${actor}`;
-  let draft = readDraft(key);
+  const draft = readDraft(key);
+  const submittedKey = `${key}:submitted`;
+  let submitted = readDraft(submittedKey) ?? draft;
   const { form, name, website, status, submit } = createForm(draft);
   root.append(form);
   let busy = false;
-  const save = () => {
+  const save = (sending = false) => {
     const fields = { name: name.value.trim(), website: website.value.trim() };
     const id =
-      draft && draft.name === fields.name && draft.website === fields.website
-        ? draft.id
+      submitted &&
+      submitted.name === fields.name &&
+      submitted.website === fields.website
+        ? submitted.id
         : crypto.randomUUID();
     const nextDraft = { id, ...fields };
     sessionStorage.setItem(key, JSON.stringify(nextDraft));
-    draft = nextDraft;
+    if (sending) {
+      sessionStorage.setItem(submittedKey, JSON.stringify(nextDraft));
+      submitted = nextDraft;
+    }
     return nextDraft;
   };
   form.addEventListener("input", () => {
     if (busy) return;
+    name.removeAttribute("aria-invalid");
+    name.removeAttribute("aria-describedby");
     try {
       save();
     } catch {
@@ -129,7 +140,16 @@ export async function renderBrandForm(
     website.disabled = true;
     let completed = false;
     try {
-      const { id, ...fields } = save();
+      if (!name.value.trim()) {
+        status.id = "brand-registration-status";
+        status.textContent = "Enter a brand name.";
+        name.setAttribute("aria-invalid", "true");
+        name.setAttribute("aria-describedby", status.id);
+        name.disabled = false;
+        name.focus();
+        return;
+      }
+      const { id, ...fields } = save(true);
       const response = await fetch("/oauth/brand-intake", {
         method: "POST",
         headers: {
@@ -143,6 +163,13 @@ export async function renderBrandForm(
         const link = element("a", "Sign in again");
         link.href = login;
         status.replaceChildren(link);
+        return;
+      }
+      if (response.status === 403 || response.status === 422) {
+        status.textContent =
+          response.status === 403
+            ? "Your account does not have permission to register this brand."
+            : "Check the brand name and public website address.";
         return;
       }
       if (!response.ok) throw new Error("Registration refused");
