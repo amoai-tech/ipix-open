@@ -271,6 +271,25 @@ test("what was typed in the box goes the same way", async () => {
   expect(handedTo(view)).toBe("Find me a dentist");
 });
 
+test("fashion brand setup request completes native onboarding before handoff", async () => {
+  const server = serveOnboarding("cloud-member");
+  const view = openOnboarding("/onboarding?step=task");
+  await whoSaid(view);
+  const box = await waitFor(() =>
+    found(view, '[data-first-task-box] [role="textbox"]'),
+  );
+  const user = userEvent.setup({ document: box.ownerDocument });
+  const request = "Help me set up Maaji, a swimwear brand";
+  await user.click(box);
+  await user.keyboard(request);
+  await user.click(view.getByLabelText("Send message"));
+  await home(view);
+  expect(server.completions).toBe(1);
+  expect(handedTo(view)).toBe(request);
+  expect(view.router.state.location.searchStr).toBe("");
+  expect(view.router.state.location.state).toHaveProperty("firstTaskRun");
+});
+
 test("a completion that fails says so, and Start task still works", async () => {
   const server = serveOnboarding("cloud-member");
   server.failing.add("complete");
