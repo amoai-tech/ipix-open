@@ -537,10 +537,10 @@ const used = (id: string, toolName: string, input: Json, value: Json) => {
   ];
 };
 /** What the live function answers for a studio it found. */
-const booked = (id: string, input: Json, free = true) =>
+const booked = (id: string, input: Json, free = true, studio = STUDIO) =>
   used(id, BOOK, input, {
     ...input,
-    studio: STUDIO,
+    studio,
     timeZone: "America/Bogota",
     saved: false,
     free,
@@ -701,41 +701,83 @@ test("the model answers whenever the booking form is not what is being asked abo
   expect(await answered(refused)).toBe("model");
 });
 
-test("a newer booking draft closes the older form, and never one drafted beside it", async () => {
-  const later = { ...WANTED, date: "2027-01-09" };
+test("only a change to the same booking replaces its form", async () => {
   const first = [wants, ...booked("book_1", WANTED)];
   const shown = [...first, ...drew("ui_1", await bookingForm(first))];
   const closes = async (prompt: unknown[]) =>
     (await bookingForm(prompt)).operations
       .filter((each) => JSON.stringify(each).includes("Replaced by the form"))
       .map((each) => each.updateComponents?.surfaceId);
-
-  // Two days asked for at once are two forms, whether drafted together or one after the other.
-  const beside = [...shown, ...booked("book_2", later)];
-  expect(await closes(beside)).toEqual([]);
-
-  // A change in words closes the form it leaves behind.
-  const words = [
+  const asks = (text: string, input: Json, studio = STUDIO) => [
     ...shown,
-    user("Make it Saturday"),
-    ...booked("book_2", later),
+    user(text),
+    ...booked("book_2", input, true, studio),
   ];
+
+  // Another day, or another studio, is a booking of its own.
+  const saturday = { ...WANTED, date: "2027-01-09" };
+  const other = asks("Also book it on Saturday", saturday);
+  expect(await closes(other)).toEqual([]);
+  expect(
+    await closes(asks("Also North", { ...WANTED, studio: "North" }, "North")),
+  ).toEqual([]);
+  // The same studio on the same day is a change asked for in words.
+  const later = { ...WANTED, startTime: "11:00" };
+  const words = asks("Start at 11", later);
   expect(await closes(words)).toEqual(["studio-booking-book_1"]);
 
-  // The replaced form's message, sent again, closes the newest form and not the closed one.
+  // Naming one of the studios a form listed answers that form.
+  const input = { ...WANTED, studio: "north" };
+  const listed = [
+    wants,
+    ...used("book_1", BOOK, input, { saved: false, choices: ["North Loft"] }),
+  ];
+  expect(
+    await closes([
+      ...listed,
+      ...drew("ui_1", await bookingForm(listed)),
+      user("North Loft"),
+      ...booked("book_2", WANTED, true, "North Loft"),
+    ]),
+  ).toEqual(["studio-booking-book_1"]);
+
+  // A form that was replaced is refused, and the model never sees it.
   const old = user(
     "Check studio booking 1:\nStudio: North\nDate: 2027-01-08\nFrom: 10:00\nTo: 16:00",
   );
-  const stale = [...words, ...drew("ui_2", await bookingForm(words)), old];
-  expect(await closes([...stale, ...booked("book_3", WANTED)])).toEqual([
-    "studio-booking-book_2",
-  ]);
+  const redrawn = drew("ui_2", await bookingForm(words));
+  expect(await answered([...words, ...redrawn, old])).toBe("stopped");
 
-  // One of two forms, sent, leaves the other open.
-  const pair = [...beside, ...drew("ui_2", await bookingForm(beside)), old];
-  expect(await closes([...pair, ...booked("book_3", WANTED)])).toEqual([
-    "studio-booking-book_1",
-  ]);
+  // One of two open forms, sent, replaces itself alone, whatever it asks for.
+  const pair = [...other, ...drew("ui_2", await bookingForm(other)), old];
+  expect(
+    await closes([...pair, ...booked("book_3", saturday, true, "North")]),
+  ).toEqual(["studio-booking-book_1"]);
+});
+
+test("half an answer draws no form, and never breaks the reply", async () => {
+  const whole = {
+    ...WANTED,
+    studio: STUDIO,
+    timeZone: "America/Bogota",
+    saved: false,
+    free: true,
+  };
+  for (const broken of [
+    { date: "2027-13-45" },
+    { startTime: undefined },
+    { timeZone: undefined },
+    { free: "yes" },
+    { studio: { name: STUDIO } },
+    { choices: [] },
+    { choices: [{ name: STUDIO }] },
+  ])
+    expect(
+      await answered([
+        wants,
+        ...used("book_1", BOOK, WANTED, { ...whole, ...broken }),
+      ]),
+    ).toBe("model");
 });
 
 test("a shoot and a booking drafted in one step are both drawn", async () => {

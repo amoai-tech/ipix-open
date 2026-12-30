@@ -28,28 +28,49 @@ const FIND = /^(?:mcp__)?ipix[-_]brands__find_studios$/;
 const heading = (number: number) => `Check studio booking ${number}:`;
 const surfaceOf = ({ id }: Booking) => `studio-booking-${id}`;
 const written = (value: unknown) =>
-  value === undefined || value === null ? "" : String(value);
+  typeof value === "string" || typeof value === "number" ? String(value) : "";
 
-/** Follows which surfaces are open: `close` is the only thing that updates one it did not create. */
-function redraw(open: Set<unknown>, input: Json) {
+const DAY = /^\d{4}-\d\d-\d\d$/;
+const CLOCK = /^([01]\d|2[0-4]):[0-5]\d$/;
+
+/** Whether an answer holds all the form says. A form of half of one could say a studio is free. */
+function drawable(answer: Json): boolean {
+  if (answer.saved !== false) return false;
+  if (answer.choices !== undefined)
+    return (
+      Array.isArray(answer.choices) &&
+      answer.choices.length > 0 &&
+      answer.choices.every((each) => typeof each === "string")
+    );
+  const { studio, timeZone, free, date, startTime, endTime } = answer;
+  return (
+    [studio, timeZone].every((each) => typeof each === "string" && each) &&
+    typeof free === "boolean" &&
+    DAY.test(written(date)) &&
+    !Number.isNaN(Date.parse(written(date))) &&
+    [startTime, endTime].every((each) => CLOCK.test(written(each)))
+  );
+}
+
+/** Follows which surfaces were closed: `close` is the only thing that updates one it did not create. */
+function redraw(closed: Set<unknown>, input: Json) {
   const created = new Set<unknown>();
   for (const { createSurface, updateComponents } of list(input.operations)) {
     if (isObject(createSurface)) {
       created.add(createSurface.surfaceId);
-      open.add(createSurface.surfaceId);
     } else if (
       isObject(updateComponents) &&
       !created.has(updateComponents.surfaceId)
     )
-      open.delete(updateComponents.surfaceId);
+      closed.add(updateComponents.surfaceId);
   }
 }
 
-/** Every booking drafted in the conversation, the forms still open, and the studio names the tools gave. */
+/** Every booking drafted in the conversation, the forms already closed, and the studio names the tools gave. */
 function readBookings(messages: Json[]) {
   const calls = new Map<unknown, Call & { name: string }>();
   const bookings: Booking[] = [];
-  const open = new Set<unknown>();
+  const closed = new Set<unknown>();
   let studios: string[] = [];
   let turn = 0;
   for (const { role, content } of messages) {
@@ -63,19 +84,19 @@ function readBookings(messages: Json[]) {
             name,
             input,
           });
-        if (name === "render_ui" && isObject(input)) redraw(open, input);
+        if (name === "render_ui" && isObject(input)) redraw(closed, input);
       }
       const call = calls.get(part.toolCallId);
       if (part.type !== "tool-result" || !call) continue;
       const answer = plannerAnswer(part.output);
       if (answer && FIND.test(call.name))
         studios = list(answer.studios).map(({ name }) => String(name));
-      // A refusal or a failure is the model's to explain.
-      if (answer?.saved === false && DRAFT.test(call.name))
+      // A refusal, a failure or half an answer is the model's to explain.
+      if (answer && DRAFT.test(call.name) && drawable(answer))
         bookings.push({ ...call, id: String(part.toolCallId), answer, turn });
     }
   }
-  return { bookings, open, studios, turn };
+  return { bookings, closed, studios, turn };
 }
 
 /** The draft a sent form asks for, or nothing when it is not wholly understood. */
@@ -312,46 +333,79 @@ const close = (booking: Booking): Json => ({
   },
 });
 
+/** What the person said last, the booking whose form they sent, if any, and all that is known. */
+function readChat(messages: Json[]) {
+  const read = readBookings(messages);
+  const said = messages.findLast(({ role }) => role === "user");
+  const text = typed(textOf(said?.content)).trim();
+  const from = read.bookings.find((_, index) =>
+    text.startsWith(`${heading(index + 1)}\n`),
+  );
+  return { ...read, said, text, from };
+}
+
+/** What a form already replaced is answered with: it could undo what came after it. */
+export function replacedBookingReply(
+  messages: Json[],
+  offered: Set<unknown>,
+): string | undefined {
+  const { closed, from, said } = readChat(messages);
+  if (!offered.has("render_ui") || messages.at(-1) !== said) return undefined;
+  return from && closed.has(surfaceOf(from))
+    ? "That booking form was replaced by a newer one, so nothing was changed. Please make the change in the newer form."
+    : undefined;
+}
+
+/**
+ * Whether `next` is a change to `booking` asked for in words: the same studio on the same day, or
+ * the studio chosen from its list. Another studio or day is a booking of its own, so its form stays.
+ */
+const changes = (next: Booking, booking: Booking) =>
+  Array.isArray(booking.answer.choices)
+    ? booking.answer.choices.includes(next.answer.studio)
+    : booking.answer.studio === next.answer.studio &&
+      booking.answer.date === next.answer.date;
+
 /** The call this step makes without asking the model, when it is one of the form's two. */
 export function bookingFormCall(
   messages: Json[],
   offered: Set<unknown>,
 ): Call | undefined {
   const last = messages.at(-1);
-  const { bookings, open, studios, turn } = readBookings(messages);
-  if (!last || !bookings.length || !offered.has("render_ui")) return undefined;
-  const said = messages.findLast(({ role }) => role === "user");
-  const text = typed(textOf(said?.content)).trim();
-  const from = bookings.find((_, index) =>
-    text.startsWith(`${heading(index + 1)}\n`),
-  );
+  if (!last || !offered.has("render_ui")) return undefined;
+  const { bookings, closed, studios, turn, said, text, from } =
+    readChat(messages);
 
   if (last.role === "tool") {
     const answered = new Set(
       list(last.content).map(({ toolCallId }) => toolCallId),
     );
-    const drawn = bookings.flatMap((booking, index) =>
-      answered.has(booking.id) ? draw(booking, index + 1, studios) : [],
-    );
+    const drawn = bookings.filter(({ id }) => answered.has(id));
     if (!drawn.length) return undefined;
-    // A sent form replaces itself. A change asked for in words, or sent from a form already
-    // replaced, replaces every form of an earlier turn: which one was meant is not known.
-    const replaced =
-      from && open.has(surfaceOf(from))
-        ? [from]
-        : bookings.filter(
-            (booking) => booking.turn < turn && open.has(surfaceOf(booking)),
-          );
+    const replaced = bookings.filter(
+      (booking) =>
+        booking.turn < turn &&
+        !closed.has(surfaceOf(booking)) &&
+        (from
+          ? booking === from
+          : drawn.some((next) => changes(next, booking))),
+    );
     return {
       toolName: "render_ui",
       input: {
         target: "chat",
-        operations: [...replaced.map(close), ...drawn],
+        operations: [
+          ...replaced.map(close),
+          ...drawn.flatMap((booking) =>
+            draw(booking, bookings.indexOf(booking) + 1, studios),
+          ),
+        ],
       },
     };
   }
 
-  const request = from ? requested(text) : undefined;
+  const request =
+    from && !closed.has(surfaceOf(from)) ? requested(text) : undefined;
   if (last !== said || !from || !request || !offered.has(from.toolName))
     return undefined;
   const { toolName, name } = from;

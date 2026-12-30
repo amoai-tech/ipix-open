@@ -17,7 +17,7 @@ import {
   textOf,
   typed,
 } from "../verified-costs.ts";
-import { bookingFormCall } from "./booking-form.ts";
+import { bookingFormCall, replacedBookingReply } from "./booking-form.ts";
 import {
   type Call,
   CHANNELS,
@@ -277,7 +277,9 @@ export function withDraftForm<M>(model: M): M {
     supportedUrls: inner.supportedUrls,
     doGenerate: (options: Json) => inner.doGenerate(options),
     doStream: async (options: Json) => {
-      const reply = replacedFormReply(options);
+      const reply =
+        replacedFormReply(options) ??
+        replacedBookingReply(messagesIn(options), offeredIn(options));
       const call = both(
         draftFormCall(options),
         bookingFormCall(messagesIn(options), offeredIn(options)),

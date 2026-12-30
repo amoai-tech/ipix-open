@@ -20,8 +20,9 @@ form; the person checks it, sends it, approves it, asks the studio, then records
 On the Mastra Production Assistant, each draft appears in the chat as a form: change the studio, date, time or
 quoted price and press **Check availability** to draft it again. **Review booking** opens the booking page with this
 draft filled in, and waits while the form holds a change that is not checked yet. The service draws the form and
-sends the changed draft itself, not the model, so no field is made up on the way. A newer draft replaces the older
-form; two bookings asked for in one message each keep theirs. Other Bots answer in words with
+sends the changed draft itself, not the model, so no field is made up on the way. A changed form, or a change to the same
+studio on the same day asked for in words, replaces the older form; a replaced form is refused. Another studio or
+day is a booking of its own. Other Bots answer in words with
 the link.
 
 Nobody needs the Bot: the form also works opened on its own.
