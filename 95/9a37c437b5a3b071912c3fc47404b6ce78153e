@@ -1,0 +1,14 @@
+services/ipix-consent/brand-intake-handler.test.ts
+  h_d6ab5cbf015cfa 94-124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "959a37c437b5a3b071912c3fc47404b6ce78153e",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
