@@ -34,7 +34,7 @@ Applies to all 14 plans. Where this conflicts with later sections or a numbered 
 | Sidebar entry | Add a route and an entry in `app/src/lib/navigation.ts` |
 | Chat beside the screen | Reuse `ChannelChat` in the screen's detail panel; do not mount CopilotKit's sidebar or popup |
 | Selected-brand context | CopilotKit `useAgentContext`. LOCAL: the connected Mastra Bot named and summarized the open sample brand from it |
-| Read brand data | The only browser-callable tool endpoint found belongs to Pages (`.../artifacts/{artifactId}/page/apps/call`). It needs a carrier Page, "apps in pages" on, and the person's consent. Component `/call` runs only OpenBot's own data functions. **Use for the proof only**, read actions only; consent is per artifact, so edit access to the carrier must stay with its owner |
+| Read brand data | `POST /api/plugins/call` with `{ ref, agentId, args }`, as the signed-in person. Verified live on staging, 30 Dec 2026 (see Data access). Component `/call` runs only OpenBot's own data functions | Call it from the entity factory. No carrier Page |
 | Shipping | `Dockerfile.railway` builds the frontend from the release archive, not this repository. A native screen needs an approved build change, kept through upgrades |
 | Screen guide | The server's guide is in the upstream image, so a Bot cannot yet explain a new screen |
 
@@ -66,11 +66,32 @@ Connecting the Production Assistant to the shared Mastra service is already owne
 
 Company isolation: the "iPix Supabase local replay" job passed on PR #144's head on 30 Dec 2026, with the same `supabase/` as main (tenant isolation, two companies in the brand tool). That proves the database and tool layer on synthetic data, not this screen.
 
-### Data access: recommendation
+### Data access: use `/api/plugins/call`
 
-The released server has no operation that lets a screen run a connected app's tool; only the Pages route does. Do not ship a dashboard on a carrier Page. Ask upstream OpenBot for a read-only "call this app's tool as me" operation in the API, then point the entity factory at the generated client. Browser access to Supabase is not an option: it would be a second sign-in and API client.
+**Corrected 30 Dec 2026.** Earlier text here said no released operation lets a screen run a connected app's tool. That was wrong: it came from checking only the API description and the app code.
 
-Real brand data is also blocked locally: only the staging callback is registered in `ipix_private.mcp_oauth_clients`, so a localhost OpenBot cannot get an accepted token without an approved hosted change.
+OpenBot v1.3.1 serves `POST /api/plugins/call`. Its changelog (1.1.0) lists it among the addresses kept outside `/api/v2` on purpose: "an outside app calling a tool as the signed-in person". The v1.4.3 changelog keeps the same line. It is not in `api/openapi.yaml`.
+
+Request `{ "ref": "ipix-brands/show_brand_profile", "agentId": "<Bot>", "args": {} }`; answer `{ text, isError }`, where `text` is the tool's JSON. The server checks the session, that the person may use the Bot, and that the Bot was given the tool, then makes the same governed call a chat makes. No model request.
+
+Live on staging, iPix Studio owner:
+
+| Call | Answer |
+| --- | --- |
+| Signed in, Production Assistant | 200, the six iPix Studio brands |
+| Same, with another company named in `args` | 200, the same six |
+| No session cookie | 401 |
+| Unknown Bot | 404 |
+| A Bot without the app, or an unknown tool | 403 |
+
+Rules for the screen:
+
+- Empty fields are **left out**, not sent as `null`. Treat missing as not set.
+- Check every brand's shape before drawing it.
+- A call the approval rules would ask about is refused; keep screens to read-only tools.
+- It is a hand-written address, so it needs one entry in `api/client-boundary.allow.ts` with the rule it follows.
+
+No CopilotKit request, second sign-in, service key, carrier Page or database change is needed. Browser access to Supabase stays ruled out. The per-person sign-in is the Supabase OAuth server the iPix brands app already uses ([docs](https://supabase.com/docs/guides/auth/oauth-server/getting-started)).
 
 ### Official OpenBot examples (checked 30 Dec 2026)
 
@@ -93,37 +114,29 @@ Other references, read on 30 Dec 2026 and not run:
 | [CopilotKit `integrations/mastra`](https://github.com/CopilotKit/CopilotKit/tree/main/examples/integrations/mastra) | Current starter app with its own runtime and page | A version reference for `@ag-ui/mastra` 2.1.1, which iPix already pins | The app shell |
 | [CopilotKit `canvas/mastra-pm`](https://github.com/CopilotKit/CopilotKit/tree/main/examples/canvas/mastra-pm) | Project board that follows the agent's working memory | A pattern for a later production task board | The app. Whether OpenBot draws a connected Bot's shared state is not verified |
 
-### What real data needs
+### Review, 30 Dec 2026
 
-- **Native screen:** no released operation lets it read a connected app (checked v1.3.1 and v1.4.3). OpenBot's component data calls run only its own two audit functions.
-- **Staging chat, 30 Dec 2026 (live):** signed in as the iPix Studio owner, Production Assistant on `nvidia/nemotron-3.5-lightning-30b-a3b` ran **Show brand profile** and returned the six iPix Studio brands. Asked for the two QA companies, it returned none of their brands. The tool takes no company argument. The two QA members' own views are not verified yet.
-- **Chat and canvas:** supported today. The staging OpenBot already has its sign-in callback registered, so no configuration change is needed there; each person connects **iPix brands** with their own account.
-- **A localhost OpenBot** would need two approved changes to shared staging: a row in `ipix_private.mcp_oauth_clients` for `http://localhost:3120/api/plugins/oauth/callback` with the existing function address, and `http://localhost:3120` added to the consent service's `CONSENT_REDIRECT_ORIGINS` (which restarts it). Remove both after testing. Reading through the screen would still need the carrier Page, which must not ship.
-- **Database, 30 Dec 2026 (read-only):** 3 companies with 6, 1 and 1 brands, one member each; row-level security is on and `brands` is readable only through membership. What each member actually sees is not verified.
+| Finding | Where | Fix |
+| --- | --- | --- |
+| A native screen added to this repository does not reach Railway: the image builds the web app from the v1.3.1 release download | `Dockerfile.railway`, frontend stage | Copy iPix's own app files over the release source (needs approval). `app/src` here matches the release, so the overlay is only iPix's files |
+| The local Brands screen reads through a carrier Page | `app/src/lib/brands/queries.ts`, `routes/_authed/_app/brands.tsx` (uncommitted) | Call `/api/plugins/call`; drop `?source=` |
+| One brand without a name crashes the page (reproduced) | `app/ipix-pages/brands.tsx` `readBrands` (#141); same check in `overview.tsx` (#138) | Check each brand before accepting the answer |
+| In one shared test process all five Brands page tests fail; alone or isolated, 10 pass | #141 tests; CI runs files isolated | Load React after the DOM exists in the earlier file |
+| The tool sends no brand ID and at most 50 brands | `supabase/functions/mcp/tool.ts` | Add an ID and paging when a screen needs them |
+| Codacy asks for changes | #138 (3), #141 (5) | Fix or record as false positives |
 
-### Permanent read path for native screens
+**Still not verified:** what each QA company sees when signed in itself; refresh, sign-out and organization switch on a screen; which CopilotKit licence the deployments use. Production needs a production licence, and the server does not start without a licence or an accepted project key ([deployment](https://github.com/CopilotKit/OpenBot/blob/main/docs/deployment.md)). Staging reports edition `team`.
 
-**We cannot add a server endpoint ourselves.** Upstream removed `server/` from its public repository in [PR #1530](https://github.com/CopilotKit/OpenBot/pull/1530); the server ships as an image ([issue #1711](https://github.com/CopilotKit/OpenBot/issues/1711)). We can propose the API description; only CopilotKit can serve it. No date is promised.
+**Examples:** Business Intelligence is a Bot template that reads a connected data app in chat and draws on the canvas. Fintech is a tenant package of Bots and skills. Neither is a dashboard screen.
 
-| Option | Verdict |
-| --- | --- |
-| Generated client and authenticated routes | No operation runs a connected app's tool for a screen |
-| Connected-app authorization | Reuse: it already holds each person's own sign-in on the server |
-| Mastra brand lookup tool | No: a screen cannot call it, and Mastra has no user's Supabase sign-in |
-| Our own read service or proxy, or a browser Supabase sign-in | No: a second sign-in path or a service key |
-| Patching the server image | No: breaks on every upgrade |
-| **Upstream operation** | Recommended |
+### Plan
 
-**Proposed operation.** `callAppReadTool`: `POST /api/v2/organizations/{organizationId}/apps/{appId}/tools/{toolName}/call`, `webSession`, request `{ args }`, answer `{ refused, result }` as `ArtifactPageAppActionResult` has it.
-
-- **Spec (ours, first):** `api/openapi/apps.yaml` beside `listAppTools`, its line in `common.yaml`, then `bun run api:generate`. The server-first check keeps it pending until the server serves it.
-- **Server (theirs):** run only with the caller's own connection and only tools marked read-only; organization boundaries, approval rules (refuse what would ask) and the audit trail apply.
-- **App (ours, last):** add the Brands screen with its reads in `app/src/lib/brands/queries.ts` (the usual `lib/<entity>/queries.ts` shape), calling the new operation. Neither is in this repository yet: a local, uncommitted proof reads through the page-app actions and takes `?source=`, and both go.
-- **Supabase:** no change. `supabase/functions/mcp/tool.ts` and row-level security stay the authority.
-
-**Security tests before use:** signed out is refused; no connection returns no data; person A never receives B's rows, and no argument picks a company; a tool that writes is refused; a tool that needs approval is refused; removing the app or its boundary stops the call; every call is audited; no token appears in any response.
-
-**Until then:** use chat and canvas for real data. A saved page that calls the app as its viewer is also a released feature, not yet tried with brands.
+1. **Native Brands on real data, locally.** Point the factory at `/api/plugins/call`, check the response, remove the carrier Page. Test: signed-out, wrong Bot and malformed brand.
+2. **Company A and B.** Each QA owner signs in on staging and connects iPix brands; check own brands only, then refresh, sign out and switch.
+3. **Packaging.** Approve the `Dockerfile.railway` overlay; build the image and confirm the route is in it.
+4. **Design.** Apply the existing iPix Brands design and get visual approval before publishing.
+5. **Staging.** Deploy with approval; run the checks in step 2 on the screen.
+6. **Then** Overview, Shoots and Planner on the same factory. Keep #138 and #141 as drafts until the native screen replaces them.
 
 ### Implementation sequence
 
