@@ -7,21 +7,18 @@ import {
   brandDnaSummary,
 } from "../../../agent-mastra/src/mastra/ipix/brand-dna.ts";
 import {
+  AssistantPlanInputSchema,
   ComposeShootPlanInputSchema,
   composeShootPlan,
 } from "../../../agent-mastra/src/mastra/ipix/compose-shoot-plan.ts";
-import {
-  MODEL_TYPES,
-  PRODUCT_CATEGORIES,
-  toFieldValues,
-} from "../../../agent-mastra/src/mastra/ipix/plan-fields.ts";
+import { toFieldValues } from "../../../agent-mastra/src/mastra/ipix/plan-fields.ts";
 import { trustedReferencesFrom } from "../../../agent-mastra/src/mastra/ipix/shot-list-from-references.ts";
 import { companyOf, failed, READ_FAILED } from "./tool.ts";
 
 // Left out: product identities, which nothing here can check yet, and brand DNA, which is read from
 // the brand's approved profile and never taken from an assistant.
 const RequestSchema = z
-  .strictObject(ComposeShootPlanInputSchema.shape)
+  .strictObject(AssistantPlanInputSchema.shape)
   .omit({ productRefs: true, brandDnaSummary: true });
 
 /** Drafts with the Planner's own rules. Reads as the signed-in person; saves and approves nothing. */
@@ -43,25 +40,6 @@ export function registerDraftTool(
           .min(1)
           .max(200)
           .describe("Brand name exactly as show_brand_profile returns it"),
-        budgetCeiling: z
-          .number()
-          .finite()
-          .positive()
-          .optional()
-          .describe(
-            "The most the person will spend, in whole currency units, not cents: 5000 means 5,000",
-          ),
-        productNames: RequestSchema.shape.productNames.describe(
-          "Names of real products the person or the brand gave. Never placeholders: leave out if unnamed",
-        ),
-        productCategory: z
-          .enum(PRODUCT_CATEGORIES)
-          .optional()
-          .describe("Kind of product. Swimwear and fashion are clothing"),
-        modelType: z
-          .enum(MODEL_TYPES)
-          .optional()
-          .describe("How much of a model is in frame, not how many models"),
       }),
       annotations: {
         readOnlyHint: true,

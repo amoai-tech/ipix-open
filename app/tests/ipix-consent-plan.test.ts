@@ -11,7 +11,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 // Loaded by path: this folder's type check does not allow the `.ts` imports inside these files, and
 // its settings are part of the pinned release.
 const load = (path: string) => import(`../../${path}`);
-const { ComposeShootPlanInputSchema } = await load(
+const { AssistantPlanInputSchema, ComposeShootPlanInputSchema } = await load(
   "agent-mastra/src/mastra/ipix/compose-shoot-plan.ts",
 );
 const { PLAN_FIELDS, toFieldValues, fromFieldValues } = await load(
@@ -122,6 +122,56 @@ test("the form offers exactly what the planning rules accept", () => {
     request,
     problems: [],
   });
+});
+
+test("an assistant is held to the shot library's words", () => {
+  const { shape } = AssistantPlanInputSchema;
+  for (const name of ["productCategory", "modelType"]) {
+    expect(PLAN_FIELDS[name].choices.map(([value]: [string]) => value)).toEqual(
+      [...shape[name].unwrap().options],
+    );
+  }
+  const asked = { channels: ["tiktok"] };
+  for (const own of [
+    { productCategory: "Swimwear / fashion" },
+    { modelType: "2 models" },
+  ]) {
+    expect(
+      AssistantPlanInputSchema.safeParse({ ...asked, ...own }).success,
+    ).toBe(false);
+  }
+});
+
+test("saying clothing still counts as fashion when a shoot type is suggested", async () => {
+  const { recommendShootType } = await load(
+    "agent-mastra/src/mastra/ipix/planning.ts",
+  );
+  const suggested = async (productCategory: string) =>
+    (
+      await recommendShootType.execute(
+        { channels: ["instagram_feed", "instagram_story"], productCategory },
+        {},
+      )
+    ).candidates;
+  expect(await suggested("clothing")).toEqual(await suggested("fashion"));
+});
+
+test("a plan already written in other words keeps them in sight", async () => {
+  service(ok);
+  window.location.hash = `#${new URLSearchParams({
+    brand: "m1",
+    productCategory: "Swimwear / fashion",
+    modelType: "Full_Body",
+  })}`;
+  const page = await open();
+  // Dropped, the shots would be picked from every category without anyone seeing why.
+  const category = page.field(
+    "productCategory",
+  ) as unknown as HTMLSelectElement;
+  expect(category.value).toBe("Swimwear / fashion");
+  expect(category.selectedOptions[0]?.textContent).toContain("not in the list");
+  // The library ignores case, so a value that only differs by it was always understood.
+  expect(page.field("modelType").value).toBe("full_body");
 });
 
 test("a link from chat fills the form in, and the person sends what it shows", async () => {

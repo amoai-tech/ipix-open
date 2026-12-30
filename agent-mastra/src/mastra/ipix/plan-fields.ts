@@ -19,17 +19,25 @@ export type PlanField = {
 };
 
 /**
- * The only values the shot reference library uses. It is matched exactly, so any other wording
- * ("Swimwear / fashion", "2 models") rejects every reference and the plan has no shots.
+ * The only values the shot reference library uses, with what a person reads. It is matched exactly
+ * (ignoring case), so other wording ("Swimwear / fashion", "2 models") rejects every reference.
  */
-export const PRODUCT_CATEGORIES = [
-  "clothing",
-  "accessories",
-  "beauty",
-  "home_goods",
-  "ai_services",
-] as const;
-export const MODEL_TYPES = ["full_body", "half_body", "hands"] as const;
+const PRODUCT_CATEGORY_LABELS = {
+  clothing: "Clothing",
+  accessories: "Accessories",
+  beauty: "Beauty",
+  home_goods: "Home goods",
+  ai_services: "AI services",
+};
+const MODEL_TYPE_LABELS = {
+  full_body: "Full body",
+  half_body: "Half body",
+  hands: "Hands",
+};
+const valuesOf = <T extends Record<string, string>>(labels: T) =>
+  Object.keys(labels) as [keyof T & string, ...(keyof T & string)[]];
+export const PRODUCT_CATEGORIES = valuesOf(PRODUCT_CATEGORY_LABELS);
+export const MODEL_TYPES = valuesOf(MODEL_TYPE_LABELS);
 
 const CHANNELS: Record<Channel, string> = {
   instagram_feed: "Instagram feed",
@@ -102,13 +110,7 @@ export const PLAN_FIELDS = {
   productCategory: {
     label: "Product category",
     kind: "choice",
-    choices: [
-      ["clothing", "Clothing"],
-      ["accessories", "Accessories"],
-      ["beauty", "Beauty"],
-      ["home_goods", "Home goods"],
-      ["ai_services", "AI services"],
-    ],
+    choices: Object.entries(PRODUCT_CATEGORY_LABELS),
     extra: true,
   },
   productNames: {
@@ -126,11 +128,7 @@ export const PLAN_FIELDS = {
   modelType: {
     label: "Model type",
     kind: "choice",
-    choices: [
-      ["full_body", "Full body"],
-      ["half_body", "Half body"],
-      ["hands", "Hands"],
-    ],
+    choices: Object.entries(MODEL_TYPE_LABELS),
     extra: true,
   },
   risks: {
