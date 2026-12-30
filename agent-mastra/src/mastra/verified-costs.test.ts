@@ -513,6 +513,7 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     "Photographers take 1,500 a day",
     "Fee: 1500 x 2 days",
     "Fee: 1500 × 2 days",
+    "Fee: 1500 x100 days",
     "$1234567890123456789012",
     "USD **1,234,567,890,123,456,789,012**",
     "The studio is 1500–2000 USD",
@@ -527,6 +528,8 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     "Studio: 2,000 sq ft of daylight",
     "Total: 2 million views and 500 thousand followers",
     "Total: 150 images across 3 days, 1080 x 1350 px",
+    "Studio: 1200 x 800 cm",
+    "Total: 1080 × 1350px",
     "200 photos per day",
     "We can shoot 200 per day",
     "Take about 200 per day",
@@ -575,6 +578,11 @@ test("a long paste, answer or planner result does not hold up everyone else's an
     const text = `${run.repeat(LONG / run.length)}!x`;
     await timed(`asked ${run}`, () =>
       writing([{ type: "text", text: "Done." }]).doGenerate(asked(text)),
+    );
+    await timed(`rules of ${run}`, () =>
+      writing([{ type: "text", text: "Done." }]).doGenerate(
+        asked(`<your_tools>${text.repeat(10)}`),
+      ),
     );
     await timed(`answered ${run}`, () =>
       writing([{ type: "text", text }]).doGenerate(asked(ASK)),

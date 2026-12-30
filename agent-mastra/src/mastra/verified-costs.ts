@@ -23,6 +23,8 @@ type Evidence = {
 
 /** Characters read of one line, one planner answer, or all a person typed; more is never trusted. */
 const LONGEST = 200_000;
+/** Characters looked through for OpenBot's own rules, before the person's words are counted. */
+const RAW = 5 * LONGEST;
 /** Amounts kept of what a person typed, newest first. */
 const MOST = 5_000;
 
@@ -42,7 +44,7 @@ const COST_WORD_BEFORE =
 const COST_ITEM_BEFORE =
   /\b(?:crew|studio|editing|photographer|talent|styling|fot[oó]grafo|estudio|edici[oó]n)\b[\s*_]{0,3}[:=–—-][^\p{L}\d\n]{0,10}$/iu;
 const COUNTED_AFTER =
-  /^\s*(?:finished |product |final |de )?(?:view|impression|follower|visita|seguidor|image|photo|video|reel|shot|asset|product|look|item|piece|im[aá]gen|foto|v[ií]deo|px|[x×]\d{3}|sq|²)/i;
+  /^\s*(?:finished |product |final |de )?(?:view|impression|follower|visita|seguidor|image|photo|video|reel|shot|asset|product|look|item|piece|im[aá]gen|foto|v[ií]deo|px|[x×]\s?\d+\s?(?:px|cm|mm|m|ft|in)\b|sq|²)/i;
 const RATE_AFTER =
   /^\s?(?:\/|per |an? |each |por |al )\s?(?:(?:half|full)[- ])?(?:day|hour|person|model|image|photo|video|reel|shot|look|d[ií]a|hora|persona|modelo|imagen|foto)\b/i;
 // "We take 200 a day" is photos; "photographers take 1,500 a day" is a fee.
@@ -246,7 +248,7 @@ function evidenceIn(prompt: unknown): Evidence {
   let kept = 0;
   for (const { role, content } of messages.toReversed()) {
     if (role !== "user") continue;
-    const text = typed(textOf(content));
+    const text = typed(textOf(content).slice(0, RAW));
     // Cut at a line's end: half a number is not what they typed.
     const whole =
       text.length <= left
