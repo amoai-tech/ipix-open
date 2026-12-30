@@ -1,0 +1,16 @@
+app/tests/ipix-consent-page.test.ts
+  h_d6ab5cbf015cfa 293-301
+services/ipix-consent/browser.ts
+  h_d6ab5cbf015cfa 301
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "61f75395b23f81278c54419e6a5b8dd19919f91f",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
