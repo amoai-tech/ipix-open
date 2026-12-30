@@ -1,0 +1,23 @@
+app/tests/ipix-brands-screen.test.tsx
+  s_e5939c5a747104::t_498bb3c3ea9bdf 64
+  s_e5939c5a747104::t_0e521a32786c8f 71-73
+  s_e5939c5a747104::t_7a9ec83da9d7d5 176-180
+app/src/lib/brands/queries.ts
+  s_e5939c5a747104::t_efe03412aa2586 61,69-70,76-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "27ca14470fa9baa92d12b5a486949ddb47c069a7",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
