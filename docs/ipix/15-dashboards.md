@@ -118,7 +118,7 @@ Other references, read on 30 Dec 2026 and not run:
 
 - **Spec (ours, first):** `api/openapi/apps.yaml` beside `listAppTools`, its line in `common.yaml`, then `bun run api:generate`. The server-first check keeps it pending until the server serves it.
 - **Server (theirs):** run only with the caller's own connection and only tools marked read-only; organization boundaries, approval rules (refuse what would ask) and the audit trail apply.
-- **App (ours, last):** in `app/src/lib/brands/queries.ts`, `brandListQueryOptions` calls it instead of the page-app actions; `brands-screen.tsx` drops `?source=`.
+- **App (ours, last):** add the Brands screen with its reads in `app/src/lib/brands/queries.ts` (the usual `lib/<entity>/queries.ts` shape), calling the new operation. Neither is in this repository yet: a local, uncommitted proof reads through the page-app actions and takes `?source=`, and both go.
 - **Supabase:** no change. `supabase/functions/mcp/tool.ts` and row-level security stay the authority.
 
 **Security tests before use:** signed out is refused; no connection returns no data; person A never receives B's rows, and no argument picks a company; a tool that writes is refused; a tool that needs approval is refused; removing the app or its boundary stops the call; every call is audited; no token appears in any response.
