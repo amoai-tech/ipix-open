@@ -1,0 +1,28 @@
+agent-mastra/src/mastra/verified-costs.test.ts
+  s_90534998af4bef::t_adf029b9664604 535
+  s_90534998af4bef::t_dd03275ce4964e 641
+  s_90534998af4bef::t_b1e6b9bef528a7 572-574
+  s_90534998af4bef::t_ab51bc4242bcfc 534
+agent-mastra/src/mastra/verified-costs.ts
+  s_90534998af4bef::t_4c6b9a3d268f29 154
+  s_90534998af4bef::t_cc59f548bcc9fe 155
+  s_90534998af4bef::t_0bbb539a598cbc 55
+  s_90534998af4bef::t_f42b2c92e6ac4f 174
+  s_90534998af4bef::t_09f6214a7b7c07 60-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "80dba6263a29bbb0e9f8119596e072be1e9a49e5",
+  "prompts": {},
+  "sessions": {
+    "s_90534998af4bef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87756a7a-65a3-4087-b671-73eb8af9350b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
