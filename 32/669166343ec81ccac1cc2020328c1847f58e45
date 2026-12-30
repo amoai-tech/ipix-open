@@ -1,0 +1,20 @@
+app/src/components/brands/brands-screen.tsx
+  s_e5939c5a747104::t_bc5f86950f6d16 26,49,195,287,353
+  s_e5939c5a747104::t_2ead598e2e03fa 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "32669166343ec81ccac1cc2020328c1847f58e45",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
