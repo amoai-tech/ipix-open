@@ -192,9 +192,9 @@ function BrandFilters({
 }: {
   groups: string[];
   group: string;
-  onGroup: (_name: string) => void;
+  onGroup: (name: string) => void;
   search: string;
-  onSearch: (_text: string) => void;
+  onSearch: (text: string) => void;
 }) {
   return (
     <>
@@ -353,7 +353,7 @@ export function BrandsScreen({
 }: {
   /** The conversation open beside the screen. */
   chat: string | undefined;
-  onChat: (_channelId: string | undefined) => void;
+  onChat: (channelId: string | undefined) => void;
 }) {
   const brands = useQuery(brandListQueryOptions());
   const create = useMutation(createChannelMutationOptions(queryClient));
