@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import { getRemoteAgents } from "@ag-ui/mastra";
 import { createOpenAI } from "@ai-sdk/openai";
 import { MastraClient } from "@mastra/client-js";
@@ -15,7 +16,12 @@ import {
   observeActiveReader,
   requireLiveQA,
 } from "./qa-guards";
-import { cleanupQA, createRequestBudget, qaFailure } from "./qa-live-control";
+import {
+  cleanupQA,
+  createProviderPacer,
+  createRequestBudget,
+  qaFailure,
+} from "./qa-live-control";
 import { nvidiaQARequest } from "./qa-nvidia";
 import {
   nvidiaProvider,
@@ -73,6 +79,9 @@ assert(
   "Invalid QA request limit",
 );
 const budget = createRequestBudget(limit);
+const pacer = createProviderPacer(Date.now, (ms, signal) =>
+  sleep(ms, undefined, { signal }),
+);
 const readerStarted = Promise.withResolvers<boolean>();
 const readerStopped = Promise.withResolvers<boolean>();
 const modelStarted = Promise.withResolvers<boolean>();
@@ -151,6 +160,8 @@ const gateway = Bun.serve({
       return new Response(null, { status: 403 });
     const body = await req.json();
     assert.equal(body.model, model);
+    const waiting = AbortSignal.any([req.signal, deadline.signal]);
+    await pacer.wait(waiting);
     if (!budget.take()) {
       return new Response("QA request budget exceeded", { status: 429 });
     }
@@ -171,6 +182,7 @@ const gateway = Bun.serve({
       body: JSON.stringify(nvidiaQARequest(body, true)),
       signal: upstream,
     });
+    pacer.observe(response.status, response.headers.get("retry-after"));
     console.log("Provider HTTP", response.status);
     if (phase === "D" && response.ok && response.body) {
       return holdProviderStream(response.body, req.signal, upstream);

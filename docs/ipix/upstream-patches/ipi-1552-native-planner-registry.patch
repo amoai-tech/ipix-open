@@ -10161,11 +10161,12 @@ index 0000000000000000000000000000000000000000..d69b73a0015b211985e2767fce6d4d93
 +bun "$work/compare.ts" "$old/$rules" "$new/$rules" "http://127.0.0.1:$port/" || { docker logs --tail 30 "$name"; exit 1; }
 diff --git a/agent-mastra/test/qa/nvidia-live.qa.ts b/agent-mastra/test/qa/nvidia-live.qa.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0314b73b259b1d2f12cdf40122af523acc92283f
+index 0000000000000000000000000000000000000000..979145f65477aa41cc8699d43cd39de227ecd536
 --- /dev/null
 +++ b/agent-mastra/test/qa/nvidia-live.qa.ts
-@@ -0,0 +1,553 @@
+@@ -0,0 +1,565 @@
 +import assert from "node:assert/strict";
++import { setTimeout as sleep } from "node:timers/promises";
 +import { getRemoteAgents } from "@ag-ui/mastra";
 +import { createOpenAI } from "@ai-sdk/openai";
 +import { MastraClient } from "@mastra/client-js";
@@ -10182,7 +10183,12 @@ index 0000000000000000000000000000000000000000..0314b73b259b1d2f12cdf40122af523a
 +  observeActiveReader,
 +  requireLiveQA,
 +} from "./qa-guards";
-+import { cleanupQA, createRequestBudget, qaFailure } from "./qa-live-control";
++import {
++  cleanupQA,
++  createProviderPacer,
++  createRequestBudget,
++  qaFailure,
++} from "./qa-live-control";
 +import { nvidiaQARequest } from "./qa-nvidia";
 +import {
 +  nvidiaProvider,
@@ -10240,6 +10246,9 @@ index 0000000000000000000000000000000000000000..0314b73b259b1d2f12cdf40122af523a
 +  "Invalid QA request limit",
 +);
 +const budget = createRequestBudget(limit);
++const pacer = createProviderPacer(Date.now, (ms, signal) =>
++  sleep(ms, undefined, { signal }),
++);
 +const readerStarted = Promise.withResolvers<boolean>();
 +const readerStopped = Promise.withResolvers<boolean>();
 +const modelStarted = Promise.withResolvers<boolean>();
@@ -10318,6 +10327,8 @@ index 0000000000000000000000000000000000000000..0314b73b259b1d2f12cdf40122af523a
 +      return new Response(null, { status: 403 });
 +    const body = await req.json();
 +    assert.equal(body.model, model);
++    const waiting = AbortSignal.any([req.signal, deadline.signal]);
++    await pacer.wait(waiting);
 +    if (!budget.take()) {
 +      return new Response("QA request budget exceeded", { status: 429 });
 +    }
@@ -10338,6 +10349,7 @@ index 0000000000000000000000000000000000000000..0314b73b259b1d2f12cdf40122af523a
 +      body: JSON.stringify(nvidiaQARequest(body, true)),
 +      signal: upstream,
 +    });
++    pacer.observe(response.status, response.headers.get("retry-after"));
 +    console.log("Provider HTTP", response.status);
 +    if (phase === "D" && response.ok && response.body) {
 +      return holdProviderStream(response.body, req.signal, upstream);
@@ -11041,12 +11053,17 @@ index 0000000000000000000000000000000000000000..872932002655aa06f30e1e48aa8e8075
 +}
 diff --git a/agent-mastra/test/qa/qa-live-control.test.ts b/agent-mastra/test/qa/qa-live-control.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..50b1baa44eefab3852ae8bd03f7d1b0f451173f6
+index 0000000000000000000000000000000000000000..2767491d19d05076cfe5e55a2cf1abd34a5a2553
 --- /dev/null
 +++ b/agent-mastra/test/qa/qa-live-control.test.ts
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,70 @@
 +import { expect, test } from "bun:test";
-+import { cleanupQA, createRequestBudget, qaFailure } from "./qa-live-control";
++import {
++  cleanupQA,
++  createRequestBudget,
++  qaFailure,
++  createProviderPacer,
++} from "./qa-live-control";
 +
 +test("request sixteen and subsequent retries are blocked", () => {
 +  const budget = createRequestBudget(15);
@@ -11086,12 +11103,36 @@ index 0000000000000000000000000000000000000000..50b1baa44eefab3852ae8bd03f7d1b0f
 +  }).toThrow("QA cleanup failed");
 +  expect(actions).toEqual(["server", "environment"]);
 +});
++
++test("provider pacing honors retry-after and cancellation without extra requests", async () => {
++  let now = 1000;
++  const waits: number[] = [];
++  const pacer = createProviderPacer(
++    () => now,
++    async (ms, signal) => {
++      signal.throwIfAborted();
++      waits.push(ms);
++      now += ms;
++    },
++  );
++  const signal = new AbortController();
++  await pacer.wait(signal.signal);
++  pacer.observe(429, "12");
++  await pacer.wait(signal.signal);
++  expect(waits).toEqual([12000]);
++  pacer.observe(429, null);
++  await pacer.wait(signal.signal);
++  expect(waits).toEqual([12000, 10000]);
++  pacer.observe(200, null);
++  signal.abort();
++  await expect(pacer.wait(signal.signal)).rejects.toThrow();
++});
 diff --git a/agent-mastra/test/qa/qa-live-control.ts b/agent-mastra/test/qa/qa-live-control.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b8bfbfe6129fe70f3e0b8ceec52abb091175f4da
+index 0000000000000000000000000000000000000000..044c7367b097b322ac8f28817382b4c45a21ea06
 --- /dev/null
 +++ b/agent-mastra/test/qa/qa-live-control.ts
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,83 @@
 +// QA-only controls; no production provider policy.
 +export function createRequestBudget(limit: number) {
 +  let count = 0;
@@ -11134,6 +11175,46 @@ index 0000000000000000000000000000000000000000..b8bfbfe6129fe70f3e0b8ceec52abb09
 +    }
 +  }
 +  if (errors.length) throw new AggregateError(errors, "QA cleanup failed");
++}
++
++// Pace QA calls without replaying requests or changing production retry policy.
++export function createProviderPacer(
++  now: () => number,
++  sleep: (ms: number, signal: AbortSignal) => Promise<void>,
++) {
++  let next = 0;
++  let failures = 0;
++  return {
++    async wait(signal: AbortSignal) {
++      signal.throwIfAborted();
++      while (next > now()) {
++        await sleep(next - now(), signal);
++        signal.throwIfAborted();
++      }
++      next = now() + 2000;
++    },
++    observe(status: number, retryAfter: string | null) {
++      if (status !== 429 && status !== 503) {
++        failures = 0;
++        return;
++      }
++      failures++;
++      const seconds =
++        retryAfter && /^\d+$/.test(retryAfter)
++          ? Number(retryAfter) * 1000
++          : NaN;
++      const date = retryAfter ? Date.parse(retryAfter) - now() : NaN;
++      const delay = Number.isFinite(seconds) ? seconds : date;
++      next = Math.max(
++        next,
++        now() +
++          Math.max(
++            5000 * 2 ** Math.min(failures - 1, 3),
++            Number.isFinite(delay) ? delay : 0,
++          ),
++      );
++    },
++  };
 +}
 diff --git a/agent-mastra/test/qa/qa-native-nvidia.test.ts b/agent-mastra/test/qa/qa-native-nvidia.test.ts
 new file mode 100644
