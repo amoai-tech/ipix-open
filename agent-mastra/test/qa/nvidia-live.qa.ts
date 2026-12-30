@@ -44,7 +44,9 @@ assert.equal(
 );
 const identity = {
   lockSha256: new Bun.CryptoHasher("sha256")
-    .update(await Bun.file(new URL("../../bun.lock", import.meta.url)).arrayBuffer())
+    .update(
+      await Bun.file(new URL("../../bun.lock", import.meta.url)).arrayBuffer(),
+    )
     .digest("hex"),
   revision: revision.stdout.toString().trim(),
   core: (
@@ -54,7 +56,10 @@ const identity = {
   ).version,
 };
 const model = process.env.IPIX_QA_MODEL ?? nvidiaProvider.model;
-assert(requiredNvidiaModels.some((allowed) => allowed === model), "Unsupported QA model");
+assert(
+  requiredNvidiaModels.some((allowed) => allowed === model),
+  "Unsupported QA model",
+);
 const endpoint = nvidiaProvider.endpoint;
 const old = process.env.BOT_KEY;
 process.env.BOT_KEY = "local-qa-fixture";
@@ -63,7 +68,10 @@ let reads = 0,
   references = 0;
 let hold = false;
 const limit = Number(process.env.IPIX_QA_REQUEST_LIMIT ?? "15");
-assert(Number.isInteger(limit) && limit > 0 && limit <= 15, "Invalid QA request limit");
+assert(
+  Number.isInteger(limit) && limit > 0 && limit <= 15,
+  "Invalid QA request limit",
+);
 const budget = createRequestBudget(limit);
 const readerStarted = Promise.withResolvers<boolean>();
 const readerStopped = Promise.withResolvers<boolean>();
@@ -537,6 +545,9 @@ if (process.exitCode === undefined || process.exitCode === 0) {
     scenarios: requiredScenarios,
     requests: budget.count,
   };
-  assert(validNvidiaEvidence(evidence, { ...identity, model }), "Invalid QA evidence");
+  assert(
+    validNvidiaEvidence(evidence, { ...identity, model }),
+    "Invalid QA evidence",
+  );
   console.log("NVIDIA_QA_EVIDENCE", JSON.stringify(evidence));
 }

@@ -35,7 +35,12 @@ export type NvidiaEvidence = {
 
 export function validNvidiaEvidence(
   evidence: NvidiaEvidence,
-  expected: { revision: string; core: string; lockSha256: string; model?: string },
+  expected: {
+    revision: string;
+    core: string;
+    lockSha256: string;
+    model?: string;
+  },
 ): boolean {
   return (
     evidence.provider === nvidiaProvider.id &&
@@ -49,7 +54,9 @@ export function validNvidiaEvidence(
     evidence.lockSha256 === expected.lockSha256 &&
     evidence.mode === "live" &&
     evidence.exitCode === 0 &&
-    Number.isInteger(evidence.requests) && evidence.requests > 0 && evidence.requests <= 15 &&
+    Number.isInteger(evidence.requests) &&
+    evidence.requests > 0 &&
+    evidence.requests <= 15 &&
     Array.isArray(evidence.scenarios) &&
     requiredScenarios.every((scenario) => evidence.scenarios.includes(scenario))
   );
@@ -60,10 +67,23 @@ export function validPrivateRuntimeEvidence(
   records: readonly unknown[],
   expected: { revision: string; core: string; lockSha256: string },
 ): boolean {
-  return records.length === requiredNvidiaModels.length &&
-    requiredNvidiaModels.every((model) => records.filter((record) =>
-      record !== null && typeof record === "object" &&
-      validNvidiaEvidence(record as NvidiaEvidence, { ...expected, model }),
-    ).length === 1) &&
-    records.reduce<number>((sum, record) => sum + (record as NvidiaEvidence).requests, 0) <= 15;
+  return (
+    records.length === requiredNvidiaModels.length &&
+    requiredNvidiaModels.every(
+      (model) =>
+        records.filter(
+          (record) =>
+            record !== null &&
+            typeof record === "object" &&
+            validNvidiaEvidence(record as NvidiaEvidence, {
+              ...expected,
+              model,
+            }),
+        ).length === 1,
+    ) &&
+    records.reduce<number>(
+      (sum, record) => sum + (record as NvidiaEvidence).requests,
+      0,
+    ) <= 15
+  );
 }
