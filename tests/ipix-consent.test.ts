@@ -678,6 +678,8 @@ test("Google sign-in uses PKCE and returns to the pending request", async () => 
 
 test("the pages draw with OpenBot's current colors", async () => {
   const path = "services/ipix-consent/style.css";
-  const css = await Bun.file(`${import.meta.dir}/../${path}`).text();
+  const css = await Bun.file(
+    `${import.meta.dir}/../services/ipix-consent/style.css`,
+  ).text();
   expect(css).toBe(fillRegions(css, path));
 });
