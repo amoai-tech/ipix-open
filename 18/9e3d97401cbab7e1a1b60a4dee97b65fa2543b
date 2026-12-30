@@ -1,0 +1,30 @@
+supabase/schemas/booking.sql
+  s_4095465782b81c::t_e37fcc312391f0 164-166
+supabase/migrations/20261230125233_booking_api.sql
+  s_4095465782b81c::t_7af1ff76fd071f 392-393,467,469-471,580-583
+  s_4095465782b81c::t_7a52218d58034d 584
+scripts/ipix-supabase-local-smoke.sh
+  s_4095465782b81c::t_7e2e501954a2a7 27
+supabase/tests/booking_functions.sql
+  s_4095465782b81c::t_a5aa65e113f0c5 204
+  s_4095465782b81c::t_960ad72104f956 107-108
+supabase/schemas/booking_functions.sql
+  s_4095465782b81c::t_c8f96332c39e50 213,215-217
+  s_4095465782b81c::t_d0b66c0bbae6a9 138-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "189e3d97401cbab7e1a1b60a4dee97b65fa2543b",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
