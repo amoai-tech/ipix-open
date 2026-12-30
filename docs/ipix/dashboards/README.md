@@ -21,6 +21,17 @@ Shared foundation: [15-dashboards.md](../15-dashboards.md). Its [shared architec
 
 Core pilot: Overview, Brands, Shoots, Planner and native Settings. MVP and Advanced remain gated. No new dashboard epic or schema changes are authorized; separately justified upgrade tasks follow the foundation.
 
+## Status, 30 Dec 2026
+
+| Dashboard | Built so far |
+| --- | --- |
+| 01 Overview | Page prototype ([#138](https://github.com/amoai-tech/ipix-open/pull/138), draft) |
+| 02 Brands | Page prototype ([#141](https://github.com/amoai-tech/ipix-open/pull/141), draft) and a local, uncommitted native screen |
+| 14 Settings | OpenBot's own screens |
+| 03–13 | No dashboard screen |
+
+No iPix dashboard is deployed as a native screen. Native screens are blocked by the release check ([review](../15-dashboards.md#review-30-dec-2026)).
+
 ## Shared execution playbook
 
 Read [00 — Delivery and reuse playbook](00-delivery-playbook.md) before implementing any numbered plan. It consolidates roadmap, reusable components, page patterns, agent/context contracts and acceptance gates in one place. The master foundation provides dashboard guidance subordinate to ADR 001 and engineering rules; Linear remains execution authority.

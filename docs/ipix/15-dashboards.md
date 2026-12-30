@@ -124,6 +124,7 @@ Other references, read on 30 Dec 2026 and not run:
 | In one shared test process all five Brands page tests fail; alone or isolated, 10 pass | #141 tests; CI runs files isolated | Load React after the DOM exists in the earlier file |
 | The tool sends no brand ID and at most 50 brands | `supabase/functions/mcp/tool.ts` | Add an ID and paging when a screen needs them |
 | Codacy asks for changes | #138 (3), #141 (5) | Fix or record as false positives |
+| Apps signed in through Supabase cannot write (checked on the database), but their token reads everything the person can | Row-level security; `20261224224545_block_app_token_writes.sql` | Consider narrowing reads by `client_id` ([Supabase token security](https://supabase.com/docs/guides/auth/oauth-server/token-security)); a migration, needs approval |
 
 **Still not verified:** what each QA company sees when signed in itself; refresh, sign-out and organization switch on a screen; which CopilotKit licence the deployments use. Production needs a production licence, and the server does not start without a licence or an accepted project key ([deployment](https://github.com/CopilotKit/OpenBot/blob/main/docs/deployment.md)). Staging reports edition `team`.
 
