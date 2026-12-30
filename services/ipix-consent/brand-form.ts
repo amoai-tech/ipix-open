@@ -173,8 +173,13 @@ export async function renderBrandForm(
         return;
       }
       if (response.status === 403) {
+        const refusal = await response.json().catch(() => null);
         status.textContent =
-          "Your account does not have permission to register this brand.";
+          refusal?.code === "ORGANIZATION_SELECTION_REQUIRED"
+            ? "A single eligible company is required. Contact your administrator."
+            : refusal?.code === "FORBIDDEN_ORIGIN"
+              ? "Brand registration is not configured for this address. Contact your administrator."
+              : "Your account does not have permission to register this brand.";
         return;
       }
       if (response.status === 422) {

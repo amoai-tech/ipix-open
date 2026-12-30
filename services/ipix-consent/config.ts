@@ -70,3 +70,13 @@ export function brandIntakeOrigins(
         )
     : [];
 }
+
+/** Use a trusted deployment origin behind TLS-terminating proxies, never forwarded headers. */
+export function brandFormOrigin(
+  env: Record<string, string | undefined>,
+): string | undefined {
+  const configured = env.BRAND_INTAKE_FORM_ORIGIN?.trim();
+  return configured
+    ? originOf("BRAND_INTAKE_FORM_ORIGIN", configured)
+    : undefined;
+}

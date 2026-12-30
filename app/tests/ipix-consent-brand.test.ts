@@ -155,3 +155,23 @@ test("validation focuses the rejected field and clears its message on edit", asy
   expect(website.hasAttribute("aria-describedby")).toBe(false);
   expect(status.textContent).toBe("");
 });
+
+test("registration distinguishes company and origin refusals from permission denial", async () => {
+  for (const [code, message] of [
+    ["ORGANIZATION_SELECTION_REQUIRED", "single eligible company"],
+    ["FORBIDDEN_ORIGIN", "not configured for this address"],
+    ["FORBIDDEN", "does not have permission"],
+  ]) {
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        Response.json({ code }, { status: 403 }),
+      )) as unknown as typeof fetch;
+    await open("a");
+    field("#brand-name").value = "Maaji";
+    field("#brand-website").value = "https://maaji.com.co/";
+    await submit();
+    expect(document.querySelector('[role="status"]')?.textContent).toContain(
+      message,
+    );
+  }
+});
