@@ -4,6 +4,7 @@
  * SDK, against a model on loopback that streams them a few characters at a time.
  */
 import { afterAll, expect, test } from "bun:test";
+import type { OpenAIProvider } from "@ai-sdk/openai";
 
 const ASK =
   "Plan a shoot for QA test brand A: 30 images and 5 reels, with a budget ceiling of USD 5,000.";
@@ -84,6 +85,58 @@ const app = await createHonoServer(mastra, {
   tools: {},
 });
 afterAll(() => provider.stop(true));
+
+/** The SDK's own model type, so a stand-in that is not shaped like a real one does not compile. */
+type Model = ReturnType<OpenAIProvider>;
+type Asked = Parameters<Model["doGenerate"]>[0];
+type Content = Awaited<ReturnType<Model["doGenerate"]>>["content"];
+type Streamed =
+  Awaited<ReturnType<Model["doStream"]>>["stream"] extends ReadableStream<
+    infer Part
+  >
+    ? Part
+    : never;
+const asked = (text: string): Asked => ({
+  prompt: [{ role: "user", content: [{ type: "text", text }] }],
+});
+/** A model that writes this, held to the rule. */
+const writing = (content: Content, parts: Streamed[] = []): Model =>
+  withVerifiedCosts<Model>({
+    specificationVersion: "v4",
+    provider: "test",
+    modelId: "test",
+    supportedUrls: {},
+    doGenerate: () =>
+      Promise.resolve({
+        content,
+        finishReason: { unified: "stop", raw: undefined },
+        usage: {
+          inputTokens: {
+            total: 1,
+            noCache: 1,
+            cacheRead: undefined,
+            cacheWrite: undefined,
+          },
+          outputTokens: { total: 1, text: 1, reasoning: undefined },
+        },
+        warnings: [],
+      }),
+    doStream: () =>
+      Promise.resolve({
+        stream: new ReadableStream<Streamed>({
+          start(out) {
+            for (const part of parts) out.enqueue(part);
+            out.close();
+          },
+        }),
+      }),
+  });
+const stops = async (text: string, ask: string) => {
+  const { content } = await writing([{ type: "text", text }]).doGenerate(
+    asked(ask),
+  );
+  return JSON.stringify(content).includes("I stopped this answer");
+};
 
 type Message = Record<string, unknown>;
 const user = (content: string): Message => ({ role: "user", content });
@@ -400,7 +453,7 @@ test("a stopped answer links to the drafted plan when there is one", async () =>
 
 test("thinking with a made-up cost is left out, and a call that needed it signed is stopped", async () => {
   const call = {
-    type: "tool-call",
+    type: "tool-call" as const,
     toolCallId: "1",
     toolName: DRAFT,
     input: "{}",
@@ -410,30 +463,23 @@ test("thinking with a made-up cost is left out, and a call that needed it signed
     { anthropic: { signature: "signed" } },
   ]) {
     const thought = { id: "0", providerMetadata };
-    // biome-ignore lint/suspicious/noExplicitAny: only the two calls it wraps
-    const model: any = withVerifiedCosts({
-      doStream: async () => ({
-        stream: new ReadableStream({
-          start(out) {
-            out.enqueue({ type: "reasoning-start", id: "0" });
-            for (const delta of ["Maybe $1", "50 an image"])
-              out.enqueue({ type: "reasoning-delta", delta, ...thought });
-            out.enqueue({ type: "reasoning-end", id: "0" });
-            out.enqueue(call);
-            out.close();
-          },
-        }),
-      }),
-      doGenerate: async () => ({
-        content: [
-          { type: "reasoning", text: "Maybe $150 an image", providerMetadata },
-          call,
-        ],
-      }),
-    });
+    const model = writing(
+      [
+        { type: "reasoning", text: "Maybe $150 an image", providerMetadata },
+        call,
+      ],
+      [
+        { type: "reasoning-start", id: "0" },
+        { type: "reasoning-delta", delta: "Maybe $1", ...thought },
+        { type: "reasoning-delta", delta: "50 an image", ...thought },
+        { type: "reasoning-end", id: "0" },
+        call,
+      ],
+    );
     const { stream } = await model.doStream({ prompt: [] });
     const { content } = await model.doGenerate({ prompt: [] });
-    for (const answer of [await Array.fromAsync(stream), content]) {
+    const streamed: unknown[] = await Array.fromAsync(stream);
+    for (const answer of [streamed, content as unknown[]]) {
       expect(JSON.stringify(answer)).not.toMatch(/\$1|50 an|signed/);
       expect(answer.includes(call)).toBe(!providerMetadata);
       if (providerMetadata) expect(JSON.stringify(answer)).toContain(FORM);
@@ -442,15 +488,6 @@ test("thinking with a made-up cost is left out, and a call that needed it signed
 });
 
 test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async () => {
-  const stops = async (text: string, ask: string) => {
-    // biome-ignore lint/suspicious/noExplicitAny: only the call it wraps
-    const model: any = withVerifiedCosts({
-      doGenerate: async () => ({ content: [{ type: "text", text }] }),
-      // biome-ignore lint/suspicious/noExplicitAny: only the call it wraps
-    } as any);
-    const answer = await model.doGenerate({ prompt: [user(ask)] });
-    return JSON.stringify(answer.content).includes("I stopped this answer");
-  };
   const ask =
     "Planea una sesión. Mi presupuesto máximo es 5 millones de pesos.";
   for (const invented of [
@@ -467,6 +504,15 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     "**Crew:** 1500",
     "The crew comes to 1500",
     "1500 per look",
+    "Allow 1500 for the crew",
+    "allow around **1,500** for the crew",
+    "Set aside 800 for the studio",
+    "About 1500 for the photographer",
+    "Destina 1.500 para el equipo",
+    "The crew takes 1200 per day",
+    "Photographers take 1,500 a day",
+    "The studio is 1500–2000 USD",
+    "Between $1,500–2,000",
   ])
     expect([invented, await stops(invented, ask)]).toEqual([invented, true]);
   for (const fine of [
@@ -477,29 +523,108 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     "Studio: 2,000 sq ft of daylight",
     "Total: 2 million views and 500 thousand followers",
     "Total: 150 images across 3 days, 1080 x 1350 px",
+    "200 photos per day",
+    "We can shoot 200 per day",
+    "Take about 200 per day",
+    "Allow 120 minutes for the crew to set up",
+    "Allow 150 images for the lookbook",
+    "Use ISO 400 for the studio and a 100-400mm lens",
+    "Launch in 2027 for the crew",
   ])
     expect([fine, await stops(fine, ask)]).toEqual([fine, false]);
   const euros = "My budget is EUR 5,000.";
   expect(await stops("That fits EUR 5,000", euros)).toBe(false);
   expect(await stops("That fits $5,000", euros)).toBe(true);
+  // What they give after a long paste still counts.
+  const { content } = await writing([
+    { type: "text", text: "The crew costs $1,500" },
+  ]).doGenerate({
+    prompt: [
+      ...asked("word ".repeat(100_000)).prompt,
+      ...asked("The crew costs $1,500.").prompt,
+    ],
+  });
+  expect(content).toEqual([{ type: "text", text: "The crew costs $1,500" }]);
 });
 
-test("a pasted wall of digits does not hold up everyone else's answers", async () => {
-  // biome-ignore lint/suspicious/noExplicitAny: only the call it wraps
-  const model: any = withVerifiedCosts({
-    doGenerate: async () => ({ content: [{ type: "text", text: "Done." }] }),
-    // biome-ignore lint/suspicious/noExplicitAny: only the call it wraps
-  } as any);
+/** Each is or was the slow case when repeated; the end added below makes it match nothing. */
+const RUNS = [
+  ...["1", "1.111", "1.1", "1,", "1.", "1.333333", " ", "$", "$ ", "* "],
+  ...["1 ", "1-", "1 to ", "cost ", "cost: ", "Crew:", "mil ", "cientos"],
+  ...["millones de ", "x", "1.111,11", "USD ", "2 million ", "a.b ", "|1"],
+  ...["<your_tools>", "<your_tools ", `${"1".repeat(20)} `, "allow 1500 "],
+];
+const LONG = 200_000;
+
+test("a long paste, answer or planner result does not hold up everyone else's answers", async () => {
+  const slow: string[] = [];
+  const timed = async (name: string, run: () => PromiseLike<unknown>) => {
+    const started = performance.now();
+    await run();
+    const took = performance.now() - started;
+    // One took two minutes. The room is for a loaded runner.
+    if (took > 2_000) slow.push(`${name}: ${Math.round(took)} ms`);
+  };
+  for (const run of RUNS) {
+    const text = `${run.repeat(LONG / run.length)}!x`;
+    await timed(`asked ${run}`, () =>
+      writing([{ type: "text", text: "Done." }]).doGenerate(asked(text)),
+    );
+    await timed(`answered ${run}`, () =>
+      writing([{ type: "text", text }]).doGenerate(asked(ASK)),
+    );
+    await timed(`drafted ${run}`, () =>
+      writing([{ type: "text", text: "Done." }]).doGenerate({
+        prompt: drafted(text) as Asked["prompt"],
+      }),
+    );
+  }
+  // One line, a few characters at a time, as a provider streams it.
+  const pieces: Streamed[] = Array.from({ length: LONG / 4 }, () => ({
+    type: "text-delta",
+    id: "0",
+    delta: "word",
+  }));
+  await timed("streamed line", async () => {
+    const { stream } = await writing(
+      [],
+      [
+        { type: "text-start", id: "0" },
+        ...pieces,
+        { type: "text-end", id: "0" },
+      ],
+    ).doStream(asked(ASK));
+    await Array.fromAsync(stream);
+  });
+  // Many amounts in the answer, each looked up among many the person gave.
+  const prices = Array.from({ length: 20_000 }, (_, i) => `$${i + 1}`).join(
+    " ",
+  );
+  await timed("many prices", () =>
+    writing([{ type: "text", text: prices }]).doGenerate(asked(prices)),
+  );
+  expect(slow).toEqual([]);
+}, 60_000);
+
+test("a line too long to read is stopped, not waved through", async () => {
+  const long = "word ".repeat(100_000);
+  expect(await stops(`${long}$1,500`, ASK)).toBe(true);
+  expect(await stops(long, ASK)).toBe(true);
+  expect(await stops("word\n".repeat(100_000), ASK)).toBe(false);
+});
+
+test("twenty people asking at once, some with long pastes, are each held to their own costs", async () => {
   const started = performance.now();
-  for (const pasted of [
-    "1".repeat(40_000),
-    "1,".repeat(20_000),
-    `1.${"3".repeat(40_000)}`,
-    "1.111".repeat(80_000),
-  ])
-    await model.doGenerate({ prompt: [user(pasted)] });
-  // It took nine seconds for each before; the room is for a loaded runner.
-  expect(performance.now() - started).toBeLessThan(3_000);
+  const results = await Promise.all(
+    Array.from({ length: 20 }, async (_, i) => {
+      const paste = i % 2 ? "" : `${RUNS[i]?.repeat(5_000)}x\n`;
+      const says = (cost: number) =>
+        stops(`Crew: $${cost}`, `${paste}The crew costs $${1000 + i}.`);
+      return [await says(1000 + i), await says(1000 + ((i + 1) % 20))];
+    }),
+  );
+  expect(results).toEqual(Array.from({ length: 20 }, () => [false, true]));
+  expect(performance.now() - started).toBeLessThan(5_000);
 });
 
 test("an answer cut off part way, and one that is not streamed, are held to the same rule", async () => {
