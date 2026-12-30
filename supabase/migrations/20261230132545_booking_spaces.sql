@@ -182,6 +182,7 @@ begin
     insert into booking.resources(org_id, kind, display_name, time_zone)
     values (v_org, 'space', v_name, p_time_zone) returning id into v_id;
   else
+    -- This update takes the row lock itself, before any hours change.
     update booking.resources r set display_name = v_name, time_zone = p_time_zone
     where r.org_id = v_org and r.id = v_id and r.kind = 'space';
     if not found then
@@ -198,9 +199,10 @@ begin
   return jsonb_build_object('ok', true, 'resourceId', v_id);
 exception
   when unique_violation then
+    -- Only a repeated add gets the existing id; after a rename it would be a different studio.
     return jsonb_build_object('ok', false, 'code', 'NAME_TAKEN', 'resourceId', (
       select r.id from booking.resources r
-      where r.org_id = v_org and r.kind = 'space' and lower(r.display_name) = lower(v_name)));
+      where p_resource_id is null and r.org_id = v_org and r.kind = 'space' and lower(r.display_name) = lower(v_name)));
   when data_exception or check_violation then
     return jsonb_build_object('ok', false, 'code', 'INVALID_INPUT');
 end;
@@ -225,7 +227,7 @@ begin
   perform from booking.resources r
   where r.org_id = v_org and r.id = p_resource_id and r.kind = 'space' for no key update;
   delete from booking.availability_exceptions x
-  where x.org_id = v_org and x.resource_id = p_resource_id and x.id = p_block_id and x.availability = 'busy';
+  where x.org_id = v_org and x.resource_id = p_resource_id and x.id = p_block_id and x.availability <> 'available';
   if not found then
     return jsonb_build_object('ok', false, 'code', 'NOT_FOUND');
   end if;

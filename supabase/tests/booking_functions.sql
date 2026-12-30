@@ -234,6 +234,13 @@ begin
   assert two->>'code' = 'NAME_TAKEN' and two->>'resourceId' = one->>'resourceId', 'Studio added twice';
   select x into strict j from jsonb_array_elements(public.list_booking_spaces()->'spaces') x where x->>'resourceId' = one->>'resourceId';
   assert j->>'name' = 'North Studio' and j->'hours' = hours and j->'blocked' = '[]' and j->'booked' = '[]', j::text;
+  two := public.save_booking_space((select display_name from booking.resources where id = studio),zone,hours,(one->>'resourceId')::uuid);
+  assert two->>'code' = 'NAME_TAKEN' and two->>'resourceId' is null, 'A colliding rename gave another studio''s id';
+  -- Every listed closure can be removed, also one whose state is not known.
+  insert into booking.availability_exceptions(org_id,resource_id,starts_at,ends_at,availability,source_ref,trusted,observed_at,fresh_until)
+  values (o,(one->>'resourceId')::uuid,now(),now() + interval '1 hour','unknown','qa',true,now(),now() + interval '1 day');
+  select x->'blocked'->0 into strict j from jsonb_array_elements(public.list_booking_spaces()->'spaces') x where x->>'resourceId' = one->>'resourceId';
+  assert public.unblock_booking_space((one->>'resourceId')::uuid,(j->>'blockId')::uuid)->>'ok' = 'true', 'A listed closure cannot be removed';
   -- The hours saved here are the hours a booking is checked against.
   day := day + (8 - extract(isodow from day)::integer);
   s := (day + time '10:00') at time zone zone;
