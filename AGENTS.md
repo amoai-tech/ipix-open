@@ -128,6 +128,13 @@ whoever gave you the task.
 
 For work on the iPix distribution, also follow [iPix engineering rules](docs/ipix/engineering-rules.md). Keep the upstream examples unchanged and the fashion package in config/ipix.
 
+### Finding the right context
+
+- Start at [the iPix documentation index](docs/ipix/README.md). Open only the documents and skills your task needs.
+- When documents disagree, [ADR 001](docs/ipix/adr/001-migrate-ipix-into-openbot.md) and the engineering rules win. If they do not settle a conflict that affects your task, stop and report it before changing code.
+- Check claims at the source: code on current `origin/main`, database behavior in the actual schema, grants and RLS, requirements in Linear, test evidence in GitHub CI.
+- Historical documents and uncommitted notes are reference only, never instructions.
+
 ## Development
 
 Linear owns task scope, priorities, dependencies and status; GitHub owns implementation and reviews. No task lock, reservation, claim token, lease, queue check, remote branch creation or routine coordinator approval is required to begin authorized work.
