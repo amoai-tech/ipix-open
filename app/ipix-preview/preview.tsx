@@ -1,5 +1,5 @@
 import type { Dispatch } from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   type OnboardingBuildType,
@@ -49,20 +49,45 @@ function usePreviewDraft() {
 export function Preview() {
   const [step, setStep] = useState(0);
   const draft = usePreviewDraft();
+  const mainRef = useRef<HTMLElement>(null);
+  const [attempted, setAttempted] = useState(false);
+  useEffect(() => {
+    if (step >= 0) mainRef.current?.focus();
+  }, [step]);
   const [approved, setApproved] = useState(false);
   const back = () => {
+    setAttempted(false);
     setStep((s) => s - 1);
     setApproved(false);
   };
   const next = () => {
+    if (step === 1) {
+      const invalid = !draft.name.trim()
+        ? "brandName"
+        : validateUrl(draft.website)
+          ? "websiteUrl"
+          : null;
+      if (invalid) {
+        setAttempted(true);
+        mainRef.current
+          ?.querySelector<HTMLInputElement>(`input[name="${invalid}"]`)
+          ?.focus();
+        return;
+      }
+    }
+    setAttempted(false);
     setStep((s) => s + 1);
   };
   return (
-    <main className="min-h-dvh bg-sidebar text-foreground px-4 py-6 sm:px-8">
+    <main
+      ref={mainRef}
+      tabIndex={-1}
+      className="min-h-dvh bg-sidebar text-foreground px-4 py-6 sm:px-8"
+    >
       <PreviewHeader step={step} />
       <section className="mx-auto my-8 grid min-w-0 wrap-anywhere max-w-lg gap-5 rounded-2xl border bg-card p-5 sm:p-8">
         {step === 0 && <WelcomeStep />}
-        {step === 1 && <BrandStep {...draft} />}
+        {step === 1 && <BrandStep {...draft} attempted={attempted} />}
         {step === 2 && (
           <ChannelsQuestion
             channels={draft.channels}
@@ -91,13 +116,7 @@ export function Preview() {
             }}
           />
         )}
-        <PreviewNavigation
-          step={step}
-          name={draft.name}
-          website={draft.website}
-          onBack={back}
-          onNext={next}
-        />
+        <PreviewNavigation step={step} onBack={back} onNext={next} />
       </section>
     </main>
   );
@@ -218,6 +237,7 @@ function PreviewHeader({ step }: { step: number }) {
   );
 }
 function BrandStep({
+  attempted,
   name,
   website,
   instagram,
@@ -239,10 +259,12 @@ function BrandStep({
   setInstagram: Dispatch<string>;
   setTiktok: Dispatch<string>;
   setCategory: Dispatch<OnboardingBuildType>;
+  attempted: boolean;
 }) {
   return (
     <>
       <BrandDetailsQuestion
+        attempted={attempted}
         brandName={name}
         websiteUrl={website}
         onBrandNameChange={setName}
@@ -252,6 +274,7 @@ function BrandStep({
         Instagram
         <input
           className="block w-full rounded-md border p-2"
+          name="instagram"
           value={instagram}
           onChange={(e) => {
             setInstagram(e.target.value);
@@ -262,6 +285,7 @@ function BrandStep({
         TikTok
         <input
           className="block w-full rounded-md border p-2"
+          name="tiktok"
           value={tiktok}
           onChange={(e) => {
             setTiktok(e.target.value);
@@ -274,14 +298,10 @@ function BrandStep({
 }
 function PreviewNavigation({
   step,
-  name,
-  website,
   onBack,
   onNext,
 }: {
   step: number;
-  name: string;
-  website: string;
   onBack: () => void;
   onNext: () => void;
 }) {
@@ -300,7 +320,6 @@ function PreviewNavigation({
       {step < 5 && (
         <Button
           className="flex-1 rounded-full min-h-11"
-          disabled={step === 1 && (!name.trim() || !!validateUrl(website))}
           onClick={() => {
             onNext();
           }}

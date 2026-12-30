@@ -9,12 +9,14 @@ export function BrandDetailsQuestion({
   onBrandNameChange,
   onWebsiteUrlChange,
   disabled = false,
+  attempted = false,
 }: {
   brandName: string;
   websiteUrl: string;
   onBrandNameChange: Dispatch<string>;
   onWebsiteUrlChange: Dispatch<string>;
   disabled?: boolean;
+  attempted?: boolean;
 }) {
   return (
     <div className="grid gap-5">
@@ -28,11 +30,13 @@ export function BrandDetailsQuestion({
         <BrandNameField
           brandName={brandName}
           onBrandNameChange={onBrandNameChange}
+          attempted={attempted}
           disabled={disabled}
         />
         <WebsiteField
           websiteUrl={websiteUrl}
           onWebsiteUrlChange={onWebsiteUrlChange}
+          attempted={attempted}
           disabled={disabled}
         />
       </div>
@@ -44,12 +48,15 @@ function BrandNameField({
   brandName,
   onBrandNameChange,
   disabled,
+  attempted,
 }: {
   brandName: string;
   onBrandNameChange: Dispatch<string>;
   disabled: boolean;
+  attempted: boolean;
 }) {
   const nameId = useId();
+  const nameError = attempted && !brandName.trim();
   return (
     <div className="grid gap-1.5">
       <label htmlFor={nameId} className="text-sm font-medium">
@@ -58,6 +65,9 @@ function BrandNameField({
       <input
         id={nameId}
         name="brandName"
+        required
+        aria-invalid={nameError || undefined}
+        aria-describedby={nameError ? `${nameId}-error` : undefined}
         value={brandName}
         disabled={disabled}
         onChange={(event) => {
@@ -67,6 +77,15 @@ function BrandNameField({
         placeholder="Maison Noir"
         className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
       />
+      {nameError && (
+        <p
+          id={`${nameId}-error`}
+          role="alert"
+          className="text-xs text-[var(--destructive)]"
+        >
+          Enter a brand name.
+        </p>
+      )}
     </div>
   );
 }
@@ -75,17 +94,18 @@ function WebsiteField({
   websiteUrl,
   onWebsiteUrlChange,
   disabled,
+  attempted,
 }: {
   websiteUrl: string;
   onWebsiteUrlChange: Dispatch<string>;
   disabled: boolean;
+  attempted: boolean;
 }) {
   const urlId = useId();
-  const urlError = validateUrl(websiteUrl);
-  const host = websiteUrl
-    .replace(/^https?:\/\//, "")
-    .replace(/\/.*$/, "")
-    .trim();
+  const validationError = validateUrl(websiteUrl);
+  const urlError = attempted ? validationError : undefined;
+  const host =
+    websiteUrl.trim() && !validationError ? new URL(websiteUrl).hostname : "";
 
   return (
     <div className="grid gap-1.5">

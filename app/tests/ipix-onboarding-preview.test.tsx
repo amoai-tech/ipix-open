@@ -83,3 +83,37 @@ function expectReviewDetails(v: ReturnType<typeof render>) {
   expect(v.getByText("TikTok: @demott")).toBeTruthy();
   expect(v.getByText("Public handle or URL: @demostore")).toBeTruthy();
 }
+
+test("invalid brand details remain on step and focus the first error", async () => {
+  const v = render(<Preview />);
+  const user = userEvent.setup({ document: v.container.ownerDocument });
+  await user.click(v.getByRole("button", { name: "Get started" }));
+  expect(v.container.ownerDocument.activeElement).toBe(v.getByRole("main"));
+  const name = v.getByRole("textbox", { name: "Brand name" });
+  const website = v.getByRole("textbox", { name: /Website/ });
+  const next = v.getByRole("button", { name: "Continue" });
+  await user.type(website, "invalid");
+  expect(v.queryByRole("alert")).toBeNull();
+  expect(next.hasAttribute("disabled")).toBe(false);
+  await user.click(next);
+  expect(v.container.ownerDocument.activeElement).toBe(name);
+  expect(name.getAttribute("aria-invalid")).toBe("true");
+  expect(website.getAttribute("aria-invalid")).toBe("true");
+  await user.type(name, "Demo");
+  await user.click(next);
+  expect(v.container.ownerDocument.activeElement).toBe(website);
+  await user.clear(website);
+  await user.type(website, " HTTPS://EXAMPLE.COM:443/path ");
+  expect(v.getByText("Website hint: example.com (unverified).")).toBeTruthy();
+  expect(v.queryByRole("alert")).toBeNull();
+  expect(
+    v.getByRole("textbox", { name: "Instagram" }).getAttribute("name"),
+  ).toBe("instagram");
+  expect(v.getByRole("textbox", { name: "TikTok" }).getAttribute("name")).toBe(
+    "tiktok",
+  );
+  await user.click(next);
+  expect(v.container.ownerDocument.activeElement).toBe(v.getByRole("main"));
+  await user.click(v.getByRole("button", { name: "Back" }));
+  expect(v.container.ownerDocument.activeElement).toBe(v.getByRole("main"));
+});
