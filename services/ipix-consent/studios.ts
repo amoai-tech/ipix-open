@@ -254,12 +254,14 @@ export async function renderStudios(
   }
 
   async function load() {
+    // One reading of the clock: a millisecond over 366 days is refused.
+    const from = Date.now();
     const { spaces }: { spaces: Studio[] } = await supabase(
       "rpc/list_booking_spaces",
       {
         // As far ahead as anything can be booked or closed, so all of it can be found and undone.
-        p_from: new Date().toISOString(),
-        p_to: new Date(Date.now() + 366 * 864e5).toISOString(),
+        p_from: new Date(from).toISOString(),
+        p_to: new Date(from + 366 * 864e5).toISOString(),
       },
     );
     const add = element("details");

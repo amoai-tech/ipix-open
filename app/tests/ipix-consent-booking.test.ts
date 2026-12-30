@@ -302,6 +302,23 @@ test("saving a studio names the version it was edited from and keeps a refused f
   expect(page.status()).toContain("1 existing booking is now outside");
 });
 
+test("the year asked for never passes the limit when the clock ticks meanwhile", async () => {
+  const calls = database({ list_booking_spaces: { spaces: [studio] } });
+  const clock = Date.now;
+  let ticks = 0;
+  Date.now = () => clock() + ++ticks * 1000;
+  try {
+    await renderStudios(mount().root, config, signedIn);
+  } finally {
+    Date.now = clock;
+  }
+  const [asked] = calls("list_booking_spaces") as {
+    p_from: string;
+    p_to: string;
+  }[];
+  expect(Date.parse(asked.p_to) - Date.parse(asked.p_from)).toBe(366 * 864e5);
+});
+
 test("hours that ran out are said so", async () => {
   database({
     list_booking_spaces: {
