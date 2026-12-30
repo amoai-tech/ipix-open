@@ -1,7 +1,7 @@
 import { useAgentContext } from "@copilotkit/react-core/v2";
 import { formatDate } from "@openbot/shared/time-text";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type Dispatch, useState } from "react";
 import { ConversationApprovals } from "@/components/approvals/inline-approval";
 import { ChannelChat } from "@/components/channels/channel-chat";
 import { IconMessage, IconSearch } from "@/components/icons";
@@ -192,9 +192,9 @@ function BrandFilters({
 }: {
   groups: string[];
   group: string;
-  onGroup: (name: string) => void;
+  onGroup: Dispatch<string>;
   search: string;
-  onSearch: (text: string) => void;
+  onSearch: Dispatch<string>;
 }) {
   return (
     <>
@@ -353,7 +353,7 @@ export function BrandsScreen({
 }: {
   /** The conversation open beside the screen. */
   chat: string | undefined;
-  onChat: (channelId: string | undefined) => void;
+  onChat: Dispatch<string | undefined>;
 }) {
   const brands = useQuery(brandListQueryOptions());
   const create = useMutation(createChannelMutationOptions(queryClient));
