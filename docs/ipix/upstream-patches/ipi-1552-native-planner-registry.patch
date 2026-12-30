@@ -1399,7 +1399,7 @@ index 3b75225bef1dda599d0999490f81c91062eda697..c8831efdb1467297ac3dc573f29dc495
            (
              sent[0] as {
 diff --git a/agent-mastra/src/mastra/index.ts b/agent-mastra/src/mastra/index.ts
-index cab951979b1f90df01270c78ce3f62aefa836495..39525a888dd4472323233d61299c6cbb2e1a200d 100644
+index cab951979b1f90df01270c78ce3f62aefa836495..1055f15e65f0b2b067e1c037309924bcdd3749db 100644
 --- a/agent-mastra/src/mastra/index.ts
 +++ b/agent-mastra/src/mastra/index.ts
 @@ -12,6 +12,7 @@
@@ -1527,7 +1527,8 @@ index cab951979b1f90df01270c78ce3f62aefa836495..39525a888dd4472323233d61299c6cbb
 +    ? withVerifiedCosts(withDraftForm(await buildModel(pass)))
 +    : deploymentModel;
 +};
-+
+ 
+-/** The one header OpenBot's server sends, compared without leaking length through timing. */
 +/** An agent OpenBot connects to: its tools, memory and approvals come from OpenBot with each run. */
 +const connectedAgent = (id: string, base: string) =>
 +  new Agent({
@@ -1561,8 +1562,7 @@ index cab951979b1f90df01270c78ce3f62aefa836495..39525a888dd4472323233d61299c6cbb
 +  });
 +
 +const openbot = connectedAgent("openbot", openbotBaseInstructions);
- 
--/** The one header OpenBot's server sends, compared without leaking length through timing. */
++
 +/** Accept managed and documented connected-Bot credentials without bypassing the Planner gate. */
  function carriesTheServerToken(request: Request): boolean {
 -  const expected = (process.env.MANAGED_AGENT_TOKEN ?? "").trim();
@@ -1620,15 +1620,28 @@ index cab951979b1f90df01270c78ce3f62aefa836495..39525a888dd4472323233d61299c6cbb
    server: {
      port: port.port,
      host: "0.0.0.0",
-@@ -401,6 +453,7 @@ export const mastra = new Mastra({
+@@ -401,6 +453,20 @@ export const mastra = new Mastra({
          }
          return next();
        },
++      // OpenBot matches a connected Bot only to the one agent a server lists, and fails that person's
++      // whole chat otherwise. Its key marks it: the packaged Bots name their agent and send none.
++      async (context, next) => {
++        await next();
++        if (
++          new URL(context.req.url).pathname === "/api/agents" &&
++          context.req.raw.headers.has("authorization") &&
++          context.res.ok
++        ) {
++          const listed = (await context.res.json()) as Record<string, unknown>;
++          context.res = context.json({ openbot: listed.openbot });
++        }
++      },
 +      planner.gate,
      ],
      apiRoutes: [
        registerApiRoute("/health", {
-@@ -409,11 +462,13 @@ export const mastra = new Mastra({
+@@ -409,11 +475,13 @@ export const mastra = new Mastra({
            context.json({ ok: true, harness: "mastra" }),
        }),
        // Native Mastra discovery uses a per-agent route outside the built-in `/api` namespace.
@@ -7397,10 +7410,10 @@ index 0000000000000000000000000000000000000000..ff7483b05333e3260cc6c2b158239f94
 +export type ProductRef = z.infer<typeof ProductRefSchema>;
 diff --git a/agent-mastra/src/mastra/ipix/production-assistant.test.ts b/agent-mastra/src/mastra/ipix/production-assistant.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5a20810268b4b47b5a5f98b32ca76053a03c0aaf
+index 0000000000000000000000000000000000000000..73721abf26f3fe45a6643f9ec75af59cc8108724
 --- /dev/null
 +++ b/agent-mastra/src/mastra/ipix/production-assistant.test.ts
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,123 @@
 +/**
 + * The iPix package's Production Assistant runs on this service, under the cost rule (IPI-1493): the
 + * agent the package names is served, told its brief and OpenBot's guidance, and stopped at a cost
@@ -7435,6 +7448,7 @@ index 0000000000000000000000000000000000000000..5a20810268b4b47b5a5f98b32ca76053
 +Object.assign(process.env, {
 +  MASTRA_TELEMETRY_DISABLED: "true",
 +  MANAGED_AGENT_TOKEN: "test-managed-token",
++  CONNECTED_BOT_TOKEN: "test-connected-token",
 +  BOT_PROVIDER: "openai",
 +  BOT_MODEL: "gpt-4.1-mini",
 +  OPENAI_API_KEY: "test",
@@ -7473,6 +7487,20 @@ index 0000000000000000000000000000000000000000..5a20810268b4b47b5a5f98b32ca76053
 +    channels: { permitted_agents: string[] }[];
 +  };
 +  expect(channels[0]?.permitted_agents).toContain("production-assistant");
++});
++
++test("a Bot connected with its own key is still offered one agent, so OpenBot can match it", async () => {
++  const listed = async (headers: Record<string, string>) => {
++    const response = await app.request("/api/agents", { headers });
++    expect(response.status).toBe(200);
++    return Object.keys((await response.json()) as object).sort();
++  };
++  const managed = { "x-openbot-agent-token": "test-managed-token" };
++  const connected = { authorization: "Bearer test-connected-token" };
++  expect(await listed(managed)).toEqual(["openbot", "production-assistant"]);
++  expect(await listed(connected)).toEqual(["openbot"]);
++  expect(await listed({ ...managed, ...connected })).toEqual(["openbot"]);
++  expect((await app.request("/api/agents")).status).toBe(401);
 +});
 +
 +test("it is told its brief and OpenBot's guidance, and stops at a cost nobody gave", async () => {
