@@ -58,7 +58,7 @@ export function brandListQueryOptions() {
     queryKey: brandKeys.all,
     queryFn: async ({ client: cache, signal }) => {
       const bots = await cache.fetchQuery(agentListQueryOptions());
-      const held = await Promise.all(
+      const reads = await Promise.allSettled(
         bots.map(async (bot) => ({
           id: bot.id,
           ...(await cache.fetchQuery(agentPluginsQueryOptions(bot.id))),
@@ -66,12 +66,16 @@ export function brandListQueryOptions() {
       );
       // By ID, not by the list's order: the server's rules and audit record are per Bot.
       const botId =
-        held
+        reads
+          .flatMap((read) => (read.status === "fulfilled" ? [read.value] : []))
           .filter((bot) =>
             bot.tools.some((t) => t.ref === BRANDS_ACTION && t.read),
           )
           .map((bot) => bot.id)
           .sort((a, b) => a.localeCompare(b))[0] ?? null;
+      // One Bot that can't be read doesn't matter while another has the app.
+      const failed = reads.find((read) => read.status === "rejected");
+      if (!botId && failed) throw failed.reason;
       if (!botId) return { botId, brands: [] as Brand[], note: undefined };
       const response = await client("/api/plugins/call", {
         method: "POST",

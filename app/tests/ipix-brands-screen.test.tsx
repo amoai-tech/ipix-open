@@ -61,12 +61,16 @@ function open({
   brands = [MAAJI] as object[],
   granted = true,
   refusal = "",
+  unreadableBot = "",
 } = {}) {
   sent.length = 0;
   globalThis.fetch = Object.assign(
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
       sent.push(`${init?.method ?? "GET"} ${url} ${init?.body ?? ""}`);
+      if (unreadableBot && url.includes(`/${unreadableBot}/grants`)) {
+        return Response.json({ error: "Broken" }, { status: 500 });
+      }
       if (url.includes("/grants")) {
         return Response.json({
           grants: granted
@@ -167,6 +171,11 @@ test("says so when a brand arrives without a name, instead of crashing", async (
 test("shows the server's refusal", async () => {
   const view = open({ refusal: "This Bot has not been given that tool." });
   await view.findByText("This Bot has not been given that tool.");
+});
+
+test("still shows brands when another Bot's tools can't be read", async () => {
+  const view = open({ unreadableBot: "bot-2" });
+  await view.findByRole("button", { name: "View Maaji" });
 });
 
 test("calls no tool when none of the person's Bots has the app", async () => {
