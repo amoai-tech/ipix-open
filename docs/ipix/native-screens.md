@@ -14,6 +14,27 @@ difference from the release.
    pinned release is newer than the integrated source.
 3. A new dependency does not work: the build installs from the release's lockfile.
 
+## Preview a screen locally
+
+The server comes from Docker Compose and the screen from Vite. The server reads `.env` beside the
+compose file it is started from, so a new worktree has none and the server stops with exit code 78,
+naming the first setting it lacks. It needs, in
+[configuration](../configuration.md):
+
+- `KEY_ENCRYPTION_KEY`, its own value. Credentials saved under another key cannot be read and must
+  be entered again.
+- `INTELLIGENCE_API_URL`, `INTELLIGENCE_GATEWAY_WS_URL` and `CPK_INTELLIGENCE_API_KEY`.
+- `DATABASE_URL`, which Compose sets itself.
+- A sign-in choice: a provider, or `OPENBOT_SINGLE_USER=true` on a preview bound to this machine only.
+  Single user cannot show that two companies are kept apart; test that with real sign-ins.
+
+Start Vite with `SERVER_PORT` set to the port the server publishes, or every `/api` request answers
+502:
+
+```sh
+cd app && APP_PORT=3205 SERVER_PORT=3121 bun run dev --host 127.0.0.1 --port 3205 --strictPort
+```
+
 ## Upgrade OpenBot
 
 Three listed files also exist upstream: `lib/navigation.ts`, `routeTree.gen.ts` and
