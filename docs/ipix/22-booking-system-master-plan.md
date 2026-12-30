@@ -208,6 +208,112 @@ Use native tool rendering and approvals, with distinct business approval bound t
 
 Reuse native list/table, cards, dialogs, forms, status chips, tabs, filters, date inputs and responsive layout. Proposed custom availability grid only if existing components insufficient. Loading, empty, unknown, denied, stale, conflict, expired and retry states; keyboard and screen reader support. Never show readiness as complete until required allocations are confirmed. No optimistic confirmation. Add screen guide and docs for every new job and native tool parity for connected AG-UI agents. Verify Pages/artifact storage availability before depending on it; durable booking records remain in Supabase.
 
+### 8.1. Native component implementation matrix
+
+References: [CopilotKit components and surfaces](https://docs.copilotkit.ai/generative-ui/components), [standard catalog](https://docs.copilotkit.ai/generative-ui/components/standard-catalog), [native OpenBot components](https://github.com/amoai-tech/ipix-open/tree/main/app/src/components). Upstream documents 69 components and marks A2UI surfaces experimental; verify installed SDK exports and props before implementation. Reuse the existing [OPENBOT_UI](https://github.com/amoai-tech/ipix-open/blob/main/app/src/lib/copilot/a2ui.ts) catalog and theme, not a second provider.
+
+| Phase / feature | Chat catalog components | Native screen source to reuse / adapt | Acceptance |
+| --- | --- | --- | --- |
+| Core / discovery | Column, Grid, GridItem, Card, Image, Title, Caption, Badge, Button, FilterBar | [brands-screen.tsx](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/brands/brands-screen.tsx), [search-input](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/ui/search-input.tsx), [select](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/ui/select.tsx) | Tenant-scoped results, real filters, no invented prices |
+| Core / portfolio | Carousel, CarouselItem, Image, ImageGrid, Caption | [gallery/cards](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/gallery/cards.tsx), [carousel](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/ui/carousel.tsx) | Authorized media, no unsolicited external loads |
+| Core / requirements | Form, TextField, TextArea, Select, CheckBox, RadioGroup, DateTimeInput, Button | [field](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/ui/field.tsx), [input](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/ui/input.tsx), [gallery/form](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/gallery/form.tsx) | Preserve edits; server validates timezone, quantity and budget |
+| Core / availability | Table, TableSection, TableRow, TableCell, Badge, SourceNote | [table](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/ui/table.tsx), [badge](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/ui/badge.tsx) | Available, busy, unknown, held and confirmed distinct; timestamp evidence |
+| Core / quote | Breakdown, Table, TextField, Divider, SourceNote | [gallery/quote](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/gallery/quote.tsx), [a2ui-breakdown](https://github.com/amoai-tech/ipix-open/blob/main/app/src/lib/copilot/a2ui-breakdown.tsx) | Server recalculates totals and binds exact revision |
+| Core / review | Column, Text, Table, Button | [inline-approval](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/approvals/inline-approval.tsx) REFERENCE presentation only; [dialog](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/ui/dialog.tsx) | Explicit business approval, server authorization, idempotency; reject writes no reservation |
+| Core / status | Badge, Text, SourceNote, List | [alert](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/ui/alert.tsx), [empty](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/ui/empty.tsx), [skeleton](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/ui/skeleton.tsx) | Refresh reads durable status; errors never imply confirmation |
+| MVP / schedule | Tabs, DateTimeInput, Table, SegmentedControl | [tabs](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/ui/tabs.tsx), table; custom calendar grid only after gap proof | Day/week, timezone, buffers, capacity and keyboard access |
+| MVP / supplier updates | List, Badge, Caption | [notifications](https://github.com/amoai-tech/ipix-open/tree/main/app/src/components/notifications), [artifacts](https://github.com/amoai-tech/ipix-open/tree/main/app/src/components/artifacts) | Authorized response, opt-in reminders; artifacts not ledger |
+| Advanced / analytics | KpiCard, Chart, FilterBar, Breakdown, SourceNote | [gallery/charts](https://github.com/amoai-tech/ipix-open/blob/main/app/src/components/gallery/charts.tsx), [a2ui-bi](https://github.com/amoai-tech/ipix-open/blob/main/app/src/lib/copilot/a2ui-bi.tsx) | Real utilization, spend and conversion; scoped aggregates |
+| Advanced / workspace surfaces | Existing render_ui and updateComponents; named surfaces only after compatibility proof | [provider](https://github.com/amoai-tech/ipix-open/blob/main/app/src/lib/copilot/provider.tsx) | Chat updates authorized view without replacing user edits or bypassing API |
+
+Native screen primitives and agent catalog are different layers. Use PageShell, PageSection, PageRows and Item according to [screen layout skill](https://github.com/amoai-tech/ipix-open/blob/main/.claude/skills/openbot-screen-layout/SKILL.md), [app guidelines](https://github.com/amoai-tech/ipix-open/blob/main/docs/app-guidelines.md) and [design system](https://github.com/amoai-tech/ipix-open/blob/main/docs/design-system.md). Use existing tokens, light/dark and responsive layout. Chat starts with Column; no redundant outer Card. Map, Favicon, LinkCard and Citation are explicitly omitted by OPENBOT_UI. Do not restore them or use arbitrary HtmlView for booking controls. Gallery permissions remain separate. No new component library, runtime, approval engine or storage.
+
+### 8.2. Low-fidelity wireframes (proposed, illustrative data only)
+
+**A. Booking overview — native screen, core**
+
+```text
+Bookings                                      [New booking]
+Upcoming  3     Held  1     Confirmed  2     Missing  1
+[All] [Talent] [Crew] [Studios] [Locations] [Equipment]
+[Search resources...]   [Date]   [Status]   [City]
+Resource           Date          Status       Action
+Studio A           Jan 12        Held         View
+Photographer A     Jan 12        Confirmed    View
+Model B            Jan 12        Unknown      Check
+[Open booking calendar]                [Ask assistant]
+```
+
+**B. Catalog and resource detail — native screen, core**
+
+```text
+Studios                                      [Search]
+[City] [Date] [Budget] [Capacity]
+[Photo] Studio A          [Photo] Studio B
+        80 m2                     120 m2
+        Rate on request           $100/hour*
+        [View] [Shortlist]        [View] [Shortlist]
+Studio B detail: gallery / amenities / rates / availability
+[Check dates] [Add to draft]
+* Illustrative, never a live supplier quote.
+```
+
+**C. AI booking proposal — native chat, core**
+
+```text
+Producer: Book a studio, two models and a photographer.
+Assistant: Draft proposal (not reserved)
+Date [Jan 12]  Time [09:00-17:00]  Zone [Bogota]
+Resource           Availability      Estimate
+Studio B           Available         $800
+Model A + B        Unknown           $1,200
+Photographer       Available         $600
+Budget breakdown                     $2,600
+Source: illustrative availability; verify before review.
+[Edit] [Check availability] [Request review]
+```
+
+**D. Exact revision review — native business review, core**
+
+```text
+Review booking draft / revision 2
+Date, timezone, resources, quantities, buffers
+Quote total / currency / expiry / supplier terms
+Availability rechecked: unknown model blocks reservation
+[Back to edit] [Reject] [Approve when eligible]
+After approval: server validates -> atomic hold -> readback
+Supplier acceptance is separate from approval.
+```
+
+**E. Resource calendar and readiness — MVP**
+
+```text
+Calendar     [Day] [Week]     [Previous] [Next]
+Resource        Mon       Tue       Wed
+Studio B        Held      Free      Busy
+Model A         Unknown   Free      Free
+Photographer    Confirmed Free      Busy
+Shoot readiness: 2 of 3 required allocations confirmed
+[Resolve missing resource] [View booking]
+```
+
+**F. Advanced analytics — native dashboard**
+
+```text
+Booking analytics   [Date range] [Resource type]
+Confirmed bookings | Utilization | Spend | Cancellation
+[Bookings by week chart]    [Spend breakdown]
+Resource             Booked hours      Cost
+Studio B             24                $2,400
+[Source and last updated timestamp]
+```
+
+Mobile: stack filters and cards, use list/day schedule instead of cramped grid, keep review action reachable and preserve keyboard focus. All screens require loading, empty, denied, stale, conflict, expired and retry states. Wireframes are design proposals, not screenshots or approved production designs.
+
+### 8.3. Implementation and verification gates
+
+IPI-1595 owns authorized API and exact revision contract; IPI-1596 owns chat/tool integration; IPI-1597 owns native screens. Before coding, inspect installed catalog and gallery registry, pin selected references, identify exact destination symbols and reuse existing tests. Verify render_ui/updateComponents, typed props, edit preservation, invalid action rejection, no external media leakage, keyboard and screen reader, mobile and both themes, Org A/B isolation, approval/rejection, retries, conflict and durable readback. Use CopilotKit Inspector where supported. STOP if an action can confirm from browser state or AI output alone. No production UI or database change in this documentation PR.
+
 ## 9. Payments and semantic discovery (advanced, opt-in)
 
 Stripe is a candidate, not a configured dependency. Start with quote-only and manual evidence. Before accepting money, decide merchant of record, supported country/currency, taxes, refunds, disputes, supplier onboarding and payout responsibility. Use hosted Checkout for approved deposits, server-created amounts from immutable quote, signed webhook verification, unique event inbox, idempotent processing, reconciliation and audit. Never trust redirect success as payment truth. No card storage. Connect only after marketplace/legal review; no automatic payouts or refunds by AI. Keep payment state separate from reservation state; define hold expiry and late-payment compensation explicitly. References: https://docs.stripe.com/payments/checkout, https://docs.stripe.com/webhooks, https://docs.stripe.com/connect, https://docs.stripe.com/api/idempotent_requests.
