@@ -71,7 +71,17 @@ export function brandIntakeHandler(config: ConsentConfig, origins: string[]) {
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
       const status = statusByCode.get(code);
-      return status ? refuse(code, status) : refuse("UNAVAILABLE", 503);
+      if (status) return refuse(code, status);
+      // Never log exception messages, response bodies, URLs or credentials.
+      console.error("Brand intake upstream failure", {
+        kind:
+          error instanceof Error && error.name === "ZodError"
+            ? "contract"
+            : signal.aborted
+              ? "timeout"
+              : "upstream",
+      });
+      return refuse("UNAVAILABLE", 503);
     }
   };
 }

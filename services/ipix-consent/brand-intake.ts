@@ -12,7 +12,8 @@ const inputSchema = z.strictObject({
 function publicHint(value: string): string {
   if (!URL.canParse(value)) throw new Error("INVALID_INPUT");
   const url = new URL(value);
-  const host = url.hostname;
+  const host = url.hostname.replace(/\.$/, "");
+  url.hostname = host;
   if (
     !["https:", "http:"].includes(url.protocol) ||
     url.username ||
@@ -36,6 +37,14 @@ function publicHint(value: string): string {
   return url.href;
 }
 
+function checkResponse(response: Response, auth = false): void {
+  if (response.ok) return;
+  if (response.status === 401 || (auth && [400, 403].includes(response.status)))
+    throw new Error("UNAUTHENTICATED");
+  if (!auth && response.status === 403) throw new Error("FORBIDDEN");
+  throw new Error("UNAVAILABLE");
+}
+
 /** Caller supplies a personal-session transport, never a service credential.
  * A stable request UUID is also the existing brand primary key.
  * Multiple eligible organizations require an explicit future selection contract.
@@ -50,12 +59,12 @@ export async function createOrResumeBrand(
   const input = parsed.data;
   const website = publicHint(input.website);
   const user = await call(`${base}/auth/v1/user`);
-  if (!user.ok) throw new Error("UNAUTHENTICATED");
+  checkResponse(user, true);
   const actor: string = z.object({ id: z.guid() }).parse(await user.json()).id;
   const memberships = await call(
     `${base}/rest/v1/org_members?select=org_id,role&user_id=eq.${actor}&role=in.(owner,editor)`,
   );
-  if (!memberships.ok) throw new Error("FORBIDDEN");
+  checkResponse(memberships);
   const rows = z
     .array(z.object({ org_id: z.guid(), role: z.enum(["owner", "editor"]) }))
     .parse(await memberships.json());
@@ -66,7 +75,7 @@ export async function createOrResumeBrand(
     const response = await call(
       `${path}?id=eq.${input.id}&select=id,user_id,org_id,name,brand_url`,
     );
-    if (!response.ok) throw new Error("FORBIDDEN");
+    checkResponse(response);
     const result = z
       .array(
         z.object({
@@ -96,6 +105,6 @@ export async function createOrResumeBrand(
     name: input.name,
     brand_url: website,
   });
-  if (!created.ok && created.status !== 409) throw new Error("FORBIDDEN");
+  if (created.status !== 409) checkResponse(created);
   return read();
 }

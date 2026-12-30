@@ -68,3 +68,46 @@ test("unsafe hints and injected organization are rejected before transport", asy
     createOrResumeBrand(call, "https://example.com", { ...input, org_id: org }),
   ).rejects.toThrow();
 });
+
+test("international and fully qualified public domains are accepted", async () => {
+  for (const website of ["https://пример.рф/", "https://maaji.com.co./"]) {
+    const f = fixture();
+    expect(
+      await createOrResumeBrand(f.call, "https://example.com", {
+        ...input,
+        website,
+      }),
+    ).toEqual({ id: input.id });
+  }
+});
+
+test("upstream errors preserve authentication and availability semantics", async () => {
+  for (const [stage, status, expected] of [
+    ["auth", 400, "UNAUTHENTICATED"],
+    ["auth", 503, "UNAVAILABLE"],
+    ["org_members", 401, "UNAUTHENTICATED"],
+    ["org_members", 503, "UNAVAILABLE"],
+    ["insert", 403, "FORBIDDEN"],
+    ["insert", 400, "UNAVAILABLE"],
+    ["insert", 500, "UNAVAILABLE"],
+    ["read", 401, "UNAUTHENTICATED"],
+    ["read", 503, "UNAVAILABLE"],
+  ] as const) {
+    const f = fixture();
+    const call: Call = (url, data) => {
+      const current = url.includes("/auth/")
+        ? "auth"
+        : url.includes("/org_members?")
+          ? "org_members"
+          : data
+            ? "insert"
+            : "read";
+      return current === stage
+        ? Promise.resolve(new Response(null, { status }))
+        : f.call(url, data);
+    };
+    await expect(
+      createOrResumeBrand(call, "https://example.com", input),
+    ).rejects.toThrow(expected);
+  }
+});
