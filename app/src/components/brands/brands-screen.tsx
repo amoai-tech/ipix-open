@@ -192,9 +192,9 @@ function BrandFilters({
 }: {
   groups: string[];
   group: string;
-  onGroup: (name: string) => void;
+  onGroup: (_name: string) => void;
   search: string;
-  onSearch: (text: string) => void;
+  onSearch: (_text: string) => void;
 }) {
   return (
     <>
@@ -296,7 +296,7 @@ function BrandBrowser({ brands, note }: { brands: Brand[]; note?: string }) {
 
 function BrandList() {
   const brandsQuery = useQuery(brandListQueryOptions());
-  if (brandsQuery.isPending) {
+  if (brandsQuery.status === "pending") {
     return null;
   }
   if (brandsQuery.isError) {
@@ -353,7 +353,7 @@ export function BrandsScreen({
 }: {
   /** The conversation open beside the screen. */
   chat: string | undefined;
-  onChat: (channelId: string | undefined) => void;
+  onChat: (_channelId: string | undefined) => void;
 }) {
   const brands = useQuery(brandListQueryOptions());
   const create = useMutation(createChannelMutationOptions(queryClient));
