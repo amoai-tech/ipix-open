@@ -67,14 +67,13 @@ const tenant = record(brand.tenant, "brand.tenant");
 // Public build-time configuration, never a credential. Only packages that opt in
 // with this separate frontend file expose the registration action.
 const registrationValue = (
-  await readFile(
-    join(tenantPackageDirectory, "registration-url.txt"),
-    "utf8",
-  ).catch((error: unknown) => {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT")
-      return "";
-    throw error;
-  })
+  await Bun.file(join(tenantPackageDirectory, "registration-url.txt"))
+    .text()
+    .catch((error: unknown) => {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT")
+        return "";
+      throw error;
+    })
 ).trim();
 const registrationUrl = expandEnvironment(
   registrationValue,
