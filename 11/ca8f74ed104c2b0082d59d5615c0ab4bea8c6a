@@ -1,0 +1,30 @@
+agent-mastra/src/mastra/verified-costs.ts
+  s_90534998af4bef::t_4db10a33559e69 55
+  s_90534998af4bef::t_1bf6e907080553 56-58
+  s_90534998af4bef::t_762ef676e5dc6d 153-157
+  s_90534998af4bef::t_c62abd2d506b3a 72
+  s_90534998af4bef::t_b1766a012d8efe 179
+  s_90534998af4bef::t_36e7ce9677f3dd 187-188
+agent-mastra/src/mastra/verified-costs.test.ts
+  s_90534998af4bef::t_1808d215fd3271 576-581
+  s_90534998af4bef::t_3e5d8f5af5aa3b 532-533
+docs/ipix/railway.md
+  s_90534998af4bef::t_702f5c844dd7c1 51
+  s_90534998af4bef::t_fc5b0dc48cdb78 55-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11ca8f74ed104c2b0082d59d5615c0ab4bea8c6a",
+  "prompts": {},
+  "sessions": {
+    "s_90534998af4bef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87756a7a-65a3-4087-b671-73eb8af9350b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
