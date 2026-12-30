@@ -600,7 +600,10 @@ describe("OpenBot Mastra provider configuration", () => {
 });
 
 describe("OpenBot Mastra agent roster", () => {
-  async function roster(planner: string | undefined) {
+  async function roster(
+    planner: string | undefined,
+    productionAssistant?: string,
+  ) {
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin",
       MASTRA_TELEMETRY_DISABLED: "true",
@@ -608,6 +611,8 @@ describe("OpenBot Mastra agent roster", () => {
       NODE_ENV: "test",
     };
     if (planner !== undefined) env.IPIX_PLANNER_ENABLED = planner;
+    if (productionAssistant !== undefined)
+      env.IPIX_PRODUCTION_ASSISTANT_ENABLED = productionAssistant;
     const { stdout, exitCode, stderr } = await runProbe(
       [
         Bun.argv[0],
@@ -638,6 +643,14 @@ describe("OpenBot Mastra agent roster", () => {
 
   test("registers the Production Planner only when IPIX_PLANNER_ENABLED is true", async () => {
     expect(await roster("true")).toEqual(["openbot", "production-planner"]);
+  });
+
+  test("registers the Production Assistant only when IPIX_PRODUCTION_ASSISTANT_ENABLED is true", async () => {
+    expect(await roster(undefined, "true")).toEqual([
+      "openbot",
+      "production-assistant",
+    ]);
+    expect(await roster(undefined, "1")).toEqual(["openbot"]);
   });
 });
 
