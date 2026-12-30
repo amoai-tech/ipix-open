@@ -13,7 +13,7 @@ const sentence = (error: unknown) => {
     status < 500 &&
     status !== 408 &&
     status !== 429
-    ? `The AI model service refused this request${code}. Sending it again will not help: tell your administrator.`
+    ? `The AI model service refused this request${code}. Start a new chat or send a shorter message. If it happens again, tell your administrator.`
     : `The AI model service could not answer${code}. Send your message again.`;
 };
 

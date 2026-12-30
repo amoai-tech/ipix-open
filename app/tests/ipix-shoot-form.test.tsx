@@ -515,17 +515,17 @@ test("a deployment can point the send button at its own review page, keeping the
     return components.find(({ id }) => id === "send")?.href;
   };
   expect(await href()).toBe(REVIEW);
-  process.env.IPIX_SHOOT_FORM_URL = "https://openbot.example/shoots/plan";
+  process.env.IPIX_PLAN_FORM_URL = "https://openbot.example/shoots/plan";
   try {
     expect(await href()).toBe(
       "https://openbot.example/shoots/plan#brand=1&imageCount=40",
     );
     // Only a secure address is taken; plain http is for this machine alone.
     for (const unsafe of ["javascript:alert(1)", "http://openbot.example/x"]) {
-      process.env.IPIX_SHOOT_FORM_URL = unsafe;
+      process.env.IPIX_PLAN_FORM_URL = unsafe;
       expect(await href()).toBe(REVIEW);
     }
   } finally {
-    delete process.env.IPIX_SHOOT_FORM_URL;
+    delete process.env.IPIX_PLAN_FORM_URL;
   }
 });

@@ -268,7 +268,7 @@ const note = (id: string, text: string): Component => ({
  * staging and production, so the address it writes cannot suit both (IPI-1611).
  */
 function ownReviewPage(link: unknown) {
-  const page = process.env.IPIX_SHOOT_FORM_URL?.trim() ?? "";
+  const page = process.env.IPIX_PLAN_FORM_URL?.trim() ?? "";
   const secure = /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/])[^#]+$/;
   if (typeof link !== "string" || !secure.test(page)) return link;
   const draft = link.indexOf("#");

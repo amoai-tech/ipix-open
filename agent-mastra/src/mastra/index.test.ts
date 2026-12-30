@@ -2299,7 +2299,7 @@ test.each([
   ],
   [
     401,
-    "The AI model service refused this request (error 401). Sending it again will not help: tell your administrator.",
+    "The AI model service refused this request (error 401). Start a new chat or send a shorter message. If it happens again, tell your administrator.",
   ],
 ])(
   "a model failure (%i) reaches OpenBot as a sentence, not an object",
@@ -2310,7 +2310,7 @@ test.each([
       fetch: () =>
         Response.json(
           { error: { message: "upstream detail nobody should read" } },
-          { status, headers: { "x-should-retry": "false" } },
+          { status },
         ),
     });
     try {
