@@ -9878,10 +9878,10 @@ index 0000000000000000000000000000000000000000..d69b73a0015b211985e2767fce6d4d93
 +bun "$work/compare.ts" "$old/$rules" "$new/$rules" "http://127.0.0.1:$port/" || { docker logs --tail 30 "$name"; exit 1; }
 diff --git a/agent-mastra/test/qa/nvidia-live.qa.ts b/agent-mastra/test/qa/nvidia-live.qa.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7073e8eea089e7003711e151f85ee33f97d3a5c9
+index 0000000000000000000000000000000000000000..f62912f25fab2c6b2fba27d96c4e71176fcba915
 --- /dev/null
 +++ b/agent-mastra/test/qa/nvidia-live.qa.ts
-@@ -0,0 +1,537 @@
+@@ -0,0 +1,542 @@
 +import assert from "node:assert/strict";
 +import { getRemoteAgents } from "@ag-ui/mastra";
 +import { createOpenAI } from "@ai-sdk/openai";
@@ -9903,6 +9903,7 @@ index 0000000000000000000000000000000000000000..7073e8eea089e7003711e151f85ee33f
 +import { nvidiaQARequest } from "./qa-nvidia";
 +import {
 +  nvidiaProvider,
++  requiredNvidiaModels,
 +  requiredScenarios,
 +  validNvidiaEvidence,
 +} from "./qa-nvidia-evidence";
@@ -9936,7 +9937,8 @@ index 0000000000000000000000000000000000000000..7073e8eea089e7003711e151f85ee33f
 +    ).json()
 +  ).version,
 +};
-+const model = nvidiaProvider.model;
++const model = process.env.IPIX_QA_MODEL ?? nvidiaProvider.model;
++assert(requiredNvidiaModels.some((allowed) => allowed === model), "Unsupported QA model");
 +const endpoint = nvidiaProvider.endpoint;
 +const old = process.env.BOT_KEY;
 +process.env.BOT_KEY = "local-qa-fixture";
@@ -9944,7 +9946,9 @@ index 0000000000000000000000000000000000000000..7073e8eea089e7003711e151f85ee33f
 +let reads = 0,
 +  references = 0;
 +let hold = false;
-+const budget = createRequestBudget(15);
++const limit = Number(process.env.IPIX_QA_REQUEST_LIMIT ?? "15");
++assert(Number.isInteger(limit) && limit > 0 && limit <= 15, "Invalid QA request limit");
++const budget = createRequestBudget(limit);
 +const readerStarted = Promise.withResolvers<boolean>();
 +const readerStopped = Promise.withResolvers<boolean>();
 +const modelStarted = Promise.withResolvers<boolean>();
@@ -10415,8 +10419,9 @@ index 0000000000000000000000000000000000000000..7073e8eea089e7003711e151f85ee33f
 +    mode: "live" as const,
 +    exitCode: 0,
 +    scenarios: requiredScenarios,
++    requests: budget.count,
 +  };
-+  assert(validNvidiaEvidence(evidence, identity), "Invalid QA evidence");
++  assert(validNvidiaEvidence(evidence, { ...identity, model }), "Invalid QA evidence");
 +  console.log("NVIDIA_QA_EVIDENCE", JSON.stringify(evidence));
 +}
 diff --git a/agent-mastra/test/qa/qa-guards.test.ts b/agent-mastra/test/qa/qa-guards.test.ts
@@ -10789,15 +10794,18 @@ index 0000000000000000000000000000000000000000..50b1baa44eefab3852ae8bd03f7d1b0f
 +});
 diff --git a/agent-mastra/test/qa/qa-live-control.ts b/agent-mastra/test/qa/qa-live-control.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3c514b2b1a794aef8d9f318534f07eca3fdd7207
+index 0000000000000000000000000000000000000000..b8bfbfe6129fe70f3e0b8ceec52abb091175f4da
 --- /dev/null
 +++ b/agent-mastra/test/qa/qa-live-control.ts
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,43 @@
 +// QA-only controls; no production provider policy.
 +export function createRequestBudget(limit: number) {
 +  let count = 0;
 +  let exceeded = false;
 +  return {
++    get count() {
++      return count;
++    },
 +    get exceeded() {
 +      return exceeded;
 +    },
@@ -10923,10 +10931,10 @@ index 0000000000000000000000000000000000000000..d347bd254af661458ffe40db2fe29ac7
 +});
 diff --git a/agent-mastra/test/qa/qa-nvidia-evidence.test.ts b/agent-mastra/test/qa/qa-nvidia-evidence.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7a1a2d5c9633c6055b6d2cda7eb14d26dddd0827
+index 0000000000000000000000000000000000000000..4999d1be64318822d5a0c7efd3072e8b0f428b99
 --- /dev/null
 +++ b/agent-mastra/test/qa/qa-nvidia-evidence.test.ts
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,67 @@
 +import { expect, test } from "bun:test";
 +import {
 +  type NvidiaEvidence,
@@ -10944,6 +10952,7 @@ index 0000000000000000000000000000000000000000..7a1a2d5c9633c6055b6d2cda7eb14d26
 +  mode: "live",
 +  exitCode: 0,
 +  scenarios: requiredScenarios,
++  requests: 7,
 +};
 +
 +test("NVIDIA evidence is scoped to its own provider and exact revision", () => {
@@ -10980,12 +10989,25 @@ index 0000000000000000000000000000000000000000..7a1a2d5c9633c6055b6d2cda7eb14d26
 +  expect(validNvidiaEvidence(fixture, { ...expected, lockSha256: "d".repeat(64) })).toBe(false);
 +  expect(validNvidiaEvidence({ ...fixture, lockSha256: "" }, expected)).toBe(false);
 +});
++
++test("private runtime requires both distinct NVIDIA models for the same identity", async () => {
++  const { validPrivateRuntimeEvidence } = await import("./qa-nvidia-evidence");
++  const superEvidence = { ...fixture, model: "nvidia/nemotron-3.5-super-vl-120b-a12b" };
++  expect(validPrivateRuntimeEvidence([fixture, superEvidence], expected)).toBe(true);
++  expect(validPrivateRuntimeEvidence([fixture], expected)).toBe(false);
++  expect(validPrivateRuntimeEvidence([fixture, fixture], expected)).toBe(false);
++  expect(validPrivateRuntimeEvidence([fixture, { ...superEvidence, revision: "b".repeat(40) }], expected)).toBe(false);
++  expect(validPrivateRuntimeEvidence([fixture, { ...superEvidence, exitCode: 1 }], expected)).toBe(false);
++  expect(validPrivateRuntimeEvidence([fixture, { ...superEvidence, provider: "openai" }], expected)).toBe(false);
++  expect(validPrivateRuntimeEvidence([fixture, null], expected)).toBe(false);
++  expect(validPrivateRuntimeEvidence([fixture, { ...superEvidence, requests: 9 }], expected)).toBe(false);
++});
 diff --git a/agent-mastra/test/qa/qa-nvidia-evidence.ts b/agent-mastra/test/qa/qa-nvidia-evidence.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ef92ba23a7fed0cb0de575e02b5a85944d184bf6
+index 0000000000000000000000000000000000000000..e704163ad1320810a32775dee2d68f3866e4fe85
 --- /dev/null
 +++ b/agent-mastra/test/qa/qa-nvidia-evidence.ts
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,69 @@
 +// Separate iPix QA evidence; never consumed by the upstream model-lock writer.
 +export const nvidiaProvider = {
 +  id: "nvidia",
@@ -10993,6 +11015,11 @@ index 0000000000000000000000000000000000000000..ef92ba23a7fed0cb0de575e02b5a8594
 +  model: "nvidia/nemotron-3.5-lightning-30b-a3b",
 +  endpoint: "https://integrate.api.nvidia.com/v1/chat/completions",
 +} as const;
++
++export const requiredNvidiaModels = [
++  nvidiaProvider.model,
++  "nvidia/nemotron-3.5-super-vl-120b-a12b",
++] as const;
 +
 +export const requiredScenarios = [
 +  "tool-execution",
@@ -11013,15 +11040,16 @@ index 0000000000000000000000000000000000000000..ef92ba23a7fed0cb0de575e02b5a8594
 +  mode: "live" | "replay";
 +  exitCode: number;
 +  scenarios: readonly string[];
++  requests: number;
 +};
 +
 +export function validNvidiaEvidence(
 +  evidence: NvidiaEvidence,
-+  expected: { revision: string; core: string; lockSha256: string },
++  expected: { revision: string; core: string; lockSha256: string; model?: string },
 +): boolean {
 +  return (
 +    evidence.provider === nvidiaProvider.id &&
-+    evidence.model === nvidiaProvider.model &&
++    evidence.model === (expected.model ?? nvidiaProvider.model) &&
 +    evidence.endpoint === nvidiaProvider.endpoint &&
 +    /^[a-f0-9]{40}$/.test(expected.revision) &&
 +    evidence.revision === expected.revision &&
@@ -11031,8 +11059,23 @@ index 0000000000000000000000000000000000000000..ef92ba23a7fed0cb0de575e02b5a8594
 +    evidence.lockSha256 === expected.lockSha256 &&
 +    evidence.mode === "live" &&
 +    evidence.exitCode === 0 &&
++    Number.isInteger(evidence.requests) && evidence.requests > 0 && evidence.requests <= 15 &&
++    Array.isArray(evidence.scenarios) &&
 +    requiredScenarios.every((scenario) => evidence.scenarios.includes(scenario))
 +  );
++}
++
++// This gate certifies only the private NVIDIA runtime, never upstream providers.
++export function validPrivateRuntimeEvidence(
++  records: readonly unknown[],
++  expected: { revision: string; core: string; lockSha256: string },
++): boolean {
++  return records.length === requiredNvidiaModels.length &&
++    requiredNvidiaModels.every((model) => records.filter((record) =>
++      record !== null && typeof record === "object" &&
++      validNvidiaEvidence(record as NvidiaEvidence, { ...expected, model }),
++    ).length === 1) &&
++    records.reduce<number>((sum, record) => sum + (record as NvidiaEvidence).requests, 0) <= 15;
 +}
 diff --git a/agent-mastra/test/qa/qa-nvidia.test.ts b/agent-mastra/test/qa/qa-nvidia.test.ts
 new file mode 100644
@@ -11540,16 +11583,16 @@ index 0000000000000000000000000000000000000000..906376757b934e9a020d3a80396a8624
 +}
 diff --git a/agent-mastra/test/qa/verify-nvidia-release.ts b/agent-mastra/test/qa/verify-nvidia-release.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d3d0d3b4fb7f572406df5627508dc569e1061895
+index 0000000000000000000000000000000000000000..c01c918b7b78f2f36739bf97678bcc5d80dbe373
 --- /dev/null
 +++ b/agent-mastra/test/qa/verify-nvidia-release.ts
 @@ -0,0 +1,17 @@
 +import assert from "node:assert/strict";
-+import { validNvidiaEvidence } from "./qa-nvidia-evidence";
++import { validPrivateRuntimeEvidence } from "./qa-nvidia-evidence";
 +
 +const log = await Bun.file(process.argv[2]).text();
 +const records = log.split("\n").filter((line) => line.startsWith("NVIDIA_QA_EVIDENCE "));
-+assert.equal(records.length, 1, "Exactly one successful live QA record required");
++assert.equal(records.length, 2, "Both NVIDIA QA records required");
 +const revision = Bun.spawnSync(["git", "rev-parse", "HEAD"]);
 +assert.equal(revision.exitCode, 0);
 +const core = (await Bun.file(new URL("../../node_modules/@mastra/core/package.json", import.meta.url)).json()).version;
@@ -11557,7 +11600,7 @@ index 0000000000000000000000000000000000000000..d3d0d3b4fb7f572406df5627508dc569
 +const lockSha256 = new Bun.CryptoHasher("sha256")
 +  .update(await Bun.file(new URL("../../bun.lock", import.meta.url)).arrayBuffer())
 +  .digest("hex");
-+assert(validNvidiaEvidence(JSON.parse(records[0].slice("NVIDIA_QA_EVIDENCE ".length)), {
++assert(validPrivateRuntimeEvidence(records.map((record) => JSON.parse(record.slice("NVIDIA_QA_EVIDENCE ".length))), {
 +  revision: revision.stdout.toString().trim(), core, lockSha256,
 +}), "NVIDIA release certification mismatch");
 +console.log("NVIDIA release certification verified");

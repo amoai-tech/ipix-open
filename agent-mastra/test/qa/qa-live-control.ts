@@ -3,6 +3,9 @@ export function createRequestBudget(limit: number) {
   let count = 0;
   let exceeded = false;
   return {
+    get count() {
+      return count;
+    },
     get exceeded() {
       return exceeded;
     },

@@ -19,6 +19,7 @@ import { cleanupQA, createRequestBudget, qaFailure } from "./qa-live-control";
 import { nvidiaQARequest } from "./qa-nvidia";
 import {
   nvidiaProvider,
+  requiredNvidiaModels,
   requiredScenarios,
   validNvidiaEvidence,
 } from "./qa-nvidia-evidence";
@@ -52,7 +53,8 @@ const identity = {
     ).json()
   ).version,
 };
-const model = nvidiaProvider.model;
+const model = process.env.IPIX_QA_MODEL ?? nvidiaProvider.model;
+assert(requiredNvidiaModels.some((allowed) => allowed === model), "Unsupported QA model");
 const endpoint = nvidiaProvider.endpoint;
 const old = process.env.BOT_KEY;
 process.env.BOT_KEY = "local-qa-fixture";
@@ -60,7 +62,9 @@ let phase = "A";
 let reads = 0,
   references = 0;
 let hold = false;
-const budget = createRequestBudget(15);
+const limit = Number(process.env.IPIX_QA_REQUEST_LIMIT ?? "15");
+assert(Number.isInteger(limit) && limit > 0 && limit <= 15, "Invalid QA request limit");
+const budget = createRequestBudget(limit);
 const readerStarted = Promise.withResolvers<boolean>();
 const readerStopped = Promise.withResolvers<boolean>();
 const modelStarted = Promise.withResolvers<boolean>();
@@ -531,7 +535,8 @@ if (process.exitCode === undefined || process.exitCode === 0) {
     mode: "live" as const,
     exitCode: 0,
     scenarios: requiredScenarios,
+    requests: budget.count,
   };
-  assert(validNvidiaEvidence(evidence, identity), "Invalid QA evidence");
+  assert(validNvidiaEvidence(evidence, { ...identity, model }), "Invalid QA evidence");
   console.log("NVIDIA_QA_EVIDENCE", JSON.stringify(evidence));
 }
