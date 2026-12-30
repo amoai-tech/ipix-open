@@ -1,0 +1,21 @@
+agent-mastra/test/qa/qa-guards.test.ts
+  s_11529ad0c15f7c::t_155e5ad818d6cf 190-210
+agent-mastra/test/qa/qa-guards.ts
+  s_11529ad0c15f7c::t_999738b1a62ca8 80-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "320a141a536dc3c61f674998fb70d65fd1e990fb",
+  "prompts": {},
+  "sessions": {
+    "s_11529ad0c15f7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cd845cb-356e-4690-8714-461335fd676b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
