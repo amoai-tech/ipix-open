@@ -1,0 +1,19 @@
+agent-mastra/test/qa/nvidia-live.qa.ts
+  s_90534998af4bef::t_15931f643a77f8 20-24,35-51,519-534
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eea2052ad7433e84290b99e2e7598c2c711a552b",
+  "prompts": {},
+  "sessions": {
+    "s_90534998af4bef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87756a7a-65a3-4087-b671-73eb8af9350b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
