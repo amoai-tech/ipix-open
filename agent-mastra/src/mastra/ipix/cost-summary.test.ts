@@ -17,15 +17,13 @@ const expenses = [
 }));
 
 const budget = () =>
-  estimateShootBudget.execute!({ expenses, currency: "USD" }, {}) as Promise<
-    Parameters<typeof costSummary>[0]
-  >;
+  estimateShootBudget.execute({ expenses, currency: "USD" });
 
 describe("a draft's cost summary", () => {
   test("lists every line with the total they add up to, and says it is over budget", async () => {
     const summary = costSummary(await budget(), 5000)!;
     expect(summary.lines).toHaveLength(expenses.length);
-    expect(summary.lines[6]).toBe("Post-production editing: USD 1,500.00");
+    expect(summary.lines?.[6]).toBe("Post-production editing: USD 1,500.00");
     expect(summary.total).toBe("USD 5,600.00");
     expect(summary.overBudget).toContain("by USD 600.00");
     expect(summary.overBudget).toContain(
@@ -34,10 +32,12 @@ describe("a draft's cost summary", () => {
   });
 
   test("says a day-rate estimate is over budget too", async () => {
-    const estimate = (await estimateShootBudget.execute!(
-      { crewCount: 5, studioType: "rental", shotCount: 30, shootDays: 2 },
-      {},
-    )) as Parameters<typeof costSummary>[0];
+    const estimate = await estimateShootBudget.execute({
+      crewCount: 5,
+      studioType: "rental",
+      shotCount: 30,
+      shootDays: 2,
+    });
     const summary = costSummary(estimate, 100)!;
     expect(summary.lines).toBeUndefined();
     expect(summary.overBudget).toContain("cannot be sent for review");
