@@ -572,6 +572,7 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
       "Weight: 1500",
       "Crew call at 7 each day",
       "Start at 9 each morning",
+      "Wrap at 1800 each evening",
       "Shoot video at 4K, 60 fps",
       "Total frames expected: 1,200–1,500",
       "The video runs 120 seconds",

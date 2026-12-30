@@ -171,7 +171,9 @@ const saysMoney = (before: string, after: string) =>
     (SET_ASIDE_BEFORE.test(before) && SET_ASIDE_AFTER.test(after)) ||
     FOR_PEOPLE_AFTER.test(after) ||
     COVERS_AFTER.test(after) ||
-    (AT_BEFORE.test(before) && EACH_AFTER.test(after)) ||
+    (AT_BEFORE.test(before) &&
+      EACH_AFTER.test(after) &&
+      !DAILY_AFTER.test(after)) ||
     (BARE_AFTER.test(after) && labelled(before)));
 
 /** Whether what stands before a number with no unit names it as a cost, and not as a quantity. */
