@@ -26,7 +26,7 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 | --- | --- |
 | [001-migrate-ipix-into-openbot](adr/001-migrate-ipix-into-openbot.md) | Accepted decision and recorded corrections |
 | [11-openbot-postgres-supabase-mastra-plan](11-openbot-postgres-supabase-mastra-plan.md) | Proposed integration guide |
-| [phase-2-upgradeable-architecture](phase-2-upgradeable-architecture.md) | Supporting proposal; ADR takes precedence |
+| [phase-2-upgradeable-architecture](phase-2-upgradeable-architecture.md) | Historical topology proposal; ADR takes precedence |
 
 ### 30 — AI agents
 
