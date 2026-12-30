@@ -57,16 +57,21 @@ export function brandListQueryOptions() {
   return queryOptions({
     queryKey: brandKeys.all,
     queryFn: async ({ client: cache, signal }) => {
-      let botId: string | null = null;
       const bots = await cache.fetchQuery(agentListQueryOptions());
+      const held = await Promise.all(
+        bots.map(async (bot) => ({
+          id: bot.id,
+          ...(await cache.fetchQuery(agentPluginsQueryOptions(bot.id))),
+        })),
+      );
       // By ID, not by the list's order: the server's rules and audit record are per Bot.
-      for (const bot of [...bots].sort((a, b) => a.id.localeCompare(b.id))) {
-        const held = await cache.fetchQuery(agentPluginsQueryOptions(bot.id));
-        if (held.tools.some((t) => t.ref === BRANDS_ACTION && t.read)) {
-          botId = bot.id;
-          break;
-        }
-      }
+      const botId =
+        held
+          .filter((bot) =>
+            bot.tools.some((t) => t.ref === BRANDS_ACTION && t.read),
+          )
+          .map((bot) => bot.id)
+          .sort((a, b) => a.localeCompare(b))[0] ?? null;
       if (!botId) return { botId, brands: [] as Brand[], note: undefined };
       const response = await client("/api/plugins/call", {
         method: "POST",

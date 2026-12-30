@@ -49,6 +49,9 @@ const approval = (brand: Brand) =>
     ? `Version ${brand.approved_profile_version ?? "unknown"}, approved ${formatDate(brand.approved_profile_at)}`
     : "None yet";
 
+const identity = (brand: Brand) =>
+  JSON.stringify([brand.name, brand.brand_url, brand.instagram_handle]);
+
 /** Tells the chat's Bot which brand is open. A hint only: the Bot's tools decide what may be read. */
 function OpenBrandContext({ brand }: { brand: Brand }) {
   useAgentContext({
@@ -183,8 +186,9 @@ function BrandList() {
   const brandsQuery = useQuery(brandListQueryOptions());
   const [search, setSearch] = useState("");
   const [group, setGroup] = useState("All");
-  // The tool sends no ID and names can repeat, so a brand is its place in the list just read.
-  const [open, setOpen] = useState<number | null>(null);
+  // The tool sends no ID, and a list read again can be in another order, so the open brand is kept
+  // by what it says about itself, never by its place.
+  const [open, setOpen] = useState<string | null>(null);
 
   if (brandsQuery.isPending) {
     return null;
@@ -211,7 +215,7 @@ function BrandList() {
     );
   }
   const { brands, note } = brandsQuery.data;
-  const selected = open === null ? undefined : brands[open];
+  const selected = brands.find((brand) => identity(brand) === open);
   if (selected) {
     return (
       <>
@@ -264,7 +268,7 @@ function BrandList() {
             <BrandCard
               brand={brand}
               key={place}
-              onOpen={() => setOpen(place)}
+              onOpen={() => setOpen(identity(brand))}
             />
           );
         })}

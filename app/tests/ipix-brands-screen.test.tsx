@@ -8,11 +8,12 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BrandsScreen } from "@/components/brands/brands-screen";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { agentKeys } from "@/lib/agents/queries";
+import { brandKeys } from "@/lib/brands/queries";
 import { queryClient } from "@/query-client";
 import { settleReactWork } from "./settle-react-work";
 
@@ -138,6 +139,24 @@ test("reads brands with the Bot that has them, and tells the chat which one is o
   await user.click(view.getByRole("button", { name: "All brands" }));
   await user.click(view.getByRole("button", { name: "read context" }));
   expect(context.join()).not.toContain("Maaji");
+});
+
+test("keeps the same brand open when the list comes back in another order", async () => {
+  const brands: object[] = [MAAJI];
+  const view = open({ brands });
+  const user = userEvent.setup({ document });
+  await user.click(await view.findByRole("button", { name: "View Maaji" }));
+  brands.unshift({ name: "Aerie", intake_status: "ready" });
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey: brandKeys.all });
+    // The new list reaches the screen on a later tick.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  expect(view.getByRole("heading", { name: "Maaji" })).toBeTruthy();
+  expect(view.queryByRole("heading", { name: "Aerie" })).toBeNull();
+  // The list really was read again.
+  await user.click(view.getByRole("button", { name: "All brands" }));
+  expect(view.getByRole("button", { name: "View Aerie" })).toBeTruthy();
 });
 
 test("says so when a brand arrives without a name, instead of crashing", async () => {
