@@ -32,7 +32,7 @@ Mobile: header -> filter sheet -> records -> detail -> native chat
 
 ## 3. Context, chatbot and native components
 
-Apply the [shared context contract](../15-dashboards.md#4-context-and-filters). Native GenUI candidates: Text, Card; MVP option: LinkCard. Apply the shared native GenUI and fallback requirements.
+Apply the [shared context contract](../15-dashboards.md#4-context-and-filters). Native GenUI candidates: Text, Card. Use native navigation for account settings. Apply the shared native GenUI and fallback requirements.
 
 Shared baseline (available at this module’s phase): native conversation, streaming, Stop, follow-up, refresh and accessible read-only data. Implement only pilot-required behavior.
 Advanced option: Native setup guidance. Named surfaces are experimental/version-gated; no additional provider or renderer.
