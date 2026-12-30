@@ -453,6 +453,19 @@ export const mastra = new Mastra({
         }
         return next();
       },
+      // OpenBot matches a connected Bot only to the one agent a server lists, and fails that person's
+      // whole chat otherwise. Its key marks it: the packaged Bots name their agent and send none.
+      async (context, next) => {
+        await next();
+        if (
+          new URL(context.req.url).pathname === "/api/agents" &&
+          context.req.raw.headers.has("authorization") &&
+          context.res.ok
+        ) {
+          const listed = (await context.res.json()) as Record<string, unknown>;
+          context.res = context.json({ openbot: listed.openbot });
+        }
+      },
       planner.gate,
     ],
     apiRoutes: [
