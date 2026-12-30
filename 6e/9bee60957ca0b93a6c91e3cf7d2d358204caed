@@ -1,0 +1,16 @@
+.github/workflows/ci.yml
+  h_d6ab5cbf015cfa 2363-2364
+scripts/ipix-mastra-docker-smoke.sh
+  h_d6ab5cbf015cfa 18-22,38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6e9bee60957ca0b93a6c91e3cf7d2d358204caed",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
