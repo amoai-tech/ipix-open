@@ -339,7 +339,9 @@ python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" shoot 
 [[ "$(local_psql 'select count(*) from shoot.shot_list;')" == 48 ]]
 [[ "$(local_psql 'select count(*) from shoot.shot_deliverable_links;')" == 48 ]]
 docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/talent.sql"
-python3 -I "$root/supabase/tests/talent_concurrency.py" "supabase_db_$project" "$scratch/home"
+local_psql "create table talent.smoke_identity (project text not null); insert into talent.smoke_identity values ('$project');" >/dev/null
+env -i PATH="$PATH" HOME="$scratch/home" bun --no-env-file "$root/supabase/tests/talent_concurrency.ts" "$project" "$scratch/status.json"
+local_psql "drop table talent.smoke_identity;" >/dev/null
 cli db lint --schema public,ipix_private,shoot,talent --level warning --fail-on warning
 cli db advisors --type security --level warn --fail-on error
 cli gen types --schema public 2>"$scratch/types.log" | python3 -I "$root/supabase/tests/normalize_types.py" >"$scratch/database.types.ts"
