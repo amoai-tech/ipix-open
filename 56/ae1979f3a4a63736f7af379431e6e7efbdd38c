@@ -1,0 +1,38 @@
+supabase/migrations/20261230114500_booking_groups.sql
+  s_4095465782b81c::t_f12b637b0c0fc5 9-10
+  s_4095465782b81c::t_4d93259c6a86a3 246-247
+  s_4095465782b81c::t_f75e3c22dab44b 5-6,254-255
+  s_4095465782b81c::t_df1594fa63a000 166-168
+supabase/tests/booking.sql
+  s_4095465782b81c::t_509764304f1f84 72-77
+  s_4095465782b81c::t_04494924bbd5f2 80-81
+  s_4095465782b81c::t_3a002178974595 114-133
+  s_4095465782b81c::t_1897c4769e0953 193-212,214
+supabase/tests/booking_concurrency.ts
+  s_4095465782b81c::t_624598bf79b3b7 71
+  s_4095465782b81c::t_593001436d8b21 72,74-78
+supabase/schemas/booking.sql
+  s_4095465782b81c::t_d3b58ffa0f0d77 362-363
+  s_4095465782b81c::t_824124d229acb9 272-274
+scripts/ipix-supabase-local-smoke.sh
+  s_4095465782b81c::t_2308ccd6fcca3c 26
+  s_4095465782b81c::t_f81a2b93ba4f4a 349
+supabase/README.md
+  s_4095465782b81c::t_fdd8d2ac708612 70-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "56ae1979f3a4a63736f7af379431e6e7efbdd38c",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
