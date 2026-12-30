@@ -11,3 +11,9 @@
  */
 export const MESSAGE_BOX_FRAME =
   "rounded-xl border border-border border-t-border-lit bg-card transition-[border-color,box-shadow] duration-150 ease-out motion-reduce:transition-none focus-within:data-typing:border-ring/60 focus-within:data-typing:ring-4 focus-within:data-typing:ring-ring/15 focus-within:data-typing:shadow-lg focus-within:data-typing:shadow-ring/20";
+
+// Taken from OpenBot v1.4.3 as it is: a long model name pushed into the microphone on phones.
+export const CONTROLS_ROW =
+  "@container/composer-row flex items-center justify-between gap-2";
+export const NAMED_CONTROL = "min-w-14 shrink @max-2xs/composer-row:min-w-8";
+export const CONTROL_CHEVRON = "size-3.5 shrink-0 @max-2xs/composer-row:hidden";

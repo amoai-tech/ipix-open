@@ -3,10 +3,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Browser, BrowserType, Page } from "playwright-core";
 import { compile } from "tailwindcss";
+import { browserBuild } from "./browser-bundle";
 import { BROWSER_TEARDOWN_MS } from "./browser-teardown";
 import { still } from "./page-still";
 import { test } from "./renderer-crash";
-import { browserBuild } from "./browser-bundle";
 
 /**
  * The composer's Bot switcher: which Bot carries a conversation on, beside the model, as Claude,
@@ -332,7 +332,8 @@ describe.skipIf(!asked)("the composer's Bot switcher", () => {
               expect(changed.inside).toBe(true);
               expect(changed.apart).toBe(true);
               if (window.width > 390) expect(changed.nameWhole).toBe(true);
-              expect(changed.nameShown).toBeGreaterThanOrEqual(48);
+              // Beside a long model ID on a phone both names give way, the Bot's to 32px.
+              expect(changed.nameShown).toBeGreaterThanOrEqual(long ? 32 : 48);
             } finally {
               await page.close();
             }

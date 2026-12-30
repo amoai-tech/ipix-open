@@ -82,7 +82,7 @@ import {
   enforceSingleAgent,
   toDraft,
 } from "./draft";
-import { MESSAGE_BOX_FRAME } from "./frame";
+import { CONTROLS_ROW, MESSAGE_BOX_FRAME } from "./frame";
 import { keepLinesAsTyped } from "./line-breaks";
 import {
   attachesPaste,
@@ -2765,7 +2765,7 @@ export function Composer({
                 value={shownValue}
               />
             </div>
-            <div className="mt-2 flex items-center justify-between gap-2">
+            <div className={cn("mt-2", CONTROLS_ROW)}>
               <div className="flex min-w-0 items-center gap-1">
                 {attachmentsEnabled ? (
                   <Button
@@ -2871,7 +2871,12 @@ export function Composer({
               </div>
             </div>
 
-            <div className="flex items-center justify-between">
+            {/* Beside the words the row is as wide as its controls, so it can't be the container. */}
+            <div
+              className={
+                oneLine ? "flex items-center justify-between" : CONTROLS_ROW
+              }
+            >
               {attachmentsEnabled ? (
                 <Button
                   aria-label="Attach a file"
@@ -2888,7 +2893,7 @@ export function Composer({
                 <div />
               )}
 
-              <div className="flex items-center gap-1">
+              <div className="flex min-w-0 items-center gap-1">
                 {modelPicker}
                 {dictates ? (
                   <DictationButton
