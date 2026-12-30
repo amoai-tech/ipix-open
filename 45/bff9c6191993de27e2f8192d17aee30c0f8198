@@ -1,0 +1,19 @@
+supabase/README.md
+  s_4095465782b81c::t_ee53f504087219 78-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "45bff9c6191993de27e2f8192d17aee30c0f8198",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
