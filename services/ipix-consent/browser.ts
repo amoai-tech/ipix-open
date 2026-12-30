@@ -4,7 +4,12 @@ import { PLAN_PATH, REVIEW_PATH } from "./person";
 import { renderPlanForm } from "./plan-form";
 import { renderReview } from "./review";
 import { safeNextPath } from "./safe-next-path";
-import { forgetSignIn, keepSignIn, storedSignIn } from "./session";
+import {
+  forgetSignIn,
+  keepSignIn,
+  signInForThisPage,
+  storedSignIn,
+} from "./session";
 import { consentView, element } from "./view";
 
 type PageConfig = {
@@ -81,7 +86,12 @@ function takeVerifier(target: string): string | null {
   return pending.verifier;
 }
 
+// An app's request for access is bound to the first account that opens it, so it uses only the
+// sign-in made in its own tab, never one another tab left behind.
+const TAB_KEY = "ipix-consent-session";
+
 function finishSignIn(accessToken: string, target: string) {
+  window.sessionStorage.setItem(TAB_KEY, accessToken);
   keepSignIn(accessToken);
   window.location.assign(target);
 }
@@ -233,7 +243,7 @@ function renderConsentPage() {
   );
   const controller = new OAuthConsentController({
     client,
-    getToken: storedSignIn,
+    getToken: () => window.sessionStorage.getItem(TAB_KEY),
     replace: (url) => {
       window.location.replace(url);
     },
@@ -242,7 +252,10 @@ function renderConsentPage() {
     },
     currentUrl: () => window.location.href,
     allowedRedirectOrigins: config.allowedRedirectOrigins,
-    clearToken: forgetSignIn,
+    clearToken: () => {
+      window.sessionStorage.removeItem(TAB_KEY);
+      forgetSignIn();
+    },
   });
   controller.subscribe(consentView(rootElement(), controller, window.location));
   void controller.setAuthorization(authorizationId, "/oauth/login");
@@ -270,8 +283,13 @@ if (window.location.pathname === "/oauth/login") {
   renderConsentPage();
 } else if (window.location.pathname === REVIEW_PATH) {
   offerSignOut();
-  void renderReview(rootElement(), config, storedSignIn, window.location);
+  void renderReview(
+    rootElement(),
+    config,
+    signInForThisPage(),
+    window.location,
+  );
 } else if (window.location.pathname === PLAN_PATH) {
   offerSignOut();
-  void renderPlanForm(rootElement(), config, storedSignIn, window);
+  void renderPlanForm(rootElement(), config, signInForThisPage(), window);
 }

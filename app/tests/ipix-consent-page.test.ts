@@ -159,6 +159,24 @@ describe("one sign-in for every tab", () => {
   });
 });
 
+describe("an app's request for access", () => {
+  test("asks for a sign-in in its own tab, whatever another tab left behind", async () => {
+    window.localStorage.setItem("ipix-consent-session", "somebody-else");
+    tokenCalls = 0;
+    const replaced: string[] = [];
+    const replace = spyOn(window.location, "replace").mockImplementation(
+      (to) => {
+        replaced.push(String(to));
+      },
+    );
+    await open(`https://consent.example.test${request}`);
+    // Supabase ties the request to the first account that opens it.
+    expect(tokenCalls).toBe(0);
+    expect(replaced[0]).toContain("/oauth/login");
+    replace.mockRestore();
+  });
+});
+
 describe("consent sign-in page with Google", () => {
   test("a refused code stores nothing and can be retried", async () => {
     const back = await startGoogle();

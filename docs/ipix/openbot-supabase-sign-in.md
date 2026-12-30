@@ -67,6 +67,9 @@ create each account yourself (needs approval; not done).
 
 ## On the consent page
 
+- Allowing an app asks for a sign-in in its own tab, because the request is bound to the first
+  account that opens it. A plan or review page that another account has signed in over refuses to
+  act until it is reloaded.
 - The sign-in is kept in the browser, so a plan or review opened in another tab does not ask again.
   It lasts until Supabase's access token runs out (`jwt_expiry`, one hour by default) and is never
   renewed.
