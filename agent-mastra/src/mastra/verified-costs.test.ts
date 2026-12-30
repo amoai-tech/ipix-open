@@ -209,7 +209,11 @@ function composed(value: unknown): Message[] {
 }
 
 /** Everything the server streams for one turn, and the words and calls in it. */
-async function turn(step: Step, messages: Message[] = [user(ASK)]) {
+async function turn(
+  step: Step,
+  messages: Message[] = [user(ASK)],
+  tools: string[] = [],
+) {
   next = step;
   const response = await app.request("/api/agents/openbot/stream", {
     method: "POST",
@@ -220,7 +224,7 @@ async function turn(step: Step, messages: Message[] = [user(ASK)]) {
     body: JSON.stringify({
       messages,
       clientTools: Object.fromEntries(
-        [DRAFT, "askChoice", "web_search_exa", "call_found_tool"].map(
+        [DRAFT, "askChoice", "web_search_exa", "call_found_tool", ...tools].map(
           (name) => [
             name,
             {
@@ -252,6 +256,9 @@ async function turn(step: Step, messages: Message[] = [user(ASK)]) {
     calls: events
       .filter(({ type }) => type === "tool-call")
       .map(({ payload }) => payload.toolName),
+    args: events
+      .filter(({ type }) => type === "tool-call")
+      .map(({ payload }) => payload.args),
   };
 }
 
@@ -752,4 +759,39 @@ test("an answer cut off part way, and one that is not streamed, are held to the 
   expect(response.status, body).toBe(200);
   expect(body).not.toContain("1,500");
   expect(body).toContain(FORM);
+});
+
+test("a draft is drawn as a form without asking the model, and holds only given costs (IPI-1508)", async () => {
+  const model = { text: "from the model" };
+  const plan = {
+    brand: "QA test brand A",
+    channels: ["website"],
+    imageCount: 30,
+    budgetCeiling: 5000,
+    currency: "USD",
+  };
+  const priced = [user(ASK), ...drafted(PRICED, { input: plan })];
+  const drawn = await turn(model, priced, ["render_ui"]);
+  expect(drawn.calls).toEqual(["render_ui"]);
+  expect(drawn.said).toBe("");
+  expect(JSON.stringify(drawn.args)).toContain("USD 4,865");
+
+  // Pressing Update draft asks the planner again, for the same plan with the change in it.
+  const change = user("Update draft 1:\nBudget ceiling: 5000 → 6000");
+  const sent = await turn(model, [...priced, change], ["render_ui"]);
+  expect(sent.calls).toEqual([DRAFT]);
+  expect(sent.args).toEqual([{ ...plan, budgetCeiling: 6000 }]);
+
+  // The model gave the planner a ceiling nobody named, so the form with it is not drawn.
+  const input = { ...plan, budgetCeiling: 9000 };
+  const invented = await turn(
+    model,
+    [user(ASK), ...drafted(UNPRICED, { input })],
+    ["render_ui"],
+  );
+  expect(invented.calls).toEqual([]);
+  expect(invented.said).toContain(FORM);
+
+  // Where OpenBot offers no interfaces, the model answers in words as before.
+  expect((await turn(model, priced)).said).toBe("from the model");
 });

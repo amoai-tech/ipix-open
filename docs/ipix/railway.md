@@ -55,6 +55,21 @@ To go back, clear `MANAGED_AGENT_AG_UI_URL` and redeploy: the Bot is left out ag
 - `OPENBOT_OWN_GENERAL_ASSISTANT=false` stops new copies; everyone then shares one.
 - The chat's model choice does not reach this Bot. It answers on the Mastra service's `BOT_MODEL`.
 
+### The shoot plan form in the chat (IPI-1508)
+
+Each `draft_shoot_plan` answer appears in the chat as a form, below the conversation: change a field and
+press **Update draft**. The chat then says only what changed ("Number of images: 40 → 24"), the planner
+drafts again, and the new draft appears below, with its changes at the top. The draft before it stays
+where it was, marked as replaced and without its buttons.
+
+- **Check and send for review** opens the review page with this draft filled in. It waits while the form
+  holds a change that is not drafted yet. Sending, approving and saving still happen only there.
+- The Mastra service writes the form and the planner request itself, not the model, so no field is lost
+  or made up on the way. Fields the form does not show are carried along.
+- It is drawn with OpenBot's own components, through the `render_ui` tool every Bot is offered. Where
+  that is off (`OPENBOT_GENERATIVE_UI=false`), the Bot answers in words as before.
+- The cost rule below covers the form too.
+
 ### Costs a connected Bot may show (IPI-1493)
 
 The Mastra service reads each answer before OpenBot gets it. An amount of money passes only when the
