@@ -150,9 +150,10 @@ test("a granted streamed run reaches the tool after the gate has returned", asyn
     port: 0,
     async fetch(req) {
       const body = await req.json();
-      const tool = body.tools.find((entry: { function?: { name?: string } }) =>
+      const tool = body.tools?.find((entry: { function?: { name?: string } }) =>
         entry.function?.name === "composeShootPlan",
-      ).function;
+      )?.function;
+      expect(tool, "composeShootPlan missing from request tools").toBeDefined();
       expect(tool.strict).toBe(false);
       expect(tool.parameters.required).toEqual(["channels"]);
       const payload = JSON.stringify(body);
