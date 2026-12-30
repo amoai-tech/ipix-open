@@ -1,0 +1,208 @@
+-- Disposable local database regression for the booking commands; run after booking.sql. Rolls back.
+begin;
+do $$
+declare
+  a uuid;
+  sa uuid;
+  o uuid;
+  colleague uuid := gen_random_uuid();
+  sc uuid := gen_random_uuid();
+  shoot uuid;
+  studio uuid := gen_random_uuid();
+  allday uuid := gen_random_uuid();
+  model uuid := gen_random_uuid();
+  zone text := 'America/New_York';
+  day date := current_date + 40;
+  s timestamptz := (day + time '10:00') at time zone zone;
+  e timestamptz := (day + time '12:00') at time zone zone;
+  quote timestamptz := now() + interval '10 days';
+  person jsonb;
+  other jsonb;
+  app jsonb;
+  one jsonb;
+  two jsonb;
+  linked jsonb;
+  j jsonb;
+  n integer;
+begin
+  -- The proof below is only as good as this list: these three functions are the only writers.
+  select count(*) into n from pg_proc p where p.prosrc ~* 'insert\s+into\s+booking\.(events|reservations)';
+  assert n = 3, 'Unexpected writer of booking events or reservations';
+  foreach zone in array array['anon','service_role'] loop
+    assert not exists (select from pg_proc p where p.proname in
+      ('submit_booking_request','decide_booking_request','record_booking_response','get_booking_request','begin_booking_command')
+      and has_function_privilege(zone, p.oid, 'EXECUTE')), zone || ' can call a booking function';
+  end loop;
+  assert not has_function_privilege('authenticated', 'ipix_private.begin_booking_command(text,jsonb)', 'EXECUTE'), 'helper exposed';
+  zone := 'America/New_York';
+
+  select id into strict a from auth.users where email = 'ipi1516-owner-b@example.com';
+  select id into strict sa from auth.sessions where user_id = a order by created_at desc limit 1;
+  select org_id into strict o from public.org_members where user_id = a;
+  select x.id into strict shoot from shoot.shoots x join public.brands b on b.id = x.brand_id where b.org_id = o;
+  insert into auth.users(id,aud,role,email,is_anonymous)
+  values (colleague,'authenticated','authenticated','booking-colleague@example.com',false);
+  insert into auth.sessions(id,user_id,created_at,updated_at) values (sc,colleague,now(),now());
+  insert into public.org_members(org_id,user_id,role) values (o,colleague,'viewer');
+  person := jsonb_build_object('sub',a,'session_id',sa,'is_anonymous',false);
+  other := jsonb_build_object('sub',colleague,'session_id',sc,'is_anonymous',false);
+  app := person || jsonb_build_object('client_id',gen_random_uuid());
+
+  insert into booking.resources(org_id,id,kind,display_name,time_zone) values
+    (o,studio,'space','QA studio',zone),(o,allday,'space','QA open studio',zone),(o,model,'person','QA model',zone);
+  assert not booking.is_available(o,studio,tstzrange(s,e)), 'Unknown treated as free';
+  insert into booking.availability_rules(org_id,resource_id,iso_weekday,local_start,local_end,availability,source_ref,trusted,observed_at,fresh_until)
+  select o,studio,d,time '09:00',time '18:00','available','qa',false,now()-interval '1 day',now()+interval '1 day' from generate_series(1,7) d
+  union all select o,allday,d,time '00:00',time '24:00','available','qa',true,now()-interval '1 day',now()+interval '1 day' from generate_series(1,7) d;
+  assert not booking.is_available(o,studio,tstzrange(s,e)), 'Untrusted treated as free';
+  update booking.availability_rules set trusted = true, fresh_until = now() - interval '1 hour' where resource_id = studio;
+  assert not booking.is_available(o,studio,tstzrange(s,e)), 'Stale treated as free';
+  update booking.availability_rules set fresh_until = now() + interval '1 day' where resource_id = studio;
+  assert booking.is_available(o,studio,tstzrange(s,e)), 'Opening hours refused';
+  assert booking.is_available(o,studio,tstzrange(s - interval '1 hour',s + interval '8 hours')), 'Exact opening hours refused';
+  assert not booking.is_available(o,studio,tstzrange(s - interval '61 minutes',e)), 'Before opening accepted';
+  assert not booking.is_available(o,studio,tstzrange(s,s + interval '24 hours')), 'Overnight accepted';
+  assert booking.is_available(o,allday,tstzrange(s,s + interval '3 days')), 'Days do not join up';
+  -- Dated exceptions: extra hours open, and a blocked span wins even when it is stale and untrusted.
+  insert into booking.availability_exceptions(org_id,resource_id,starts_at,ends_at,availability,source_ref,trusted,observed_at,fresh_until) values
+    (o,studio,s + interval '8 hours',s + interval '10 hours','available','qa',true,now()-interval '1 day',now()+interval '1 day'),
+    (o,studio,s + interval '3 hours',s + interval '4 hours','unknown','qa',false,now()-interval '2 days',now()-interval '1 day');
+  assert booking.is_available(o,studio,tstzrange(s + interval '7 hours',s + interval '10 hours')), 'Extra hours refused';
+  assert not booking.is_available(o,studio,tstzrange(s + interval '2 hours',s + interval '3 hours 1 minute')), 'Blocked span accepted';
+  assert booking.is_available(o,studio,tstzrange(s,s + interval '3 hours')), 'Back to back refused';
+  raise notice 'PASS: unknown, untrusted, stale, closed and blocked times are never free';
+
+  -- New York, 7 Nov 2027: 01:00 to 02:00 happens twice (05:00Z and 06:00Z). 14 Mar 2027: 02:00 to 03:00 never happens.
+  assert booking.is_available(o,allday,tstzrange('2027-11-07 04:00Z','2027-11-08 05:00Z')), 'A 25-hour day is not covered';
+  assert booking.is_available(o,allday,tstzrange('2027-03-14 05:00Z','2027-03-15 04:00Z')), 'A 23-hour day is not covered';
+  insert into booking.availability_rules(org_id,resource_id,iso_weekday,local_start,local_end,availability,source_ref,observed_at,fresh_until)
+    values (o,allday,7,'01:15','01:30','busy','qa',now()-interval '1 day',now()+interval '1 day'),
+           (o,allday,7,'02:30','04:00','busy','qa',now()-interval '1 day',now()+interval '1 day');
+  assert not booking.is_available(o,allday,tstzrange('2027-11-07 05:15Z','2027-11-07 05:30Z')), 'First repeated hour not blocked';
+  assert not booking.is_available(o,allday,tstzrange('2027-11-07 06:15Z','2027-11-07 06:30Z')), 'Second repeated hour not blocked';
+  assert not booking.is_available(o,allday,tstzrange('2027-03-14 07:00Z','2027-03-14 07:30Z')), 'Time after a skipped hour not blocked';
+  delete from booking.availability_rules where resource_id = allday and iso_weekday = 7;
+  insert into booking.availability_rules(org_id,resource_id,iso_weekday,local_start,local_end,availability,source_ref,trusted,observed_at,fresh_until)
+    values (o,allday,7,'00:00','01:30','available','qa',true,now()-interval '1 day',now()+interval '1 day'),
+           (o,allday,7,'02:30','10:00','available','qa',true,now()-interval '1 day',now()+interval '1 day');
+  assert booking.is_available(o,allday,tstzrange('2027-11-07 04:00Z','2027-11-07 05:30Z')), 'Before the repeated hour refused';
+  assert not booking.is_available(o,allday,tstzrange('2027-11-07 05:30Z','2027-11-07 06:30Z')), 'Closing time stretched over the repeated hour';
+  raise notice 'PASS: clock changes never open closed hours';
+
+  -- An app's token reads and never submits, decides or answers. A viewer reads only.
+  perform set_config('request.jwt.claims',app::text,true);
+  assert public.submit_booking_request(studio,s,e,50000,'USD',quote,'k')->>'code' = 'FORBIDDEN', 'App submitted';
+  assert public.decide_booking_request(studio,1,'h','approved','k')->>'code' = 'FORBIDDEN', 'App decided';
+  assert public.record_booking_response(studio,1,'accepted','x','k')->>'code' = 'FORBIDDEN', 'App answered';
+  assert public.get_booking_request(studio)->>'code' = 'NOT_FOUND', 'App cannot read';
+  perform set_config('request.jwt.claims',other::text,true);
+  assert public.submit_booking_request(studio,s,e,50000,'USD',quote,'k')->>'code' = 'FORBIDDEN', 'Viewer submitted';
+  assert public.decide_booking_request(studio,1,'h','approved','k')->>'code' = 'FORBIDDEN', 'Viewer decided';
+  assert public.record_booking_response(studio,1,'accepted','x','k')->>'code' = 'FORBIDDEN', 'Viewer answered';
+
+  perform set_config('request.jwt.claims',person::text,true);
+  assert public.submit_booking_request(studio,s,e,50000,'USD',quote,' ')->>'code' = 'INVALID_INPUT', 'Blank key accepted';
+  assert public.submit_booking_request(studio,s,e,null,'USD',quote,'bad-1')->>'code' = 'INVALID_INPUT', 'No price accepted';
+  assert public.submit_booking_request(studio,s,e,50000,'XXX',quote,'bad-2')->>'code' = 'INVALID_INPUT', 'Unknown currency accepted';
+  assert public.submit_booking_request(studio,s,e,-1,'USD',quote,'bad-7')->>'code' = 'INVALID_INPUT', 'Negative price accepted';
+  assert public.submit_booking_request(studio,s,e,50000,'USD','infinity','bad-8')->>'code' = 'INVALID_INPUT', 'Endless price accepted';
+  assert public.submit_booking_request(studio,e,s,50000,'USD',quote,'bad-3')->>'code' = 'INVALID_INPUT', 'Reversed times accepted';
+  assert public.submit_booking_request(studio,s,'infinity',50000,'USD',quote,'bad-4')->>'code' = 'INVALID_INPUT', 'Endless booking accepted';
+  assert public.submit_booking_request(model,s,e,50000,'USD',quote,'bad-5')->>'code' = 'UNSUPPORTED_RESOURCE', 'Person booked without a consent check';
+  assert public.submit_booking_request(studio,s,e,50000,'USD',quote,'bad-6',null,null,90)->>'code' = 'UNAVAILABLE', 'Buffer before opening accepted';
+  assert not exists (select from booking.events v where v.command_key like 'bad-%'), 'Refused command recorded';
+
+  one := public.submit_booking_request(studio,s,e,50000,'USD',quote,'one');
+  assert one->>'status' = 'pending', one::text;
+  assert public.submit_booking_request(studio,s,e,50000,'USD',quote,'one') = one || '{"replayed":true}', 'Repeat is not the same answer';
+  assert public.submit_booking_request(studio,s,e,50001,'USD',quote,'one')->>'code' = 'IDEMPOTENCY_CONFLICT', 'Changed repeat accepted';
+  two := public.submit_booking_request(studio,s + interval '1 hour',e,40000,'USD',quote,'two');
+  -- Editing makes a new revision with a new hash; the earlier one can no longer be approved.
+  j := public.submit_booking_request(studio,s,e,45000,'USD',quote,'one-b',(one->>'requestId')::uuid,p_expected_revision => 1);
+  assert j->>'revision' = '2' and j->>'proposalHash' <> one->>'proposalHash', j::text;
+  assert public.decide_booking_request((one->>'requestId')::uuid,1,one->>'proposalHash','approved','old')->>'code' = 'SUPERSEDED_REVISION', 'Old revision approved';
+  assert public.submit_booking_request(studio,s,e,44000,'USD',quote,'late-edit',(one->>'requestId')::uuid,p_expected_revision => 1)->>'code' = 'SUPERSEDED_REVISION', 'Colleague''s edit overwritten';
+  assert public.submit_booking_request(studio,s,e,44000,'USD',quote,'blind-edit',(one->>'requestId')::uuid)->>'code' = 'INVALID_INPUT', 'Edit without a base revision accepted';
+  one := j;
+  assert public.decide_booking_request((one->>'requestId')::uuid,2,two->>'proposalHash','approved','forged')->>'code' = 'STALE_REVISION', 'Wrong hash approved';
+  -- The hash stays the same for a caller in another time zone.
+  perform set_config('timezone','Asia/Tokyo',true);
+  assert public.get_booking_request((one->>'requestId')::uuid)->>'proposalHash' = one->>'proposalHash', 'Hash depends on time zone';
+  perform set_config('timezone','UTC',true);
+
+  -- A colleague promoted to editor approves; the space is held in the same call.
+  update public.org_members set role = 'editor' where user_id = colleague;
+  perform set_config('request.jwt.claims',other::text,true);
+  j := public.decide_booking_request((one->>'requestId')::uuid,2,one->>'proposalHash','approved','yes');
+  assert j->>'status' = 'held' and (j->>'holdUntil')::timestamptz between now() + interval '47 hours' and now() + interval '49 hours', j::text;
+  assert public.decide_booking_request((one->>'requestId')::uuid,2,one->>'proposalHash','approved','yes') = j || '{"replayed":true}', 'Approval repeat differs';
+  assert public.decide_booking_request((one->>'requestId')::uuid,2,one->>'proposalHash','approved','again')->>'code' = 'ALREADY_DECIDED', 'Approved twice';
+  update public.org_members set role = 'viewer' where user_id = colleague;
+  assert public.decide_booking_request((one->>'requestId')::uuid,2,one->>'proposalHash','approved','yes')->>'code' = 'FORBIDDEN', 'Removed role still replays';
+  assert public.get_booking_request((one->>'requestId')::uuid)->>'status' = 'held', 'Viewer cannot read';
+  perform set_config('request.jwt.claims',app::text,true);
+  assert public.get_booking_request((one->>'requestId')::uuid)->>'status' = 'held', 'App cannot read';
+  perform set_config('request.jwt.claims',person::text,true);
+  assert public.decide_booking_request((two->>'requestId')::uuid,1,two->>'proposalHash','approved','two-yes')->>'code' = 'UNAVAILABLE', 'Double booking approved';
+  assert not exists (select from booking.events v where v.request_id = (two->>'requestId')::uuid and v.event_type = 'decision'), 'Refused approval recorded';
+  assert public.submit_booking_request(studio,s,e,45000,'USD',quote,'one-c',(one->>'requestId')::uuid,p_expected_revision => 2)->>'code' = 'ACTIVE_RESERVATION', 'Held request edited';
+  raise notice 'PASS: exact approval holds once; stale, forged, repeated, viewer and app approvals are refused';
+
+  -- An expired hold cannot be accepted, and the next approval takes the space.
+  alter table booking.reservations disable trigger bind_reservation;
+  update booking.reservations set hold_until = now() - interval '1 second' where request_id = (one->>'requestId')::uuid;
+  alter table booking.reservations enable trigger bind_reservation;
+  assert public.get_booking_request((one->>'requestId')::uuid)->>'status' = 'expired', 'Expired hold shown as held';
+  j := public.decide_booking_request((two->>'requestId')::uuid,1,two->>'proposalHash','approved','two-yes');
+  assert j->>'status' = 'held', j::text;
+  assert public.record_booking_response((one->>'requestId')::uuid,2,'accepted','email 1','late')->>'code' = 'NO_ACTIVE_HOLD', 'Expired hold accepted';
+  assert public.record_booking_response((two->>'requestId')::uuid,1,'accepted',' ','no-proof')->>'code' = 'INVALID_INPUT', 'Answer without evidence accepted';
+  j := public.record_booking_response((two->>'requestId')::uuid,1,'accepted','email 2','two-ok');
+  assert j->>'status' = 'confirmed', j::text;
+  assert public.record_booking_response((two->>'requestId')::uuid,1,'accepted','email 2','two-ok') = j || '{"replayed":true}', 'Answer repeat differs';
+  -- Cancelling after confirmation frees the space in the same call.
+  j := public.decide_booking_request((two->>'requestId')::uuid,1,two->>'proposalHash','rejected','two-cancel','Client moved the date');
+  assert j->>'status' = 'rejected' and public.get_booking_request((two->>'requestId')::uuid)->>'status' = 'rejected', j::text;
+  assert not exists (select from booking.reservations r where r.resource_id = studio and r.state in ('held','confirmed')), 'Cancelled booking still holds';
+  assert public.decide_booking_request((two->>'requestId')::uuid,1,two->>'proposalHash','approved','two-back')->>'code' = 'ALREADY_DECIDED', 'Cancelled booking approved';
+  -- A studio that says no frees the space too.
+  one := public.submit_booking_request(studio,s,e,45000,'USD',quote,'one-d',(one->>'requestId')::uuid,p_expected_revision => 2);
+  assert public.decide_booking_request((one->>'requestId')::uuid,3,one->>'proposalHash','approved','one-yes')->>'status' = 'held', 'New revision not held';
+  assert public.record_booking_response((one->>'requestId')::uuid,3,'declined','call','one-no')->>'status' = 'released', 'Decline not released';
+  raise notice 'PASS: expiry, studio answer, cancellation and decline';
+
+  -- What changed between sending and approving: the calendar, the price, and the shoot's own approval.
+  one := public.submit_booking_request(studio,s,e,45000,'USD',quote,'busy');
+  insert into booking.availability_exceptions(org_id,resource_id,starts_at,ends_at,availability,source_ref,observed_at,fresh_until)
+    values (o,studio,s,e,'busy','qa',now()-interval '1 day',now()+interval '1 day');
+  assert public.decide_booking_request((one->>'requestId')::uuid,1,one->>'proposalHash','approved','busy-yes')->>'code' = 'UNAVAILABLE', 'Busy studio approved';
+  delete from booking.availability_exceptions where resource_id = studio;
+  one := public.submit_booking_request(studio,s,e,45000,'USD',clock_timestamp() + interval '300 milliseconds','price');
+  assert one->>'status' = 'pending', one::text;
+  perform pg_sleep(0.4);
+  assert public.decide_booking_request((one->>'requestId')::uuid,1,one->>'proposalHash','approved','price-yes')->>'code' = 'PRICE_EXPIRED', 'Expired price approved';
+  -- Accepting relies on the hold alone, so a hold must end with the price.
+  one := public.submit_booking_request(studio,s,e,45000,'USD',now() + interval '1 hour','short');
+  j := public.decide_booking_request((one->>'requestId')::uuid,1,one->>'proposalHash','approved','short-yes');
+  assert (j->>'holdUntil')::timestamptz = now() + interval '1 hour', 'Hold outlasts the price: ' || j::text;
+  assert public.record_booking_response((one->>'requestId')::uuid,1,'declined','call','short-no')->>'ok' = 'true', 'Decline refused';
+  insert into booking.availability_exceptions(org_id,resource_id,starts_at,ends_at,availability,source_ref,trusted,observed_at,fresh_until)
+    values (o,studio,now() - interval '1 hour',now() + interval '4 hours','available','qa',true,now()-interval '1 day',now()+interval '1 day');
+  one := public.submit_booking_request(studio,clock_timestamp() + interval '300 milliseconds',now() + interval '2 hours',45000,'USD',quote,'soon');
+  assert one->>'status' = 'pending', one::text;
+  perform pg_sleep(0.4);
+  assert public.decide_booking_request((one->>'requestId')::uuid,1,one->>'proposalHash','approved','soon-yes')->>'code' = 'START_PASSED', 'Started booking approved';
+  assert public.submit_booking_request(studio,s,e,45000,'USD',quote,'their-shoot',null,(
+    select x.id from shoot.shoots x join public.brands b on b.id = x.brand_id where b.org_id <> o limit 1))->>'code' = 'NOT_FOUND', 'Another company''s shoot accepted';
+  assert public.submit_booking_request(studio,s,e,45000,'USD',quote,'no-shoot',null,gen_random_uuid())->>'code' = 'NOT_FOUND', 'Unknown shoot accepted';
+  linked := public.submit_booking_request(studio,s,e,45000,'USD',quote,'shoot',null,shoot);
+  assert public.get_booking_request((linked->>'requestId')::uuid)->>'shootId' = shoot::text, linked::text;
+  j := public.submit_booking_request(studio,s,e,45000,'USD',quote,'shoot-2',null,shoot);
+  assert (select count(*) from booking.groups g where g.shoot_id = shoot) = 1 and j->>'status' = 'pending', 'Shoot has two booking jobs';
+  update shoot.shoot_plan_approvals p set status = 'cancelled' from shoot.shoots x where x.id = shoot and p.id = x.approval_id;
+  assert public.decide_booking_request((linked->>'requestId')::uuid,1,linked->>'proposalHash','approved','shoot-yes')->>'code' = 'NOT_ALLOWED', 'Cancelled shoot booked';
+  assert public.submit_booking_request(studio,s,e,45000,'USD',quote,'shoot-3',null,shoot)->>'code' = 'NOT_ALLOWED', 'Cancelled shoot blamed on the input';
+  assert not exists (select from booking.events v where v.request_id = (linked->>'requestId')::uuid and v.event_type = 'decision'), 'Refused approval left a decision';
+  raise notice 'PASS: a busy calendar, expired price or cancelled shoot stops the approval and records nothing';
+end $$;
+rollback;
