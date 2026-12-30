@@ -275,6 +275,14 @@ def check_drafting():
     tool = next(row for row in result["tools"] if row["name"] == "draft_shoot_plan")
     assert tool["annotations"]["readOnlyHint"] is True
     assert sorted(tool["inputSchema"]["required"]) == ["brand", "channels"]
+    # The shot library matches these exactly: the assistant is told its words, and no others pass.
+    fields = tool["inputSchema"]["properties"]
+    assert "clothing" in fields["productCategory"]["enum"]
+    assert "full_body" in fields["modelType"]["enum"]
+    draft(a, "Maaji", True, productCategory="Swimwear / fashion")
+    draft(a, "Maaji", True, modelType="2 models")
+    worded = draft(a, "Maaji", productCategory="clothing", modelType="full_body")["plan"]
+    assert worded["shotListResult"]["shots"], "library words find no shots"
 
     def budget(minor, **more):
         return {"currency": "USD", "budgetCeiling": 5000,

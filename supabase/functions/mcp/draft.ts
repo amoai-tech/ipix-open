@@ -10,7 +10,11 @@ import {
   ComposeShootPlanInputSchema,
   composeShootPlan,
 } from "../../../agent-mastra/src/mastra/ipix/compose-shoot-plan.ts";
-import { toFieldValues } from "../../../agent-mastra/src/mastra/ipix/plan-fields.ts";
+import {
+  MODEL_TYPES,
+  PRODUCT_CATEGORIES,
+  toFieldValues,
+} from "../../../agent-mastra/src/mastra/ipix/plan-fields.ts";
 import { trustedReferencesFrom } from "../../../agent-mastra/src/mastra/ipix/shot-list-from-references.ts";
 import { companyOf, failed, READ_FAILED } from "./tool.ts";
 
@@ -39,6 +43,14 @@ export function registerDraftTool(
           .min(1)
           .max(200)
           .describe("Brand name exactly as show_brand_profile returns it"),
+        productCategory: z
+          .enum(PRODUCT_CATEGORIES)
+          .optional()
+          .describe("Kind of product. Swimwear and fashion are clothing"),
+        modelType: z
+          .enum(MODEL_TYPES)
+          .optional()
+          .describe("How much of a model is in frame, not how many models"),
       }),
       annotations: {
         readOnlyHint: true,

@@ -18,6 +18,19 @@ export type PlanField = {
   extra?: true;
 };
 
+/**
+ * The only values the shot reference library uses. It is matched exactly, so any other wording
+ * ("Swimwear / fashion", "2 models") rejects every reference and the plan has no shots.
+ */
+export const PRODUCT_CATEGORIES = [
+  "clothing",
+  "accessories",
+  "beauty",
+  "home_goods",
+  "ai_services",
+] as const;
+export const MODEL_TYPES = ["full_body", "half_body", "hands"] as const;
+
 const CHANNELS: Record<Channel, string> = {
   instagram_feed: "Instagram feed",
   instagram_story: "Instagram story",
@@ -86,7 +99,18 @@ export const PLAN_FIELDS = {
   equipment: { label: "Equipment", kind: "text" },
   scheduleNotes: { label: "Production notes", kind: "long" },
   campaignContext: { label: "Campaign background", kind: "long", extra: true },
-  productCategory: { label: "Product category", kind: "text", extra: true },
+  productCategory: {
+    label: "Product category",
+    kind: "choice",
+    choices: [
+      ["clothing", "Clothing"],
+      ["accessories", "Accessories"],
+      ["beauty", "Beauty"],
+      ["home_goods", "Home goods"],
+      ["ai_services", "AI services"],
+    ],
+    extra: true,
+  },
   productNames: {
     label: "Products or looks",
     kind: "lines",
@@ -99,7 +123,16 @@ export const PLAN_FIELDS = {
     hint: "One on each line",
     extra: true,
   },
-  modelType: { label: "Model type", kind: "text", extra: true },
+  modelType: {
+    label: "Model type",
+    kind: "choice",
+    choices: [
+      ["full_body", "Full body"],
+      ["half_body", "Half body"],
+      ["hands", "Hands"],
+    ],
+    extra: true,
+  },
   risks: {
     label: "Risks",
     kind: "lines",
