@@ -441,6 +441,48 @@ test("thinking with a made-up cost is left out, and a call that needed it signed
   }
 });
 
+test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async () => {
+  const stops = async (text: string, ask: string) => {
+    // biome-ignore lint/suspicious/noExplicitAny: only the call it wraps
+    const model: any = withVerifiedCosts({
+      doGenerate: async () => ({ content: [{ type: "text", text }] }),
+      // biome-ignore lint/suspicious/noExplicitAny: only the call it wraps
+    } as any);
+    const answer = await model.doGenerate({ prompt: [user(ask)] });
+    return JSON.stringify(answer.content).includes("I stopped this answer");
+  };
+  const ask =
+    "Planea una sesión. Mi presupuesto máximo es 5 millones de pesos.";
+  for (const invented of [
+    "The crew is COP 2.500.000",
+    "Crew: 2.500.000 COP",
+    "El fotógrafo cuesta 2.500.000 pesos",
+    "Presupuesto total: 2.500.000",
+    "Costo: 1500",
+    "Costo total: COP 5.000.000",
+    "Tarifa 800 por día",
+    "MXN 4,500 for the studio",
+    "Son dos mil dólares al día",
+    "El estudio vale 2 millones de pesos",
+    "**Crew:** 1500",
+    "The crew comes to 1500",
+    "1500 per look",
+  ])
+    expect([invented, await stops(invented, ask)]).toEqual([invented, true]);
+  for (const fine of [
+    "Tu presupuesto es de 5.000.000 COP",
+    "Tu presupuesto es de 5 millones de pesos",
+    "Presupuesto máximo: $5.000.000",
+    "Haremos 120 fotos por día, en total 150 imágenes",
+    "Studio: 2,000 sq ft of daylight",
+    "Total: 150 images across 3 days, 1080 x 1350 px",
+  ])
+    expect([fine, await stops(fine, ask)]).toEqual([fine, false]);
+  const euros = "My budget is EUR 5,000.";
+  expect(await stops("That fits EUR 5,000", euros)).toBe(false);
+  expect(await stops("That fits $5,000", euros)).toBe(true);
+});
+
 test("a pasted wall of digits does not hold up everyone else's answers", async () => {
   // biome-ignore lint/suspicious/noExplicitAny: only the call it wraps
   const model: any = withVerifiedCosts({
@@ -448,7 +490,12 @@ test("a pasted wall of digits does not hold up everyone else's answers", async (
     // biome-ignore lint/suspicious/noExplicitAny: only the call it wraps
   } as any);
   const started = performance.now();
-  for (const pasted of ["1".repeat(40_000), "1,".repeat(20_000)])
+  for (const pasted of [
+    "1".repeat(40_000),
+    "1,".repeat(20_000),
+    `1.${"3".repeat(40_000)}`,
+    "1.111".repeat(8_000),
+  ])
     await model.doGenerate({ prompt: [user(pasted)] });
   // It took nine seconds for each before; the room is for a loaded runner.
   expect(performance.now() - started).toBeLessThan(3_000);

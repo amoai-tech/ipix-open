@@ -22,35 +22,37 @@ type Evidence = {
 };
 
 // Bounded: an endless run of digits is retried from each one, and would hold up every other answer.
-const NUMBER = String.raw`\d[\d,]{0,20}(?:\.\d+)?(?:\s?[kKmM])?(?![\w%])`;
+// "2.500.000" is how Spanish writes 2,500,000, and no price has three decimals.
+const NUMBER = String.raw`(?:\d{1,3}(?:\.\d{3}){1,5}(?:,\d\d)?(?![\d.,]*\d)|\d[\d,]{0,20}(?:\.\d+)?)(?:\s?(?:[kKmM]|thousand|million|mil|mill[oó]n(?:es)?))?(?![\w%])`;
 const TO = String.raw`\s?(?:-|–|—|to)\s?[$€£]?\s?`;
-const CODE = "USD|CAD|AUD|EUR|GBP";
+const CODE = "USD|CAD|AUD|EUR|GBP|COP|MXN|BRL";
 const BEFORE = new RegExp(
   String.raw`(US\$|[$€£]|\b(?:${CODE})\b)[\s*_~$]{0,4}(${NUMBER})(?:${TO}(${NUMBER}))?`,
   "gi",
 );
 const AFTER = new RegExp(
-  String.raw`(?:(${NUMBER})${TO})?(${NUMBER})[\s*_]{0,3}((?:${CODE}|dollars?|bucks|euros?|pounds?)\b|[€£]|\$(?!\s?\d))`,
+  String.raw`(?:(${NUMBER})${TO})?(${NUMBER})[\s*_]{0,3}(?:de )?((?:${CODE}|dollars?|bucks|euros?|pounds?|pesos?|d[oó]lares)\b|[€£]|\$(?!\s?\d))`,
   "gi",
 );
-const QUANTITY = String.raw`(?![\d,.]*\s*(?:finished |product |final )?(?:image|photo|video|reel|shot|asset|product|look|item|piece|px|×|x\d))`;
+const QUANTITY = String.raw`(?![\d,.]*\s*(?:finished |product |final )?(?:image|photo|video|reel|shot|asset|product|look|item|piece|im[aá]gen|foto|v[ií]deo|producto|px|×|x\d|sq|m²))`;
 const LABELLED = new RegExp(
-  String.raw`\b(?:costs?|fees?|prices?|rates?|budget|(?:sub)?total|ceiling|spend)\b[^\p{L}\d\n]{0,10}${QUANTITY}(${NUMBER})`,
+  String.raw`(?:\b(?:costs?|fees?|prices?|rates?|budget|(?:sub)?total|ceiling|spend|comes to|costos?|precios?|tarifas?|presupuesto|cuesta|cobra)\b|\b(?:crew|studio|editing|photographer|talent|styling|fot[oó]grafo|estudio|edici[oó]n)\b[\s*_]{0,3}[:=–—-])[^\p{L}\d\n]{0,10}${QUANTITY}(${NUMBER})`,
   "giu",
 );
 const RATE = new RegExp(
-  String.raw`(${NUMBER})\s?(?:\/|per |an? |each )\s?(?:(?:half|full)[- ])?(?:day|hour|person|model|image|photo|video|reel|shot)\b`,
+  String.raw`(${NUMBER})\s?(?:\/|per |an? |each |por |al )\s?(?:(?:half|full)[- ])?(?:day|hour|person|model|image|photo|video|reel|shot|look|d[ií]a|hora|persona|modelo|imagen|foto)\b`,
   "gi",
 );
 const IN_WORDS =
-  /\b(?:hundred|thousand|million)\b[^.\d\n]{0,12}\b(?:dollars|bucks|euros|pounds|USD|EUR|GBP)\b/i;
+  /\b(?:hundred|\w*cientos|(?<!\d\s?)(?:thousand|million|mil|mill[oó]n(?:es)?))\b[^.\d\n]{0,12}\b(?:dollars|bucks|euros|pounds|pesos|d[oó]lares|USD|EUR|GBP)\b/i;
 const COST_COLUMN =
-  /\b(?:costs?|prices?|rates?|fees?|budget|amount|USD)\b|[$€£]/i;
+  /\b(?:costs?|prices?|rates?|fees?|budget|amount|USD|costos?|precios?|tarifas?|presupuesto|monto|COP)\b|[$€£]/i;
 const COST_KEY = /cost|price|fee|budget|amount/i;
-const COST_LINE = /\b(?:sub)?total\b|\bestimate[ds]?\b|\bcosts?\b/i;
+const COST_LINE = /\b(?:sub)?total\b|\bestimate[ds]?\b|\bcost(?:s|os?)?\b/i;
 const CEILING_LINE =
-  /\b(?:budget|ceiling|limit|max(?:imum)?|within|under|against|cap)\b|\byour \**[$€£]/i;
-const GIVEN_COST = /\b(?:costs?|fees?|rates?|charges?|quoted?)\b/i;
+  /\b(?:budget|ceiling|limit|max(?:imum)?|within|under|against|cap|presupuesto|l[ií]mite|m[aá]ximo)\b|\byour \**[$€£]/i;
+const GIVEN_COST =
+  /\b(?:costs?|fees?|rates?|charges?|quoted?|costos?|tarifas?|cuesta|cobra)\b/i;
 
 const PLANNER =
   /^(?:mcp__)?ipix[-_]brands__draft_shoot_plan$|^composeShootPlan$/;
@@ -63,11 +65,15 @@ const list = (value: unknown): Json[] =>
   Array.isArray(value) ? value.filter(isObject) : [];
 
 function amount(text: string, currency?: string): Amount {
-  const scale = /k$/i.test(text) ? 1000 : /m$/i.test(text) ? 1_000_000 : 1;
-  return {
-    value: Number.parseFloat(text.replaceAll(",", "")) * scale,
-    currency,
-  };
+  const scale = /(?:k|thousand|mil)$/i.test(text)
+    ? 1000
+    : /(?:m|million|mill[oó]n(?:es)?)$/i.test(text)
+      ? 1_000_000
+      : 1;
+  const plain = /^\d{1,3}(?:\.\d{3})+(?!\d)/.test(text)
+    ? text.replaceAll(".", "").replace(",", ".")
+    : text.replaceAll(",", "");
+  return { value: Number.parseFloat(plain) * scale, currency };
 }
 
 /** Any dollar may be written "$", so only a named currency says which one. */
@@ -75,13 +81,15 @@ function currencyOf(written: string): string | undefined {
   if (/^(?:€|euros?)$/i.test(written)) return "EUR";
   if (/^(?:£|pounds?)$/i.test(written)) return "GBP";
   if (/^(?:US\$|USD)$/i.test(written)) return "USD";
-  return /^(?:CAD|AUD|EUR|GBP)$/i.test(written) ? written.toUpperCase() : "$";
+  return /^(?:CAD|AUD|EUR|GBP|COP|MXN|BRL)$/i.test(written)
+    ? written.toUpperCase()
+    : "$";
 }
 
 /**
  * Every amount of money on a line.
- * shortcut: a bare number with neither a cost word before it nor a rate after it ("the crew comes to
- * 1500") is not seen as money; read each answer against a structured cost list if models write that.
+ * shortcut: a bare number with neither a cost word before it nor a rate after it ("allow 1500 for
+ * the crew") is not seen as money; read each answer against a structured cost list if models write that.
  */
 function amountsIn(line: string): Amount[] {
   const found: Amount[] = [];
