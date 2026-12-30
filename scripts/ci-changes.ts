@@ -272,7 +272,10 @@ export const CI_RULES: Rule[] = [
       matcher(
         "supabase/**",
         "scripts/ipix-supabase-local-smoke.sh",
-        // The brand MCP's drafting tool runs these rules.
+        "services/ipix-consent/**",
+        // The replay builds the consent image from the repository root.
+        ".dockerignore",
+        // The brand MCP's drafting tool and the consent service run these rules.
         "agent-mastra/src/mastra/ipix/**",
       )(path) || ciInputs(path),
   },

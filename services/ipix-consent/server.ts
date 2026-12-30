@@ -1,7 +1,11 @@
 import { join } from "node:path";
-import { consentConfig } from "./config";
+import { consentConfig, shootActions } from "./config";
+import { PLAN_PATH, REVIEW_PATH } from "./person";
+import { SHOOT_PLANS_PATH, shootPlanHandler } from "./shoot-plans";
 
 const config = consentConfig(process.env);
+const actions = shootActions(process.env);
+const sendForReview = shootPlanHandler(config, actions);
 
 const build = await Bun.build({
   entrypoints: [join(import.meta.dir, "browser.ts")],
@@ -21,9 +25,14 @@ const page = `<!doctype html>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>iPix sign-in</title>
+    <title>iPix</title>
     <style>
       body { font: 16px/1.5 system-ui, sans-serif; max-width: 32rem; margin: 2rem auto; padding: 0 1rem; }
+      pre { overflow-x: auto; }
+      form input:not([type="checkbox"]), select, textarea { box-sizing: border-box; display: block; font: inherit; min-height: 2.5rem; width: 100%; }
+      form > div, details > div, fieldset { margin-bottom: 1rem; }
+      fieldset label { display: block; min-height: 2rem; }
+      form small { display: block; }
       button { min-height: 2.5rem; margin: 0 0.5rem 0.5rem 0; }
     </style>
   </head>
@@ -44,6 +53,8 @@ const headers = {
 const server = Bun.serve({
   hostname: process.env.HOST ?? "127.0.0.1",
   port: Number(process.env.PORT ?? 4175),
+  // A plan request is small; anything larger is refused before it is read.
+  maxRequestBodySize: 256 * 1024,
   fetch(request) {
     const { pathname } = new URL(request.url);
     if (pathname === "/consent.js") {
@@ -54,11 +65,16 @@ const server = Bun.serve({
         },
       });
     }
-    if (pathname === "/oauth/login" || pathname === "/oauth/consent") {
+    if (
+      pathname === "/oauth/login" ||
+      pathname === "/oauth/consent" ||
+      (actions && [PLAN_PATH, REVIEW_PATH].includes(pathname))
+    ) {
       return new Response(page, {
         headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
       });
     }
+    if (pathname === SHOOT_PLANS_PATH) return sendForReview(request);
     return new Response("Not found", { status: 404 });
   },
 });

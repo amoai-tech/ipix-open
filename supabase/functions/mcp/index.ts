@@ -81,7 +81,12 @@ const serve = !resource
           // Off unless set, so the tool is neither listed nor callable. Not the access check:
           // the tool checks the person's company and brand on every call.
           if (Deno.env.get("MCP_DRAFT_SHOOT_PLAN") === "true") {
-            registerDraftTool(server, supabase, userClaims.id);
+            registerDraftTool(
+              server,
+              supabase,
+              userClaims.id,
+              Deno.env.get("MCP_SHOOT_FORM_URL")?.trim() || undefined,
+            );
           }
           return server;
         }).fetch(request);

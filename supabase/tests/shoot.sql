@@ -24,7 +24,7 @@ begin
       raise exception 'Invalid server ACL %',f;
     end if;
   end loop;
-  foreach f in array array['decide_shoot_plan_revision(uuid,integer,text,text,text,text)','save_approved_shoot(uuid)','get_shoot_plan_approval(uuid)','get_saved_shoot(uuid)','list_shoot_references()','list_shoot_reference_media()'] loop
+  foreach f in array array['decide_shoot_plan_revision(uuid,integer,text,text,text,text)','save_approved_shoot(uuid)','get_shoot_plan_approval(uuid)','get_saved_shoot(uuid)','list_shoot_references()','list_shoot_reference_media()','submit_shoot_plan_proposal(text,text)'] loop
     if not has_function_privilege('authenticated','public.'||f,'EXECUTE') or
       has_function_privilege('service_role','public.'||f,'EXECUTE') or has_function_privilege('anon','public.'||f,'EXECUTE') then
       raise exception 'Invalid operator ACL %',f;

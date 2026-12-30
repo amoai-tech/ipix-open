@@ -49,6 +49,7 @@ import {
 } from "./reasoning-carry";
 import { requestOptionsFromEnv, withRequestOptions } from "./request-options";
 import { withDefaultToolCallIndexes } from "./tool-call-index";
+import { withVerifiedCosts } from "./verified-costs";
 
 /** The providers this Bot can drive: the ones whose SDK modules it loads below. */
 const SUPPORTED_PROVIDERS = new Set(["openai", "anthropic"]);
@@ -333,14 +334,14 @@ function runPassFrom(
 }
 
 // Built at start, so a provider this Bot cannot drive is refused before it serves anything.
-const deploymentModel = await buildModel();
+const deploymentModel = withVerifiedCosts(await buildModel());
 
 // A run that brought its own gateway token answers on a model that calls with it.
 const runModel = async ({
   requestContext,
 }: OpenBotInstructionArgs): Promise<Awaited<ReturnType<typeof buildModel>>> => {
   const pass = runPassFrom(requestContext);
-  return pass ? buildModel(pass) : deploymentModel;
+  return pass ? withVerifiedCosts(await buildModel(pass)) : deploymentModel;
 };
 
 const openbot = new Agent({

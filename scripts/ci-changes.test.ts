@@ -651,6 +651,7 @@ describe("a pull request push", () => {
       "supabase/migrations/20261207000000_identity.sql",
       "supabase/tests/security.sql",
       "scripts/ipix-supabase-local-smoke.sh",
+      ".dockerignore",
       ".github/workflows/ci.yml",
     ]) {
       const decision = decide(

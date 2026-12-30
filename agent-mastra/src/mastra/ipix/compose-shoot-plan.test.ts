@@ -1266,6 +1266,52 @@ test("budget totals stop where the database column does", async () => {
   expect(rates.budgetResult.total).toBeUndefined();
 });
 
+test("the dates set the shoot days when nobody gave a number", async () => {
+  const costs = async (days: Partial<ComposeShootPlanInput>) => {
+    const { budgetResult } = await composeShootPlan(
+      {
+        ...completeRequest,
+        shootDays: undefined,
+        scheduleStartDate: undefined,
+        scheduleEndDate: undefined,
+        ...days,
+      },
+      fixtureReaders,
+    );
+    const { status, crew, studio, equipment, post, assumptions } = budgetResult;
+    const assumed = assumptions.find(({ key }) => key === "shootDays")?.value;
+    return { status, crew, studio, equipment, post, assumed };
+  };
+  const one = await costs({});
+  expect(one.assumed).toBe(1);
+  const dates = (scheduleStartDate: string, scheduleEndDate: string) => ({
+    scheduleStartDate,
+    scheduleEndDate,
+  });
+  // Both days count, across a month end. Editing is paid per asset, not per day.
+  expect(await costs(dates("2027-05-31", "2027-06-01"))).toEqual({
+    status: "ok",
+    crew: (one.crew as number) * 2,
+    studio: (one.studio as number) * 2,
+    equipment: (one.equipment as number) * 2,
+    post: one.post,
+    assumed: 2,
+  });
+  expect((await costs(dates("2027-06-01", "2027-06-01"))).assumed).toBe(1);
+  expect((await costs({ scheduleStartDate: "2027-06-01" })).assumed).toBe(1);
+  // The person's own number wins: a travel day in between is not a shoot day.
+  const said = await costs({
+    ...dates("2027-06-01", "2027-06-05"),
+    shootDays: 3,
+  });
+  expect(said.crew).toBe((one.crew as number) * 3);
+  expect(said.assumed).toBeUndefined();
+  // Longer than any shoot can be: ask, never guess.
+  expect((await costs(dates("2027-01-01", "2029-01-01"))).status).toBe(
+    "needs_input",
+  );
+});
+
 test("only the server can say the operator supplied the expenses", async () => {
   const request = {
     ...completeRequest,

@@ -4,6 +4,7 @@ Real Auth, OAuth approval, audience hook, RLS and Edge Runtime. Tokens are never
 """
 import base64
 import hashlib
+import hmac
 import json
 import secrets
 import shutil
@@ -207,6 +208,10 @@ def business_data():
         where schemaname in ('public', 'shoot') order by schemaname, tablename;""")
 
 
+def remove_member(uid):
+    psql("delete from public.org_members where user_id = :'uid';", uid=uid)
+
+
 def approve_brand_dna(token):
     """Stage the synthetic profile as the server would, then approve it as the person."""
     fixture = json.loads((Path(__file__).parent / "fixtures/brand_intelligence.json").read_text())
@@ -246,6 +251,13 @@ def check_quantities_and_brand_dna(a, b, profile):
     assert answer["brandDna"]["mood"] == profile["visualIdentity"]["mood"] and "note" not in answer
     assert "SYNTHETIC QA" not in json.dumps(answer), "evidence left the database"
     assert draft(a, "Bravo", True) == "Your company has no brand with that name."
+
+    # The link carries what was asked to the form, after "#" so no server logs it.
+    form, _, fields = draft(a, "Maaji", channels=both, imageCount=30)["sendLink"].partition("#")
+    fields = dict(urllib.parse.parse_qsl(fields))
+    assert form == "http://127.0.0.1:56330/oauth/plan"
+    brand = api("/rest/v1/brands?select=id&name=eq.Maaji", a)[0]["id"]
+    assert fields == {"brand": brand, "channels": "\n".join(both), "imageCount": "30"}
 
 
 def check_drafting():
@@ -318,11 +330,185 @@ def check_drafting():
     assert empty == "Unable to draft this plan. Try again later."
     assert draft(a, "Maaji")["plan"]["shotListResult"]["shots"], "library restored"
 
-    psql("delete from public.org_members where user_id = :'uid';", uid=uid)
+    remove_member(uid)
     assert "membership" in draft(a, "Maaji", True), "removed member still drafts"
     print("PASS: drafting tool switched on: requested quantities, approved Brand DNA, "
           "budget at, under and over the ceiling, two companies, "
           "removed member, forged input and tokens, refreshed sign-in, empty library, no writes.")
+
+
+ORIGIN = "http://127.0.0.1:56330"  # the form's own page
+
+
+def send(token, body, origin=ORIGIN, method="POST"):
+    """What the review page will do: the person's own sign-in, straight to the consent service."""
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    if origin:
+        headers["Origin"] = origin
+    code, answer, raw = http("http://127.0.0.1:56330/oauth/shoot-plans", headers,
+                             json.dumps(body).encode() if method == "POST" else None, method)
+    allowed = answer.get("Access-Control-Allow-Origin")
+    assert allowed == (ORIGIN if origin == ORIGIN else None), "cross-origin access"
+    return code, json.loads(raw) if raw else None
+
+
+def plan_request(brand, minor=480_000, **changes):
+    text = {name: "Confirmed " + name for name in (
+        "shootName", "objective", "location", "lighting", "setBackground", "talent", "crew",
+        "studio", "equipment")}
+    return {"brandId": brand, "idempotencyKey": str(uuid.uuid4()), "request": {
+        "channels": ["shopify"], "shootType": "ecommerce_pdp", "mediaType": "photo",
+        "scheduleStartDate": "2027-06-01", "scheduleEndDate": "2027-06-02", "currency": "USD",
+        "budgetCeiling": 5000, "expenses": [{"label": "Crew", "amountMinor": minor}],
+        **text, **changes}}
+
+
+def rpc(name, token, **data):
+    return api("/rest/v1/rpc/" + name, token, "POST", data)
+
+
+def check_direct_calls(uid, person, other, brand):
+    """The database function is public, so calling it directly must not skip the service's checks."""
+    def direct(token, payload, signing_key=None):
+        text = json.dumps(payload)
+        signature = hmac.new(signing_key.encode(), text.encode(), "sha256").hexdigest() \
+            if signing_key else "0" * 64
+        return rpc("submit_shoot_plan_proposal", token, p_payload=text, p_signature=signature)
+
+    signing_key = sys.argv[4]
+    forged = plan_request(brand) | {"actorId": uid, "plan": {"status": "complete"}}
+    # Off: even a correct signature is refused, and the service cannot store either.
+    assert direct(person, forged, signing_key)["code"] == "DISABLED"
+    assert send(person, plan_request(brand))[0] == 503
+    psql("select vault.create_secret(:'key', 'shoot_plan_signing_key');", key=signing_key)
+    assert direct(person, forged)["code"] == "UNSIGNED"
+    assert direct(person, forged, "x" * 64)["code"] == "UNSIGNED"
+    assert direct(other, forged, signing_key)["code"] == "FORBIDDEN", "sent as someone else"
+    code, _, _ = http(BASE + "/rest/v1/rpc/submit_shoot_plan_proposal",
+                      {"apikey": key, "Content-Type": "application/json"},
+                      b'{"p_payload":"{}","p_signature":""}', "POST")
+    assert code in (401, 403, 404), f"no sign-in: HTTP {code}"
+
+
+def check_send_and_save():
+    """The person sends a plan, then approves and saves exactly what was stored."""
+    uid, person = company("send-a", ["Maaji"])
+    _, other = company("send-b", ["Bravo"])
+    brand = api("/rest/v1/brands?select=id", person)[0]["id"]
+    check_direct_calls(uid, person, other, brand)
+
+    body = plan_request(brand, 500_000)
+    with ThreadPoolExecutor(4) as pool:
+        answers = list(pool.map(lambda _: send(person, body), range(4)))
+    assert answers[0][0] == 200, answers[0]
+    assert all(answer == answers[0] for answer in answers), "a repeated send made a second proposal"
+    sent = answers[0][1]
+    psql("update shoot.shot_type_references set description = description || ' (new)';")
+    assert send(person, body) == answers[0], "a retry must survive a change to the library"
+    changed = body | {"request": body["request"] | {"location": "Elsewhere"}}
+    assert send(person, changed) == (409, {"code": "IDEMPOTENCY_CONFLICT"})
+
+    approval = {"p_approval_id": sent["approvalId"]}
+    stored = rpc("get_shoot_plan_approval", person, **approval)
+    assert stored["status"] == "pending" and stored["hashMatches"] and stored["isCurrent"]
+    assert stored["plan"]["budgetResult"]["total"] == 5000
+    assert stored["plan"]["budgetResult"]["expensesSource"] == "operator"
+    assert stored["plan"]["request"] == body["request"] and stored["plan"]["brandDna"] is None
+    assert rpc("save_approved_shoot", person, **approval)["code"] == "NOT_APPROVED"
+    assert rpc("get_shoot_plan_approval", other, **approval)["code"] == "FORBIDDEN"
+
+    decision = {**approval, "p_revision": sent["revision"], "p_plan_hash": sent["planHash"],
+                "p_decision": "approved", "p_idempotency_key": "send"}
+    app_token = approve(register(CALLBACK), person)
+    assert rpc("decide_shoot_plan_revision", app_token, **decision)["code"] == "FORBIDDEN"
+    assert rpc("decide_shoot_plan_revision", person, **decision)["ok"]
+    saved, again = (rpc("save_approved_shoot", person, **approval) for _ in range(2))
+    assert saved["ok"] and again["replayed"] and saved["shootId"] == again["shootId"]
+    shoot = rpc("get_saved_shoot", person, p_shoot_id=saved["shootId"])
+    assert shoot["shoot"]["estimated_budget"] == 5000 and shoot["shots"]
+    return uid, person, other, app_token, brand
+
+
+def check_change(person, brand):
+    """What "Change this plan" does: send the new version, then close the earlier one."""
+    def sent(images, minor=480_000):
+        code, answer = send(person, plan_request(brand, minor, imageCount=images))
+        assert code == 200, answer
+        return answer
+
+    def decide(plan, decision, note=None):
+        return rpc("decide_shoot_plan_revision", person, p_approval_id=plan["approvalId"],
+                   p_revision=plan["revision"], p_plan_hash=plan["planHash"], p_decision=decision,
+                   p_idempotency_key="review-" + decision, p_note=note)
+
+    first = sent(30)
+    # Two changes to the same plan at once: exactly one closes it, the other is withdrawn.
+    versions = [sent(20), sent(24)]
+    with ThreadPoolExecutor(2) as pool:
+        closed = list(pool.map(lambda new: decide(
+            first, "changes_requested", "Replaced by " + new["approvalId"]), versions))
+    assert sorted(answer["ok"] for answer in closed) == [False, True], closed
+    kept, late = versions if closed[0]["ok"] else versions[::-1]
+    assert decide(late, "cancelled")["ok"]
+    for old in (first, late):
+        assert not decide(old, "approved")["ok"], "an earlier version was approved"
+        assert rpc("save_approved_shoot", person,
+                   p_approval_id=old["approvalId"])["code"] == "NOT_APPROVED"
+    assert decide({**kept, "planHash": first["planHash"]}, "approved")["code"] == "STALE_REVISION"
+    assert decide(kept, "approved")["ok"]
+    with ThreadPoolExecutor(4) as pool:
+        saves = list(pool.map(lambda _: rpc(
+            "save_approved_shoot", person, p_approval_id=kept["approvalId"]), range(4)))
+    assert len({save["shootId"] for save in saves}) == 1, "one approval saved two shoots"
+    shoot = rpc("get_saved_shoot", person, p_shoot_id=saves[0]["shootId"])
+    images = 20 if kept is versions[0] else 24
+    assert sum(row["quantity"] for row in shoot["deliverables"]) == images
+
+
+def check_send_refusals(uid, person, other, app_token, brand):
+    code, answer = send(person, plan_request(brand, 550_000))
+    assert code == 422 and any("above ceiling" in gap for gap in answer["problems"]), answer
+    code, answer = send(person, plan_request(brand, location=None))
+    assert code == 422 and answer["code"] == "INVALID_INPUT", answer
+    incomplete = plan_request(brand)
+    del incomplete["request"]["location"]
+    assert send(person, incomplete)[1] == {"code": "INCOMPLETE_PLAN", "problems": ["location"]}
+    for forged in ({"status": "complete"}, {"brandDnaSummary": "Approved"},
+                   {"budgetResult": {"status": "ok", "total": 1}}):
+        assert send(person, plan_request(brand, **forged))[1]["code"] == "INVALID_INPUT"
+    assert send(person, plan_request(brand) | {"plan": {}})[0] == 422
+    code, _, _ = http("http://127.0.0.1:56330/oauth/shoot-plans",
+                      {"Origin": ORIGIN, "Authorization": "Bearer " + person},
+                      b" " * (300 * 1024), "POST")
+    assert code == 413, f"oversized request: HTTP {code}"
+
+    for token, status in ((app_token, 403), (other, 403), (None, 401), ("not-a-token", 401)):
+        assert send(token, plan_request(brand))[0] == status, "wrong caller was not refused"
+    assert send(person, plan_request(str(uuid.uuid4())))[0] == 403
+    for origin in (None, "https://example.test", "null"):
+        assert send(person, plan_request(brand), origin)[0] == 403, f"origin {origin}"
+    assert send(None, None, method="OPTIONS")[0] == 204
+    assert send(person, None, method="GET")[0] == 405
+
+    viewer, viewer_token = signup("send-viewer")
+    psql("insert into public.org_members(org_id, user_id, role) "
+         "select org_id, :'uid', 'viewer' from public.brands where id = :'brand';",
+         uid=viewer, brand=brand)
+    assert send(viewer_token, plan_request(brand))[0] == 403, "a viewer sent a plan"
+
+    check_change(person, brand)
+    # One went through before that, three in it; the hour allows twenty.
+    codes = [send(person, plan_request(brand))[0] for _ in range(17)]
+    assert codes == [200] * 16 + [429], codes
+    remove_member(uid)
+    assert send(person, plan_request(brand))[0] == 403, "a removed member sent a plan"
+    api("/auth/v1/logout?scope=global", person, "POST", expected=(204,))
+    assert send(person, plan_request(brand))[0] == 401, "a signed-out person sent a plan"
+    print("PASS: send for review on the real consent image: direct database calls, repeat, approve, save and read back, "
+          "change by two people at once, "
+          "ceiling, forged input, app token, viewer, other company, removed member, origins, limit.")
 
 
 def refused(token, why):
@@ -333,6 +519,7 @@ def refused(token, why):
 
 if len(sys.argv) > 3:
     check_drafting()
+    check_send_refusals(*check_send_and_save())
     raise SystemExit
 
 # The first request boots the function and fetches its packages.

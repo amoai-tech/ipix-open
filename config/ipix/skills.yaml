@@ -33,6 +33,9 @@ skills:
     tools:
       - "@research/search"
       - "@research/fetch"
+      # A tool that a skill names is offered only when such a skill is chosen, so each skill the
+      # Production Assistant holds names the planner. show_brand_profile is in none: always offered.
+      - ipix-brands/draft_shoot_plan
 
   - slug: find-a-document
     title: Find a document
@@ -251,6 +254,7 @@ skills:
     tools:
       - "@research/search"
       - "@research/fetch"
+      - ipix-brands/draft_shoot_plan
 
   - slug: creative-brief
     title: Creative brief
@@ -259,14 +263,22 @@ skills:
       Use the supplied or authorized brand guidelines, campaign objective, audience and
       products. Propose concepts, visual direction, deliverables and assumptions.
       Mark missing information explicitly. Produce a draft, not a published campaign.
-    tools: []
+    tools:
+      - ipix-brands/draft_shoot_plan
 
   - slug: shoot-plan
     title: Photoshoot plan
-    summary: Draft a shot list, schedule and estimated budget.
+    summary: Draft a photoshoot plan for one of your brands with the iPix planner.
     instructions: >-
-      Identify products, deliverables, location, talent and schedule constraints.
-      Draft a shot list and estimated costs; identify missing product details and
-      assumptions. Never invent actual availability, prices or bookings. Do not save,
+      Draft the plan with the iPix brands tool draft_shoot_plan, before any other research. Pass
+      only what the person said; when they name no brand, list theirs with show_brand_profile and ask
+      which one. Answer from the tool's result: show its deliverables, budget, missing inputs and
+      warnings, and give its sendLink unchanged as the link to check and send the plan. The link only opens a form:
+      nothing is sent for review until the person sends it there. Without a sendLink, say the draft
+      cannot be sent for review yet. Do not add costs, totals, links or brand facts the tool did
+      not return, because the person sends this plan for real approval. If the tool is not connected, refuses or fails, say what it answered and give no
+      plan of your own in its place: a made-up plan looks the same as a real one. Do not save,
       book, pay or publish. A human must review the draft.
-    tools: []
+    # The ID of the app added as "iPix brands" (docs/ipix/openbot-supabase-sign-in.md).
+    tools:
+      - ipix-brands/draft_shoot_plan
