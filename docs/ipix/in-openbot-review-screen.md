@@ -1,0 +1,55 @@
+# Review and approve a shoot plan inside OpenBot (design)
+
+IPI-1508. Design only: nothing here is built. The review page on the consent service stays until the
+tests below pass.
+
+## Goal
+
+A person reads a proposed shoot plan and approves or rejects it without leaving OpenBot.
+
+## Why not OpenBot's approval card
+
+[Approvals](../approvals.md) can make an action ask every time (**Always ask**). We found no
+documented way for the app being called to learn that a person answered: it receives the same app
+token either way. The database refuses decisions and saves from an app token
+(`20261224224545_block_app_token_writes.sql`), and accepting them would leave OpenBot's setting as
+the only thing between a Bot and its own approval.
+
+## Design
+
+A screen in the OpenBot web app, `/shoots/review?approval=<id>`, added the way
+[iPix screens](native-screens.md) are:
+
+- It draws the same page the consent service draws: `renderReview` in
+  `services/ipix-consent/review.ts` takes an element and a function that returns a token.
+- It signs the person in to Supabase from the browser, so the database sees **the person**, with no
+  app token. Database functions, row security and the exact-revision check do not change.
+- Sending, approving and saving stay the calls the review page makes today. No new write path.
+- The chat form's **Check and send for review** link points at this screen.
+
+## Risks to settle first
+
+| Risk | Why it matters | To check |
+| --- | --- | --- |
+| A token on OpenBot's origin | Any script running there could approve. Artifact pages are sandboxed without `allow-same-origin`; other places that draw Bot-made content are not checked | Read every renderer of Bot-made content. Keep the token in memory only |
+| A Bot driving the person's own browser | It could press **Approve**, here or on today's page | What OpenBot asks before a click in the person's browser |
+| First sign-in | One extra click the first time; a silent one is unproven | Whether staging OpenBot signs in with Supabase ([sign-in](openbot-supabase-sign-in.md), proven on one workstation only) |
+| Google sign-in | Its return address must be on Supabase's allow list, on the project shared with production | Needs approval. Password sign-in needs no change |
+| OpenBot upgrades | A new route touches `routeTree.gen.ts` and the screen guide | The steps in [iPix screens](native-screens.md#upgrade-openbot) |
+
+The route also needs its screen guide entry and a passage in the docs.
+
+## Order
+
+1. Settle the first two risks. Stop if a Bot can reach the token or the button.
+2. Build the screen read only: it shows the plan and its costs.
+3. Add **Approve and save**, **Change this plan** and **Reject**.
+4. Switch the chat link. Keep the old page as a fallback.
+
+## Done when, on staging
+
+- Approve saves exactly one shoot, also after a double press or a reload.
+- Reject saves nothing. A superseded or expired plan cannot be approved.
+- Company B cannot open or decide Company A's plan.
+- A Bot cannot approve, in chat or in a routine.
+- Chrome, Safari and a phone.
