@@ -19,6 +19,7 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 | --- | --- |
 | [01-openbot-feature-catalog](01-openbot-feature-catalog.md) | Feature research |
 | [02-openbot-implementation-roadmap](02-openbot-implementation-roadmap.md) | Canonical proposed product roadmap |
+| [22-booking-system-master-plan](22-booking-system-master-plan.md) | Proposed booking product, architecture and delivery roadmap |
 
 ### 20 — Architecture
 
