@@ -1,0 +1,34 @@
+docs/ipix/railway.md
+  s_e5939c5a747104::t_414c5b7283d28b 61
+agent-mastra/src/mastra/ipix/compose-shoot-plan.test.ts
+  s_e5939c5a747104::t_02e267ec80103d 1471-1496
+  s_e5939c5a747104::t_ef3d1317651a70 1497-1499
+agent-mastra/src/mastra/ipix/plan-schema.ts
+  s_e5939c5a747104::t_1cbc007845c5a1 152-153
+agent-mastra/src/mastra/ipix/plan-fields.ts
+  s_e5939c5a747104::t_f48680cf463791 69-70
+agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
+  s_e5939c5a747104::t_494ad9ee685087 81-94
+  s_e5939c5a747104::t_c85f7ea014a69e 472-478
+agent-mastra/src/mastra/ipix/draft-form-view.ts
+  s_e5939c5a747104::t_bf63ceceb68b3b 34-39
+services/ipix-consent/review.ts
+  s_e5939c5a747104::t_76ba0961c689a8 102-103
+  s_e5939c5a747104::t_5e6a4df8c1510c 62-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "da28c5646e23e58f043c69e4435b54278389eeef",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
