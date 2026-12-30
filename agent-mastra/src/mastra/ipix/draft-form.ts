@@ -28,7 +28,8 @@ import {
 type Component = Json & { id: string; component: string };
 export type Call = { toolName: string; input: Json };
 type Planned = Call & { name: string };
-type Draft = Planned & { id: string; answer: Json };
+/** `untitled` names its shoot while it has no title. */
+type Draft = Planned & { id: string; answer: Json; untitled: string };
 /** The drafts of one shoot, oldest first. A chat can hold several shoots. */
 type Shoot = Draft[];
 
@@ -57,10 +58,9 @@ const TABS: [title: string, rows: PlanFieldName[][]][] = [
     ],
   ],
 ];
-/** Long texts last: whatever follows one on a new line is then the person's own. */
-const SHOWN = TABS.flatMap(([, rows]) => rows.flat())
-  .filter((name) => name !== "channels")
-  .toSorted((one, other) => Number(isLong(one)) - Number(isLong(other)));
+const SHOWN = TABS.flatMap(([, rows]) => rows.flat()).filter(
+  (name) => name !== "channels",
+);
 const CHANNELS = PLAN_FIELDS.channels.choices as [string, string][];
 
 /** "Crew size, to estimate costs" is a hint on the review page and a mouthful here. */
@@ -90,6 +90,8 @@ const changeOf = (name: PlanFieldName, was?: string) =>
 
 /** An emptied field, said without a value: any word there could be what the person typed. */
 const removed = (name: PlanFieldName) => `${label(name)} removed`;
+/** Said before the long texts themselves, so a line inside one is never taken for another field. */
+const rewritten = (name: PlanFieldName) => `${label(name)} changed`;
 
 const channelsIn = (values: Values) =>
   new Set(values.get("channels")?.split("\n"));
@@ -98,7 +100,7 @@ const fieldsOf = ({ input }: Draft): Values =>
     Object.entries(toFieldValues(input as never)) as [PlanFieldName, string][],
   );
 const titleOf = (draft: Draft) =>
-  `${String(draft.input.brand)}: ${fieldsOf(draft).get("shootName") ?? "new photoshoot"}`.replace(
+  `${String(draft.input.brand)}: ${fieldsOf(draft).get("shootName") ?? draft.untitled}`.replace(
     /\s+/g,
     " ",
   );
@@ -116,7 +118,7 @@ function changes(before: Values, after: Values): string[] {
     if (was === is) return [];
     if (!is) return [removed(name)];
     return isLong(name)
-      ? [`${label(name)} changed`]
+      ? [rewritten(name)]
       : [changeOf(name, was) + shown(name, is)];
   });
   const channels = CHANNELS.flatMap(([value, text]) =>
@@ -212,16 +214,18 @@ function watched(shoot: Shoot) {
   const fields = SHOWN.map((name) => {
     const was = values.get(name) ?? "";
     const same = `'' + ${name} == was_${name}`;
-    const emptied = quoted(`\n${removed(name)}`);
+    const empty = `'' + ${name} == ''`;
+    const text = `says_${name} + ${shownNow(name)}`;
+    const change = isLong(name) ? quoted(`\n${rewritten(name)}`) : text;
     return {
-      long: isLong(name),
       args: [
         [name, at(name)],
         [`was_${name}`, was],
         [`says_${name}`, `\n${changeOf(name, was)}`],
       ],
       differs: `!(${same})`,
-      says: `(${same} ? '' : ('' + ${name} == '' ? ${emptied} : says_${name} + ${shownNow(name)}))`,
+      says: `(${same} ? '' : (${empty} ? ${quoted(`\n${removed(name)}`)} : ${change}))`,
+      text: isLong(name) ? `(${same} || ${empty} ? '' : ${text})` : "''",
     };
   });
   const channels = CHANNELS.map(([value, text]) => {
@@ -230,7 +234,6 @@ function watched(shoot: Shoot) {
     const differs = `(${on ? `!${name}` : name} ? true : false)`;
     const change = quoted(`\nChannels: ${on ? "remove" : "add"} ${text}`);
     return {
-      long: false,
       args: [[name, at(name)]],
       differs,
       says: `(${differs} ? ${change} : '')`,
@@ -239,8 +242,8 @@ function watched(shoot: Shoot) {
   const all = [...fields, ...channels];
   const said = [
     "heading",
-    ...all.filter(({ long }) => !long).map(({ says }) => says),
-    ...all.filter(({ long }) => long).map(({ says }) => says),
+    ...all.map(({ says }) => says),
+    ...fields.map(({ text }) => text),
   ];
   const args: Json = {
     heading: heading(shoot),
@@ -388,6 +391,24 @@ function draw(shoot: Shoot, surfaces: string): Json[] {
   ];
 }
 
+/** Splits `lines` into the long texts `names`, in that order. False when a line could start either. */
+function readTexts(lines: string[], names: PlanFieldName[], sent: Values) {
+  const starts = names.map((name, index) => {
+    const found = lines.flatMap((line, at) =>
+      line.startsWith(changeOf(name)) ? [at] : [],
+    );
+    return index === 0 || found.length === 1 ? found[0] : undefined;
+  });
+  if (starts[0] !== 0) return false;
+  for (const [index, name] of names.entries()) {
+    const start = starts.at(index);
+    if (start === undefined) return false;
+    const text = lines.slice(start, starts.slice(index + 1).at(0)).join("\n");
+    sent.set(name, text.slice(changeOf(name).length));
+  }
+  return true;
+}
+
 /** The planner request a sent form asks for, or nothing when it is not wholly understood. */
 function requested(text: string, last: Draft): Json | undefined {
   const lines = text.split("\n").slice(1);
@@ -395,35 +416,33 @@ function requested(text: string, last: Draft): Json | undefined {
   const was = fieldsOf(last);
   const sent: Values = new Map();
   const channels = channelsIn(was);
-  let long: PlanFieldName | undefined;
-  for (const line of lines) {
-    // After a long text begins, only another long text can follow it.
+  const texts: PlanFieldName[] = [];
+  for (const [index, line] of lines.entries()) {
+    const long = SHOWN.find((each) => isLong(each) && line === rewritten(each));
+    const gone = SHOWN.find((each) => line === removed(each));
     const name = SHOWN.find(
-      (each) =>
-        !sent.has(each) &&
-        (!long || isLong(each)) &&
-        (line === removed(each) ||
-          line.startsWith(changeOf(each, was.get(each)))),
+      (each) => !isLong(each) && line.startsWith(changeOf(each, was.get(each))),
     );
     const [, verb, named] = /^Channels: (add|remove) (.+)$/.exec(line) ?? [];
     const channel = CHANNELS.find(([, each]) => each === named)?.[0];
-    if (name) {
-      const value =
-        line === removed(name)
-          ? ""
-          : line.slice(changeOf(name, was.get(name)).length);
+    if (long) texts.push(long);
+    else if (gone) sent.set(gone, "");
+    else if (name) {
+      const value = line.slice(changeOf(name, was.get(name)).length);
       sent.set(
         name,
         field(name).choices?.find(([, each]) => each === value)?.[0] ?? value,
       );
-      if (isLong(name)) long = name;
-    } else if (long) sent.set(long, `${sent.get(long)}\n${line}`);
-    else if (channel) {
+    } else if (channel) {
       if (verb === "add") channels.add(channel);
       else channels.delete(channel);
       sent.set("channels", [...channels].filter(Boolean).join("\n"));
-    } else return undefined;
+    } else if (texts.length && readTexts(lines.slice(index), texts, sent))
+      break;
+    else return undefined;
   }
+  // A text said to have changed has to follow.
+  if (texts.some((name) => !sent.has(name))) return undefined;
   const { request } = fromFieldValues(Object.fromEntries(sent));
   const cleared: string[] = [...sent.keys()].filter(
     (name) => !(name in request),
@@ -435,22 +454,28 @@ function requested(text: string, last: Draft): Json | undefined {
   );
 }
 
-/** The shoot a new draft belongs to: the form's own, or one of the same name for the same brand. */
-function shootOf(draft: Draft, shoots: Shoot[], heard: string): Shoot {
-  const title = fieldsOf(draft).get("shootName");
-  const found =
-    shoots.findLast((shoot) => heading(shoot) === heard) ??
-    shoots.findLast((shoot) => {
-      const known = fieldsOf(newestOf(shoot)).get("shootName");
-      return (
-        newestOf(shoot).input.brand === draft.input.brand &&
-        (!title || !known || title === known)
-      );
-    });
-  if (found) return found;
-  const shoot: Shoot = [];
-  shoots.push(shoot);
-  return shoot;
+/**
+ * Adds a draft to its shoot: the one whose form asked for it, or one of the same brand and title.
+ * Anything else is a shoot of its own, so an unrelated request never closes a form in use.
+ */
+function addDraft(
+  draft: Planned & Pick<Draft, "id" | "answer">,
+  shoots: Shoot[],
+  heard: string,
+) {
+  const ofBrand = shoots.filter(
+    (shoot) => newestOf(shoot).input.brand === draft.input.brand,
+  );
+  const untitled = `new photoshoot${ofBrand.length ? ` ${ofBrand.length + 1}` : ""}`;
+  const added = { ...draft, untitled };
+  const title = fieldsOf(added).get("shootName");
+  const shoot =
+    shoots.findLast((each) => heading(each) === heard) ??
+    ofBrand.findLast(
+      (each) => title && fieldsOf(newestOf(each)).get("shootName") === title,
+    );
+  if (shoot) shoot.push({ ...added, untitled: newestOf(shoot).untitled });
+  else shoots.push([added]);
 }
 
 /** Every shoot drafted in the conversation, and the surfaces drawn in it. */
@@ -478,8 +503,7 @@ function readShoots(messages: Json[]) {
       const answer = plannerAnswer(part.output);
       // A refusal or a failure is the model's to explain, and leaves the last draft standing.
       if (!answer || !isObject(answer.plan)) continue;
-      const draft = { ...call, id: String(part.toolCallId), answer };
-      shootOf(draft, shoots, heard).push(draft);
+      addDraft({ ...call, id: String(part.toolCallId), answer }, shoots, heard);
     }
   }
   return { shoots, surfaces, heard };

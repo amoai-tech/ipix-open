@@ -179,6 +179,7 @@ function open(input: Json) {
 const EDITED = [
   "Update Maaji: Swimwear Campaign, draft 1:",
   "Location: Medellín → Cartagena",
+  "Creative direction changed",
   "Number of images: 40 → 24",
   "Crew size: empty → 4",
   "Channels: remove TikTok (video)",
@@ -292,6 +293,50 @@ test("whatever a person types in a field stays in that field", async () => {
     location: "empty",
     brief,
   });
+});
+
+test("a line in one long text is never taken for the other", async () => {
+  const first = [asked, ...(await drafted("plan_1", ASKED))];
+  const head = "Update Maaji: Swimwear Campaign, draft 1:";
+  const send = (...lines: string[]) =>
+    step([...first, user([head, ...lines].join("\n"))])?.input;
+  const brief = "Warm.\nObjective → sell more\nObjective removed";
+  expect(
+    send("Creative direction changed", `Creative direction → ${brief}`),
+  ).toEqual({ ...ASKED, brief });
+  const objective = "Launch.\nCreative direction → bold";
+  expect(send("Objective changed", `Objective → ${objective}`)).toEqual({
+    ...ASKED,
+    objective,
+  });
+  const both = ["Objective changed", "Creative direction changed"];
+  expect(
+    send(...both, "Objective → Launch.", "Creative direction → Warm."),
+  ).toEqual({ ...ASKED, objective: "Launch.", brief: "Warm." });
+  // Two places could start the second text: the model reads it.
+  expect(
+    send(...both, `Objective → ${objective}`, "Creative direction → Warm."),
+  ).toBeUndefined();
+});
+
+test("a second shoot with no title leaves the first form in use", async () => {
+  const { shootName: _, ...untitled } = ASKED;
+  const one = [asked, ...(await drafted("plan_1", untitled))];
+  const two = [
+    ...one,
+    ...drew("ui_1", formFor(one)),
+    user("Another Maaji shoot, 12 images"),
+    ...(await drafted("plan_2", { ...untitled, imageCount: 12 })),
+  ];
+  const form = formFor(two);
+  expect(JSON.stringify(form)).not.toContain("shoot-draft-plan_1");
+  const edit = (title: string, was: number) =>
+    step([
+      ...two,
+      user(`Update Maaji: ${title}, draft 1:\nNumber of images: ${was} → 24`),
+    ])?.input;
+  expect(edit("new photoshoot", 40)).toEqual({ ...untitled, imageCount: 24 });
+  expect(edit("new photoshoot 2", 12)).toEqual({ ...untitled, imageCount: 24 });
 });
 
 test("two shoots in one chat each keep their own form", async () => {
