@@ -1,0 +1,30 @@
+scripts/ipix-supabase-local-smoke.sh
+  s_4095465782b81c::t_83bfe29a7056af 26
+supabase/schemas/booking.sql
+  s_4095465782b81c::t_ae32b016f5cc8d 333
+  s_4095465782b81c::t_ee4d8c94c25149 339-340,342
+supabase/README.md
+  s_4095465782b81c::t_88b157ac65bd41 67
+  s_4095465782b81c::t_583e6c94682232 68
+  s_4095465782b81c::t_767b054c273af4 69
+supabase/tests/booking.sql
+  s_4095465782b81c::t_a7dbcf32d0bbb8 80
+supabase/migrations/20261230114500_booking_groups.sql
+  s_4095465782b81c::t_97d793677c9f6d 230-231,233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "626b75bfea7d8f010d7ec9009eb24ad257bb9680",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
