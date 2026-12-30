@@ -193,7 +193,7 @@ function plannerAnswer(output: unknown): Json | undefined {
 /** What the person typed: OpenBot's own notes and rules for the model come as user messages too. */
 const typed = (content: unknown) =>
   textOf(content).replace(
-    /<(system-reminder|conversation_instructions|openbot_working_rules|your_tools|your_tool_names)>[\s\S]*?(?:<\/\1>|$)/g,
+    /<(system-reminder|conversation_instructions|openbot_working_rules|your_tools|your_tool_names)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/g,
     "",
   );
 
