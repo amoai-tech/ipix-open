@@ -1,4 +1,5 @@
 import { useAgentContext } from "@copilotkit/react-core/v2";
+import { formatDate } from "@openbot/shared/time-text";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ConversationApprovals } from "@/components/approvals/inline-approval";
@@ -22,6 +23,7 @@ import { type Brand, brandListQueryOptions } from "@/lib/brands/queries";
 import { createChannelMutationOptions } from "@/lib/channels/mutations";
 import { channelQueryOptions } from "@/lib/channels/queries";
 import { useKeptTranscriptReady } from "@/lib/copilot/kept-transcripts";
+import { failureSaid } from "@/lib/load-failure";
 import { queryClient } from "@/query-client";
 
 // The database's brand_intake_status values, in words and in the design's groups.
@@ -44,7 +46,7 @@ const isWeb = (url: string | null) => /^https?:\/\//i.test(url ?? "");
 
 const approval = (brand: Brand) =>
   brand.approved_profile_at
-    ? `Version ${brand.approved_profile_version ?? "unknown"}, approved ${new Date(brand.approved_profile_at).toLocaleDateString()}`
+    ? `Version ${brand.approved_profile_version ?? "unknown"}, approved ${formatDate(brand.approved_profile_at)}`
     : "None yet";
 
 /** Tells the chat's Bot which brand is open. A hint only: the Bot's tools decide what may be read. */
@@ -190,7 +192,7 @@ function BrandList() {
   if (brandsQuery.isError) {
     return (
       <Alert variant="destructive">
-        <AlertTitle>{brandsQuery.error.message}</AlertTitle>
+        <AlertTitle>{failureSaid(brandsQuery.error)}</AlertTitle>
         <Button
           onClick={() => brandsQuery.refetch()}
           size="sm"
@@ -282,7 +284,7 @@ function BrandChat({ channelId }: { channelId: string }) {
   if (channel.isError) {
     return (
       <p className="p-4 text-sm text-destructive" role="alert">
-        {channel.error.message}
+        {failureSaid(channel.error)}
       </p>
     );
   }
@@ -348,7 +350,7 @@ export function BrandsScreen({
       >
         {create.isError && (
           <p className="text-sm text-destructive" role="alert">
-            {create.error.message}
+            {failureSaid(create.error)}
           </p>
         )}
         <BrandList />
