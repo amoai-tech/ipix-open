@@ -335,7 +335,8 @@ def check_booking_http(ta, tb, te, tv, fixture):
     early = shoot_rpc("block_booking_space", tb, block | {"p_starts_at": f"{day}T06:00:00-05:00", "p_ends_at": f"{day}T07:00:00-05:00"})
     unblock = {"p_resource_id": fixture["studio"], "p_block_id": early["blockId"]}
     assert shoot_rpc("unblock_booking_space", tv, unblock)["code"] == "NOT_FOUND"
-    assert shoot_rpc("unblock_booking_space", tb, unblock)["ok"]
+    # Closures belong to the team: a colleague may reopen what someone else closed.
+    assert shoot_rpc("unblock_booking_space", te, unblock)["ok"]
     assert shoot_rpc("save_booking_space", tv, studio)["ok"]
     assert shoot_rpc("save_booking_space", ta, studio)["code"] == shoot_rpc("list_booking_spaces", ta, {})["code"] == "UNAUTHENTICATED"
     for name, body in [("save_booking_space", studio), ("block_booking_space", block), ("list_booking_spaces", {}),

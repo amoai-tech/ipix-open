@@ -214,7 +214,12 @@ begin
   select v_org, v_id, (h->>'weekday')::smallint, (h->>'opens')::time, (h->>'closes')::time,
     'available', 'person:' || (select auth.uid())::text, true, now(), now() + interval '180 days'
   from jsonb_array_elements(p_hours) h;
-  return jsonb_build_object('ok', true, 'resourceId', v_id, 'revision', v_revision);
+  -- Bookings stay as they are; outsideHours names the ones the new hours no longer cover.
+  return jsonb_build_object('ok', true, 'resourceId', v_id, 'revision', v_revision, 'outsideHours', coalesce((
+    select jsonb_agg(v.request_id order by v.occupied) from booking.reservations v
+    where v.org_id = v_org and v.resource_id = v_id and upper(v.occupied) > now()
+      and (v.state = 'confirmed' or (v.state = 'held' and v.hold_until > now()))
+      and not booking.is_available(v_org, v_id, v.occupied)), '[]'::jsonb));
 exception
   when unique_violation then
     -- Only a repeated add gets the existing id; after a rename it would be a different studio.

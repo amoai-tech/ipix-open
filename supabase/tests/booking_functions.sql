@@ -281,6 +281,15 @@ begin
   assert public.save_booking_space('North Studio',zone,'[]',(one->>'resourceId')::uuid,2)->>'ok' = 'true', 'Closing a studio refused';
   assert public.submit_booking_request((one->>'resourceId')::uuid,s + interval '7 days',e + interval '7 days',45000,'USD',quote,'north-3')->>'code' = 'UNAVAILABLE', 'Studio without hours accepted';
   assert public.record_booking_response((linked->>'requestId')::uuid,1,'accepted','email 3','north-ok')->>'status' = 'confirmed', 'Existing booking lost';
+  -- A confirmed booking keeps its exact time when hours or time zone change, and the answer names it.
+  two := public.save_booking_space('North Studio',zone,'[{"weekday":1,"opens":"11:00","closes":"18:00"}]',(one->>'resourceId')::uuid,3);
+  assert two->'outsideHours' = jsonb_build_array(linked->>'requestId'), 'Later opening not flagged: ' || two::text;
+  two := public.save_booking_space('North Studio','Asia/Tokyo',hours,(one->>'resourceId')::uuid,4);
+  assert two->'outsideHours' = jsonb_build_array(linked->>'requestId'), 'New time zone not flagged: ' || two::text;
+  assert exists (select from booking.reservations r where r.request_id = (linked->>'requestId')::uuid
+    and r.state = 'confirmed' and r.occupied = tstzrange(s,e)), 'Schedule edit changed a confirmed booking';
+  two := public.save_booking_space('North Studio',zone,hours,(one->>'resourceId')::uuid,5);
+  assert two->'outsideHours' = '[]', 'Booking inside the hours flagged: ' || two::text;
   raise notice 'PASS: studios, hours and closed dates; app and viewer writes, bad input and blocks over a booking are refused';
 end $$;
 rollback;
