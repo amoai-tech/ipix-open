@@ -1,0 +1,22 @@
+agent-mastra/test/qa/nvidia-live.qa.ts
+  h_d6ab5cbf015cfa 2,19-24,82-84,163-164,185
+agent-mastra/test/qa/qa-live-control.test.ts
+  h_d6ab5cbf015cfa 2-7,47-70
+agent-mastra/test/qa/qa-live-control.ts
+  h_d6ab5cbf015cfa 44-83
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.md
+  h_d6ab5cbf015cfa 7
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.patch
+  h_d6ab5cbf015cfa 10164,10167,10169,10186-10191,10249-10251,10330-10331,10352,11056,11059,11061-11066,11106-11129,11132,11135,11179-11218
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "443ffdbc8b5e11ee56564e7da64b9abbbcea1983",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
