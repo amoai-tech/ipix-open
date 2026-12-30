@@ -529,7 +529,8 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     ...["The videographer charges 900", "Your shoot comes in at 4,865"],
     ...["Crew 2000, studio 800", "Crew: 2000", "Seguro: 300"],
     // Could be a call time or a year: stopped, since a wrong price costs more than a trip to the form.
-    ...["Catering: 1300", "Fee: 2,027"],
+    ...["Catering: 1300", "Fee: 2,027", "Fee: 0500"],
+    ...["Photo retouching: 450", "Video crew - 800"],
     ...["1500 should cover the crew", "Retouching at 15 per image"],
     ...[
       "Lighting kit: 300-450",
@@ -572,6 +573,12 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     ...[
       "White balance: 5600K",
       "Weight: 1500",
+      "ISO: 400 should cover the scene",
+      "Number of props: 120",
+      "Weight of equipment: 150",
+      "We shoot at 30 per hour",
+      "Sunset: 1800",
+      "Crew: 0730",
       "Crew call at 7 each day",
       "Start at 9 each morning",
       "Wrap at 1800 each evening",

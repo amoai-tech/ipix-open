@@ -52,7 +52,10 @@ const BARE_AFTER =
 const LABEL_BEFORE =
   /[^.;,|\n:=]{2,38}(?:[:=]|\s[-–—])[\s*_~]{0,4}(?:(?:about|around|roughly|approximately|approx\.?|unos) )?$/i;
 const COUNTED_LABEL =
-  /\b(?:images?|photos?|videos?|frames?|reels?|shots?|looks?|assets?|products?|models?|items?|pieces?|deliverables?|views?|impressions?|followers?|reach|audience|count|number|quantity|qty|iso|size|weight|units?|width|height|resolution|duration|length|runtime|minutes?|hours?|seconds|words?|characters?|pages?|id|code|zip|phone|version|altitude|elevation|distance|temperature|kelvin|balance|capacity|guests?|people|seats?|room|flight|pantone|colou?rs?|lens|time|call|wrap|start|end|arrival|lunch|im[aá]genes|fotos?|v[ií]deos?|productos?|modelos?|cantidad|n[uú]mero|personas|hora|altitud)\b/iu;
+  /\b(?:images?|photos?|videos?|frames?|reels?|shots?|looks?|assets?|products?|models?|items?|pieces?|deliverables?|views?|impressions?|followers?|reach|audience|count|number|quantity|qty|iso|size|weight|units?|width|height|resolution|duration|length|runtime|minutes?|hours?|seconds|words?|characters?|pages?|id|code|zip|phone|version|altitude|elevation|distance|temperature|kelvin|balance|capacity|guests?|people|seats?|room|flight|pantone|colou?rs?|lens|time|call|wrap|start|end|arrival|lunch|sunset|sunrise|dawn|dusk|im[aá]genes|fotos?|v[ií]deos?|productos?|modelos?|cantidad|n[uú]mero|personas|hora|altitud)\b/iu;
+/** "Number of props" counts them, where "Video crew" and "Post-production (30 images)" cost money. */
+const QUANTITY_LABEL =
+  /\b(?:number|count|quantity|qty|weight|size|width|height|length|duration|cantidad|n[uú]mero)\b[^()\n]*$/iu;
 const ITEM_BEFORE =
   /\b(?:crew|studio|equipment|editing|photographer|videographer|stylist|talent|styling|catering|insurance|permits?|travel|transport|wardrobe|props|retouching|post-production|make-?up|estudio|equipo|seguro)(?: (?:rental|hire|artist))?(?:\s\([^)\n]{0,20}\))?[^\p{L}\d\n]{1,6}(?:(?:about|around|roughly|approximately|approx\.?|unos) )?$/iu;
 const COVERS_AFTER = /^[\s*_]{1,3}(?:should|would|will|could) cover\b/i;
@@ -66,7 +69,7 @@ const RATE_AFTER =
   /^\s?(?:\/|per |an? |each |por |al )\s?(?:(?:half|full)[- ])?(?:day|hour|person|model|image|photo|video|reel|shot|look|d[ií]a|hora|persona|modelo|imagen|foto)\b/i;
 // "We take 200 a day" is photos; "photographers take 1,500 a day" is a fee.
 const MAKING_BEFORE =
-  /(?:\b(?:shoot|capture|deliver|edit)|(?:^|[.:*-]\s?|\b(?:we|to|can) )take)\s(?:about |around |up to )?$/i;
+  /(?:\b(?:shoot|capture|deliver|edit)|(?:^|[.:*-]\s?|\b(?:we|to|can) )take)\s(?:about |around |up to |at )?$/i;
 const SET_ASIDE_BEFORE =
   /\b(?:allow|allocate|reserve|set aside|put aside|pay|destina|reserva|asigna)\b[^\p{L}\d\n]{1,5}(?:(?:about|around|roughly|up to|another|unos)\b[^\p{L}\d\n]{1,5})?$/iu;
 const SET_ASIDE_AFTER = /^[\s*_]{1,4}(?:for|on|to|towards?|para|en)\s/i;
@@ -147,8 +150,11 @@ function amountsIn(line: string): Amount[] {
       found.push(amount(range.text, currencyOf(later)));
     if (!sign && saysMoney(before, after)) {
       const each = amount(text);
-      // Below 100 it is a count, unless "at 15 per image". "Budget 2027" is a year, and 0730 a time.
-      const other = /^(?:20[1-4]\d|0\d+)$/.test(text);
+      // Below 100 it is a count, unless "at 15 per image". "Budget 2027" is a year, and
+      // "Crew: 0730" a time, but "Fee: 0500" is a fee.
+      const other =
+        /^20[1-4]\d$/.test(text) ||
+        (/^0\d+$/.test(text) && !COST_WORD_BEFORE.test(before));
       const rate =
         AT_BEFORE.test(before) &&
         !DAILY_AFTER.test(after) &&
@@ -170,7 +176,7 @@ const saysMoney = (before: string, after: string) =>
     (RATE_AFTER.test(after) && !MAKING_BEFORE.test(before)) ||
     (SET_ASIDE_BEFORE.test(before) && SET_ASIDE_AFTER.test(after)) ||
     FOR_PEOPLE_AFTER.test(after) ||
-    COVERS_AFTER.test(after) ||
+    (COVERS_AFTER.test(after) && !COUNTED_LABEL.test(before)) ||
     (AT_BEFORE.test(before) &&
       EACH_AFTER.test(after) &&
       !DAILY_AFTER.test(after)) ||
@@ -178,7 +184,8 @@ const saysMoney = (before: string, after: string) =>
 
 /** Whether what stands before a number with no unit names it as a cost, and not as a quantity. */
 function labelled(before: string): boolean {
-  if (ITEM_BEFORE.test(before) || RUNS_BEFORE.test(before)) return true;
+  if (ITEM_BEFORE.test(before)) return !QUANTITY_LABEL.test(before);
+  if (RUNS_BEFORE.test(before)) return true;
   const label = LABEL_BEFORE.exec(before)?.[0];
   return !!label && /\p{L}/u.test(label) && !COUNTED_LABEL.test(label);
 }
