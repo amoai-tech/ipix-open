@@ -1,0 +1,16 @@
+services/ipix-consent/brand-form.ts
+  h_d6ab5cbf015cfa 76
+services/ipix-consent/brand-intake.ts
+  h_d6ab5cbf015cfa 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6c40465e6ce391758a8c2950d2882af9e750d34d",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
