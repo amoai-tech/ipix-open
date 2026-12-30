@@ -115,13 +115,21 @@ export async function renderBrandForm(
     ? `${BRAND_FORM_PATH}?${new URLSearchParams({ return: back }).toString()}`
     : BRAND_FORM_PATH;
   const login = `/oauth/login?${new URLSearchParams({ next }).toString()}`;
-  const token = getToken();
-  root.replaceChildren(element("h1", "Register your brand"));
+  const currentToken = () => {
+    try {
+      return getToken();
+    } catch {
+      return null;
+    }
+  };
+  const token = currentToken();
+  const heading = element("h1", "Register your brand");
+  root.replaceChildren(heading);
   const actor = token
     ? await getActor(token).catch(() => undefined)
     : undefined;
-  if (token && getToken() !== token) return;
-  if (!token || !actor) {
+  if (!root.contains(heading)) return;
+  if (!token || !actor || currentToken() !== token) {
     const link = element("a", "Sign in to register your brand");
     link.href = login;
     root.append(link);
@@ -184,7 +192,11 @@ export async function renderBrandForm(
     website.disabled = true;
     let completed = false;
     try {
-      if (getToken() !== token || !form.isConnected) return;
+      if (!form.isConnected) return;
+      if (currentToken() !== token) {
+        status.replaceChildren(registrationLink("Sign in again", login));
+        return;
+      }
       let draft: Draft;
       try {
         draft = save(true);
@@ -213,7 +225,11 @@ export async function renderBrandForm(
       }
       if (!response.ok) throw new Error("Registration refused");
       const result = await response.json();
-      if (!form.isConnected || getToken() !== token) return;
+      if (!form.isConnected) return;
+      if (currentToken() !== token) {
+        status.replaceChildren(registrationLink("Sign in again", login));
+        return;
+      }
       if (result.id !== draft.id)
         throw new Error("Unexpected registration result");
       status.textContent = "Brand registered. Return to iPix to continue.";

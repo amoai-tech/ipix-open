@@ -244,3 +244,49 @@ test("storage write failure prevents submission and explains recovery", async ()
     if (original) Object.defineProperty(globalThis, "sessionStorage", original);
   }
 });
+
+test("expired or renewed session explains how to sign in again without sending", async () => {
+  let token: string | null = "person";
+  let calls = 0;
+  globalThis.fetch = (() => {
+    calls++;
+    return Promise.reject(new Error("unexpected request"));
+  }) as unknown as typeof fetch;
+  await renderBrandForm(
+    document.querySelector("main"),
+    () => token,
+    async () => "a",
+    origins,
+  );
+  field("#brand-name").value = "Maaji";
+  field("#brand-website").value = "https://maaji.com.co/";
+  for (const next of [null, "renewed"]) {
+    token = next;
+    await submit();
+    expect(document.querySelector('[role="status"]')?.textContent).toBe(
+      "Sign in again",
+    );
+  }
+  expect(calls).toBe(0);
+});
+test("account switch during actor lookup shows sign-in instead of restoring form", async () => {
+  let switched = false;
+  let finish!: (actor: string) => void;
+  const pending = renderBrandForm(
+    document.querySelector("main"),
+    () => {
+      if (switched) throw new Error("OTHER_ACCOUNT");
+      return "person";
+    },
+    () =>
+      new Promise<string>((resolve) => {
+        finish = resolve;
+      }),
+    origins,
+  );
+  switched = true;
+  finish("a");
+  await pending;
+  expect(document.querySelector("form")).toBeNull();
+  expect(document.querySelector("a")?.textContent).toContain("Sign in");
+});
