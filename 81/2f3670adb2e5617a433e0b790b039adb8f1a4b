@@ -1,0 +1,22 @@
+agent-mastra/test/qa/qa-guards.test.ts
+  h_d6ab5cbf015cfa 12-18
+agent-mastra/test/qa/qa-guards.ts
+  h_d6ab5cbf015cfa 2
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.md
+  h_d6ab5cbf015cfa 7
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.patch
+  h_d6ab5cbf015cfa 11833,11836,11848-11854,12057,12060,12062
+scripts/ipix-mastra-policy.test.ts
+  h_d6ab5cbf015cfa 203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "812f3670adb2e5617a433e0b790b039adb8f1a4b",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
