@@ -152,7 +152,7 @@ test("LangGraph specialist references both native engines and shared routing", (
   for (const name of [
     "ipix-openbot",
     "ipix-mastra",
-  "ipix-nvidia",
+    "ipix-nvidia",
     "ipix-supabase",
     "ipix-langgraph",
   ]) {
