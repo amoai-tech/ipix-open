@@ -1,0 +1,18 @@
+config/openbot-runtime.json
+  h_d6ab5cbf015cfa 17
+scripts/generate-app-config.test.ts
+  h_d6ab5cbf015cfa 66-71,73,77-82,91,94,96-101
+scripts/generate-app-config.ts
+  h_d6ab5cbf015cfa 7,70-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "86472ef47a48f92d7b189263e408ff7e5300ccbb",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
