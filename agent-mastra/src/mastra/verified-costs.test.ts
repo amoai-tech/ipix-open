@@ -256,6 +256,7 @@ async function turn(step: Step, messages: Message[] = [user(ASK)]) {
 }
 
 const blocked: [string, string, Message[]?][] = [
+  ["a fee times a number of days", "Fee: 1500 x100 days"],
   [
     "the planner is disconnected and the answer makes up a cost table",
     "Here's a rough breakdown:\n\n| Item | Cost |\n|---|---|\n| **Photographer (1 day)** | $1,500–$2,500 |\n",
