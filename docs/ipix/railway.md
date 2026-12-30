@@ -48,4 +48,5 @@ same rule, and it cannot be switched off. Set `IPIX_PLAN_FORM_URL` to the `https
 - An answer appears a line at a time, and a card or file once it is whole.
 - Prices found by web research are stopped too, sources or not.
 - A bare number is recognised as money after a cost word ("fee: 1,500") or as a rate ("1500 a day"),
-  from 100 up. Other wording, such as "the crew comes to 1500", is not.
+  from 100 up. Spanish cost words and pesos count too. Other wording, such as "allow 1500 for the
+  crew", does not.

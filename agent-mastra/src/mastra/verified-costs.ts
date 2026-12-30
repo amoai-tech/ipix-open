@@ -23,7 +23,7 @@ type Evidence = {
 
 // Bounded: an endless run of digits is retried from each one, and would hold up every other answer.
 // "2.500.000" is how Spanish writes 2,500,000, and no price has three decimals.
-const NUMBER = String.raw`(?:\d{1,3}(?:\.\d{3}){1,5}(?:,\d\d)?(?![\d.,]*\d)|\d[\d,]{0,20}(?:\.\d+)?)(?:\s?(?:[kKmM]|thousand|million|mil|mill[oó]n(?:es)?))?(?![\w%])`;
+const NUMBER = String.raw`(?:\d{1,3}(?:\.\d{3}){1,5}(?:,\d\d)?(?![.,]?\d)|\d[\d,]{0,20}(?:\.\d+)?)(?:\s?(?:[kKmM]|thousand|million|mil|mill[oó]n(?:es)?))?(?![\w%])`;
 const TO = String.raw`\s?(?:-|–|—|to)\s?[$€£]?\s?`;
 const CODE = "USD|CAD|AUD|EUR|GBP|COP|MXN|BRL";
 const BEFORE = new RegExp(
@@ -34,7 +34,7 @@ const AFTER = new RegExp(
   String.raw`(?:(${NUMBER})${TO})?(${NUMBER})[\s*_]{0,3}(?:de )?((?:${CODE}|dollars?|bucks|euros?|pounds?|pesos?|d[oó]lares)\b|[€£]|\$(?!\s?\d))`,
   "gi",
 );
-const QUANTITY = String.raw`(?![\d,.]*\s*(?:finished |product |final )?(?:image|photo|video|reel|shot|asset|product|look|item|piece|im[aá]gen|foto|v[ií]deo|producto|px|×|x\d|sq|m²))`;
+const QUANTITY = String.raw`(?![\d,.]*\s*(?:finished |product |final |thousand |million |mil |mill[oó]n(?:es)? (?:de )?)?(?:view|impression|follower|visita|seguidor|image|photo|video|reel|shot|asset|product|look|item|piece|im[aá]gen|foto|v[ií]deo|producto|px|×|x\d|sq|m²))`;
 const LABELLED = new RegExp(
   String.raw`(?:\b(?:costs?|fees?|prices?|rates?|budget|(?:sub)?total|ceiling|spend|comes to|costos?|precios?|tarifas?|presupuesto|cuesta|cobra)\b|\b(?:crew|studio|editing|photographer|talent|styling|fot[oó]grafo|estudio|edici[oó]n)\b[\s*_]{0,3}[:=–—-])[^\p{L}\d\n]{0,10}${QUANTITY}(${NUMBER})`,
   "giu",
@@ -201,7 +201,7 @@ function plannerAnswer(output: unknown): Json | undefined {
 /** What the person typed: OpenBot's own notes and rules for the model come as user messages too. */
 const typed = (content: unknown) =>
   textOf(content).replace(
-    /<(system-reminder|conversation_instructions|openbot_working_rules|your_tools|your_tool_names)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/g,
+    /<(system-reminder|conversation_instructions|openbot_working_rules|your_tools|your_tool_names)\b[^>]{0,200}>[\s\S]*?(?:<\/\1>|$)/g,
     "",
   );
 

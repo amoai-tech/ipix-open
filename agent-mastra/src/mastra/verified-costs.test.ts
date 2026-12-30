@@ -475,6 +475,7 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     "Presupuesto máximo: $5.000.000",
     "Haremos 120 fotos por día, en total 150 imágenes",
     "Studio: 2,000 sq ft of daylight",
+    "Total: 2 million views and 500 thousand followers",
     "Total: 150 images across 3 days, 1080 x 1350 px",
   ])
     expect([fine, await stops(fine, ask)]).toEqual([fine, false]);
@@ -494,7 +495,7 @@ test("a pasted wall of digits does not hold up everyone else's answers", async (
     "1".repeat(40_000),
     "1,".repeat(20_000),
     `1.${"3".repeat(40_000)}`,
-    "1.111".repeat(8_000),
+    "1.111".repeat(80_000),
   ])
     await model.doGenerate({ prompt: [user(pasted)] });
   // It took nine seconds for each before; the room is for a loaded runner.
