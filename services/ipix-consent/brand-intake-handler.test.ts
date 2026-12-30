@@ -21,11 +21,11 @@ const input = {
   website: "https://maaji.com.co/?next=http://127.0.0.1/",
 };
 function request(body: unknown, source = origin, token = "personal-test") {
-  return new Request(origin + "/oauth/brand-intake", {
+  return new Request(`${origin}/oauth/brand-intake`, {
     method: "POST",
     headers: {
       Origin: source,
-      Authorization: token ? "Bearer " + token : "",
+      Authorization: token ? `Bearer ${token}` : "",
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
@@ -46,7 +46,7 @@ test("registration only contacts configured Supabase endpoints and never follows
       case "/auth/v1/user":
         return Response.json({ id: actor });
       case "/rest/v1/org_members":
-        expect(destination.searchParams.get("user_id")).toBe("eq." + actor);
+        expect(destination.searchParams.get("user_id")).toBe(`eq.${actor}`);
         return Response.json([{ org_id: org, role: "owner" }]);
       case "/rest/v1/brands":
         if (init.method === "POST") {
@@ -58,7 +58,7 @@ test("registration only contacts configured Supabase endpoints and never follows
           });
           return new Response(null, { status: 201 });
         }
-        expect(destination.searchParams.get("id")).toBe("eq." + input.id);
+        expect(destination.searchParams.get("id")).toBe(`eq.${input.id}`);
         return Response.json([row]);
       default:
         throw new Error("Unexpected destination");
