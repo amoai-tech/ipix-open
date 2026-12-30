@@ -56,24 +56,19 @@ returns text language sql stable set search_path = '' set timezone = 'UTC' as $$
   select encode(extensions.digest(to_jsonb(p_revision)::text, 'sha256'), 'hex')
 $$;
 
--- Shared start of every command: a current person (never an app's token) who is an owner or editor.
--- Returns the final answer when it has an "ok" key, otherwise the organization and request hash.
-create function ipix_private.begin_booking_command(p_key text, p_request jsonb)
+-- Who may write: a current person (never an app's token) who is an owner or editor.
+-- Returns the refusal when it has an "ok" key, otherwise the organization.
+create function ipix_private.booking_writer()
 returns jsonb language plpgsql volatile security invoker set search_path = '' as $$
 declare
   v_actor uuid := (select auth.uid());
   v_org uuid;
-  v_hash text := encode(extensions.digest(p_request::text, 'sha256'), 'hex');
-  v_payload jsonb;
 begin
   if ipix_private.has_current_shoot_session() is not true then
     return jsonb_build_object('ok', false, 'code', 'UNAUTHENTICATED');
   end if;
   if (auth.jwt()->>'client_id') is not null then
     return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
-  end if;
-  if p_key is null or btrim(p_key) = '' or char_length(p_key) > 200 then
-    return jsonb_build_object('ok', false, 'code', 'INVALID_INPUT', 'detail', 'idempotency key is required');
   end if;
   -- One booking command at a time per person, so a repeat cannot race its original.
   perform pg_advisory_xact_lock(hashtextextended('booking:' || v_actor::text, 0));
@@ -86,15 +81,34 @@ begin
   if not found then
     return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
   end if;
+  return jsonb_build_object('org', v_org);
+end;
+$$;
+
+-- Shared start of every command that has a key.
+-- Returns the final answer when it has an "ok" key, otherwise the organization and request hash.
+create function ipix_private.begin_booking_command(p_key text, p_request jsonb)
+returns jsonb language plpgsql volatile security invoker set search_path = '' as $$
+declare
+  v_writer jsonb := ipix_private.booking_writer();
+  v_hash text := encode(extensions.digest(p_request::text, 'sha256'), 'hex');
+  v_payload jsonb;
+begin
+  if v_writer ? 'ok' then
+    return v_writer;
+  end if;
+  if p_key is null or btrim(p_key) = '' or char_length(p_key) > 200 then
+    return jsonb_build_object('ok', false, 'code', 'INVALID_INPUT', 'detail', 'idempotency key is required');
+  end if;
   select e.payload into v_payload from booking.events e
-  where e.org_id = v_org and e.actor_id = v_actor and e.command_key = p_key;
+  where e.org_id = (v_writer->>'org')::uuid and e.actor_id = (select auth.uid()) and e.command_key = p_key;
   if found then
     if v_payload->>'requestHash' is distinct from v_hash then
       return jsonb_build_object('ok', false, 'code', 'IDEMPOTENCY_CONFLICT');
     end if;
     return (v_payload->'result') || jsonb_build_object('replayed', true);
   end if;
-  return jsonb_build_object('org', v_org, 'hash', v_hash);
+  return v_writer || jsonb_build_object('hash', v_hash);
 end;
 $$;
 
@@ -446,6 +460,7 @@ $$;
 revoke all on function booking.local_instant(timestamp,text,boolean) from public, anon, authenticated, service_role;
 revoke all on function booking.is_available(uuid,uuid,tstzrange) from public, anon, authenticated, service_role;
 revoke all on function booking.proposal_hash(booking.request_revisions) from public, anon, authenticated, service_role;
+revoke all on function ipix_private.booking_writer() from public, anon, authenticated, service_role;
 revoke all on function ipix_private.begin_booking_command(text,jsonb) from public, anon, authenticated, service_role;
 revoke all on function ipix_private.submit_booking_request(uuid,timestamptz,timestamptz,bigint,text,timestamptz,text,uuid,uuid,integer,integer,integer) from public, anon, authenticated, service_role;
 grant execute on function ipix_private.submit_booking_request(uuid,timestamptz,timestamptz,bigint,text,timestamptz,text,uuid,uuid,integer,integer,integer) to authenticated;
