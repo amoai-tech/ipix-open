@@ -1,0 +1,14 @@
+agent-mastra/src/mastra/ipix/planner.test.ts
+  h_d6ab5cbf015cfa 614-616,640,645-661
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d1d4f9a31ebc749229b560b64ffa36dab9b0605b",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
