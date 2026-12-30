@@ -1,0 +1,14 @@
+app/src/components/brands/brands-screen.tsx
+  h_d6ab5cbf015cfa 4,195,197,356
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb8cfa6c5ca629cd27843e3c7f5b70ee1389d603",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
