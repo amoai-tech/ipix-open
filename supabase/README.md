@@ -73,15 +73,18 @@ Review hardening: every user-bound shoot RPC requires an existing, unexpired ses
 
 ## IPI-1595 booking commands
 
-Four public functions are the only way in: `submit_booking_request`, `decide_booking_request`, `record_booking_response` and `get_booking_request`. The tables stay private. Local and review-only until IPI-1532 releases it; `20261230114500` must be applied first.
+Public functions are the only way in. Bookings: `submit_booking_request`, `decide_booking_request`, `record_booking_response` and `get_booking_request`. Studios: `save_booking_space`, `block_booking_space`, `unblock_booking_space` and `list_booking_spaces`. The tables stay private. IPI-1532 releases each migration to the hosted project.
 
-- One `space` per request for now. People answer `UNSUPPORTED_RESOURCE` until a consent check exists, equipment until quantities do. No function creates studios or opening hours yet.
+- One `space` per request for now. People answer `UNSUPPORTED_RESOURCE` until a consent check exists, equipment until quantities do.
 - The actor and organization come from the session. Owners and editors write, any member reads. An app's token (`client_id`) reads and never writes, so a Bot can draft or show a booking but cannot send, approve or answer one. As with shoots, the person who sent a request may approve it.
 - Approval names the exact revision and `proposalHash`, and holds the space in the same transaction or records nothing. The hash covers times, buffers, price and space. A hold lasts 48 hours, or until the price or the start if sooner.
 - Editing adds a revision. The caller names the one they edited (`p_expected_revision`), and an edit of an older one is `SUPERSEDED_REVISION`. Only the newest can be approved. A request that is held or confirmed must be rejected, declined or expired first. Rejecting an approved request cancels it and releases the space.
 - Availability is checked when sending and again under lock when approving. The whole span, buffers included, needs fresh trusted hours; dated exceptions override weekly hours, and anything busy or unknown blocks. Any function that later writes availability must lock the `booking.resources` row `for no key update` first.
 - The same person, key and arguments return the saved answer after the role is checked again; a changed argument is `IDEMPOTENCY_CONFLICT`. Refusals are not saved, so they can be retried with the same key. Retry the whole call on SQLSTATE `40001` or `40P01` only.
 - Times without an offset are read as UTC; callers must send one.
+- `save_booking_space` adds a studio, or with an id replaces its name, time zone and all weekly hours. An edit names the `revision` it was made from (`p_expected_revision`); an older one is `SUPERSEDED_REVISION`, so two people never overwrite each other unseen. Two studios in one organization cannot share a name, so a repeated add answers `NAME_TAKEN` with the existing id; a rename that collides answers `NAME_TAKEN` without one. Hours count for 180 days, then the studio reads as closed until someone saves them again. New hours never change existing bookings; the answer lists the ones they no longer cover in `outsideHours`.
+- `block_booking_space` closes a studio for a while and refuses with `ACTIVE_RESERVATION` over a held or confirmed booking. It expires old holds first, so it waits for a confirmation in progress. `unblock_booking_space` only undoes what a person closed, and any owner or editor may undo a colleague's closure; anything else is listed with `removable: false` and has to change at its source.
+- `list_booking_spaces` shows any member, or their app, the hours in force, closed dates and booked times. Closures and bookings cover `p_from` to `p_to`: 90 days from now by default, 366 at most, and the answer repeats the window. `hoursValidUntil` in the past means the hours ran out. A studio with no hours is not bookable.
 
 ## Declarative quality follow-up (IPI-1513)
 

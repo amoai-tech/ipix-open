@@ -319,6 +319,37 @@ def check_booking_http(ta, tb, te, tv, fixture):
     def read(token, row):
         return shoot_rpc("get_booking_request", token, {"p_request_id": row["requestId"]})
 
+    # The studio is added the way a person adds it; the same click sent twice at once is one studio.
+    studio = {"p_name": "HTTP QA studio", "p_time_zone": "America/Bogota",
+              "p_hours": [{"weekday": n, "opens": "08:00", "closes": "20:00"} for n in range(1, 8)]}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        added = list(pool.map(lambda token: shoot_rpc("save_booking_space", token, studio), [tb, te]))
+    assert sorted(item.get("code", "added") for item in added) == ["NAME_TAKEN", "added"], added
+    assert added[0]["resourceId"] == added[1]["resourceId"]
+    fixture["studio"] = added[0]["resourceId"]
+    block = {"p_resource_id": fixture["studio"], "p_starts_at": f"{day}T18:00:00-05:00", "p_ends_at": f"{day}T19:00:00-05:00"}
+    # Another company cannot see, change or block it, and may use the same name.
+    assert shoot_rpc("list_booking_spaces", tv, {})["spaces"] == []
+    assert shoot_rpc("save_booking_space", tv, studio | {"p_resource_id": fixture["studio"], "p_expected_revision": 1})["code"] == "NOT_FOUND"
+    assert shoot_rpc("block_booking_space", tv, block)["code"] == "NOT_FOUND"
+    early = shoot_rpc("block_booking_space", tb, block | {"p_starts_at": f"{day}T06:00:00-05:00", "p_ends_at": f"{day}T07:00:00-05:00"})
+    unblock = {"p_resource_id": fixture["studio"], "p_block_id": early["blockId"]}
+    assert shoot_rpc("unblock_booking_space", tv, unblock)["code"] == "NOT_FOUND"
+    # Closures belong to the team: a colleague may reopen what someone else closed.
+    assert shoot_rpc("unblock_booking_space", te, unblock)["ok"]
+    assert shoot_rpc("save_booking_space", tv, studio)["ok"]
+    assert shoot_rpc("save_booking_space", ta, studio)["code"] == shoot_rpc("list_booking_spaces", ta, {})["code"] == "UNAUTHENTICATED"
+    for name, body in [("save_booking_space", studio), ("block_booking_space", block), ("list_booking_spaces", {}),
+                       ("unblock_booking_space", {"p_resource_id": fixture["studio"], "p_block_id": fixture["studio"]})]:
+        shoot_rpc(name, None, body, (401, 403, 404))
+    # Closing the studio while someone approves a booking for it: one of them wins, never both.
+    rival = submit(tb, "http-rival", start=18)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        approving = pool.submit(decide, te, rival, "http-rival-yes")
+        closing = pool.submit(shoot_rpc, "block_booking_space", tb, block)
+        outcome = (approving.result().get("code", "held"), closing.result().get("code", "blocked"))
+    assert outcome in [("held", "ACTIVE_RESERVATION"), ("UNAVAILABLE", "blocked")], outcome
+
     # The same click sent twice at once is one request.
     with ThreadPoolExecutor(max_workers=2) as pool:
         twice = list(pool.map(lambda _: submit(tb, "http-one", p_shoot_id=fixture["shoot"]), range(2)))
@@ -360,12 +391,15 @@ def check_booking_http(ta, tb, te, tv, fixture):
     assert confirmed["status"] == "confirmed"
     saved = read(te, won)
     assert saved["status"] == "confirmed" and saved["resourceName"] == "HTTP QA studio"
+    listed, = (row for row in shoot_rpc("list_booking_spaces", te, {})["spaces"] if row["resourceId"] == fixture["studio"])
+    assert listed["hours"] == studio["p_hours"]
+    assert won["requestId"] in [b["requestId"] for b in listed["booked"] if b["status"] == "confirmed"]
     assert (saved["priceMinor"], saved["currency"], saved["timeZone"]) == (80000, "USD", "America/Bogota")
     assert saved["proposalHash"] == won["proposalHash"]
     assert read(tb, first)["shootId"] == fixture["shoot"] and read(tb, second)["shootId"] is None
     assert decide(tb, won, "http-cancel", "rejected")["status"] == "rejected"
     assert decide(te, lost, "http-retry")["status"] == "held"
-    print(f"PASS: {checks} real booking HTTP requests; one request per click, one winner per slot, tenant/revoked/anonymous denial, confirmation, cancellation and readback.")
+    print(f"PASS: {checks} real booking HTTP requests; studio added once, closing against approving, one request per click, one winner per slot, tenant/revoked/anonymous denial, confirmation, cancellation and readback.")
 
 
 if sys.argv[2] == "booking":

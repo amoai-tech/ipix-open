@@ -23,6 +23,7 @@ declare
   two jsonb;
   linked jsonb;
   j jsonb;
+  hours jsonb;
   n integer;
 begin
   -- The proof below is only as good as this list: these three functions are the only writers.
@@ -30,10 +31,12 @@ begin
   assert n = 3, 'Unexpected writer of booking events or reservations';
   foreach zone in array array['anon','service_role'] loop
     assert not exists (select from pg_proc p where p.proname in
-      ('submit_booking_request','decide_booking_request','record_booking_response','get_booking_request','begin_booking_command')
+      ('submit_booking_request','decide_booking_request','record_booking_response','get_booking_request','begin_booking_command',
+       'booking_writer','save_booking_space','block_booking_space','unblock_booking_space','list_booking_spaces')
       and has_function_privilege(zone, p.oid, 'EXECUTE')), zone || ' can call a booking function';
   end loop;
-  assert not has_function_privilege('authenticated', 'ipix_private.begin_booking_command(text,jsonb)', 'EXECUTE'), 'helper exposed';
+  assert not has_function_privilege('authenticated', 'ipix_private.begin_booking_command(text,jsonb)', 'EXECUTE')
+    and not has_function_privilege('authenticated', 'ipix_private.booking_writer()', 'EXECUTE'), 'helper exposed';
   zone := 'America/New_York';
 
   select id into strict a from auth.users where email = 'ipi1516-owner-b@example.com';
@@ -204,5 +207,93 @@ begin
   assert public.submit_booking_request(studio,s,e,45000,'USD',quote,'shoot-3',null,shoot)->>'code' = 'NOT_ALLOWED', 'Cancelled shoot blamed on the input';
   assert not exists (select from booking.events v where v.request_id = (linked->>'requestId')::uuid and v.event_type = 'decision'), 'Refused approval left a decision';
   raise notice 'PASS: a busy calendar, expired price or cancelled shoot stops the approval and records nothing';
+
+  -- Studio management: a person with the right role writes, everyone in the company reads.
+  hours := '[{"weekday":1,"opens":"09:00","closes":"18:00"},{"weekday":7,"opens":"10:00","closes":"24:00"}]';
+  foreach j in array array[app,other] loop
+    perform set_config('request.jwt.claims',j::text,true);
+    assert public.save_booking_space('Mine',zone,hours)->>'code' = 'FORBIDDEN', 'App or viewer added a studio';
+    assert public.save_booking_space('Mine',zone,hours,studio)->>'code' = 'FORBIDDEN', 'App or viewer changed a studio';
+    assert public.block_booking_space(studio,s,e)->>'code' = 'FORBIDDEN', 'App or viewer blocked a studio';
+    assert public.unblock_booking_space(studio,studio)->>'code' = 'FORBIDDEN', 'App or viewer unblocked a studio';
+    assert jsonb_array_length(public.list_booking_spaces()->'spaces') >= 2, 'App or viewer cannot list studios';
+  end loop;
+  perform set_config('request.jwt.claims',person::text,true);
+  foreach j in array array['null','{}','[{"weekday":8,"opens":"09:00","closes":"18:00"}]','[{"weekday":1,"opens":"18:00","closes":"09:00"}]',
+      '[{"weekday":1,"opens":"now","closes":"18:00"}]','[{"weekday":1,"opens":"09:00","closes":"25:00"}]','[{"weekday":1,"opens":"09:00"}]']::jsonb[] loop
+    assert public.save_booking_space('Bad hours',zone,j)->>'code' = 'INVALID_INPUT', 'Bad hours accepted: ' || j::text;
+  end loop;
+  assert public.save_booking_space(' ',zone,hours)->>'code' = 'INVALID_INPUT', 'Blank name accepted';
+  assert public.save_booking_space('Bad zone','Mars/Base',hours)->>'code' = 'INVALID_INPUT', 'Unknown time zone accepted';
+  assert public.save_booking_space('A model',zone,hours,model,1)->>'code' = 'NOT_FOUND', 'A person edited as a studio';
+  assert not exists (select from booking.resources r where r.org_id = o and r.display_name in ('Bad hours','Bad zone')), 'Refused studio saved';
+
+  one := public.save_booking_space(' North Studio ',zone,hours);
+  assert one->>'ok' = 'true', one::text;
+  two := public.save_booking_space('north studio',zone,hours);
+  assert two->>'code' = 'NAME_TAKEN' and two->>'resourceId' = one->>'resourceId', 'Studio added twice';
+  select x into strict j from jsonb_array_elements(public.list_booking_spaces()->'spaces') x where x->>'resourceId' = one->>'resourceId';
+  assert j->>'name' = 'North Studio' and j->'hours' = hours and j->'blocked' = '[]' and j->'booked' = '[]', j::text;
+  two := public.save_booking_space((select display_name from booking.resources where id = studio),zone,hours,(one->>'resourceId')::uuid,1);
+  assert two->>'code' = 'NAME_TAKEN' and two->>'resourceId' is null, 'A colliding rename gave another studio''s id';
+  -- An edit names the version it was made from.
+  assert public.save_booking_space('North Studio',zone,hours,(one->>'resourceId')::uuid)->>'code' = 'INVALID_INPUT', 'Edit without a version accepted';
+  two := public.save_booking_space('North Studio',zone,hours,(one->>'resourceId')::uuid,1);
+  assert one->>'revision' = '1' and two->>'revision' = '2', two::text;
+  two := public.save_booking_space('Old copy',zone,'[]',(one->>'resourceId')::uuid,1);
+  assert two->>'code' = 'SUPERSEDED_REVISION' and two->>'currentRevision' = '2', 'Old copy overwrote a newer edit';
+  -- A closure from somewhere else is listed, but only its source may remove it.
+  insert into booking.availability_exceptions(org_id,resource_id,starts_at,ends_at,availability,source_ref,trusted,observed_at,fresh_until)
+  values (o,(one->>'resourceId')::uuid,now(),now() + interval '1 hour','unknown','qa',true,now(),now() + interval '1 day');
+  select x->'blocked'->0 into strict j from jsonb_array_elements(public.list_booking_spaces()->'spaces') x where x->>'resourceId' = one->>'resourceId';
+  assert j->>'removable' = 'false', j::text;
+  assert public.unblock_booking_space((one->>'resourceId')::uuid,(j->>'blockId')::uuid)->>'code' = 'NOT_FOUND', 'Removed a closure a person did not make';
+  delete from booking.availability_exceptions where id = (j->>'blockId')::uuid;
+  -- The hours saved here are the hours a booking is checked against.
+  day := day + (8 - extract(isodow from day)::integer);
+  s := (day + time '10:00') at time zone zone;
+  e := (day + time '12:00') at time zone zone;
+  linked := public.submit_booking_request((one->>'resourceId')::uuid,s,e,45000,'USD',quote,'north');
+  assert linked->>'status' = 'pending', 'Monday inside the hours refused: ' || linked::text;
+  assert public.submit_booking_request((one->>'resourceId')::uuid,s + interval '1 day',e + interval '1 day',45000,'USD',quote,'north-2')->>'code' = 'UNAVAILABLE', 'Tuesday without hours accepted';
+  -- A closed date stops the approval; sending the block twice is one block; unblocking opens it again.
+  two := public.block_booking_space((one->>'resourceId')::uuid,s,e);
+  assert two->>'ok' = 'true' and public.block_booking_space((one->>'resourceId')::uuid,s,e) = two, 'Repeat made a second block';
+  assert public.decide_booking_request((linked->>'requestId')::uuid,1,linked->>'proposalHash','approved','north-yes')->>'code' = 'UNAVAILABLE', 'Closed studio approved';
+  assert public.unblock_booking_space(studio,(two->>'blockId')::uuid)->>'code' = 'NOT_FOUND', 'Unblocked through another studio';
+  assert public.unblock_booking_space((one->>'resourceId')::uuid,(two->>'blockId')::uuid)->>'ok' = 'true', 'Unblock refused';
+  assert public.decide_booking_request((linked->>'requestId')::uuid,1,linked->>'proposalHash','approved','north-yes')->>'status' = 'held', 'Open studio refused';
+  -- A booking is never blocked over, and a block beside it is fine.
+  assert public.block_booking_space((one->>'resourceId')::uuid,s + interval '1 hour',e + interval '1 hour')->>'code' = 'ACTIVE_RESERVATION', 'Blocked over a booking';
+  assert public.block_booking_space((one->>'resourceId')::uuid,e,e + interval '1 hour')->>'ok' = 'true', 'Block beside a booking refused';
+  assert public.block_booking_space((one->>'resourceId')::uuid,s,'infinity')->>'code' = 'INVALID_INPUT', 'Endless block accepted';
+  select x into strict j from jsonb_array_elements(public.list_booking_spaces()->'spaces') x where x->>'resourceId' = one->>'resourceId';
+  assert jsonb_array_length(j->'blocked') = 1 and j->'blocked'->0->>'removable' = 'true' and j->'booked'->0->>'status' = 'held', j::text;
+  -- The list covers 90 days unless asked, and never more than 366.
+  j := public.list_booking_spaces(e + interval '30 days',e + interval '31 days');
+  assert not exists (select from jsonb_array_elements(j->'spaces') x where x->'blocked' <> '[]' or x->'booked' <> '[]'), 'Listed outside the window';
+  j := public.list_booking_spaces();
+  assert (j->>'to')::timestamptz - (j->>'from')::timestamptz = interval '90 days', j::text;
+  assert public.list_booking_spaces(now(),now() + interval '367 days')->>'code' = 'INVALID_INPUT'
+    and public.list_booking_spaces(now(),now())->>'code' = 'INVALID_INPUT'
+    and public.list_booking_spaces('-infinity',null)->>'code' = 'INVALID_INPUT'
+    -- The last days a timestamp can hold are refused, not a date overflow error.
+    and public.list_booking_spaces('294276-12-30Z',null)->>'code' = 'INVALID_INPUT'
+    and public.list_booking_spaces('294276-12-30Z','294276-12-31Z')->>'code' = 'INVALID_INPUT'
+    and public.block_booking_space(studio,'294276-12-30Z','294276-12-31Z')->>'code' = 'INVALID_INPUT', 'Bad window accepted';
+  -- New hours replace the old ones and leave the existing booking alone.
+  assert public.save_booking_space('North Studio',zone,'[]',(one->>'resourceId')::uuid,2)->>'ok' = 'true', 'Closing a studio refused';
+  assert public.submit_booking_request((one->>'resourceId')::uuid,s + interval '7 days',e + interval '7 days',45000,'USD',quote,'north-3')->>'code' = 'UNAVAILABLE', 'Studio without hours accepted';
+  assert public.record_booking_response((linked->>'requestId')::uuid,1,'accepted','email 3','north-ok')->>'status' = 'confirmed', 'Existing booking lost';
+  -- A confirmed booking keeps its exact time when hours or time zone change, and the answer names it.
+  two := public.save_booking_space('North Studio',zone,'[{"weekday":1,"opens":"11:00","closes":"18:00"}]',(one->>'resourceId')::uuid,3);
+  assert two->'outsideHours' = jsonb_build_array(linked->>'requestId'), 'Later opening not flagged: ' || two::text;
+  two := public.save_booking_space('North Studio','Asia/Tokyo',hours,(one->>'resourceId')::uuid,4);
+  assert two->'outsideHours' = jsonb_build_array(linked->>'requestId'), 'New time zone not flagged: ' || two::text;
+  assert exists (select from booking.reservations r where r.request_id = (linked->>'requestId')::uuid
+    and r.state = 'confirmed' and r.occupied = tstzrange(s,e)), 'Schedule edit changed a confirmed booking';
+  two := public.save_booking_space('North Studio',zone,hours,(one->>'resourceId')::uuid,5);
+  assert two->'outsideHours' = '[]', 'Booking inside the hours flagged: ' || two::text;
+  raise notice 'PASS: studios, hours and closed dates; app and viewer writes, bad input and blocks over a booking are refused';
 end $$;
 rollback;
