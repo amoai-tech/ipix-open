@@ -1,0 +1,32 @@
+agent-mastra/src/mastra/index.test.ts
+  s_e5939c5a747104::t_75cca05a9ccea0 2289-2345
+agent-mastra/src/mastra/index.ts
+  s_e5939c5a747104::t_719d33fcc84f6e 470-480
+  s_e5939c5a747104::t_3b89d1d7171b56 40
+docs/ipix/railway.md
+  s_e5939c5a747104::t_84ad200b999e23 52-56
+app/tests/ipix-shoot-form.test.tsx
+  s_e5939c5a747104::t_957e55ac564cf8 509-512,516-529
+  s_e5939c5a747104::t_2a95bdca2f0d42 513-515
+agent-mastra/src/mastra/readable-errors.ts
+  s_e5939c5a747104::t_712035abfa3c4d 1-45
+agent-mastra/src/mastra/ipix/draft-form-view.ts
+  s_e5939c5a747104::t_b92e98b6330ffe 266-276
+  s_e5939c5a747104::t_7f253349b08332 298
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d81d29436763f96c40a14933ffcbe158d050b376",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
