@@ -1399,7 +1399,7 @@ index 3b75225bef1dda599d0999490f81c91062eda697..c8831efdb1467297ac3dc573f29dc495
            (
              sent[0] as {
 diff --git a/agent-mastra/src/mastra/index.ts b/agent-mastra/src/mastra/index.ts
-index cab951979b1f90df01270c78ce3f62aefa836495..7dab771978d169d27d41cfadf1441453d21521d0 100644
+index cab951979b1f90df01270c78ce3f62aefa836495..39525a888dd4472323233d61299c6cbb2e1a200d 100644
 --- a/agent-mastra/src/mastra/index.ts
 +++ b/agent-mastra/src/mastra/index.ts
 @@ -12,6 +12,7 @@
@@ -1410,10 +1410,11 @@ index cab951979b1f90df01270c78ce3f62aefa836495..7dab771978d169d27d41cfadf1441453
  import { Agent } from "@mastra/core/agent";
  import { Mastra } from "@mastra/core/mastra";
  import {
-@@ -29,13 +30,20 @@ import {
+@@ -29,13 +30,21 @@ import {
  } from "../../../shared/model-providers";
  import { reasoningTagsFetch } from "../../../shared/reasoning-tags";
  import { signingFetch } from "./gemini-signatures";
++import { withDraftForm } from "./ipix/draft-form";
 +import { createProductionPlanner, plannerId } from "./ipix/planner";
 +import {
 +  productionAssistantId,
@@ -1431,7 +1432,7 @@ index cab951979b1f90df01270c78ce3f62aefa836495..7dab771978d169d27d41cfadf1441453
  
  /** The providers this Bot can drive: the ones whose SDK modules it loads below. */
  const SUPPORTED_PROVIDERS = new Set(["openai", "anthropic"]);
-@@ -51,6 +59,7 @@ const SUPPORTED_PROVIDERS = new Set(["openai", "anthropic"]);
+@@ -51,6 +60,7 @@ const SUPPORTED_PROVIDERS = new Set(["openai", "anthropic"]);
   * below and answer with a model the deployment never chose.
   */
  async function buildModel(runPass?: RunPass) {
@@ -1439,7 +1440,7 @@ index cab951979b1f90df01270c78ce3f62aefa836495..7dab771978d169d27d41cfadf1441453
    const settings = botSettings("agent-mastra");
    const providerName = settings.provider;
    const spec = providerSpec(providerName);
-@@ -131,8 +140,11 @@ async function buildModel(runPass?: RunPass) {
+@@ -131,8 +141,11 @@ async function buildModel(runPass?: RunPass) {
      // innermost, so a call sent again after a renewal is the signed one.
      ...(compatible && !responsesApi
        ? {
@@ -1453,7 +1454,7 @@ index cab951979b1f90df01270c78ce3f62aefa836495..7dab771978d169d27d41cfadf1441453
            ),
          }
        : passing
-@@ -209,9 +221,10 @@ function isContextEntry(entry: unknown): entry is ContextEntry {
+@@ -209,9 +222,10 @@ function isContextEntry(entry: unknown): entry is ContextEntry {
   * used to be dropped here altogether, although the server forwards it and every other harness puts
   * it in front of the model.
   */
@@ -1467,7 +1468,7 @@ index cab951979b1f90df01270c78ce3f62aefa836495..7dab771978d169d27d41cfadf1441453
    const contextEntries =
      agUiContextEntries(requestContext).filter(isContextEntry);
    const guidance = RUN_GUIDANCE_DESCRIPTIONS.flatMap((description) => {
-@@ -255,8 +268,7 @@ export function buildOpenBotInstructions({
+@@ -255,8 +269,7 @@ export function buildOpenBotInstructions({
      ...imported,
      ...callerInstructions,
    ];
@@ -1477,12 +1478,12 @@ index cab951979b1f90df01270c78ce3f62aefa836495..7dab771978d169d27d41cfadf1441453
  }
  
  /** OpenBot's model gateway: its OpenAI and Anthropic wires are under this path on the server. */
-@@ -338,57 +350,94 @@ function runPassFrom(
+@@ -338,57 +351,96 @@ function runPassFrom(
  }
  
  // Built at start, so a provider this Bot cannot drive is refused before it serves anything.
 -const deploymentModel = await buildModel();
-+const deploymentModel = withVerifiedCosts(await buildModel());
++const deploymentModel = withVerifiedCosts(withDraftForm(await buildModel()));
  
 -const openbot = new Agent({
 -  id: "openbot",
@@ -1522,7 +1523,9 @@ index cab951979b1f90df01270c78ce3f62aefa836495..7dab771978d169d27d41cfadf1441453
 +  requestContext,
 +}: OpenBotInstructionArgs): Promise<Awaited<ReturnType<typeof buildModel>>> => {
 +  const pass = runPassFrom(requestContext);
-+  return pass ? withVerifiedCosts(await buildModel(pass)) : deploymentModel;
++  return pass
++    ? withVerifiedCosts(withDraftForm(await buildModel(pass)))
++    : deploymentModel;
 +};
 +
 +/** An agent OpenBot connects to: its tools, memory and approvals come from OpenBot with each run. */
@@ -1617,7 +1620,7 @@ index cab951979b1f90df01270c78ce3f62aefa836495..7dab771978d169d27d41cfadf1441453
    server: {
      port: port.port,
      host: "0.0.0.0",
-@@ -401,6 +450,7 @@ export const mastra = new Mastra({
+@@ -401,6 +453,7 @@ export const mastra = new Mastra({
          }
          return next();
        },
@@ -1625,7 +1628,7 @@ index cab951979b1f90df01270c78ce3f62aefa836495..7dab771978d169d27d41cfadf1441453
      ],
      apiRoutes: [
        registerApiRoute("/health", {
-@@ -409,11 +459,13 @@ export const mastra = new Mastra({
+@@ -409,11 +462,13 @@ export const mastra = new Mastra({
            context.json({ ok: true, harness: "mastra" }),
        }),
        // Native Mastra discovery uses a per-agent route outside the built-in `/api` namespace.
@@ -3644,6 +3647,699 @@ index 0000000000000000000000000000000000000000..312a3d29deb4768c1029dfd4597ec85b
 +  // Planner's tool call is bound to — a defense-in-depth check that this
 +  // function's own output can never silently drift from ShootPlanSchema.
 +  return ShootPlanSchema.parse(plan);
++}
+diff --git a/agent-mastra/src/mastra/ipix/draft-form-view.ts b/agent-mastra/src/mastra/ipix/draft-form-view.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4790a224d2432b0efec6cba2d1ca0ace10ddbde2
+--- /dev/null
++++ b/agent-mastra/src/mastra/ipix/draft-form-view.ts
+@@ -0,0 +1,391 @@
++/** How a drafted shoot plan looks as a form in the chat, and the words it sends (IPI-1508). */
++import { isObject, type Json } from "../verified-costs.ts";
++import {
++  PLAN_FIELDS,
++  type PlanField,
++  type PlanFieldName,
++  toFieldValues,
++} from "./plan-fields.ts";
++
++type Component = Json & { id: string; component: string };
++export type Call = { toolName: string; input: Json };
++export type Planned = Call & { name: string };
++/** `number` counts the shoots of the conversation, and never changes, whatever a shoot is renamed to. */
++export type Draft = Planned & { id: string; answer: Json; number: number };
++/** The drafts of one shoot, oldest first. A chat can hold several shoots. */
++export type Shoot = Draft[];
++
++/** A plan's fields as text. A list is one entry per line. */
++export type Values = Map<PlanFieldName, string>;
++
++const FIELDS = new Map(
++  Object.entries(PLAN_FIELDS) as [PlanFieldName, PlanField][],
++);
++export const field = (name: PlanFieldName) => FIELDS.get(name) as PlanField;
++export const isLong = (name: PlanFieldName) => field(name).kind === "long";
++const isNumber = (name: PlanFieldName) =>
++  ["count", "money"].includes(field(name).kind);
++
++/** Each tab's rows, one or two fields wide. */
++const TABS: [title: string, rows: PlanFieldName[][]][] = [
++  ["Brief", [["shootName", "location"], ["objective"], ["brief"]]],
++  [
++    "Images and videos",
++    [["imageCount", "videoCount"], ["talent", "shootType"], ["channels"]],
++  ],
++  [
++    "Budget and dates",
++    [
++      ["budgetCeiling", "currency"],
++      ["scheduleStartDate", "scheduleEndDate"],
++      ["crewCount", "studioType"],
++    ],
++  ],
++];
++export const SHOWN = TABS.flatMap(([, rows]) => rows.flat()).filter(
++  (name) => name !== "channels",
++);
++export const CHANNELS = PLAN_FIELDS.channels.choices as [string, string][];
++
++/** "Crew size, to estimate costs" is a hint on the review page and a mouthful here. */
++const label = (name: PlanFieldName) => field(name).label.split(",")[0];
++const at = (name: string) => ({ "@path": `/${name}` });
++const calc = (expression: string, args: Json) => ({
++  "@call": "calc",
++  args: { expression, ...args },
++});
++const quoted = (text: string) => `'${text}'`;
++
++/** A value as the person reads it. */
++const shown = (name: PlanFieldName, value = "") =>
++  field(name).choices?.find(([each]) => each === value)?.[1] ??
++  (value.replace(/\s+/g, " ") || "empty");
++/** The same, worked out in the browser. */
++const shownNow = (name: PlanFieldName) =>
++  (field(name).choices ?? []).reduceRight(
++    (otherwise, [value, text]) =>
++      `(${name} == ${quoted(value)} ? ${quoted(text)} : ${otherwise})`,
++    `'' + ${name}`,
++  );
++
++/** What stands before a changed field's new value. A long text is not said twice. */
++export const changeOf = (name: PlanFieldName, was?: string) =>
++  isLong(name) ? `${label(name)} → ` : `${label(name)}: ${shown(name, was)} → `;
++
++/** An emptied field, said without a value: any word there could be what the person typed. */
++export const removed = (name: PlanFieldName) => `${label(name)} removed`;
++/** Said before the long texts themselves, so a line inside one is never taken for another field. */
++export const rewritten = (name: PlanFieldName) => `${label(name)} changed`;
++
++export const channelsIn = (values: Values) =>
++  new Set(values.get("channels")?.split("\n"));
++export const fieldsOf = ({ input }: Draft): Values =>
++  new Map(
++    Object.entries(toFieldValues(input as never)) as [PlanFieldName, string][],
++  );
++const titleOf = (draft: Draft) =>
++  `${String(draft.input.brand)}: ${fieldsOf(draft).get("shootName") ?? "new photoshoot"}`.replace(
++    /\s+/g,
++    " ",
++  );
++export const newestOf = (shoot: Shoot) => shoot[shoot.length - 1];
++const placeOf = (shoot: Shoot) => {
++  const { number } = newestOf(shoot);
++  return `${number > 1 ? `shoot ${number} ` : ""}draft ${shoot.length}`;
++};
++/**
++ * Names the shoot and the draft, so a form changes only the draft it shows. The numbers stand last,
++ * after the only comma that counts: no brand or title can pass for another shoot's.
++ */
++export const heading = (shoot: Shoot) =>
++  `Update ${titleOf(newestOf(shoot))}, ${placeOf(shoot)}:`;
++/** Whether a draft's form is in what was drawn: the cost rule can keep one off the screen. */
++export const drawnIn = (surfaces: string, { id }: Draft) =>
++  surfaces.includes(`"${surfaceOf(id)}"`);
++const surfaceOf = (id: string) => `shoot-draft-${id}`;
++
++/** What changed between two drafts, as a person reads it. */
++function changes(before: Values, after: Values): string[] {
++  const [had, has] = [channelsIn(before), channelsIn(after)];
++  const fields = SHOWN.flatMap((name) => {
++    const [was, is] = [before.get(name) ?? "", after.get(name) ?? ""];
++    if (was === is) return [];
++    if (!is) return [removed(name)];
++    return isLong(name)
++      ? [rewritten(name)]
++      : [changeOf(name, was) + shown(name, is)];
++  });
++  const channels = CHANNELS.flatMap(([value, text]) =>
++    had.has(value) === has.has(value)
++      ? []
++      : [`${text} ${has.has(value) ? "added" : "removed"}`],
++  );
++  return [...fields, ...channels];
++}
++
++const NEEDED = new Map([
++  ["crewCount", "crew size"],
++  ["studioType", "studio type"],
++  ["shotCount", "shot list"],
++  ["shootDays", "shoot days"],
++]);
++
++function costs(answer: Json): string {
++  const budget = isObject(answer.plan) ? answer.plan.budgetResult : undefined;
++  if (!isObject(budget)) return "Costs: quote required.";
++  if (budget.status === "ok" && typeof budget.total === "number")
++    return `Planner's estimate: ${String(budget.currency)} ${budget.total.toLocaleString("en-US")}. Not a quote.`;
++  const missing = Array.isArray(budget.missingInputs)
++    ? budget.missingInputs.map(
++        (each) => NEEDED.get(String(each)) ?? String(each),
++      )
++    : [];
++  return missing.length
++    ? `Costs: quote required. The planner still needs: ${missing.join(", ")}.`
++    : "Costs: quote required.";
++}
++
++const channelId = (value: string) => `channel_${value}`;
++
++function control(name: PlanFieldName): Component[] {
++  if (name === "channels")
++    return [
++      {
++        id: "channels",
++        component: "Column",
++        gap: 2,
++        children: ["channelsLabel", "channelsGrid"],
++      },
++      {
++        id: "channelsLabel",
++        component: "Text",
++        size: "sm",
++        color: "secondary",
++        text: label(name),
++      },
++      {
++        id: "channelsGrid",
++        component: "Grid",
++        columns: 2,
++        gap: 2,
++        children: CHANNELS.map(([value]) => channelId(value)),
++      },
++      ...CHANNELS.map(([value, text]) => ({
++        id: channelId(value),
++        component: "CheckBox",
++        label: text,
++        value: at(channelId(value)),
++      })),
++    ];
++  const { kind, choices } = field(name);
++  const base = { id: name, label: label(name), value: at(name) };
++  if (choices)
++    return [
++      {
++        ...base,
++        component: "Select",
++        placeholder: "Not chosen",
++        clearable: true,
++        options: choices.map(([value, text]) => ({ value, label: text })),
++      },
++    ];
++  if (kind === "long") return [{ ...base, component: "TextArea", rows: 2 }];
++  if (kind === "date")
++    return [{ ...base, component: "DateTimeInput", enableDate: true }];
++  return [
++    {
++      ...base,
++      component: "TextField",
++      ...(isNumber(name) ? { variant: "number" } : {}),
++    },
++  ];
++}
++
++/** What the browser works out as the person types: whether the form differs, and the words to send. */
++function watched(shoot: Shoot) {
++  const values = fieldsOf(newestOf(shoot));
++  const has = channelsIn(values);
++  const fields = SHOWN.map((name) => {
++    const was = values.get(name) ?? "";
++    // OpenBot keeps a cleared number as 0, which no field here takes.
++    const now = isNumber(name)
++      ? `('' + ${name} == '0' ? '' : '' + ${name})`
++      : `'' + ${name}`;
++    const same = `${now} == was_${name}`;
++    const empty = `${now} == ''`;
++    const text = `says_${name} + ${shownNow(name)}`;
++    const change = isLong(name) ? quoted(`\n${rewritten(name)}`) : text;
++    return {
++      args: [
++        [name, at(name)],
++        [`was_${name}`, was],
++        [`says_${name}`, `\n${changeOf(name, was)}`],
++      ],
++      differs: `!(${same})`,
++      says: `(${same} ? '' : (${empty} ? ${quoted(`\n${removed(name)}`)} : ${change}))`,
++      text: isLong(name) ? `(${same} || ${empty} ? '' : ${text})` : "''",
++    };
++  });
++  const channels = CHANNELS.map(([value, text]) => {
++    const name = channelId(value);
++    const on = has.has(value);
++    const differs = `(${on ? `!${name}` : name} ? true : false)`;
++    const change = quoted(`\nChannels: ${on ? "remove" : "add"} ${text}`);
++    return {
++      args: [[name, at(name)]],
++      differs,
++      says: `(${differs} ? ${change} : '')`,
++    };
++  });
++  const all = [...fields, ...channels];
++  const said = [
++    "heading",
++    ...all.map(({ says }) => says),
++    ...fields.map(({ text }) => text),
++  ];
++  const args: Json = {
++    heading: heading(shoot),
++    ...Object.fromEntries(all.flatMap((each) => each.args)),
++  };
++  const changed = all.map(({ differs }) => differs).join(" || ");
++  return {
++    changed: calc(changed, args),
++    unchanged: calc(`!(${changed})`, args),
++    message: calc(said.join(" + "), args),
++  };
++}
++
++const note = (id: string, text: string): Component => ({
++  id,
++  component: "Text",
++  size: "sm",
++  color: "secondary",
++  text,
++});
++
++/** The link holds this draft, so it waits while the form holds something else. */
++const sendButton = (href: unknown, disabled: Json): Component[] =>
++  typeof href === "string"
++    ? [
++        {
++          id: "send",
++          component: "Button",
++          label: "Check and send for review",
++          href,
++          disabled,
++        },
++      ]
++    : [];
++
++/** The title, what changed, what costs still need, and the buttons. */
++function top(shoot: Shoot): Component[] {
++  const now = newestOf(shoot);
++  const before = shoot.at(-2);
++  const { changed, unchanged, message } = watched(shoot);
++  const difference = before ? changes(fieldsOf(before), fieldsOf(now)) : [];
++  const said = difference.length ? `Changed: ${difference.join(". ")}. ` : "";
++  const send = sendButton(now.answer.sendLink, changed);
++  return [
++    {
++      id: "root",
++      component: "Form",
++      onSubmit: {
++        event: { name: "update_shoot_draft", userMessage: message },
++      },
++      // The buttons come first: OpenBot folds a form this tall, and would hide them below.
++      children: ["title", "status", "costs", "actions", "tabs"],
++    },
++    { id: "title", component: "Title", text: titleOf(now) },
++    note(
++      "status",
++      `${placeOf(shoot).replace(/^./, (first) => first.toUpperCase())}. ${said}Nothing is sent, approved or saved.`,
++    ),
++    note("costs", costs(now.answer)),
++    {
++      id: "actions",
++      component: "Row",
++      wrap: "wrap",
++      children: ["update", ...send.map(({ id }) => id)],
++    },
++    {
++      id: "update",
++      component: "Button",
++      label: "Update draft",
++      variant: "primary",
++      submit: true,
++      disabled: unchanged,
++    },
++    ...send,
++  ];
++}
++
++/** The fields. They are the same for every draft: the values are in the surface's data. */
++const FORM_FIELDS: Component[] = [
++  {
++    id: "tabs",
++    component: "Tabs",
++    tabs: TABS.map(([title], index) => ({ title, child: `tab${index}` })),
++  },
++  ...TABS.flatMap(([, rows], tab): Component[] => [
++    {
++      id: `tab${tab}`,
++      component: "Column",
++      children: rows.map((_, row) => `tab${tab}row${row}`),
++    },
++    ...rows.flatMap((names, row): Component[] => [
++      {
++        id: `tab${tab}row${row}`,
++        component: "Grid",
++        columns: names.length,
++        children: names,
++      },
++      ...names.flatMap(control),
++    ]),
++  ]),
++];
++
++/** The operations that draw a shoot's newest draft below the conversation, and close the one before. */
++export function draw(shoot: Shoot, surfaces: string): Json[] {
++  const surfaceId = surfaceOf(newestOf(shoot).id);
++  const values = fieldsOf(newestOf(shoot));
++  const has = channelsIn(values);
++  const before = shoot.at(-2);
++  // Its height stays: a form that shrank above the reader left them on an empty screen.
++  const closed: Component[] = [
++    note(
++      "status",
++      `Draft ${shoot.length - 1}, replaced by draft ${shoot.length} below.`,
++    ),
++    { id: "actions", component: "Row", children: [] },
++  ];
++  return [
++    ...(before && drawnIn(surfaces, before)
++      ? [
++          {
++            version: "1.0",
++            updateComponents: {
++              surfaceId: surfaceOf(before.id),
++              components: closed,
++            },
++          },
++        ]
++      : []),
++    {
++      version: "1.0",
++      createSurface: {
++        surfaceId,
++        dataModel: Object.fromEntries([
++          ...SHOWN.map((name) => [name, values.get(name) ?? ""]),
++          ...CHANNELS.map(([value]) => [channelId(value), has.has(value)]),
++        ]),
++      },
++    },
++    {
++      version: "1.0",
++      updateComponents: {
++        surfaceId,
++        components: [...top(shoot), ...FORM_FIELDS],
++      },
++    },
++  ];
++}
+diff --git a/agent-mastra/src/mastra/ipix/draft-form.ts b/agent-mastra/src/mastra/ipix/draft-form.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0419339d3808f3946ff6da93c6a7acb74cac0854
+--- /dev/null
++++ b/agent-mastra/src/mastra/ipix/draft-form.ts
+@@ -0,0 +1,290 @@
++/**
++ * The plan draft_shoot_plan answered with, as a form in the chat (IPI-1508).
++ *
++ * Drawn with OpenBot's own components through `render_ui`, the tool OpenBot offers every Bot. This
++ * code writes both calls, not the model: planner answer to form, and a sent form to the next planner
++ * request. So no field is dropped, renamed or made up on the way. The form only drafts. Sending,
++ * approving and saving stay on the review page, which signs the person in itself.
++ */
++import {
++  type Ask,
++  called,
++  isObject,
++  type Json,
++  list,
++  PLANNER,
++  plannerAnswer,
++  textOf,
++  typed,
++} from "../verified-costs.ts";
++import {
++  type Call,
++  CHANNELS,
++  changeOf,
++  channelsIn,
++  type Draft,
++  draw,
++  drawnIn,
++  field,
++  fieldsOf,
++  heading,
++  isLong,
++  newestOf,
++  type Planned,
++  removed,
++  rewritten,
++  SHOWN,
++  type Shoot,
++  type Values,
++} from "./draft-form-view.ts";
++import { fromFieldValues, type PlanFieldName } from "./plan-fields.ts";
++
++/** Splits `lines` into the long texts `names`, in that order. False when a line could start either. */
++function readTexts(lines: string[], names: PlanFieldName[], sent: Values) {
++  const starts = names.map((name, index) => {
++    const found = lines.flatMap((line, at) =>
++      line.startsWith(changeOf(name)) ? [at] : [],
++    );
++    return index === 0 || found.length === 1 ? found[0] : undefined;
++  });
++  if (starts[0] !== 0) return false;
++  for (const [index, name] of names.entries()) {
++    const start = starts.at(index);
++    if (start === undefined) return false;
++    const text = lines.slice(start, starts.slice(index + 1).at(0)).join("\n");
++    sent.set(name, text.slice(changeOf(name).length));
++  }
++  return true;
++}
++
++/** The planner request a sent form asks for, or nothing when it is not wholly understood. */
++function requested(text: string, last: Draft): Json | undefined {
++  const lines = text.split("\n").slice(1);
++  if (!lines.length) return undefined;
++  const was = fieldsOf(last);
++  const sent: Values = new Map();
++  const channels = channelsIn(was);
++  const texts: PlanFieldName[] = [];
++  for (const [index, line] of lines.entries()) {
++    const long = SHOWN.find((each) => isLong(each) && line === rewritten(each));
++    const gone = SHOWN.find((each) => line === removed(each));
++    const name = SHOWN.find(
++      (each) => !isLong(each) && line.startsWith(changeOf(each, was.get(each))),
++    );
++    const [, verb, named] = /^Channels: (add|remove) (.+)$/.exec(line) ?? [];
++    const channel = CHANNELS.find(([, each]) => each === named)?.[0];
++    if (long) texts.push(long);
++    else if (gone) sent.set(gone, "");
++    else if (name) {
++      const value = line.slice(changeOf(name, was.get(name)).length);
++      sent.set(
++        name,
++        field(name).choices?.find(([, each]) => each === value)?.[0] ?? value,
++      );
++    } else if (channel) {
++      if (verb === "add") channels.add(channel);
++      else channels.delete(channel);
++      sent.set("channels", [...channels].filter(Boolean).join("\n"));
++    } else if (texts.length && readTexts(lines.slice(index), texts, sent))
++      break;
++    else return undefined;
++  }
++  // A text said to have changed has to follow.
++  if (texts.some((name) => !sent.has(name))) return undefined;
++  const { request } = fromFieldValues(Object.fromEntries(sent));
++  const cleared: string[] = [...sent.keys()].filter(
++    (name) => !(name in request),
++  );
++  return Object.fromEntries(
++    Object.entries({ ...last.input, ...request }).filter(
++      ([name]) => !cleared.includes(name),
++    ),
++  );
++}
++
++/** Drops a shoot's newest draft where only an earlier one reached the screen: that form is the one in use. */
++function dropUnseen(shoot: Shoot, surfaces: string) {
++  while (
++    !drawnIn(surfaces, newestOf(shoot)) &&
++    shoot.some((draft) => drawnIn(surfaces, draft))
++  )
++    shoot.pop();
++}
++
++/**
++ * Adds a draft to its shoot: the one whose form asked for it, or one of the same brand and title.
++ * Anything else is a shoot of its own, so an unrelated request never closes a form in use.
++ */
++function addDraft(
++  draft: Planned & Pick<Draft, "id" | "answer">,
++  shoots: Shoot[],
++  heard: string,
++  surfaces: string,
++) {
++  const ofBrand = shoots.filter(
++    (shoot) => newestOf(shoot).input.brand === draft.input.brand,
++  );
++  const added = { ...draft, number: shoots.length + 1 };
++  const title = fieldsOf(added).get("shootName");
++  const shoot =
++    shoots.findLast((each) => heading(each) === heard) ??
++    ofBrand.findLast(
++      (each) => title && fieldsOf(newestOf(each)).get("shootName") === title,
++    );
++  if (!shoot) return void shoots.push([added]);
++  dropUnseen(shoot, surfaces);
++  shoot.push({ ...added, number: newestOf(shoot).number });
++}
++
++/** Every shoot drafted in the conversation, and the surfaces drawn in it. */
++function readShoots(messages: Json[]) {
++  const calls = new Map<unknown, Planned>();
++  const shoots: Shoot[] = [];
++  /** The first line of what the person said last. */
++  let heard = "";
++  let surfaces = "";
++  for (const { role, content } of messages) {
++    if (role === "user") {
++      heard = typed(textOf(content)).trim().split("\n")[0];
++      for (const shoot of shoots) dropUnseen(shoot, surfaces);
++    }
++    for (const part of list(content)) {
++      if (part.type === "tool-call") {
++        const { name, input } = called(part.toolName, part.input);
++        if (name === "render_ui") surfaces += JSON.stringify(input);
++        if (PLANNER.test(name) && isObject(input))
++          calls.set(part.toolCallId, {
++            toolName: String(part.toolName),
++            name,
++            input,
++          });
++      }
++      const call = calls.get(part.toolCallId);
++      if (part.type !== "tool-result" || !call) continue;
++      const answer = plannerAnswer(part.output);
++      // A refusal or a failure is the model's to explain, and leaves the last draft standing.
++      if (!answer || !isObject(answer.plan)) continue;
++      addDraft(
++        { ...call, id: String(part.toolCallId), answer },
++        shoots,
++        heard,
++        surfaces,
++      );
++    }
++  }
++  return { shoots, surfaces, heard };
++}
++
++const offeredIn = (options: Json) =>
++  new Set(list(options.tools).map(({ name }) => name));
++/** OpenBot's own notes to the model come as user messages, and are not the person's. */
++const messagesIn = (options: Json) =>
++  list(options.prompt).filter(
++    ({ role, content }) => role !== "user" || typed(textOf(content)).trim(),
++  );
++
++/** What a form of an earlier draft is answered with: the model could redraft it over what came after. */
++export function replacedFormReply(options: Json): string | undefined {
++  const messages = messagesIn(options);
++  if (!offeredIn(options).has("render_ui") || messages.at(-1)?.role !== "user")
++    return undefined;
++  const { shoots, heard } = readShoots(messages);
++  if (shoots.some((shoot) => heading(shoot) === heard)) return undefined;
++  for (const shoot of shoots)
++    for (let draft = 1; draft < shoot.length; draft++)
++      if (heading(shoot.slice(0, draft)) === heard)
++        return `Draft ${draft} was replaced by draft ${shoot.length}, so nothing was changed. Please make the change in the form of draft ${shoot.length}.`;
++  return undefined;
++}
++
++/** The call this step makes without asking the model, when it is one of the form's two. */
++export function draftFormCall(options: Json): Call | undefined {
++  const offered = offeredIn(options);
++  if (!offered.has("render_ui")) return undefined;
++  const messages = messagesIn(options);
++  const { shoots, surfaces, heard } = readShoots(messages);
++  const last = messages.at(-1);
++
++  if (last?.role === "tool") {
++    const answered = new Set(
++      list(last.content).map(({ toolCallId }) => toolCallId),
++    );
++    const operations = shoots
++      .filter((shoot) => answered.has(newestOf(shoot).id))
++      .flatMap((shoot) => draw(shoot, surfaces));
++    return operations.length
++      ? { toolName: "render_ui", input: { target: "chat", operations } }
++      : undefined;
++  }
++
++  const shoot = shoots.find((each) => heading(each) === heard);
++  if (last?.role !== "user" || !shoot) return undefined;
++  const draft = newestOf(shoot);
++  const { toolName, name } = draft;
++  const text = typed(textOf(last.content)).trim();
++  const request = requested(text, draft);
++  if (!request || !offered.has(toolName)) return undefined;
++  return {
++    toolName,
++    input:
++      toolName === "call_found_tool" ? { name, arguments: request } : request,
++  };
++}
++
++function callParts({ toolName, input }: Call): Json[] {
++  const id = `shoot-${crypto.randomUUID()}`;
++  const delta = JSON.stringify(input);
++  return [
++    { type: "tool-input-start", id, toolName },
++    { type: "tool-input-delta", id, delta },
++    { type: "tool-input-end", id },
++    { type: "tool-call", toolCallId: id, toolName, input: delta },
++  ];
++}
++
++function textParts(delta: string): Json[] {
++  const id = `shoot-${crypto.randomUUID()}`;
++  return [
++    { type: "text-start", id },
++    { type: "text-delta", id, delta },
++    { type: "text-end", id },
++  ];
++}
++
++/** `model`, with the draft form's two calls made for it. */
++export function withDraftForm<M>(model: M): M {
++  const inner = model as unknown as Json & { doGenerate: Ask; doStream: Ask };
++  return {
++    specificationVersion: inner.specificationVersion,
++    provider: inner.provider,
++    modelId: inner.modelId,
++    supportedUrls: inner.supportedUrls,
++    doGenerate: (options: Json) => inner.doGenerate(options),
++    doStream: async (options: Json) => {
++      const reply = replacedFormReply(options);
++      const call = draftFormCall(options);
++      if (!reply && !call) return inner.doStream(options);
++      const none = { total: 0 };
++      const parts: Json[] = [
++        { type: "stream-start", warnings: [] },
++        ...(call ? callParts(call) : textParts(reply ?? "")),
++        {
++          type: "finish",
++          finishReason: {
++            unified: call ? "tool-calls" : "stop",
++            raw: undefined,
++          },
++          usage: { inputTokens: none, outputTokens: none },
++        },
++      ];
++      return {
++        stream: new ReadableStream<Json>({
++          start(out) {
++            for (const part of parts) out.enqueue(part);
++            out.close();
++          },
++        }),
++      };
++    },
++  } as unknown as M;
 +}
 diff --git a/agent-mastra/src/mastra/ipix/plan-fields.ts b/agent-mastra/src/mastra/ipix/plan-fields.ts
 new file mode 100644
@@ -6815,10 +7511,10 @@ index 0000000000000000000000000000000000000000..5a20810268b4b47b5a5f98b32ca76053
 +});
 diff --git a/agent-mastra/src/mastra/ipix/production-assistant.ts b/agent-mastra/src/mastra/ipix/production-assistant.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f7912860ebc7b6021637f7ad84ae66d5e5fdf384
+index 0000000000000000000000000000000000000000..2ad140c3d5249eae7b8fd8c17529abc28f84fb25
 --- /dev/null
 +++ b/agent-mastra/src/mastra/ipix/production-assistant.ts
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,17 @@
 +/**
 + * The Production Assistant people talk to in OpenBot, run in this service so that no cost reaches
 + * them unless they gave it or the planner worked it out (../verified-costs.ts, IPI-1493).
@@ -6833,6 +7529,7 @@ index 0000000000000000000000000000000000000000..f7912860ebc7b6021637f7ad84ae66d5
 +  "Help fashion producers plan campaigns and photoshoots: research authorized sources, identify assumptions, and draft creative briefs and shot lists. Use existing evidence before asking for more.",
 +  "When someone wants images, videos or reels made, or asks what a shoot would cost, follow the shoot-plan skill and draft with the iPix brands tool draft_shoot_plan before any other research. Pass it only what the person said, for the brand they named; if they named none, list theirs with show_brand_profile and ask which one.",
 +  "Costs come only from draft_shoot_plan, never from an estimate. A budget the person gives is the most they will spend, not a cost. When the planner could not work out a cost, say which inputs it needs. If the tool is not connected, refuses or fails, say so and give no plan, budget, price or dates of your own.",
++  "In a chat that can show interfaces, each draft appears by itself as a form the person can change, with its costs and the link to check and send it. Do not draw it again or repeat its fields: say in one or two sentences what the planner still needs, and any warning that matters. When the person asks in words for a change to a drafted shoot, draft it again from its last request with that change, and keep its title. Never make up a title.",
 +  "Never claim a booking, saved plan, publication or payment succeeded without a verified result. Never expose private brand data or work around a denied tool. Humans review plans and consequential actions.",
 +].join("\n\n");
 diff --git a/agent-mastra/src/mastra/ipix/shot-list-from-references.ts b/agent-mastra/src/mastra/ipix/shot-list-from-references.ts
@@ -7515,10 +8212,10 @@ index 0000000000000000000000000000000000000000..a8bb011e473dda1430580154f0e179cb
 +}
 diff --git a/agent-mastra/src/mastra/verified-costs.test.ts b/agent-mastra/src/mastra/verified-costs.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5d06c0f8ad205c901e1cd30b0f9a28ebbab31015
+index 0000000000000000000000000000000000000000..72476573a67ac7c69091fa827c28a8305be74924
 --- /dev/null
 +++ b/agent-mastra/src/mastra/verified-costs.test.ts
-@@ -0,0 +1,755 @@
+@@ -0,0 +1,827 @@
 +/**
 + * No cost reaches the person unless they gave it or the iPix planner worked it out (IPI-1493). The
 + * wrong answers are the ones staging gave on 27 and 29 December 2026. The real Mastra server and AI
@@ -7730,7 +8427,11 @@ index 0000000000000000000000000000000000000000..5d06c0f8ad205c901e1cd30b0f9a28eb
 +}
 +
 +/** Everything the server streams for one turn, and the words and calls in it. */
-+async function turn(step: Step, messages: Message[] = [user(ASK)]) {
++async function turn(
++  step: Step,
++  messages: Message[] = [user(ASK)],
++  tools: string[] = [],
++) {
 +  next = step;
 +  const response = await app.request("/api/agents/openbot/stream", {
 +    method: "POST",
@@ -7741,7 +8442,7 @@ index 0000000000000000000000000000000000000000..5d06c0f8ad205c901e1cd30b0f9a28eb
 +    body: JSON.stringify({
 +      messages,
 +      clientTools: Object.fromEntries(
-+        [DRAFT, "askChoice", "web_search_exa", "call_found_tool"].map(
++        [DRAFT, "askChoice", "web_search_exa", "call_found_tool", ...tools].map(
 +          (name) => [
 +            name,
 +            {
@@ -7773,6 +8474,9 @@ index 0000000000000000000000000000000000000000..5d06c0f8ad205c901e1cd30b0f9a28eb
 +    calls: events
 +      .filter(({ type }) => type === "tool-call")
 +      .map(({ payload }) => payload.toolName),
++    args: events
++      .filter(({ type }) => type === "tool-call")
++      .map(({ payload }) => payload.args),
 +  };
 +}
 +
@@ -8274,12 +8978,77 @@ index 0000000000000000000000000000000000000000..5d06c0f8ad205c901e1cd30b0f9a28eb
 +  expect(body).not.toContain("1,500");
 +  expect(body).toContain(FORM);
 +});
++
++test("a draft is drawn as a form without asking the model, and holds only given costs (IPI-1508)", async () => {
++  const model = { text: "from the model" };
++  const plan = {
++    brand: "QA test brand A",
++    channels: ["website"],
++    imageCount: 30,
++    budgetCeiling: 5000,
++    currency: "USD",
++  };
++  const priced = [user(ASK), ...drafted(PRICED, { input: plan })];
++  const drawn = await turn(model, priced, ["render_ui"]);
++  expect(drawn.calls).toEqual(["render_ui"]);
++  expect(drawn.said).toBe("");
++  expect(JSON.stringify(drawn.args)).toContain("USD 4,865");
++
++  // Pressing Update draft asks the planner again, for the same plan with the change in it.
++  const change = user(
++    "Update QA test brand A: new photoshoot, draft 1:\nBudget ceiling: 5000 → 6000",
++  );
++  const sent = await turn(model, [...priced, change], ["render_ui"]);
++  expect(sent.calls).toEqual([DRAFT]);
++  expect(sent.args).toEqual([{ ...plan, budgetCeiling: 6000 }]);
++
++  // The new ceiling is the person's own, however small or like a year, so its form is drawn.
++  for (const budgetCeiling of [6000, 50, 2027]) {
++    const asks = user(
++      `Update QA test brand A: new photoshoot, draft 1:\nBudget ceiling: 5000 → ${budgetCeiling}`,
++    );
++    const again = drafted(PRICED, { input: { ...plan, budgetCeiling } });
++    const next = await turn(model, [...priced, asks, ...again], ["render_ui"]);
++    expect(next.calls).toEqual(["render_ui"]);
++  }
++
++  // 1.234 is not 1,234, which nobody named.
++  const odd = user(
++    "Update QA test brand A: new photoshoot, draft 1:\nBudget ceiling: 5000 → 1.234",
++  );
++  const read = drafted(PRICED, { input: { ...plan, budgetCeiling: 1234 } });
++  const misread = await turn(model, [...priced, odd, ...read], ["render_ui"]);
++  expect(misread.calls).toEqual([]);
++
++  // A form of a draft that has been replaced is refused in words: the model never sees it.
++  const newer = drafted(PRICED, { input: { ...plan, budgetCeiling: 6000 } });
++  const late = await turn(
++    model,
++    [...priced, change, ...newer, change],
++    ["render_ui"],
++  );
++  expect(late.calls).toEqual([]);
++  expect(late.said).toContain("Draft 1 was replaced by draft 2");
++
++  // The model gave the planner a ceiling nobody named, so the form with it is not drawn.
++  const input = { ...plan, budgetCeiling: 9000 };
++  const invented = await turn(
++    model,
++    [user(ASK), ...drafted(UNPRICED, { input })],
++    ["render_ui"],
++  );
++  expect(invented.calls).toEqual([]);
++  expect(invented.said).toContain(FORM);
++
++  // Where OpenBot offers no interfaces, the model answers in words as before.
++  expect((await turn(model, priced)).said).toBe("from the model");
++});
 diff --git a/agent-mastra/src/mastra/verified-costs.ts b/agent-mastra/src/mastra/verified-costs.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e9f542dce2a7ab66f78a00ad36350729642864a8
+index 0000000000000000000000000000000000000000..71d7cdaf015070d96d08b25191e5dd8f26d46131
 --- /dev/null
 +++ b/agent-mastra/src/mastra/verified-costs.ts
-@@ -0,0 +1,572 @@
+@@ -0,0 +1,582 @@
 +/**
 + * No cost reaches the person unless they gave it or the iPix planner worked it out (IPI-1493).
 + *
@@ -8292,7 +9061,7 @@ index 0000000000000000000000000000000000000000..e9f542dce2a7ab66f78a00ad36350729
 + * typed and what the planner answered are read from there, never from the model's own words.
 + */
 +
-+type Json = Record<string, unknown>;
++export type Json = Record<string, unknown>;
 +type Part = Json & { type: string };
 +type Amount = { value: number; currency?: string };
 +type Evidence = {
@@ -8374,14 +9143,14 @@ index 0000000000000000000000000000000000000000..e9f542dce2a7ab66f78a00ad36350729
 +const GIVEN_COST =
 +  /\b(?:costs?|fees?|rates?|charges?|quoted?|costos?|tarifas?|cuesta|cobra)\b/i;
 +
-+const PLANNER =
++export const PLANNER =
 +  /^(?:mcp__)?ipix[-_]brands__draft_shoot_plan$|^composeShootPlan$/;
 +/** Look something up and draw nothing, so what they are asked may name any price. */
 +const LOOKS_UP = /(?:^|_)(?:search|fetch|recall|load)(?:_|$)/;
 +
-+const isObject = (value: unknown): value is Json =>
++export const isObject = (value: unknown): value is Json =>
 +  typeof value === "object" && value !== null && !Array.isArray(value);
-+const list = (value: unknown): Json[] =>
++export const list = (value: unknown): Json[] =>
 +  Array.isArray(value) ? value.filter(isObject) : [];
 +
 +function amount(text: string, currency?: string): Amount {
@@ -8522,7 +9291,7 @@ index 0000000000000000000000000000000000000000..e9f542dce2a7ab66f78a00ad36350729
 +const readable = (text: string, evidence: Evidence) =>
 +  text.split("\n").every(lineReader(evidence));
 +
-+function textOf(content: unknown): string {
++export function textOf(content: unknown): string {
 +  if (typeof content === "string") return content;
 +  return list(content)
 +    .map(({ text }) => (typeof text === "string" ? text : ""))
@@ -8539,7 +9308,7 @@ index 0000000000000000000000000000000000000000..e9f542dce2a7ab66f78a00ad36350729
 +}
 +
 +/** The tool a call is for, looked up by name or not, and what it was given. */
-+function called(
++export function called(
 +  name: unknown,
 +  input: unknown,
 +): { name: string; input: unknown } {
@@ -8550,7 +9319,7 @@ index 0000000000000000000000000000000000000000..e9f542dce2a7ab66f78a00ad36350729
 +}
 +
 +/** The planner's answer, from the text or JSON it came back as. */
-+function plannerAnswer(output: unknown): Json | undefined {
++export function plannerAnswer(output: unknown): Json | undefined {
 +  const value = isObject(output) && "value" in output ? output.value : output;
 +  if (isObject(value)) return value;
 +  const text = typeof value === "string" ? value : textOf(value);
@@ -8562,11 +9331,18 @@ index 0000000000000000000000000000000000000000..e9f542dce2a7ab66f78a00ad36350729
 +}
 +
 +/** What the person typed: OpenBot's own notes and rules for the model come as user messages too. */
-+const typed = (text: string) =>
++export const typed = (text: string) =>
 +  text.replace(
 +    /<(system-reminder|conversation_instructions|openbot_working_rules|your_tools|your_tool_names)\b[^>]{0,200}>[\s\S]*?(?:<\/\1>|$)/g,
 +    "",
 +  );
++
++/** A new ceiling sent by the draft form (ipix/draft-form.ts): money, however small or like a year. */
++function newCeiling(line: string): Amount[] {
++  if (!line.startsWith("Budget ceiling: ")) return [];
++  const value = Number(line.split(" → ").at(1));
++  return Number.isFinite(value) ? [{ value }] : [];
++}
 +
 +function evidenceIn(prompt: unknown): Evidence {
 +  const evidence: Evidence = { costs: [], ceilings: [] };
@@ -8589,7 +9365,10 @@ index 0000000000000000000000000000000000000000..e9f542dce2a7ab66f78a00ad36350729
 +    left -= Math.min(left, text.length);
 +    for (const line of whole.split(/\n|(?<=[.!?])\s/)) {
 +      if (kept >= MOST) break;
-+      const amounts = amountsIn(line).slice(0, MOST - kept);
++      const amounts = [...newCeiling(line), ...amountsIn(line)].slice(
++        0,
++        MOST - kept,
++      );
 +      kept += amounts.length;
 +      evidence[
 +        GIVEN_COST.test(line) && !CEILING_LINE.test(line) ? "costs" : "ceilings"
@@ -8830,7 +9609,7 @@ index 0000000000000000000000000000000000000000..e9f542dce2a7ab66f78a00ad36350729
 +  return { ...answer, content };
 +}
 +
-+type Ask = (options: Json) => PromiseLike<Json>;
++export type Ask = (options: Json) => PromiseLike<Json>;
 +
 +/** `model`, answering only with costs the person or the iPix planner gave. */
 +export function withVerifiedCosts<M>(model: M): M {
