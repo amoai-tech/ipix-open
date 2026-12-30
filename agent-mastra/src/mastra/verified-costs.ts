@@ -40,16 +40,38 @@ const SIGN_BEFORE =
 const SIGN_AFTER =
   /^[\s*_]{0,3}(?:de )?((?:USD|CAD|AUD|EUR|GBP|COP|MXN|BRL|dollars?|bucks|euros?|pounds?|pesos?|d[oó]lares)\b|[€£]|\$(?!\s?\d))/i;
 const COST_WORD_BEFORE =
-  /\b(?:costs?|fees?|prices?|rates?|budget|(?:sub)?total|ceiling|spend|comes to|costos?|precios?|tarifas?|presupuesto|cuesta|cobra)\b[^\p{L}\d\n]{0,10}$/iu;
+  /\b(?:costs?|fees?|prices?|rates?|charges?|budget|(?:sub)?total|ceiling|spend|comes (?:to|in at)|costos?|precios?|tarifas?|presupuesto|cuesta|cobra)\b(?: (?:is|are|would be|ser[ií]a))?(?: (?:about|around|roughly|approximately|de|unos|aproximadamente|alrededor de)){0,2}[^\p{L}\d\n]{0,10}$/iu;
 const COST_ITEM_BEFORE =
   /\b(?:crew|studio|editing|photographer|talent|styling|fot[oó]grafo|estudio|edici[oó]n)\b[\s*_]{0,3}[:=–—-][^\p{L}\d\n]{0,10}$/iu;
 const COUNTED_AFTER =
   /^\s*(?:finished |product |final |de )?(?:view|impression|follower|visita|seguidor|image|photo|video|reel|shot|asset|product|look|item|piece|im[aá]gen|foto|v[ií]deo|(?:models|modelos|hours|horas)\b|px|[x×]\s?\d+\s?(?:px|cm|mm|m|ft|in)\b|sq|(?:ft|m)?²|(?:ft|m)2\b)/i;
+/** Nothing after the number says what it counts. */
+const BARE_AFTER =
+  /^[\s*_]{0,3}(?:[-–—]\s?\d[\d,.]{0,12}[\s*_]{0,3})?(?:$|[.,;)|](?!\d)|\s[-–—(]|(?:each|cada un[oa]|total|in total|en total|for the day)\b)/i;
+/** "Insurance: 200", "Wardrobe - 350": a label, with the number as its value. */
+const LABEL_BEFORE =
+  /[^.;,|\n:=]{2,38}(?:[:=]|\s[-–—])[\s*_~]{0,4}(?:(?:about|around|roughly|approximately|approx\.?|unos) )?$/i;
+const COUNTED_LABEL =
+  /\b(?:images?|photos?|videos?|frames?|reels?|shots?|looks?|assets?|products?|models?|items?|pieces?|deliverables?|views?|impressions?|followers?|reach|audience|count|number|quantity|qty|iso|size|weight|units?|width|height|resolution|duration|length|runtime|minutes?|hours?|seconds|words?|characters?|pages?|id|code|zip|phone|version|altitude|elevation|distance|temperature|kelvin|balance|capacity|guests?|people|seats?|room|flight|pantone|colou?rs?|lens|time|call|wrap|start|end|arrival|lunch|sunset|sunrise|dawn|dusk|im[aá]genes|fotos?|v[ií]deos?|productos?|modelos?|cantidad|n[uú]mero|personas|hora|altitud)\b/iu;
+/** "Number of props" counts them, where "Video crew" and "Post-production (30 images)" cost money. */
+const QUANTITY_LABEL =
+  /\b(?:number|count|quantity|qty|weight|size|width|height|length|duration|cantidad|n[uú]mero)\b[^()\n]*$/iu;
+const ITEM_BEFORE =
+  /\b(?:crew|studio|equipment|editing|photographer|videographer|stylist|talent|styling|catering|insurance|permits?|travel|transport|wardrobe|props|retouching|post-production|make-?up|estudio|equipo|seguro)(?: (?:rental|hire|artist))?(?:\s\([^)\n]{0,20}\))?[^\p{L}\d\n]{1,6}(?:(?:about|around|roughly|approximately|approx\.?|unos) )?$/iu;
+const COVERS_AFTER = /^[\s*_]{1,3}(?:should|would|will|could) cover\b/i;
+const AT_BEFORE = /\bat (?:about |around )?$/i;
+const EACH_AFTER = /^ each\b/i;
+/** "at 7 each morning" is a time. */
+const DAILY_AFTER = /^ each (?:day|morning|afternoon|evening|night|week)\b/i;
+const RUNS_BEFORE =
+  /\b(?:runs?|lands? near) (?:(?:about|around|roughly|approximately|approx\.?|unos) )?$/i;
 const RATE_AFTER =
   /^\s?(?:\/|per |an? |each |por |al )\s?(?:(?:half|full)[- ])?(?:day|hour|person|model|image|photo|video|reel|shot|look|d[ií]a|hora|persona|modelo|imagen|foto)\b/i;
 // "We take 200 a day" is photos; "photographers take 1,500 a day" is a fee.
 const MAKING_BEFORE =
   /(?:\b(?:shoot|capture|deliver|edit)|(?:^|[.:*-]\s?|\b(?:we|to|can) )take)\s(?:about |around |up to )?$/i;
+/** "We shoot at 30 per hour" is a pace. From 100 up it is a fee. */
+const PACE_BEFORE = /\b(?:shoot|capture|deliver) at (?:about |around )?$/i;
 const SET_ASIDE_BEFORE =
   /\b(?:allow|allocate|reserve|set aside|put aside|pay|destina|reserva|asigna)\b[^\p{L}\d\n]{1,5}(?:(?:about|around|roughly|up to|another|unos)\b[^\p{L}\d\n]{1,5})?$/iu;
 const SET_ASIDE_AFTER = /^[\s*_]{1,4}(?:for|on|to|towards?|para|en)\s/i;
@@ -107,8 +129,8 @@ function currencyOf(written: string): string | undefined {
 
 /**
  * Every amount of money on a line.
- * shortcut: a bare number with nothing beside it that says money ("1500 should cover the crew") is
- * not seen; have costs drawn only from the planner's own figures if models write that.
+ * shortcut: a bare number in a sentence that says nothing of money ("the crew needs 1500") is not
+ * seen; have costs drawn only from the planner's own figures if models write that.
  */
 function amountsIn(line: string): Amount[] {
   const found: Amount[] = [];
@@ -130,9 +152,17 @@ function amountsIn(line: string): Amount[] {
       found.push(amount(range.text, currencyOf(later)));
     if (!sign && saysMoney(before, after)) {
       const each = amount(text);
-      // Below 100 it is a count, and "Budget 2027" is a year.
-      const year = /^(?:19|20)\d\d$/.test(text);
-      if (each.value >= 100 && !year) found.push(each);
+      // Below 100 it is a count, unless "at 15 per image". "Budget 2027" is a year, and
+      // "Crew: 0730" a time, but "Fee: 0500" is a fee.
+      const other =
+        /^20[1-4]\d$/.test(text) ||
+        (/^0\d+$/.test(text) && !COST_WORD_BEFORE.test(before));
+      const rate =
+        AT_BEFORE.test(before) &&
+        !PACE_BEFORE.test(before) &&
+        !DAILY_AFTER.test(after) &&
+        (RATE_AFTER.test(after) || EACH_AFTER.test(after));
+      if ((each.value >= 100 || rate) && !other) found.push(each);
     }
     last = { end, text, signed: sign };
   }
@@ -148,7 +178,24 @@ const saysMoney = (before: string, after: string) =>
     COST_ITEM_BEFORE.test(before) ||
     (RATE_AFTER.test(after) && !MAKING_BEFORE.test(before)) ||
     (SET_ASIDE_BEFORE.test(before) && SET_ASIDE_AFTER.test(after)) ||
-    FOR_PEOPLE_AFTER.test(after));
+    FOR_PEOPLE_AFTER.test(after) ||
+    (COVERS_AFTER.test(after) && !COUNTED_LABEL.test(ownLabel(before))) ||
+    (AT_BEFORE.test(before) &&
+      EACH_AFTER.test(after) &&
+      !DAILY_AFTER.test(after)) ||
+    (BARE_AFTER.test(after) && labelled(before)));
+
+/** Without what an earlier part of the line says: "Duration: 2 days, catering: 600". */
+const ownLabel = (before: string) =>
+  before.slice(Math.max(...[...".,;|"].map((s) => before.lastIndexOf(s))) + 1);
+
+/** Whether what stands before a number with no unit names it as a cost, and not as a quantity. */
+function labelled(before: string): boolean {
+  if (ITEM_BEFORE.test(before)) return !QUANTITY_LABEL.test(ownLabel(before));
+  if (RUNS_BEFORE.test(before)) return true;
+  const label = LABEL_BEFORE.exec(before)?.[0];
+  return !!label && /\p{L}/u.test(label) && !COUNTED_LABEL.test(label);
+}
 
 const same = (one: Amount, other: Amount) =>
   one.value === other.value &&

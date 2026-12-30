@@ -48,7 +48,12 @@ same rule, and it cannot be switched off. Set `IPIX_PLAN_FORM_URL` to the `https
 - An answer appears a line at a time, and a card or file once it is whole.
 - Prices found by web research are stopped too, sources or not.
 - A bare number is recognised as money after a cost word ("fee: 1,500") or as a rate ("1500 a day"),
-  from 100 up. Spanish cost words and pesos count too, and so does "allow 1500 for the crew". Other
-  wording, such as "1500 should cover the crew", does not.
+  from 100 up, or lower as "at 15 per image" or "at 15 each". A time ("at 7 each morning") or a
+  pace ("shoot at 30 per hour") below 100 is not a rate. Spanish cost words and pesos count too, and
+  so does "allow 1500 for the crew". So does a number alone after a label ("Insurance: 200"), unless the label names a quantity ("Shot count:
+  120"). Other wording with no currency, such as "add another 600", can still get through.
+- Some numbers could be read two ways. "Catering: 1300" (a call time or a cost) and "Fee: 2,027" are
+  stopped; write a time as "13:00". A number that starts with 0 ("Crew: 0730") is read as a
+  time and passes, unless a cost word comes before it ("Fee: 0500").
 - One line, one planner answer, or everything the person typed is read up to 200,000 characters. A
   longer line is stopped, and a cost given beyond that does not count as given.
