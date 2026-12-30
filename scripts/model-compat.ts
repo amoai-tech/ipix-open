@@ -1607,7 +1607,11 @@ export function buildLock(
       };
     }
     if (!Object.keys(providers).length) continue;
-    const found = tag ? clients[harness]?.[tag] : undefined;
+    // A measured version alone is not evidence that the client can answer.
+    const found =
+      tag && ran.some((row) => row.status === "pass")
+        ? clients[harness]?.[tag]
+        : undefined;
     /*
      * The Codex client version is read only when a run checks OpenAI (the ChatGPT plan, above),
      * so a run of another provider says nothing about it, and the lock keeps what it said. A

@@ -609,3 +609,21 @@ test("independent NVIDIA evidence cannot advance upstream certification", () => 
     providerIdOf({ provider: "NVIDIA", providerId: "openai" }),
   ).toBeUndefined();
 });
+
+test("failed-only source runs cannot advance certified client versions", () => {
+  const before = buildLock(undefined, [run], "2026-11-17");
+  const failed: Results = {
+    results: [
+      row(
+        "claude-sonnet-5-5",
+        "fail",
+        "no answer: TimeoutError: The operation timed out.",
+      ),
+    ],
+    clients: {
+      "agent-claude-sdk": { source: { "claude-agent-sdk": "9.9.9" } },
+    },
+    narrowed: "claude-sonnet-5-5",
+  };
+  expect(buildLock(before, [failed], "2026-12-30")).toEqual(before);
+});
