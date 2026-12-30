@@ -58,7 +58,7 @@ To go back, clear `MANAGED_AGENT_AG_UI_URL` and redeploy: the Bot is left out ag
 ### The shoot plan form in the chat (IPI-1508)
 
 Each `draft_shoot_plan` answer appears in the chat as a form, below the conversation: change a field and
-press **Update draft**. The chat then says only what changed ("Number of images: 40 → 24"), the planner
+press **Update draft**. The form also holds how many products and models were asked for. The chat then says only what changed ("Number of images: 40 → 24"), the planner
 drafts again, and the new draft appears below, with its changes at the top. The draft before it stays
 where it was, marked as replaced and without its buttons. A chat can hold several shoots: each brand
 and shoot title has its own form and its own draft numbers, the chat's second shoot says

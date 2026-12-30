@@ -149,6 +149,8 @@ export const ShootPlanSchema = z
     lighting: planField(planTextSchema),
     setBackground: planField(planTextSchema),
     talent: planField(planTextSchema),
+    productCount: planField(z.number().int().min(1)).optional(),
+    modelCount: planField(z.number().int().min(0)).optional(),
     crew: planField(planTextSchema),
     studio: planField(planTextSchema),
     equipment: planField(planTextSchema),

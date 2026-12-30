@@ -66,6 +66,8 @@ export const PLAN_FIELDS = {
   },
   imageCount: { label: "Number of images", kind: "count" },
   videoCount: { label: "Number of videos", kind: "count" },
+  productCount: { label: "Number of products", kind: "count" },
+  modelCount: { label: "Number of models", kind: "count" },
   mediaType: {
     label: "Photo or video",
     kind: "choice",
