@@ -1,0 +1,34 @@
+docs/ipix/12-chief-of-staff-agent-plan.md
+  s_93722e7c4bba0e::t_547e8fad769120 18
+  s_93722e7c4bba0e::t_da7ed5356c7c24 655
+AGENTS.md
+  s_93722e7c4bba0e::t_f386f5524a6c50 131-137
+docs/ipix/13-planner-core.md
+  s_93722e7c4bba0e::t_ad7c6fd941c701 3-4
+docs/ipix/15-dashboards.md
+  s_93722e7c4bba0e::t_ca9845482feead 204
+  s_93722e7c4bba0e::t_d7ddd0cc0ccf36 87
+  s_93722e7c4bba0e::t_104ec39acc94c0 168
+docs/ipix/14-roadmap-v2.md
+  s_93722e7c4bba0e::t_54bb11d45b449f 300
+docs/ipix/README.md
+  s_93722e7c4bba0e::t_42c4018d915851 65
+  s_93722e7c4bba0e::t_5d91a386223df5 37-40
+  s_93722e7c4bba0e::t_790620482e29d0 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "029577712b7968ecc47861c82d106ddffc40ea3d",
+  "prompts": {},
+  "sessions": {
+    "s_93722e7c4bba0e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a1d46fc6-4290-4f70-8265-a6820fef5f8b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
