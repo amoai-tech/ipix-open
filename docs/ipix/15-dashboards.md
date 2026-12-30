@@ -195,7 +195,9 @@ The first release passes when the owner approves screenshots that show:
 
 | Check | Required |
 | --- | --- |
-| Layout | Title and primary action, search, status filters (All, Active, Analysing, Draft), then a card grid; native sidebar and page width |
+| Layout | Title and its one primary action, **Ask iPix**; search; status filters as mapped below; then a card grid; native sidebar and page width |
+| Filters | Every `intake_status` sits in one group. **Active**: `ready`. **Analysing**: `crawl_running`, `crawl_complete`, `analysis_running`, `scores_complete`. **Draft**: `brand_created`, `draft_ready`. **Failed**: `failed`, shown only when a brand has failed. **All** shows every brand |
+| Status words | In the order above: Ready; Reading website, Website read, Analyzing, Scored; Created, Draft to review; Failed. A status not listed shows as sent, under Draft |
 | Card | 16:9 cover on top, status on the cover, name, one profile line, one action. No cover: the brand's initial, never a stock or invented image |
 | Detail | Back to all brands, cover, name and status, then website, Instagram and approved profile |
 | Sizes | Desktop 1440 and phone 390, light and dark, Chrome and Safari engines: no sideways scrolling, long names and addresses wrap |
