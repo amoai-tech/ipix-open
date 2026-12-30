@@ -4,6 +4,7 @@ import { PLAN_PATH, REVIEW_PATH } from "./person";
 import { renderPlanForm } from "./plan-form";
 import { renderReview } from "./review";
 import { safeNextPath } from "./safe-next-path";
+import { forgetSignIn, keepSignIn, storedSignIn } from "./session";
 import { consentView, element } from "./view";
 
 type PageConfig = {
@@ -18,7 +19,6 @@ declare global {
   }
 }
 
-const SESSION_KEY = "ipix-consent-session";
 // The verifier and the consent request it was started for.
 const PENDING_KEY = "ipix-consent-pkce";
 const BAD_DESTINATION = "Invalid consent destination.";
@@ -82,7 +82,7 @@ function takeVerifier(target: string): string | null {
 }
 
 function finishSignIn(accessToken: string, target: string) {
-  window.sessionStorage.setItem(SESSION_KEY, accessToken);
+  keepSignIn(accessToken);
   window.location.assign(target);
 }
 
@@ -233,7 +233,7 @@ function renderConsentPage() {
   );
   const controller = new OAuthConsentController({
     client,
-    getToken: () => window.sessionStorage.getItem(SESSION_KEY),
+    getToken: storedSignIn,
     replace: (url) => {
       window.location.replace(url);
     },
@@ -242,10 +242,26 @@ function renderConsentPage() {
     },
     currentUrl: () => window.location.href,
     allowedRedirectOrigins: config.allowedRedirectOrigins,
-    clearToken: () => window.sessionStorage.removeItem(SESSION_KEY),
+    clearToken: forgetSignIn,
   });
   controller.subscribe(consentView(rootElement(), controller, window.location));
   void controller.setAuthorization(authorizationId, "/oauth/login");
+}
+
+/** The sign-in outlives the tab, so the pages that act with it offer to end it. */
+function offerSignOut() {
+  if (!storedSignIn()) return;
+  const button = element("button", "Sign out");
+  button.type = "button";
+  button.addEventListener("click", () => {
+    const token = storedSignIn();
+    // Forget it here even if Supabase cannot be reached.
+    forgetSignIn();
+    const reload = () => window.location.reload();
+    if (token) void client.signOut(token).then(reload, reload);
+    else reload();
+  });
+  rootElement().after(button);
 }
 
 if (window.location.pathname === "/oauth/login") {
@@ -253,17 +269,9 @@ if (window.location.pathname === "/oauth/login") {
 } else if (window.location.pathname === "/oauth/consent") {
   renderConsentPage();
 } else if (window.location.pathname === REVIEW_PATH) {
-  void renderReview(
-    rootElement(),
-    config,
-    () => window.sessionStorage.getItem(SESSION_KEY),
-    window.location,
-  );
+  offerSignOut();
+  void renderReview(rootElement(), config, storedSignIn, window.location);
 } else if (window.location.pathname === PLAN_PATH) {
-  void renderPlanForm(
-    rootElement(),
-    config,
-    () => window.sessionStorage.getItem(SESSION_KEY),
-    window,
-  );
+  offerSignOut();
+  void renderPlanForm(rootElement(), config, storedSignIn, window);
 }
