@@ -1,0 +1,32 @@
+app/tests/composer-bot-switcher-layout.test.tsx
+  s_e5939c5a747104::t_7c7f11847ef6f5 335-336
+  s_e5939c5a747104::t_73da380d0b7ef5 6
+app/tests/composer-bot-switcher.fixture.tsx
+  s_e5939c5a747104::t_a96d54ae2b502f 114-119
+  s_e5939c5a747104::t_996083f08f3fe5 5-8
+  s_e5939c5a747104::t_d3b60d59e896d6 10,13,146
+app/src/components/channels/composer/bot-switcher.tsx
+  s_e5939c5a747104::t_ff584fe93307d5 32-33,112-115,135
+app/src/components/channels/composer/composer.tsx
+  s_e5939c5a747104::t_954c125ff2f742 85,2768,2874-2879,2896
+app/src/components/channels/composer/frame.ts
+  s_e5939c5a747104::t_f54652e074a92d 14-19
+app/src/components/channels/composer/model-picker.tsx
+  s_e5939c5a747104::t_eeeec557cc23dd 53,715-718,751
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c99d4eb28664178a35c46c724de5e800176bc514",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
