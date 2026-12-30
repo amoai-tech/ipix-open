@@ -1,0 +1,52 @@
+docs/ipix/native-screens.md
+  s_e5939c5a747104::t_4d71b4d0760225 1-25
+Dockerfile.railway
+  s_e5939c5a747104::t_9df5c1b77c29c3 15-16
+scripts/check-ipix-railway-image.sh
+  s_e5939c5a747104::t_7f1a7597627a98 91-92
+  s_e5939c5a747104::t_5a23ab1c7afdaa 7
+Dockerfile.railway.dockerignore
+  s_e5939c5a747104::t_36a51a3f6de375 16-24
+tests/ipix-runtime-pin.test.ts
+  s_e5939c5a747104::t_eee40cafb9bc96 28
+  s_e5939c5a747104::t_48ff44b8c7808c 185-212
+scripts/verify-ipix-release-pin.sh
+  s_e5939c5a747104::t_2478103dc1e587 106-122
+  s_e5939c5a747104::t_1925a9b0d86496 125
+api/client-boundary.allow.ts
+  s_e5939c5a747104::t_ee981717f33cbb 657-666
+app/src/components/brands/brands-screen.tsx
+  s_e5939c5a747104::t_acab621b359fde 1-358
+app/src/lib/brands/queries.ts
+  s_e5939c5a747104::t_705079958b4851 1-87
+app/src/lib/navigation.ts
+  s_e5939c5a747104::t_e4ba3b31516d17 6,51,64,158-164
+app/src/routeTree.gen.ts
+  s_e5939c5a747104::t_4e258f930f89b7 30,299-303,1320,1514,1712,1913,2107,2304,2626-2632,4156,4244
+app/src/routes/-screen-guide.json
+  s_e5939c5a747104::t_973138db41ad10 263-265
+app/src/routes/_authed/_app/brands.tsx
+  s_e5939c5a747104::t_ecbbf8d2fff97f 1-24
+app/tests/app-navigation.test.tsx
+  s_e5939c5a747104::t_749d5b7f9a303e 264,385,485,498
+app/tests/every-screen-has-a-way-back.test.ts
+  s_e5939c5a747104::t_4d179e8941b6c8 33
+app/tests/ipix-brands-screen.test.tsx
+  s_e5939c5a747104::t_e5a713e5bebbf3 1-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cb0138a7ba76185eb29e9051f7d4bd3f1979aade",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
