@@ -1,0 +1,18 @@
+services/ipix-consent/brand-form.ts
+  h_d6ab5cbf015cfa 26-29,45-48,56,64,70-100,106,123,167-170
+services/ipix-consent/brand-intake-handler.ts
+  h_d6ab5cbf015cfa 14-16,47,51,54,60,68
+services/ipix-consent/brand-intake.ts
+  h_d6ab5cbf015cfa 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fa71e8a94b8961d1657586c08f9ba8b2a713a81b",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
