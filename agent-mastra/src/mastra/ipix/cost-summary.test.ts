@@ -16,8 +16,7 @@ const expenses = [
   amountMinor: Number(amount) * 100,
 }));
 
-const budget = () =>
-  estimateShootBudget.execute({ expenses, currency: "USD" });
+const budget = () => estimateShootBudget.execute({ expenses, currency: "USD" });
 
 describe("a draft's cost summary", () => {
   test("lists every line with the total they add up to, and says it is over budget", async () => {
