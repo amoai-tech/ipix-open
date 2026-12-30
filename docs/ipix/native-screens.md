@@ -73,10 +73,10 @@ fragment of the link. The form, the checks and the approval are the ones the pag
 - **Google.** Google does not allow its sign-in inside a frame, so the button opens a new tab. That
   sign-in does not carry into the frame when the two addresses are different sites, as two
   `up.railway.app` addresses are.
-- **Who may frame it.** Only the addresses in `CONSENT_REDIRECT_ORIGINS`, and never the page that
-  gives an app access.
+- **Who may frame it.** Only the addresses in the consent service's `CONSENT_FRAME_ORIGINS`, and only
+  the sign-in, plan and review pages. With it unset, nothing may be framed.
 
 To switch it on, set `VITE_IPIX_REVIEW_URL` on the OpenBot service to the consent service's address
-and rebuild it; the consent service needs the version that allows the frame. Without the variable
+and rebuild it; on the consent service set `CONSENT_FRAME_ORIGINS` to OpenBot's address. Without the variable
 the screens say review is not set up. For a Bot's plan link to open here, set the `mcp` function's
 `MCP_SHOOT_FORM_URL` to `https://<openbot>/shoots/plan`.

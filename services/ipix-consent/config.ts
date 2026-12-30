@@ -19,6 +19,17 @@ function originOf(name: string, value: string | undefined): string {
   return url.origin;
 }
 
+/** The OpenBot addresses that may show the sign-in, plan and review pages in a frame; none unset. */
+export function frameOrigins(
+  env: Record<string, string | undefined>,
+): string[] {
+  const value = env.CONSENT_FRAME_ORIGINS?.trim();
+  if (!value) return [];
+  return value
+    .split(",")
+    .map((origin) => originOf("CONSENT_FRAME_ORIGINS", origin.trim()));
+}
+
 /** Which pages may send a plan for review, and the key that proves to the database that it was checked. */
 export type ShootActions = { allowedOrigins: string[]; signingKey: string };
 

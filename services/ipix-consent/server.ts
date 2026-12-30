@@ -1,11 +1,13 @@
 import { join } from "node:path";
 import { BOOKING_PATH, BOOKING_REVIEW_PATH, STUDIOS_PATH } from "./booking";
-import { consentConfig, shootActions } from "./config";
+import { consentConfig, frameOrigins, shootActions } from "./config";
+import { framingHeaders } from "./framing";
 import { PLAN_PATH, REVIEW_PATH } from "./person";
 import { SHOOT_PLANS_PATH, shootPlanHandler } from "./shoot-plans";
 
 const config = consentConfig(process.env);
 const actions = shootActions(process.env);
+const framers = frameOrigins(process.env);
 const sendForReview = shootPlanHandler(config, actions);
 
 // Off until the database has the booking functions these pages call.
@@ -52,17 +54,7 @@ const page = `<!doctype html>
 
 const headers = {
   "Cache-Control": "no-store",
-  "Content-Security-Policy": "frame-ancestors 'none'",
-  "X-Frame-Options": "DENY",
   "Referrer-Policy": "no-referrer",
-};
-
-// iPix's screens in OpenBot show the sign-in, plan and review pages in a frame. Only the companies'
-// own OpenBot addresses may, and never the page that gives an app access.
-const framedHeaders = {
-  "Cache-Control": headers["Cache-Control"],
-  "Referrer-Policy": headers["Referrer-Policy"],
-  "Content-Security-Policy": `frame-ancestors ${config.allowedRedirectOrigins.join(" ")}`,
 };
 
 const server = Bun.serve({
@@ -76,6 +68,7 @@ const server = Bun.serve({
       return new Response(script, {
         headers: {
           ...headers,
+          ...framingHeaders(pathname, framers),
           "Content-Type": "text/javascript; charset=utf-8",
         },
       });
@@ -88,7 +81,8 @@ const server = Bun.serve({
     ) {
       return new Response(page, {
         headers: {
-          ...(pathname === "/oauth/consent" ? headers : framedHeaders),
+          ...headers,
+          ...framingHeaders(pathname, framers),
           "Content-Type": "text/html; charset=utf-8",
         },
       });
