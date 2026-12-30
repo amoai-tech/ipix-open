@@ -256,22 +256,7 @@ test("Start task finishes onboarding once and hands the picked task's words to h
   expect(view.router.state.location.searchStr).toBe("");
 });
 
-test("what was typed in the box goes the same way", async () => {
-  serveOnboarding("cloud-member");
-  const view = openOnboarding("/onboarding?step=task");
-  await whoSaid(view);
-  const box = await waitFor(() =>
-    found(view, '[data-first-task-box] [role="textbox"]'),
-  );
-  const user = userEvent.setup({ document: box.ownerDocument });
-  await user.click(box);
-  await user.keyboard("Find me a dentist");
-  await user.click(view.getByLabelText("Send message"));
-  await home(view);
-  expect(handedTo(view)).toBe("Find me a dentist");
-});
-
-test("fashion brand setup request completes native onboarding before handoff", async () => {
+test("free-text submission completes onboarding once and preserves the matching run ID", async () => {
   const server = serveOnboarding("cloud-member");
   const view = openOnboarding("/onboarding?step=task");
   await whoSaid(view);
@@ -287,7 +272,17 @@ test("fashion brand setup request completes native onboarding before handoff", a
   expect(server.completions).toBe(1);
   expect(handedTo(view)).toBe(request);
   expect(view.router.state.location.searchStr).toBe("");
-  expect(view.router.state.location.state).toHaveProperty("firstTaskRun");
+  const submitted = () =>
+    server.onboardingEvents
+      .filter(({ body }) => body.step === "task" && body.action === "sent")
+      .map(({ body }) => body.properties as Record<string, unknown>);
+  await waitFor(() => expect(submitted()).toHaveLength(1));
+  const [sent] = submitted();
+  expect(typeof sent?.runId).toBe("string");
+  expect(sent?.runId).toBeTruthy();
+  expect(view.router.state.location.state).toMatchObject({
+    firstTaskRun: { runId: sent?.runId },
+  });
 });
 
 test("a completion that fails says so, and Start task still works", async () => {
