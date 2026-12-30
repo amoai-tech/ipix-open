@@ -2,6 +2,7 @@
 // so nothing calculated here is trusted, and sending approves and saves nothing.
 import {
   fromFieldValues,
+  libraryWord,
   PLAN_FIELDS,
   type PlanField,
   type PlanFieldName,
@@ -109,10 +110,7 @@ function mark(name: PlanFieldName, node: HTMLElement, value: string) {
   node.addEventListener("input", () => note.remove(), { once: true });
 }
 
-/** The shot library matches these, so words it does not know are shown, not dropped. */
-const LIBRARY_FIELDS: PlanFieldName[] = ["productCategory", "modelType"];
-
-/** One field, and how to read it. Otherwise a value no choice offers is left undecided. */
+/** One field, and how to read it. Outside the library fields, a value no choice offers is left undecided. */
 function control(name: PlanFieldName, field: PlanField, value: string) {
   if (field.many) {
     const chosen = value.split("\n");
@@ -137,11 +135,9 @@ function control(name: PlanFieldName, field: PlanField, value: string) {
   }
   if (field.choices) {
     const input = select(field.choices);
-    const library = LIBRARY_FIELDS.includes(name);
-    const known = field.choices.find(([each]) =>
-      library ? each === value.trim().toLowerCase() : each === value,
-    )?.[0];
-    if (library && value && !known) {
+    const shown = field.library ? libraryWord(field, value) : value;
+    const known = field.choices.some(([each]) => each === shown);
+    if (field.library && value && !known) {
       const option = element(
         "option",
         `${value} (not in the list: choose one)`,
@@ -149,7 +145,7 @@ function control(name: PlanFieldName, field: PlanField, value: string) {
       option.value = value;
       input.append(option);
     }
-    input.value = known ?? (library ? value : "");
+    input.value = known || field.library ? shown : "";
     return {
       node: labelled(name, field.label, input),
       read: () => input.value,

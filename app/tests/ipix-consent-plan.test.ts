@@ -174,6 +174,21 @@ test("a plan already written in other words keeps them in sight", async () => {
   expect(page.field("modelType").value).toBe("full_body");
 });
 
+test("a word the library does not know is named on its field, and nothing is sent", async () => {
+  const sent = service(ok);
+  window.location.hash = `#${new URLSearchParams({
+    brand: "m1",
+    channels: "tiktok",
+    productCategory: "Swimwear / fashion",
+  })}`;
+  const page = await open();
+  await page.send();
+  expect(sent).toHaveLength(0);
+  expect(page.root.textContent).toContain(
+    "Product category: choose one from the list",
+  );
+});
+
 test("a link from chat fills the form in, and the person sends what it shows", async () => {
   const sent = service(ok);
   window.location.hash = link();
