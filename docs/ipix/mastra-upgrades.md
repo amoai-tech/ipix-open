@@ -35,6 +35,25 @@ HTTP 403; neither image produced the expected response. Restore authorized
 NVIDIA inference access before certifying that provider. Do not change
 production provider routing as part of this PR.
 
+## NVIDIA compatibility evidence — 2026-12-30
+
+Historical local QA, not release certification: reported source revision
+`788a13c40b01ea45c4ccdfe1cf826f6827d22231`, Mastra Core 1.91.0,
+CLI 1.44.1, model `nvidia/nemotron-3.5-lightning-30b-a3b`.
+The retained local log has SHA-256
+`87b21303b07d87d9f8a6914cf757f9bfe33e0e12b60e8d07a746e55f2f4e6c33`.
+Eight HTTP 200 responses and passing tool execution, continuation, cancellation,
+recovery and guidance assertions were observed. The runner uses a local QA
+proxy and synthetic fixtures; this is not deployed-image or tenant-isolation proof.
+The log does not independently attest its source revision or installed versions.
+
+Do not import these results into the upstream model lock: the shared source
+harness and private iPix image use the same Dockerfile and dependency lock.
+The upstream lock records clients per harness, not per provider. NVIDIA QA
+cannot refresh OpenAI or other provider records. Six Mastra source files changed
+since the reported QA revision. Current-release live compatibility remains
+unverified; preserve the native stale-client gate and existing provider records.
+
 ## Verify
 
 - `bun install --frozen-lockfile` (root and agent-mastra, Bun 1.4.3)
@@ -45,3 +64,13 @@ production provider routing as part of this PR.
 - `bash scripts/ipix-mastra-docker-smoke.sh ipix-mastra:ci-smoke`
 
 PASS before merge: exact-revision hosted CI, runtime smoke and model compatibility evidence, review effective Renovate policy, independent human approval. After approved merge verify the App dashboard and first bot PR; no automatic merge. Deployment requires separate evidence. No production data or secrets should be used for local tests.
+
+### Independent NVIDIA QA evidence validation
+
+The QA-only provider registration and evidence validator live in
+`agent-mastra/test/qa/qa-nvidia-evidence.ts`. The existing live runner reuses
+the registered endpoint and model. The validator checks provider identity,
+exact expected revision and Core version, live mode, successful exit and
+required scenario coverage. It validates record consistency, not provenance:
+the existing live runner now emits a scoped JSON record after successful assertions and cleanup, using the clean Git revision and installed Core version. Independent verification of the actual run is still required. The historical log is not promoted to a certification record.
+This module does not update the upstream model lock or certify its providers.

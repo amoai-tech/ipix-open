@@ -521,11 +521,18 @@ jobs:
       # port can be answered by another process on a busy machine.
       - name: Servers in tests listen on 127.0.0.1, port 0
         run: bun scripts/test-servers-on-loopback.ts
+      # iPix: a pull request that changes only agent-mastra does not run the suite that holds this
+      # rule, so #143 turned main red with a test timed by the clock.
+      - name: No test is timed by a real clock
+        run: bun scripts/real-clock-bounds.ts
       # No dependency on a pre-release without a reason and a date in prerelease-pins.json, and none
       # past its date. See scripts/check-stable-pins.ts.
       - name: Every pin is a stable release
         run: bun scripts/check-stable-pins.ts
       - run: bun run typecheck
+      # iPix preview is local-only and must not alter the signed release source.
+      - name: iPix onboarding preview types
+        run: bunx --no-install tsc --noEmit -p app/ipix-preview/tsconfig.json
       # Desktop is not a root workspace; its test files still belong to its TypeScript project.
       - run: bun install --frozen-lockfile
         working-directory: desktop
@@ -2374,9 +2381,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: $/.github/actions/setup-bun
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
-          version: 3.2.0
+          version: 3.8.0
       - name: Reject remote arguments
         run: |
           if output="$(bash scripts/ipix-supabase-local-smoke.sh --remote 2>&1)"; then

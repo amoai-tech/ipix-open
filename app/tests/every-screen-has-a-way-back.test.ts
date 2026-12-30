@@ -30,6 +30,7 @@ const ROUTES = join(APP, "routes", "_authed", "_app");
  */
 const NO_BACK_NEEDED: Record<string, string> = {
   "index.tsx": "Home",
+  "brands.tsx": "Brands, in the rail",
   "bots.index.tsx": "Bots, in the rail",
   "bots.templates.index.tsx": "a tab of Bots (Your Bots, Templates)",
   "bots.$agentId.index.tsx":

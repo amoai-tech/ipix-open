@@ -77,7 +77,16 @@ export function observeActiveReader(
       const state = await Promise.race([
         reader.closed,
         Promise.resolve(active),
-      ]);
+      ]).catch((error: unknown) => {
+        if (
+          stopped.aborted &&
+          error instanceof DOMException &&
+          error.name === "AbortError" &&
+          error === stopped.reason
+        )
+          return active;
+        throw error;
+      });
       if (state !== active || completed)
         throw new Error("Provider completed before Stop");
       cancelling = true;

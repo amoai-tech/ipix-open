@@ -1452,8 +1452,12 @@ export function providerIdOf(row: {
   provider: string;
   providerId?: string;
 }): LockProvider | undefined {
-  if (row.providerId) return row.providerId as LockProvider;
-  return PROVIDER_IDS_BY_LABEL[row.provider];
+  const label = Object.hasOwn(PROVIDER_IDS_BY_LABEL, row.provider)
+    ? PROVIDER_IDS_BY_LABEL[row.provider]
+    : undefined;
+  if (row.providerId !== undefined && row.providerId !== label)
+    return undefined;
+  return label;
 }
 
 /**
@@ -1534,10 +1538,16 @@ export function buildLock(
   date: string,
   retired: Partial<Record<LockProvider, Record<string, string>>> = {},
 ): ModelLock {
-  const results = runs.flatMap((run) => run.results);
-  const clients = Object.assign({}, ...runs.map((run) => run.clients ?? {}));
+  const eligible = runs.filter((run) =>
+    run.results.every((row) => providerIdOf(row) !== undefined),
+  );
+  const results = eligible.flatMap((run) => run.results);
+  const clients = Object.assign(
+    {},
+    ...eligible.map((run) => run.clients ?? {}),
+  );
   // A run narrowed with --model leaves the other models as the lock had them.
-  const narrowed = runs.some((run) => run.narrowed !== undefined);
+  const narrowed = eligible.some((run) => run.narrowed !== undefined);
   const engines: Record<string, LockedEngine> = {
     ...(previous?.engines ?? {}),
   };
@@ -1597,7 +1607,11 @@ export function buildLock(
       };
     }
     if (!Object.keys(providers).length) continue;
-    const found = tag ? clients[harness]?.[tag] : undefined;
+    // A measured version alone is not evidence that the client can answer.
+    const found =
+      tag && ran.some((row) => row.status === "pass")
+        ? clients[harness]?.[tag]
+        : undefined;
     /*
      * The Codex client version is read only when a run checks OpenAI (the ChatGPT plan, above),
      * so a run of another provider says nothing about it, and the lock keeps what it said. A

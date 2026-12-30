@@ -3,6 +3,7 @@ import { OpenBotLogo } from "@/components/edition/openbot-logo";
 import {
   type Icon,
   IconBolt,
+  IconBuildingStore,
   IconCompass,
   IconLayoutCollage,
   IconLayoutDashboard,
@@ -47,6 +48,7 @@ export type NavigationItem =
       kind?: undefined;
       id:
         | "chief-of-staff"
+        | "brands"
         | "artifacts"
         | "bots"
         | "bot-admin"
@@ -59,6 +61,7 @@ export type NavigationItem =
       label: string;
       to:
         | "/chief-of-staff"
+        | "/brands"
         | "/artifacts"
         | "/bots"
         | "/bot-admin"
@@ -151,6 +154,13 @@ export const NAVIGATION: readonly NavigationItem[] = [
     icon: IconLayoutDashboard,
     section: "primary",
     botAdminOnly: true,
+  },
+  {
+    id: "brands",
+    label: "Brands",
+    to: "/brands",
+    icon: IconBuildingStore,
+    section: "primary",
   },
   {
     id: "routines",

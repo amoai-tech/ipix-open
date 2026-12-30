@@ -8,9 +8,202 @@ One secure fashion workspace: Brand → Intelligence → Campaign → Brief → 
 
 Reuse the existing OpenBot shell, native conversations, Bots, routines, tools, approvals and generative UI. Adapt legacy presentation and pure logic only; never depend on legacy ipixai at runtime. The historical AI-native dashboards plan informs the human-first center workspace and contextual assistant pattern; its old routes, hooks, stack and task statuses are not current implementation authority.
 
-Linear: https://linear.app/amo100/project/ipix-openbot-d956647af610. IPI-1488 owns the pilot; IPI-1509 owns the shell; IPI-1508 owns native visual responses. As of 2026-12-19, main pins v1.2.25 (IPI-1549) in [runtime configuration](../../config/openbot-runtime.json), managed Mastra Core 1.82.0 and migration target 0319. Deployment and acceptance remain unverified here; IPI-1540 owns predecessor reconciliation. Integrated source and signed runtime may differ. Confirm actual capability negotiation and approved architecture before coding.
+Linear: https://linear.app/amo100/project/ipix-openbot-d956647af610. IPI-1488 owns the pilot; IPI-1509 owns the shell; IPI-1508 owns native visual responses. As of 2026-12-29, main pins v1.3.1 in [runtime configuration](../../config/openbot-runtime.json), managed Mastra Core 1.82.0 and migration target 0323. Deployment and acceptance remain unverified here; IPI-1540 owns predecessor reconciliation. Integrated source and signed runtime may differ. Confirm actual capability negotiation and approved architecture before coding.
 
 Deliver Overview, Brands, Shoots and Production Planner as one Core vertical slice; reuse native Settings. Do not implement all fourteen plans before pilot acceptance. Brand Intelligence, Assets, Campaigns, Completed Shoots, Talent and CRM are subsequent MVP surfaces; Publishing, Commerce and Analytics are Advanced. Core approved Brand DNA and reference-media persistence may be needed independently of their full dashboards (IPI-1518/1520); do not defer required data or authorization. System architecture follows [ADR 001](adr/001-migrate-ipix-into-openbot.md) and engineering rules. [PR #50](https://github.com/amoai-tech/ipix-open/pull/50) merged on Dec 19 as an integration plan; runtime acceptance remains separate.
+
+<a id="shared-architecture"></a>
+
+## 1A. Shared dashboard architecture (direction set 29 Dec 2026; final approval follows a local proof)
+
+Applies to all 14 plans. Where this conflicts with later sections or a numbered plan, this section wins. Checked against the pinned v1.3.1 release, plus a partial local run of an uncommitted Brands screen (29 Dec 2026). **The proof is not complete:** real brand data and two-company isolation on the screen and in chat are not verified.
+
+### Rules
+
+1. Every dashboard runs inside the OpenBot workspace: its sidebar, chat, conversations, sign-in, approvals and theme. No second application, shell, chatbot, sign-in or approval system.
+2. **Permanent business dashboards are native screens** (`app/src/routes`). **Pages and artifacts are for AI-generated reports, presentations and temporary interactive work.** Every new route needs an entry in `app/src/routes/-screen-guide.json` in the same change, which CI checks.
+3. Copy and adapt the owner's existing designs (table below). Their own sidebar, intelligence panel and chat dock are **not** rebuilt: OpenBot provides those.
+4. Reuse native primitives (`app/src/components/ui`) and tokens, light and dark ([design system](../design-system.md)). The design set's "no dark mode" and hard-coded colors do not apply.
+5. A score, image or metric with no authorized source is left out in real use. Simulated values appear only in a labeled local preview.
+6. The selected brand sent to chat is a hint. The server rechecks identity, membership and ownership on every read and write.
+
+### What the source and the local run show
+
+| Need | Finding |
+| --- | --- |
+| Sidebar entry | Add a route and an entry in `app/src/lib/navigation.ts` |
+| Chat beside the screen | Reuse `ChannelChat` in the screen's detail panel; do not mount CopilotKit's sidebar or popup |
+| Selected-brand context | CopilotKit `useAgentContext`. LOCAL: the connected Mastra Bot named and summarized the open sample brand from it |
+| Read brand data | `POST /api/plugins/call` with `{ ref, agentId, args }`, as the signed-in person. Verified live on staging, 30 Dec 2026 (see Data access). Call it from the screen's query factory, with no carrier Page. Component `/call` runs only OpenBot's own data functions |
+| Shipping | CI refuses any `app/src` change (`scripts/verify-ipix-release-pin.sh`), and `Dockerfile.railway` builds the frontend from the release archive. A native screen needs an approved exception in that check and an approved build change, both kept through upgrades |
+| Screen guide | The server's guide is in the upstream image, so a Bot cannot yet explain a new screen |
+
+Stop and ask the owner if reading data needs a server change, tenant isolation fails, or deployment would need more than the approved release-check exception and build change.
+
+### Reusable screen patterns (local run, sample data)
+
+| Part | Use | Local result |
+| --- | --- | --- |
+| Navigation | Route under `_authed/_app`, entry in `lib/navigation.ts`, entry in `-screen-guide.json` | Seen in the sidebar |
+| Frame | `PageShell width="wide"` inside `DetailPanel` | Desktop, dark and 390px phone checked |
+| Chat | "Ask iPix" creates a conversation; `ChannelChat` in the panel, `ConversationApprovals` as `waiting` | Opens beside the screen; full screen on phone |
+| Data | `lib/<entity>/queries.ts` factory, the shared `queryClient`, render nothing while pending | Factory proven with sample data only |
+| Cards | `Card` has no padding of its own: add it on `CardContent`. `Progress` for scores, `SearchInput`, `Badge`, `PageEmpty` | Checked |
+| Context | `useAgentContext` with a short description and the name only | Reached the server |
+
+Local run: a separate Compose project for the database and storage and the released v1.3.1 server image serving the built frontend. A single-user container needs `OPENBOT_INSTALL_TOKEN`, as `scripts/start.sh` sets it.
+
+### Model and Mastra path (local run)
+
+iPix uses NVIDIA, through OpenBot's OpenAI-compatible route: `BOT_PROVIDER=openai`, `OPENAI_BASE_URL=https://integrate.api.nvidia.com/v1` and `BOT_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b`. Supply the NVIDIA key as `OPENAI_API_KEY` only to an isolated local test process, as [Mastra upgrades](mastra-upgrades.md) allows; a shared or hosted route needs its own approval. LOCAL, 30 Dec 2026, with sample brand data:
+
+- A Mastra server built from `agent-mastra`, connected through OpenBot's New Bot form, answered from the Brands screen on `nvidia/nemotron-3.5-lightning-30b-a3b`: it described the open brand from the screen's context and ran the read-only `how_do_i` tool.
+- OpenBot's built-in Production Assistant replied on `nvidia/nemotron-3.5-super-vl-120b-a12b`, chosen in the composer.
+- No request went to OpenAI. Word-by-word streaming and generated conversation titles are not verified.
+- At 390px wide, a long model name overlapped the microphone button. Taking OpenBot v1.4.3's own composer styles fixed it locally.
+
+Connecting the Production Assistant to the shared Mastra service is already owned by [PR #144](https://github.com/amoai-tech/ipix-open/pull/144) (IPI-1493). Do not build it again here. The `production-planner` agent refuses every run by design until a customer sign-in is wired to it.
+
+Company isolation: the "iPix Supabase local replay" job passed on PR #144's head on 30 Dec 2026, with the same `supabase/` as main (tenant isolation, two companies in the brand tool). That proves the database and tool layer on synthetic data, not this screen.
+
+### Data access: use `/api/plugins/call`
+
+**Corrected 30 Dec 2026.** Earlier text here said no released operation lets a screen run a connected app's tool. That was wrong: it came from checking only the API description and the app code.
+
+OpenBot v1.3.1 serves `POST /api/plugins/call`. Its changelog (1.1.0) lists it among the addresses kept outside `/api/v2` on purpose: "an outside app calling a tool as the signed-in person". The v1.4.3 changelog keeps the same line. It is not in `api/openapi.yaml`.
+
+Request `{ "ref": "ipix-brands/show_brand_profile", "agentId": "<Bot>", "args": {} }`; answer `{ text, isError }`, where `text` is the tool's JSON. The server checks the session, that the person may use the Bot, and that the Bot was given the tool, then makes the same governed call a chat makes. No model request.
+
+Live on staging, iPix Studio owner:
+
+| Call | Answer |
+| --- | --- |
+| Signed in, Production Assistant | 200, the six iPix Studio brands |
+| Same, with another company named in `args` | 200, the same six |
+| No session cookie | 401 |
+| Unknown Bot | 404 |
+| A Bot without the app, or an unknown tool | 403 |
+
+Rules for the screen:
+
+- Empty fields are **left out**, not sent as `null`. Treat missing as not set.
+- Check every brand's shape before drawing it.
+- A call the approval rules would ask about is refused; keep screens to read-only tools.
+- It is a hand-written address, so it needs one entry in `api/client-boundary.allow.ts` with the rule it follows.
+
+No CopilotKit request, second sign-in, service key, carrier Page or database change is needed. Browser access to Supabase stays ruled out. The per-person sign-in is the Supabase OAuth server the iPix brands app already uses ([docs](https://supabase.com/docs/guides/auth/oauth-server/getting-started)).
+
+### Official OpenBot examples (checked 30 Dec 2026)
+
+Neither example is a dashboard screen, so neither replaces the native screens above.
+
+| Example | What it is | Reuse |
+| --- | --- | --- |
+| [Business Intelligence](../../examples/business-intelligence/README.md) | An evaluation of the built-in Business Intelligence Bot template (`shared/bot-templates/business-intelligence.ts`): a Bot reads a connected read-only app and draws `KpiCard`, `Chart`, `Table` and `SourceNote` on the canvas. It has no screens of its own. LOCAL: its offline test passed 4, skipped 2 | Questions, analysis and reports from real data in chat, without a server change. Each view is generated by a model |
+| `examples/fintech` | A tenant package (Bots, skills, a catalog of coworkers to copy), the format `config/ipix` already uses | Patterns for new iPix Bots and skills |
+
+`show_brand_profile` returns brand basics only, so a Business Intelligence Bot over it can list and count brands, not score them.
+
+Other references, read on 30 Dec 2026 and not run:
+
+| Reference | What it is | Take | Leave |
+| --- | --- | --- | --- |
+| [Mastra GenUI Data Explorer](https://github.com/mastra-ai/template-genui-data-explorer) | Next.js app: the agent picks charts and tables from a catalog, and the server fills them only with checked query results | The rule that the model chooses the view and never writes the numbers. Use it for Brand DNA and scores | Its app, runtime and sample database. The standalone repository declares no licence: confirm before copying code |
+| [OpenBot v1.4.3 `agent-mastra`](https://github.com/CopilotKit/OpenBot/tree/v1.4.3/agent-mastra) | The harness iPix already runs. iPix adds the planner, verified costs and tests, and differs in `index.ts` | Merge through the upgrade (IPI-1592) | Replacing the iPix folder |
+| [CopilotKit `canvas/mastra`](https://github.com/CopilotKit/CopilotKit/tree/main/examples/canvas/mastra) | Older Next.js card canvas with shared agent state | The card and shared-state ideas | The code: CopilotKit 1.10, Mastra 0.16 |
+| [CopilotKit `integrations/mastra`](https://github.com/CopilotKit/CopilotKit/tree/main/examples/integrations/mastra) | Current starter app with its own runtime and page | A version reference for `@ag-ui/mastra` 2.1.1, which iPix already pins | The app shell |
+| [CopilotKit `canvas/mastra-pm`](https://github.com/CopilotKit/CopilotKit/tree/main/examples/canvas/mastra-pm) | Project board that follows the agent's working memory | A pattern for a later production task board | The app. Whether OpenBot draws a connected Bot's shared state is not verified |
+
+### Review, 30 Dec 2026
+
+| Finding | Where | Fix |
+| --- | --- | --- |
+| A native screen added to this repository cannot merge or ship. CI requires `app/src` to be identical to the official release, and the image builds the web app from the release download | `scripts/verify-ipix-release-pin.sh` (`git diff --exit-code` against the baseline), `Dockerfile.railway` frontend stage | Built in draft [#147](https://github.com/amoai-tech/ipix-open/pull/147): one reviewed list of tracked single files, copied into the build. It takes effect only when the owner approves and merges it |
+| The local Brands screen read through a carrier Page, and did not check each brand | Local, uncommitted files, not in this repository: `app/src/lib/brands/queries.ts` and `app/src/routes/_authed/_app/brands.tsx` | Fixed locally, 30 Dec 2026: it calls `/api/plugins/call` with the person's Bot that has the app (if several do, the lowest Bot ID, so list order never changes which rules and audit record apply), and checks the answer. Not yet tried in a running OpenBot |
+| One brand without a name crashes the page (reproduced) | `app/ipix-pages/brands.tsx` `readBrands` (#141); same check in `overview.tsx` (#138) | Check each brand before accepting the answer |
+| In one shared test process all five Brands page tests fail; alone or isolated, 10 pass | #141 tests; CI runs files isolated | Load React after the DOM exists in the earlier file |
+| The tool sends no brand ID and at most 50 brands | `supabase/functions/mcp/tool.ts` | Add an ID and paging when a screen needs them |
+| Codacy asks for changes | #138 (3), #141 (5) | Fix or record as false positives |
+| Apps signed in through Supabase cannot write (checked on the database), but their token reads everything the person can | Row-level security; `20261224224545_block_app_token_writes.sql` | Consider narrowing reads by `client_id` ([Supabase token security](https://supabase.com/docs/guides/auth/oauth-server/token-security)); a migration, needs approval |
+
+**Still not verified:** what each QA company sees when signed in itself; refresh, sign-out and organization switch on a screen; which CopilotKit licence the deployments use. Production needs a production licence, and the server does not start without a licence or an accepted project key ([deployment](https://github.com/CopilotKit/OpenBot/blob/main/docs/deployment.md)). Staging reports edition `team`.
+
+**Examples:** Business Intelligence is a Bot template that reads a connected data app in chat and draws on the canvas. Fintech is a tenant package of Bots and skills. Neither is a dashboard screen.
+
+### Plan
+
+1. **Native Brands.** Done locally with a stand-in server: tests for loading, a brand without a name, a refusal and no Bot with the app, plus typecheck and build. Real data on the screen still needs step 3.
+2. **Company A and B.** Each QA owner signs in on staging and connects iPix brands; check own brands only, then refresh, sign out and switch.
+3. **Packaging.** Approve the reviewed iPix file list in the release check and the `Dockerfile.railway` overlay; build the image and confirm the route is in it.
+4. **Design.** Apply the existing iPix Brands design and get visual approval before publishing.
+5. **Staging.** Deploy with approval; run the checks in step 2 on the screen.
+6. **Then** Overview, Shoots and Planner on the same factory. Keep #138 and #141 as drafts until the native screen replaces them.
+
+### Implementation sequence
+
+1. Read the `openbot-screen-layout`, `openbot-data-access` and `openbot-copy` skills and the design system. Required for all 14.
+2. Inspect the existing screens and chat integration.
+3. Reuse native primitives.
+4. Adapt the original designs.
+5. Verify CopilotKit context or shared state, and component rendering.
+6. Add reusable AI components through the native component system (`app/src/components/gallery`, governed in `/admin/components`) only when a chat answer needs one.
+7. Connect existing Mastra tools and workflows.
+8. In the same change as a new screen, add its screen guide entry and its passage in `docs/`. Each new job gets an OpenBot tool, or one of the guide's fixed reasons why not. The guide the server serves is upstream's, so Bots cannot explain an iPix screen until it accepts iPix entries: **open, owner decision**.
+9. Prove Brands locally before repeating the pattern.
+
+References: [OpenBot v1.3.1 source](https://github.com/CopilotKit/OpenBot/tree/v1.3.1), [architecture](../architecture.md), [app guidelines](../app-guidelines.md), [development](../development.md), [CopilotKit with Mastra](https://docs.copilotkit.ai/mastra), [shared state](https://docs.copilotkit.ai/mastra/shared-state), [AG-UI](https://docs.ag-ui.com/). Upstream documentation is not proof of what v1.3.1 supports.
+
+### Reference journey: Brands
+
+| Step | Today |
+| --- | --- |
+| Open Brands, select Maaji | Native screen built locally (uncommitted); not yet with real data. Dashboard task: [IPI-1354](https://linear.app/amo100/issue/IPI-1354) |
+| View Brand DNA | Missing: `show_brand_profile` returns no DNA content, scores or images |
+| Ask the assistant to analyze | Chat exists; no brand research tool |
+| Interactive answer | Native generated UI catalog exists; not proven with iPix data |
+| Review a proposed change and approve | Missing: no Brand DNA write tool. Use native approvals when it exists |
+| Persist and refresh | Missing, follows the step above |
+
+The Production Planner is off and refuses runs without an authorizer; it drafts only. A connected Mastra Bot on the deployed system is not verified.
+
+### Design to reuse
+
+Files are in the owner's design set (`Universal-design-prompt-4/Pages`), matched by name.
+
+| Plan | Design | Brand context |
+| --- | --- | --- |
+| 01 Overview | Command Center | Optional filter |
+| 02 Brands | Brand List, Brand Detail, BrandCard | Selected brand |
+| 03 Brand Intelligence | Brand Detail | Selected brand |
+| 04 Shoots | Shoots List, Shoot Detail | Brand, shoot |
+| 05 Production Planner | Shoot Wizard, SCR-32 to SCR-35 | Brand, plan revision |
+| 06 Assets | Assets | Brand, shoot |
+| 07 Campaigns | Campaigns | Brand, campaign |
+| 08 Completed Shoots | Shoots List (no own design) | Brand, shoot |
+| 09 Talent | SCR-09, SCR-20, SCR-23, SCR-24 | Role, shoot |
+| 10 CRM | SCR-26 to SCR-31 | Company, deal |
+| 11 Publishing | Channel Preview (closest) | Brand, channel |
+| 12 Commerce | None | Brand, product |
+| 13 Analytics | Analytics, Campaign Performance | Brand, campaign |
+| 14 Settings | None: native OpenBot settings | None |
+
+#### Brands: design references and visual acceptance
+
+References: `Pages/Brand List.v2.image-first.dc.html`, `Pages/Brand Detail.v2.image-first.dc.html` and `DESIGN.md` in the owner's design set; the running iPix app at <https://ipixai-mu.vercel.app> (reference only, never a dependency). Colors, type, radius and controls come from OpenBot's design system, not the design files.
+
+The first release passes when the owner approves screenshots that show:
+
+| Check | Required |
+| --- | --- |
+| Layout | Title and its one primary action, **Ask iPix**; search; status filters as mapped below; then a card grid; native sidebar and page width |
+| Filters | Every `intake_status` sits in one group. **Active**: `ready`. **Analyzing**: `crawl_running`, `crawl_complete`, `analysis_running`, `scores_complete`. **Draft**: `brand_created`, `draft_ready`. **Failed**: `failed`, shown only when a brand has failed. **All** shows every brand |
+| Status words | In the order above: Ready; Reading website, Website read, Analyzing, Scored; Created, Draft to review; Failed. A status not listed shows as sent, under Draft |
+| Card | 16:9 cover on top, status on the cover, name, one profile line, one action. No cover: the brand's initial, never a stock or invented image |
+| Detail | Back to all brands, cover, name and status, then website, Instagram and approved profile |
+| Sizes | Desktop 1440 and phone 390, light and dark, Chrome and Safari engines: no sideways scrolling, long names and addresses wrap |
+| States | Loading draws nothing; empty, no Bot with the app, and a failed read say what happened |
+
+Not in the first release, because no data or approved workflow exists yet: brand images, DNA scores and history, Add brand, sorting, bulk selection, the portfolio side panel and AI drafts with Approve. Each needs its own data source before it is drawn.
 
 ## 2. Foundation shell and reusable frontend
 
@@ -27,7 +220,7 @@ Desktop: existing native navigation and organization switcher → human-first ce
 | AI surface | Streaming, suggested prompts, tool progress, files, approvals | Native OpenBot conversation and GenUI |
 | Feedback | Loading, empty, denied, stale, error, retry, offline | Existing status and alert patterns |
 
-Use React/TypeScript and existing app stack, not a new frontend framework. Follow [app guidelines](../app-guidelines.md), [design system](../design-system.md) and [engineering rules](engineering-rules.md). Use tokens only, shadcn-compatible Base UI primitives, light/dark, Figtree and existing icon set. Keyboard focus, labels, reduced motion, readable mobile layout and meaningful status text are mandatory. No decorative color overrides. Read openbot-screen-layout skill before implementation.
+Use React/TypeScript and existing app stack, not a new frontend framework. Follow [app guidelines](../app-guidelines.md), [design system](../design-system.md) and [engineering rules](engineering-rules.md). Use tokens only, shadcn-compatible Base UI primitives, light/dark, Inter and the existing icon set. Keyboard focus, labels, reduced motion, readable mobile layout and meaningful status text are mandatory. No decorative color overrides. Read openbot-screen-layout skill before implementation.
 
 Reusable domain compositions (proposed names, not existing symbols): DashboardHeader, FilterBar, MetricSummary, RecordList, EvidenceCard, AssetPreview, RevisionReview. First inspect native equivalents; only extract a shared composition after a real consumer demonstrates need. Keep distribution config in config/ipix/; upstream examples untouched. Locate actual route registration and extension points before selecting destination files; a signed image may not contain source modifications, so prove supported delivery mechanism before building pages.
 
@@ -80,11 +273,11 @@ Chief of Staff is the proposed single customer-facing Ask iPix Bot (IPI-1541). N
 | Approvals | Exact revision review, edit, approve/reject, save once | Selective rejection if supported | Independent approved workflows |
 | Routines | No required routine | Opt-in read-only brief after auth proof | Scheduled reports, reminders and recovery |
 
-Capabilities to verify on the current signed runtime (IPI-1549): automatic visual responses for connected AG-UI agents, standing instructions, file/link browsing, conversation updates, selective rejection, interruption recovery and organization-aware links. Verify each on the signed candidate and actual Mastra connection; do not infer support from release notes or frontend package version. Use native renderer first; constrain model-generated UI to supported safe components/actions. Never execute arbitrary generated HTML/script or treat UI action payload as trusted authorization. Accessible text/table fallback for failed rendering. Native files are not a digital asset management system.
+Capabilities to verify on the current signed runtime (v1.3.1): automatic visual responses for connected AG-UI agents, standing instructions, file/link browsing, conversation updates, selective rejection, interruption recovery and organization-aware links. Verify each on the signed candidate and actual Mastra connection; do not infer support from release notes or frontend package version. Use native renderer first; constrain model-generated UI to supported safe components/actions. Never execute arbitrary generated HTML/script or treat UI action payload as trusted authorization. Accessible text/table fallback for failed rendering. Native files are not a digital asset management system.
 
 ## 6. Mastra agents, tools and workflows
 
-Approved private Planner destination is services/ipix-planner/; agent-mastra/ is reference only for this migration. Inspect existing specialist implementation before adding anything. Proposed capabilities below may be tools/workflows in one specialist rather than separate agents.
+The Planner lives in the shared private Mastra service, `agent-mastra/src/mastra/ipix/`; `services/ipix-planner/` is migration source and temporary rollback only. [ADR 001](adr/001-migrate-ipix-into-openbot.md) and the [engineering rules](engineering-rules.md) decide this. Inspect existing specialist implementation before adding anything. Proposed capabilities below may be tools/workflows in one specialist rather than separate agents. The [26 Dec owner decision](adr/001-migrate-ipix-into-openbot.md#owner-decision--26-dec-2026-conditional-option-a-target) makes the existing user-authorized Supabase MCP the conditional target for shoot drafting and pending proposals after Plan 20 gates pass; until then Mastra remains the Planner runtime baseline, and remains the private specialist runtime for complex workflows.
 
 | Capability | Tools (conceptual contracts) | Workflow / output |
 | --- | --- | --- |
@@ -165,7 +358,7 @@ No new dashboard epic needed. Reuse IPI-1549 for signed OpenBot v1.2.25 and IPI-
 | --- | --- | --- |
 | https://github.com/CopilotKit/OpenBot/tree/e0fd8e72519c9cd28cda3f15e1651a509e409dc2 — REFERENCE ONLY | Native shell, Bots, routines, conversation/GenUI; config/ipix distribution and supported extension points | No upstream example as production app; resolve exact commit, paths and symbols before Ready; prove signed runtime supports customization |
 | https://github.com/CopilotKit/OpenBot/releases/tag/v1.2.25 — MODEL | Existing upgrade owner; capability test matrix | Release notes are not deployed proof |
-| https://docs.copilotkit.ai/mastra and https://github.com/CopilotKit/CopilotKit/tree/main/examples/integrations/mastra — ADAPT | Existing native adapter and services/ipix-planner/ | No second provider/runtime; pin compatible example commit and inspect installed types |
+| https://docs.copilotkit.ai/mastra and https://github.com/CopilotKit/CopilotKit/tree/main/examples/integrations/mastra — ADAPT | Existing native adapter and `agent-mastra/src/mastra/ipix/` | No second provider/runtime; pin compatible example commit and inspect installed types |
 | https://docs.ag-ui.com/ — REFERENCE ONLY | Existing streaming and action contracts | No custom transport; verify event continuation, Stop and replay |
 | https://mastra.ai/docs — ADAPT | Existing specialist tools/workflows | No duplicate Planner or memory; pin installed version |
 | https://supabase.com/docs/guides/database/postgres/row-level-security — ADAPT | Existing authorized business queries and RPCs | No browser orgId authorization; prove ordinary actor access and denial |
@@ -201,7 +394,7 @@ Reviewed upstream main documentation and the BI evaluation README on 2026-12-15;
 | [Configuration](https://github.com/CopilotKit/OpenBot/blob/main/docs/configuration.md) | ADAPT: config/ipix tenant package and existing deployment configuration | Verify Intelligence entitlement, compatibility and browser gateway; do not rotate working keys or reprovision services. Names only, never secret values. |
 | [Deployment](https://github.com/CopilotKit/OpenBot/blob/main/docs/deployment.md) | REFERENCE: existing Railway signed-image rollout | Native server owns migrations, routines and attachment sweep; no duplicate workers. Verify TLS, auth, private Planner and computer isolation. Shared computer is not a tenant boundary. |
 | [Development](https://github.com/CopilotKit/OpenBot/blob/main/docs/development.md) | ADAPT: existing worktree and Bun checks | Local app is Vite against server image; frontend source changes do not prove signed-image delivery. Confirm supported distribution path. API changes require bundled spec and generated client, compatibility tests. |
-| [Agent frameworks](https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md) | ADAPT: services/ipix-planner existing AG-UI receiver | Native role/tool guidance exactly once on initial and continuation runs. Use trusted authenticated ingress; no duplicate guidance processor. |
+| [Agent frameworks](https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md) | ADAPT: `agent-mastra/` existing AG-UI receiver | Native role/tool guidance exactly once on initial and continuation runs. Use trusted authenticated ingress; no duplicate guidance processor. |
 | [Mastra example](https://github.com/CopilotKit/OpenBot/tree/main/agent-mastra) / [package manifest](https://github.com/CopilotKit/OpenBot/blob/main/agent-mastra/package.json) | REFERENCE: existing private Planner | Main manifest declares @ag-ui/mastra 2.1.0 in devDependencies; not proof of installed or bundled version. Inspect lockfile and actual receiver before changes. |
 | [Business Intelligence eval](https://github.com/CopilotKit/OpenBot/tree/main/examples/business-intelligence) / [README](https://github.com/CopilotKit/OpenBot/blob/main/examples/business-intelligence/README.md) | MODEL: dashboard visual acceptance tests under IPI-1508/1509 | Evaluation harness, not production dashboard. Reuse scoring approach, not demo SQLite data or simulated server. |
 | [Components and surfaces](https://docs.copilotkit.ai/generative-ui/components) / [standard catalog](https://docs.copilotkit.ai/generative-ui/components/standard-catalog) | ADAPT: existing OpenBot GenUI provider/catalog | Upstream docs label A2UI 1.0 implementation experimental. Verify installed support matrix; no second provider, no blanket SDK upgrade. |
@@ -223,11 +416,11 @@ The documented standard catalog includes the following names; availability in iP
 | Core | Card, Grid, Row, Column, Title, Text, Badge | Shoot readiness and brand summary |
 | Core | Table, TableRow, TableCell, List, Chart (if supported and needed) | Shoot schedule, budget breakdown, trend |
 | Core | Form, TextField, TextArea, Select, CheckBox, DateTimeInput, Button | Collect brief inputs and edit draft; server validates submission |
-| MVP | Image, ImageGrid, Carousel, Tabs, LinkCard; Citation only if supported, otherwise source links | Moodboard, asset comparison, research sources |
+| MVP | Image, ImageGrid, Carousel, Tabs, validated source links or plain text | Moodboard, asset comparison, research sources |
 | MVP | Slider, SegmentedControl, ChoicePicker, Modal | Compare options and refine draft filters |
 | Advanced | Named surfaces and validated app-state/actions | Update a report area in place; never authorize writes from generated UI |
 
-Keep permanent navigation, filters, record tables and editing workflows deterministic React UI. Use native GenUI for contextual reports and proposals. Do not let generated UI replace canonical dashboard state. Prefer Card + Title + Text for KPI and ordinary Select controls for filters until a missing composition is proven. The BI README explicitly identifies KpiCard, FilterBar and SourceNote as eval stand-ins when missing; do not assume they ship. If absent, use native primitives plus source/date/unit text; add a narrow domain catalog entry only after a real gap is demonstrated. Exclude HtmlView and arbitrary executable content from business reporting unless separately security-reviewed.
+Keep permanent navigation, filters, record tables and editing workflows deterministic React UI. Use native GenUI for contextual reports and proposals. Do not let generated UI replace canonical dashboard state. In the pinned [OpenBot v1.3.1 release](https://github.com/CopilotKit/OpenBot/releases/tag/v1.3.1), [OPENBOT_UI](../../app/src/lib/copilot/a2ui.ts) uses 65 of CopilotKit 1.92.0’s 69 standard components plus Breakdown, KpiCard, FilterBar and SourceNote. Map requires an unshipped dependency. Favicon, LinkCard and Citation are omitted to prevent third-party icon requests. Preserve the existing overrides for media, tables, charts and inputs. The [provider](../../app/src/lib/copilot/provider.tsx) sends the catalog only when enabled. Fall back to labeled text with source, date and units. Keep approvals in the authenticated review flow. Exclude HtmlView and arbitrary executable content from business reporting unless separately security-reviewed.
 
 ### Business Intelligence pattern and acceptance
 

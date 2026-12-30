@@ -1,4 +1,4 @@
-import { expect, test, setDefaultTimeout } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -587,4 +587,43 @@ test("a model the check's key can't use is the key's, not the client's", () => {
       "NotFoundError('Error code: 404 - This model is only supported in v1/responses and not in v1/chat/completions.')",
     ),
   ).toBe(false);
+});
+
+test("independent NVIDIA evidence cannot advance upstream certification", () => {
+  const before = buildLock(undefined, [run], "2026-11-17");
+  const independent: Results = {
+    results: [
+      {
+        ...row("nvidia/nemotron", "pass"),
+        provider: "NVIDIA",
+        providerId: "nvidia" as Result["providerId"],
+      },
+    ],
+    clients: {
+      "agent-claude-sdk": { source: { "claude-agent-sdk": "9.9.9" } },
+    },
+  };
+  expect(providerIdOf(independent.results[0]!)).toBeUndefined();
+  expect(buildLock(before, [independent], "2026-12-30")).toEqual(before);
+  expect(
+    providerIdOf({ provider: "NVIDIA", providerId: "openai" }),
+  ).toBeUndefined();
+});
+
+test("failed-only source runs cannot advance certified client versions", () => {
+  const before = buildLock(undefined, [run], "2026-11-17");
+  const failed: Results = {
+    results: [
+      row(
+        "claude-sonnet-5-5",
+        "fail",
+        "no answer: TimeoutError: The operation timed out.",
+      ),
+    ],
+    clients: {
+      "agent-claude-sdk": { source: { "claude-agent-sdk": "9.9.9" } },
+    },
+    narrowed: "claude-sonnet-5-5",
+  };
+  expect(buildLock(before, [failed], "2026-12-30")).toEqual(before);
 });

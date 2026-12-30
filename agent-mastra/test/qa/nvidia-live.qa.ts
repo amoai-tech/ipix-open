@@ -18,6 +18,11 @@ import {
 import { cleanupQA, createRequestBudget, qaFailure } from "./qa-live-control";
 import { nvidiaQARequest } from "./qa-nvidia";
 import {
+  nvidiaProvider,
+  requiredScenarios,
+  validNvidiaEvidence,
+} from "./qa-nvidia-evidence";
+import {
   finalDraftText,
   verifyDraftResult,
   verifyMissingDraft,
@@ -27,8 +32,25 @@ import { createDeadline, withTimeout } from "./qa-timeout";
 // Approved live QA only: IPIX_LIVE_QA=1 bun --no-env-file test/qa/nvidia-live.qa.ts
 // Inject NVIDIA_API_KEY securely; never load a project .env here.
 const key = requireLiveQA(process.env);
-const model = "nvidia/nemotron-3.5-lightning-30b-a3b";
-const endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
+const revision = Bun.spawnSync(["git", "rev-parse", "HEAD"]);
+const clean = Bun.spawnSync(["git", "status", "--porcelain"]);
+assert.equal(revision.exitCode, 0, "QA revision unavailable");
+assert.equal(clean.exitCode, 0, "QA worktree status unavailable");
+assert.equal(
+  clean.stdout.toString().trim(),
+  "",
+  "QA requires a clean worktree",
+);
+const identity = {
+  revision: revision.stdout.toString().trim(),
+  core: (
+    await Bun.file(
+      new URL("../../node_modules/@mastra/core/package.json", import.meta.url),
+    ).json()
+  ).version,
+};
+const model = nvidiaProvider.model;
+const endpoint = nvidiaProvider.endpoint;
 const old = process.env.BOT_KEY;
 process.env.BOT_KEY = "local-qa-fixture";
 let phase = "A";
@@ -493,4 +515,20 @@ try {
     console.error("FAIL QA cleanup");
     process.exitCode = 1;
   }
+}
+
+// Emit only after every assertion and cleanup succeeded. This is local QA evidence,
+// not an upstream model-lock result or an independently signed attestation.
+if (process.exitCode === undefined || process.exitCode === 0) {
+  const evidence = {
+    provider: nvidiaProvider.id,
+    model,
+    endpoint,
+    ...identity,
+    mode: "live" as const,
+    exitCode: 0,
+    scenarios: requiredScenarios,
+  };
+  assert(validNvidiaEvidence(evidence, identity), "Invalid QA evidence");
+  console.log("NVIDIA_QA_EVIDENCE", JSON.stringify(evidence));
 }

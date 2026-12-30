@@ -22,6 +22,7 @@ b4710848da7cd680ca1f8bbee28cb8ff19f4d8bc6e7abae64f73c78b141f41a0  20261225014300
 2b9329fb3cdd3a8169f249f21231b76a236bd3fb7fa0757376121fac53765ab6  20261226231242_core_brand_intelligence.sql
 368723248d1fc73d03cf3a0be3aeac9fc405245475eb808a0ec970771ac2dc4f  20261227002838_brand_stage_null_input.sql
 e2bad34824aa73279978b24e33b8568aa33f8127210534b45c71dffaa4cd473c  20261227005511_submit_shoot_plan_proposal.sql
+bbb101e0bbfe70389df6f76a004eba0f38576380ee2bc1b93c87c03ec2d9c7b3  20261230073841_talent_booking_foundation.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -85,7 +86,7 @@ cleanup() {
   exit "$code"
 }
 trap 'cleanup $?' EXIT
-[[ "$(cli --version 2>/dev/null)" == 3.2.0 ]] || { echo "Supabase CLI 3.2.0 required." >&2; exit 1; }
+[[ "$(cli --version 2>/dev/null)" == 3.8.0 ]] || { echo "Supabase CLI 3.8.0 required." >&2; exit 1; }
 [[ -S /var/run/docker.sock ]] || { echo "Local Docker socket required." >&2; exit 1; }
 existing="$(docker_local ps -a --filter "label=com.supabase.cli.project=$project" --format '{{.Names}}')"
 [[ -z "$existing" ]] || { echo "Refusing to start: existing container found for project $project." >&2; exit 1; }
@@ -94,7 +95,7 @@ existing="$(docker_local network ls --filter "name=^$network$" --format '{{.Name
 existing="$(docker_local volume ls --filter "label=com.supabase.cli.project=$project" --format '{{.Name}}')"
 [[ -z "$existing" ]] || { echo "Refusing to start: existing volume found for project $project." >&2; exit 1; }
 listeners="$(ss -ltnH)" || { echo "Cannot inspect local ports." >&2; exit 1; }
-if awk '{print $4}' <<<"$listeners" | grep -E ':(56320|56321|56322|56323|56324|56327|56329|56330)$' >/dev/null; then
+if awk '{print $4}' <<<"$listeners" | grep -E ':(59320|59321|59322|59323|59324|59327|59329|59330)$' >/dev/null; then
   echo "Local smoke ports occupied." >&2; exit 1
 fi
 # Copy the tracked, local config only. Do not copy .env, profiles, link markers or data.
@@ -113,6 +114,37 @@ assert not c.get("remotes")
 assert c["auth"]["site_url"] == "http://127.0.0.1:3010"
 assert c["auth"]["additional_redirect_urls"] == ["http://127.0.0.1:3010", "http://localhost:3010"]
 s = s.replace('project_id = "ipixcore"', f'project_id = "{project}"', 1)
+# Remap only explicitly reviewed port assignments; reject new port keys.
+import re
+ports = {("api", "port"): 56321, ("db", "port"): 56322,
+         ("db", "shadow_port"): 56320, ("db.pooler", "port"): 56329,
+         ("studio", "port"): 56323, ("local_smtp", "port"): 56324,
+         ("analytics", "port"): 56327}
+def port_keys(tree, prefix=""):
+    for key, value in tree.items():
+        if isinstance(value, dict):
+            yield from port_keys(value, f"{prefix}.{key}" if prefix else key)
+        elif key == "port" or key.endswith("_port"):
+            yield (prefix, key), value
+assert dict(port_keys(c)) == {**ports, ("edge_runtime", "inspector_port"): 8083}
+section = ""
+seen = set()
+lines = []
+for line in s.splitlines(keepends=True):
+    header = re.fullmatch(r"\[([^\]]+)\]\s*", line)
+    if header:
+        section = header[1]
+    match = re.fullmatch(r"(\s*)([a-z_]+)(\s*=\s*)(\d+)([^\n]*)(\n?)", line)
+    if match and (section, match[2]) in ports:
+        key = (section, match[2])
+        assert int(match[4]) == ports[key] and key not in seen
+        seen.add(key)
+        line = match[1] + match[2] + match[3] + str(ports[key] + 3000) + match[5] + match[6]
+    lines.append(line)
+assert seen == set(ports)
+s = "".join(lines)
+assert dict(port_keys(tomllib.loads(s))) == {**{key: value + 3000 for key, value in ports.items()}, ("edge_runtime", "inspector_port"): 8083}
+assert not any("5632" in line.split("#", 1)[0] for line in s.splitlines())
 # The brand MCP test needs what the hosted project has: asymmetric tokens, the OAuth
 # server, the audience hook and Edge Runtime. Scratch config only.
 import base64, json, subprocess
@@ -131,7 +163,7 @@ swap('# signing_keys_path = "./signing_keys.json"', 'signing_keys_path = "./sign
 swap('[auth.oauth_server]\n# Enable OAuth server functionality\nenabled = false', '[auth.oauth_server]\nenabled = true')
 swap('allow_dynamic_registration = false', 'allow_dynamic_registration = true')
 swap('[edge_runtime]\nenabled = false', '[edge_runtime]\nenabled = true')
-url = "http://127.0.0.1:56321"
+url = "http://127.0.0.1:59321"
 s += f'''
 [auth.hook.custom_access_token]
 enabled = true
@@ -177,7 +209,7 @@ cleanup_allowed=true
 # Compare declarative state against migration history in temporary shadow DBs.
 # --network-id places those containers on our owned loopback network; no running
 # application stack is required. The explicit network also avoids exhausted default pools.
-# CLI 3.2.0 has no --exit-code; fail if generation adds even one new migration.
+# Preserve the migration inventory check: fail if generation adds any migration.
 cli --network-id "$network" db schema declarative sync --no-apply --strict-coverage --no-cache -f unexpected_schema_drift >"$scratch/declarative.log" 2>&1
 [[ "$(find "$scratch/supabase/migrations" -type f -name '*.sql' -printf '%P\n' | sort)" == "$expected_files" ]] || { echo "Declarative schema drift detected." >&2; exit 1; }
 grep -Fq 'No schema changes found' "$scratch/declarative.log"
@@ -192,8 +224,8 @@ for svc in db kong auth rest edge_runtime; do
   # Dollar signs belong to Docker Go templates, not Bash variables.
   ports="$(docker_local inspect "$name" --format "{{range \$port, \$bindings := .NetworkSettings.Ports}}{{range \$bindings}}{{printf \"%s %s %s\\n\" \$port .HostIp .HostPort}}{{end}}{{end}}")"
   case "$svc" in
-    db) [[ "$ports" == '5432/tcp 127.0.0.1 56322' ]] ;;
-    kong) [[ "$ports" == '8000/tcp 127.0.0.1 56321' ]] ;;
+    db) [[ "$ports" == '5432/tcp 127.0.0.1 59322' ]] ;;
+    kong) [[ "$ports" == '8000/tcp 127.0.0.1 59321' ]] ;;
     *) [[ -z "$ports" ]] ;;
   esac
 done
@@ -205,7 +237,8 @@ local_psql() {
 expected_tables="$(printf '%s\n' \
   ipix_private.mcp_oauth_clients public.brands public.org_members public.organizations public.profiles public.brand_intake_drafts public.brand_profile_approvals public.brand_scores \
   shoot.shoot_deliverables shoot.shoot_plan_approvals shoot.shoots \
-  shoot.shot_deliverable_links shoot.shot_list shoot.shot_type_references shoot.shot_type_reference_media | LC_ALL=C sort)"
+  shoot.shot_deliverable_links shoot.shot_list shoot.shot_type_references shoot.shot_type_reference_media \
+  talent.resources talent.talent_profiles talent.source_consents talent.availability_rules talent.availability_exceptions talent.requirements talent.shortlist_entries talent.requests talent.request_revisions talent.reservations talent.events | LC_ALL=C sort)"
 tables="$(local_psql "select n.nspname || '.' || c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','ipix_private','planner','talent');" | LC_ALL=C sort)"
 if [[ "$tables" != "$expected_tables" ]]; then
   echo "Unexpected business table inventory (expected vs actual):" >&2
@@ -305,11 +338,15 @@ python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" shoot 
 [[ "$(local_psql 'select count(*) from shoot.shoots;')" == 2 ]]
 [[ "$(local_psql 'select count(*) from shoot.shot_list;')" == 48 ]]
 [[ "$(local_psql 'select count(*) from shoot.shot_deliverable_links;')" == 48 ]]
-cli db lint --schema public,ipix_private,shoot --level warning --fail-on warning
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/talent.sql"
+local_psql "create table talent.smoke_identity (project text not null); insert into talent.smoke_identity values ('$project');" >/dev/null
+env -i PATH="$PATH" HOME="$scratch/home" bun --no-env-file "$root/supabase/tests/talent_concurrency.ts" "$project" "$scratch/status.json"
+local_psql "drop table talent.smoke_identity;" >/dev/null
+cli db lint --schema public,ipix_private,shoot,talent --level warning --fail-on warning
 cli db advisors --type security --level warn --fail-on error
 cli gen types --schema public 2>"$scratch/types.log" | python3 -I "$root/supabase/tests/normalize_types.py" >"$scratch/database.types.ts"
 cmp "$scratch/database.types.ts" "$root/supabase/database.types.ts"
-local_psql "insert into ipix_private.mcp_oauth_clients values ('http://127.0.0.1:3010/mcp-callback','http://127.0.0.1:56321/functions/v1/mcp');" >/dev/null
+local_psql "insert into ipix_private.mcp_oauth_clients values ('http://127.0.0.1:3010/mcp-callback','http://127.0.0.1:59321/functions/v1/mcp');" >/dev/null
 python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem"
 # The consent service's own image on this stack: first with sending for review off, then on.
 publishable_key="$(python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); print(s["PUBLISHABLE_KEY"])' "$scratch/status.json")"
@@ -317,22 +354,22 @@ docker_local build -q -f "$root/services/ipix-consent/Dockerfile" -t "$project-c
 docker_local run --rm "$project-consent" bun test ./services/ipix-consent/shoot-plans.check.ts >"$scratch/consent-check.log" 2>&1 || { tail -n 30 "$scratch/consent-check.log" >&2; exit 1; }
 consent() {
   docker_local rm -f "$project-consent" >/dev/null 2>&1 || true
-  docker_local run -d --name "$project-consent" --network host -e HOST=127.0.0.1 -e PORT=56330 \
-    -e SUPABASE_URL=http://127.0.0.1:56321 -e SUPABASE_PUBLISHABLE_KEY="$publishable_key" \
+  docker_local run -d --name "$project-consent" --network host -e HOST=127.0.0.1 -e PORT=59330 \
+    -e SUPABASE_URL=http://127.0.0.1:59321 -e SUPABASE_PUBLISHABLE_KEY="$publishable_key" \
     -e CONSENT_REDIRECT_ORIGINS=http://127.0.0.1:3010 "$@" "$project-consent" >/dev/null
-  curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:56330/oauth/login >"$scratch/consent-page.html" 2>/dev/null
+  curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:59330/oauth/login >"$scratch/consent-page.html" 2>/dev/null
   grep -Fq '/consent.js' "$scratch/consent-page.html"
 }
 consent
-[[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: http://127.0.0.1:3010' http://127.0.0.1:56330/oauth/shoot-plans)" == 404 ]]
-[[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:56330/oauth/review)" == 404 ]]
-[[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:56330/oauth/plan)" == 404 ]]
+[[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: http://127.0.0.1:3010' http://127.0.0.1:59330/oauth/shoot-plans)" == 404 ]]
+[[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:59330/oauth/review)" == 404 ]]
+[[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:59330/oauth/plan)" == 404 ]]
 signing_key="$(openssl rand -hex 32)"
-consent -e SHOOT_ACTION_ALLOWED_ORIGINS=http://127.0.0.1:56330 -e SHOOT_PLAN_SIGNING_KEY="$signing_key"
-[[ "$(curl -fsS http://127.0.0.1:56330/oauth/review)" == *'/consent.js'* ]]
-[[ "$(curl -fsS http://127.0.0.1:56330/oauth/plan)" == *'/consent.js'* ]]
+consent -e SHOOT_ACTION_ALLOWED_ORIGINS=http://127.0.0.1:59330 -e SHOOT_PLAN_SIGNING_KEY="$signing_key"
+[[ "$(curl -fsS http://127.0.0.1:59330/oauth/review)" == *'/consent.js'* ]]
+[[ "$(curl -fsS http://127.0.0.1:59330/oauth/plan)" == *'/consent.js'* ]]
 # Everything above ran with the drafting tool off. Serve the same function again with it on.
-printf 'MCP_DRAFT_SHOOT_PLAN=true\nMCP_SHOOT_FORM_URL=http://127.0.0.1:56330/oauth/plan\n' >"$scratch/draft.env"
+printf 'MCP_DRAFT_SHOOT_PLAN=true\nMCP_SHOOT_FORM_URL=http://127.0.0.1:59330/oauth/plan\n' >"$scratch/draft.env"
 cli functions serve --network-id "$network" --env-file "$scratch/draft.env" >"$scratch/serve.log" 2>&1 &
 serve_pid=$!
 draft_code=0
