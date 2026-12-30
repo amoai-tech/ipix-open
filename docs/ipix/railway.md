@@ -47,4 +47,5 @@ same rule, and it cannot be switched off. Set `IPIX_PLAN_FORM_URL` to the `https
   nothing.
 - An answer appears a line at a time, and a card or file once it is whole.
 - Prices found by web research are stopped too, sources or not.
-- A bare number in a sentence, such as "the crew is 1500 a day", is not recognised as money.
+- A bare number is recognised as money after a cost word ("fee: 1,500") or as a rate ("1500 a day"),
+  from 100 up. Other wording, such as "the crew comes to 1500", is not.

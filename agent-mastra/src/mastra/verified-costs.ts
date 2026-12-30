@@ -21,7 +21,8 @@ type Evidence = {
   form?: string;
 };
 
-const NUMBER = String.raw`\d[\d,]*(?:\.\d+)?(?:\s?[kKmM])?(?![\w%])`;
+// Bounded: an endless run of digits is retried from each one, and would hold up every other answer.
+const NUMBER = String.raw`\d[\d,]{0,20}(?:\.\d+)?(?:\s?[kKmM])?(?![\w%])`;
 const TO = String.raw`\s?(?:-|–|—|to)\s?[$€£]?\s?`;
 const CODE = "USD|CAD|AUD|EUR|GBP";
 const BEFORE = new RegExp(
@@ -36,6 +37,10 @@ const QUANTITY = String.raw`(?![\d,.]*\s*(?:finished |product |final )?(?:image|
 const LABELLED = new RegExp(
   String.raw`\b(?:costs?|fees?|prices?|rates?|budget|(?:sub)?total|ceiling|spend)\b[^\p{L}\d\n]{0,10}${QUANTITY}(${NUMBER})`,
   "giu",
+);
+const RATE = new RegExp(
+  String.raw`(${NUMBER})\s?(?:\/|per |an? |each )\s?(?:(?:half|full)[- ])?(?:day|hour|person|model|image|photo|video|reel|shot)\b`,
+  "gi",
 );
 const IN_WORDS =
   /\b(?:hundred|thousand|million)\b[^.\d\n]{0,12}\b(?:dollars|bucks|euros|pounds|USD|EUR|GBP)\b/i;
@@ -75,8 +80,8 @@ function currencyOf(written: string): string | undefined {
 
 /**
  * Every amount of money on a line.
- * shortcut: a bare number in a sentence ("the crew is 1500 a day") is not seen as money; read each
- * answer against a structured cost list if models start writing them that way.
+ * shortcut: a bare number with neither a cost word before it nor a rate after it ("the crew comes to
+ * 1500") is not seen as money; read each answer against a structured cost list if models write that.
  */
 function amountsIn(line: string): Amount[] {
   const found: Amount[] = [];
@@ -90,7 +95,10 @@ function amountsIn(line: string): Amount[] {
     add(currencyOf(sign), first, second);
   for (const [, first, second, sign = ""] of line.matchAll(AFTER))
     add(currencyOf(sign), first, second);
-  for (const [, text = ""] of line.matchAll(LABELLED)) {
+  for (const [, text = ""] of [
+    ...line.matchAll(LABELLED),
+    ...line.matchAll(RATE),
+  ]) {
     const each = amount(text);
     // Below 100 it is a count, and "Budget 2027" is a year.
     const year = /^(?:19|20)\d\d$/.test(text);
@@ -182,10 +190,10 @@ function plannerAnswer(output: unknown): Json | undefined {
   return isObject(answer) ? answer : undefined;
 }
 
-/** What the person typed: OpenBot's own notes to the model come as user messages too. */
+/** What the person typed: OpenBot's own notes and rules for the model come as user messages too. */
 const typed = (content: unknown) =>
   textOf(content).replace(
-    /<system-reminder>[\s\S]*?(?:<\/system-reminder>|$)/g,
+    /<(system-reminder|conversation_instructions|openbot_working_rules|your_tools|your_tool_names)>[\s\S]*?(?:<\/\1>|$)/g,
     "",
   );
 
