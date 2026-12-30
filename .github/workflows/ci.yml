@@ -521,6 +521,14 @@ jobs:
       # port can be answered by another process on a busy machine.
       - name: Servers in tests listen on 127.0.0.1, port 0
         run: bun scripts/test-servers-on-loopback.ts
+      # iPix: a pull request that changes only agent-mastra does not run the suite that holds this
+      # rule, so #143 turned main red with a test timed by the clock.
+      - name: No test is timed by a real clock
+        run: |
+          bun -e 'const { check } = await import("./scripts/real-clock-bounds.ts");
+          const { offences } = check(process.cwd());
+          for (const each of offences) console.error(each);
+          process.exit(offences.length ? 1 : 0);'
       # No dependency on a pre-release without a reason and a date in prerelease-pins.json, and none
       # past its date. See scripts/check-stable-pins.ts.
       - name: Every pin is a stable release
