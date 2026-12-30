@@ -14,6 +14,18 @@ difference from the release.
    pinned release is newer than the integrated source.
 3. A new dependency does not work: the build installs from the release's lockfile.
 
+## Upgrade OpenBot
+
+Three listed files also exist upstream: `lib/navigation.ts`, `routeTree.gen.ts` and
+`routes/-screen-guide.json`. On each upgrade:
+
+1. Take the new release's copy of each and add the iPix lines back: the Brands entry in the sidebar
+   and in the screen guide. Regenerate `routeTree.gen.ts` by building the app; never edit it by hand.
+2. Run `bun test --isolate app/tests/app-navigation app/tests/command-menu app/tests/screen-guide-routes app/tests/ipix-brands-screen`
+   and `bun run --cwd app typecheck`.
+3. Check `/api/plugins/call` still answers as before: it is what the Brands screen reads through.
+4. Run `scripts/check-ipix-railway-image.sh`, which fails if the built app lacks the Brands screen.
+
 ## Brands
 
 **Brands** in the sidebar shows your company's brands. Open one to see its website, Instagram and
