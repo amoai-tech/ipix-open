@@ -1,0 +1,31 @@
+supabase/schemas/booking_spaces.sql
+  s_4095465782b81c::t_2681a025eda13c 59-64
+  s_4095465782b81c::t_16acbf961ae2af 119
+supabase/tests/identity_http.py
+  s_4095465782b81c::t_03773bb3a45543 338-339
+supabase/migrations/20261230132545_booking_spaces.sql
+  s_4095465782b81c::t_167ba533ea0035 217-222
+supabase/tests/booking_functions.sql
+  s_4095465782b81c::t_d6a616bb251d91 284-292
+scripts/ipix-supabase-local-smoke.sh
+  s_4095465782b81c::t_e3cecd23f0400b 28
+supabase/README.md
+  s_4095465782b81c::t_eaa9d6757abd09 85
+  s_4095465782b81c::t_6cd9968acfdbce 86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a54392368db2fd62526a4a43551aeb339a0d1c32",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
