@@ -172,8 +172,13 @@ test("a plan already written in other words keeps them in sight", async () => {
   expect(category.selectedOptions[0]?.textContent).toContain("not in the list");
   // A screen reader hears which field is wrong, until it is put right.
   expect(category.getAttribute("aria-invalid")).toBe("true");
-  page.type("productCategory", "clothing");
-  expect(category.getAttribute("aria-invalid")).toBeNull();
+  // Leaving it undecided is allowed, as is any library word.
+  for (const allowed of ["", "clothing"]) {
+    page.type("productCategory", "Swimwear / fashion");
+    expect(category.getAttribute("aria-invalid")).toBe("true");
+    page.type("productCategory", allowed);
+    expect(category.getAttribute("aria-invalid")).toBeNull();
+  }
   // The library ignores case, so a value that only differs by it was always understood.
   expect(page.field("modelType").value).toBe("full_body");
 });

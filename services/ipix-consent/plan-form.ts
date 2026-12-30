@@ -147,9 +147,8 @@ function control(name: PlanFieldName, field: PlanField, value: string) {
       // The option's own words are the message.
       input.setAttribute("aria-invalid", "true");
       input.addEventListener("input", () => {
-        if (field.choices?.some(([each]) => each === input.value)) {
-          input.removeAttribute("aria-invalid");
-        }
+        if (input.value === value) input.setAttribute("aria-invalid", "true");
+        else input.removeAttribute("aria-invalid");
       });
     }
     input.value = known || field.library ? shown : "";
