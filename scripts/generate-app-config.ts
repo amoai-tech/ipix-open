@@ -4,7 +4,7 @@ import { parse } from "yaml";
 import { readTenantTheme } from "./tenant-theme";
 
 /**
- * What the browser is told about this deployment at build time: the brand, and nothing else.
+ * What the browser is told about this deployment at build time: the brand and optional public registration endpoint.
  *
  * Read from the tenant package's `brand.yaml` and its optional stylesheet. The rest of the
  * package (its Bots, channels, model and skills) is the back end's to load and check when it starts.
@@ -66,14 +66,15 @@ try {
 const tenant = record(brand.tenant, "brand.tenant");
 // Public build-time configuration, never a credential. Only packages that opt in
 // with this separate frontend file expose the registration action.
-const registrationFile = join(tenantPackageDirectory, "registration-url.txt");
 const registrationValue = (
-  await readFile(registrationFile, "utf8").catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return "";
-      throw error;
-    },
-  )
+  await readFile(
+    join(tenantPackageDirectory, "registration-url.txt"),
+    "utf8",
+  ).catch((error: unknown) => {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT")
+      return "";
+    throw error;
+  })
 ).trim();
 const registrationUrl = expandEnvironment(
   registrationValue,
