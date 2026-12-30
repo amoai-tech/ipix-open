@@ -511,6 +511,10 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     "Destina 1.500 para el equipo",
     "The crew takes 1200 per day",
     "Photographers take 1,500 a day",
+    "Fee: 1500 x 2 days",
+    "Fee: 1500 × 2 days",
+    "$1234567890123456789012",
+    "USD **1,234,567,890,123,456,789,012**",
     "The studio is 1500–2000 USD",
     "Between $1,500–2,000",
   ])
@@ -542,6 +546,8 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     prompt: [
       ...asked("word ".repeat(100_000)).prompt,
       ...asked("The crew costs $1,500.").prompt,
+      // OpenBot's own rules are not theirs, so they use up none of what is read of it.
+      ...asked(`<your_tools>${"tool ".repeat(100_000)}</your_tools>`).prompt,
     ],
   });
   expect(content).toEqual([{ type: "text", text: "The crew costs $1,500" }]);

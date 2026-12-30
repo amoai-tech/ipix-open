@@ -42,7 +42,7 @@ const COST_WORD_BEFORE =
 const COST_ITEM_BEFORE =
   /\b(?:crew|studio|editing|photographer|talent|styling|fot[oó]grafo|estudio|edici[oó]n)\b[\s*_]{0,3}[:=–—-][^\p{L}\d\n]{0,10}$/iu;
 const COUNTED_AFTER =
-  /^\s*(?:finished |product |final |de )?(?:view|impression|follower|visita|seguidor|image|photo|video|reel|shot|asset|product|look|item|piece|im[aá]gen|foto|v[ií]deo|px|×|x\s?\d|sq|²)/i;
+  /^\s*(?:finished |product |final |de )?(?:view|impression|follower|visita|seguidor|image|photo|video|reel|shot|asset|product|look|item|piece|im[aá]gen|foto|v[ií]deo|px|[x×]\d{3}|sq|²)/i;
 const RATE_AFTER =
   /^\s?(?:\/|per |an? |each |por |al )\s?(?:(?:half|full)[- ])?(?:day|hour|person|model|image|photo|video|reel|shot|look|d[ií]a|hora|persona|modelo|imagen|foto)\b/i;
 // "We take 200 a day" is photos; "photographers take 1,500 a day" is a fee.
@@ -55,6 +55,9 @@ const FOR_PEOPLE_AFTER =
   /^[\s*_]{1,4}(?:for|para) (?:the |a |your |el |la )?(?:crew|photographer|videographer|stylist|editor|talent|catering|equipo|fot[oó]grafo)\b/i;
 const IN_WORDS =
   /\b(?:hundred|\w*cientos|(?<!\d\s?)(?:thousand|million|mil|mill[oó]n(?:es)?))\b[^.\d\n]{0,12}\b(?:dollars|bucks|euros|pounds|pesos|d[oó]lares|USD|EUR|GBP)\b/i;
+/** More digits than NUMBER reads, so its start, and the sign before it, would be missed. */
+const OVERSIZED =
+  /(?:[$€£]|\b(?:USD|CAD|AUD|EUR|GBP|COP|MXN|BRL)\b)[\s*_~$]{0,4}\d[\d,]{21}/i;
 const COST_COLUMN =
   /\b(?:costs?|prices?|rates?|fees?|budget|amount|USD|costos?|precios?|tarifas?|presupuesto|monto|COP)\b|[$€£]/i;
 const COST_KEY = /cost|price|fee|budget|amount/i;
@@ -128,7 +131,8 @@ function amountsIn(line: string): Amount[] {
     }
     last = { end, text, signed: sign };
   }
-  if (IN_WORDS.test(line)) found.push({ value: Number.NaN });
+  if (IN_WORDS.test(line) || OVERSIZED.test(line))
+    found.push({ value: Number.NaN });
   return found;
 }
 
@@ -242,14 +246,14 @@ function evidenceIn(prompt: unknown): Evidence {
   let kept = 0;
   for (const { role, content } of messages.toReversed()) {
     if (role !== "user") continue;
-    const text = textOf(content);
+    const text = typed(textOf(content));
     // Cut at a line's end: half a number is not what they typed.
     const whole =
       text.length <= left
         ? text
         : text.slice(0, Math.max(0, text.lastIndexOf("\n", left)));
     left -= Math.min(left, text.length);
-    for (const line of typed(whole).split(/\n|(?<=[.!?])\s/)) {
+    for (const line of whole.split(/\n|(?<=[.!?])\s/)) {
       if (kept >= MOST) break;
       const amounts = amountsIn(line).slice(0, MOST - kept);
       kept += amounts.length;
