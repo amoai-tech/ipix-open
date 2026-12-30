@@ -118,7 +118,7 @@ Other references, read on 30 Dec 2026 and not run:
 
 | Finding | Where | Fix |
 | --- | --- | --- |
-| A native screen added to this repository does not reach Railway: the image builds the web app from the v1.3.1 release download | `Dockerfile.railway`, frontend stage | Copy iPix's own app files over the release source (needs approval). `app/src` here matches the release, so the overlay is only iPix's files |
+| A native screen added to this repository cannot merge or ship. CI requires `app/src` to be identical to the official release, and the image builds the web app from the release download | `scripts/verify-ipix-release-pin.sh` (`git diff --exit-code` against the baseline), `Dockerfile.railway` frontend stage | Owner decision: allow a reviewed list of iPix-only files in that check, and copy the same files into the build. The alternative is Pages only |
 | The local Brands screen reads through a carrier Page | `app/src/lib/brands/queries.ts`, `routes/_authed/_app/brands.tsx` (uncommitted) | Call `/api/plugins/call`; drop `?source=` |
 | One brand without a name crashes the page (reproduced) | `app/ipix-pages/brands.tsx` `readBrands` (#141); same check in `overview.tsx` (#138) | Check each brand before accepting the answer |
 | In one shared test process all five Brands page tests fail; alone or isolated, 10 pass | #141 tests; CI runs files isolated | Load React after the DOM exists in the earlier file |
@@ -133,7 +133,7 @@ Other references, read on 30 Dec 2026 and not run:
 
 1. **Native Brands on real data, locally.** Point the factory at `/api/plugins/call`, check the response, remove the carrier Page. Test: signed-out, wrong Bot and malformed brand.
 2. **Company A and B.** Each QA owner signs in on staging and connects iPix brands; check own brands only, then refresh, sign out and switch.
-3. **Packaging.** Approve the `Dockerfile.railway` overlay; build the image and confirm the route is in it.
+3. **Packaging.** Approve the reviewed iPix file list in the release check and the `Dockerfile.railway` overlay; build the image and confirm the route is in it.
 4. **Design.** Apply the existing iPix Brands design and get visual approval before publishing.
 5. **Staging.** Deploy with approval; run the checks in step 2 on the screen.
 6. **Then** Overview, Shoots and Planner on the same factory. Keep #138 and #141 as drafts until the native screen replaces them.
