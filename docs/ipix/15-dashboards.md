@@ -96,9 +96,34 @@ Other references, read on 30 Dec 2026 and not run:
 ### What real data needs
 
 - **Native screen:** no released operation lets it read a connected app (checked v1.3.1 and v1.4.3). OpenBot's component data calls run only its own two audit functions.
+- **Staging chat, 30 Dec 2026 (live):** signed in as the iPix Studio owner, Production Assistant on `nvidia/nemotron-3.5-lightning-30b-a3b` ran **Show brand profile** and returned the six iPix Studio brands. Asked for the two QA companies, it returned none of their brands. The tool takes no company argument. The two QA members' own views are not verified yet.
 - **Chat and canvas:** supported today. The staging OpenBot already has its sign-in callback registered, so no configuration change is needed there; each person connects **iPix brands** with their own account.
 - **A localhost OpenBot** would need two approved changes to shared staging: a row in `ipix_private.mcp_oauth_clients` for `http://localhost:3120/api/plugins/oauth/callback` with the existing function address, and `http://localhost:3120` added to the consent service's `CONSENT_REDIRECT_ORIGINS` (which restarts it). Remove both after testing. Reading through the screen would still need the carrier Page, which must not ship.
 - **Database, 30 Dec 2026 (read-only):** 3 companies with 6, 1 and 1 brands, one member each; row-level security is on and `brands` is readable only through membership. What each member actually sees is not verified.
+
+### Permanent read path for native screens
+
+**We cannot add a server endpoint ourselves.** Upstream removed `server/` from its public repository in [PR #1530](https://github.com/CopilotKit/OpenBot/pull/1530); the server ships as an image ([issue #1711](https://github.com/CopilotKit/OpenBot/issues/1711)). We can propose the API description; only CopilotKit can serve it. No date is promised.
+
+| Option | Verdict |
+| --- | --- |
+| Generated client and authenticated routes | No operation runs a connected app's tool for a screen |
+| Connected-app authorization | Reuse: it already holds each person's own sign-in on the server |
+| Mastra brand lookup tool | No: a screen cannot call it, and Mastra has no user's Supabase sign-in |
+| Our own read service or proxy, or a browser Supabase sign-in | No: a second sign-in path or a service key |
+| Patching the server image | No: breaks on every upgrade |
+| **Upstream operation** | Recommended |
+
+**Proposed operation.** `callAppReadTool`: `POST /api/v2/organizations/{organizationId}/apps/{appId}/tools/{toolName}/call`, `webSession`, request `{ args }`, answer `{ refused, result }` as `ArtifactPageAppActionResult` has it.
+
+- **Spec (ours, first):** `api/openapi/apps.yaml` beside `listAppTools`, its line in `common.yaml`, then `bun run api:generate`. The server-first check keeps it pending until the server serves it.
+- **Server (theirs):** run only with the caller's own connection and only tools marked read-only; organization boundaries, approval rules (refuse what would ask) and the audit trail apply.
+- **App (ours, last):** in `app/src/lib/brands/queries.ts`, `brandListQueryOptions` calls it instead of the page-app actions; `brands-screen.tsx` drops `?source=`.
+- **Supabase:** no change. `supabase/functions/mcp/tool.ts` and row-level security stay the authority.
+
+**Security tests before use:** signed out is refused; no connection returns no data; person A never receives B's rows, and no argument picks a company; a tool that writes is refused; a tool that needs approval is refused; removing the app or its boundary stops the call; every call is audited; no token appears in any response.
+
+**Until then:** use chat and canvas for real data. A saved page that calls the app as its viewer is also a released feature, not yet tried with brands.
 
 ### Implementation sequence
 
