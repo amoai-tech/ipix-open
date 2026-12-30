@@ -528,6 +528,8 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     ...["Equipment rental, 540", "Post-production (30 images): 900"],
     ...["The videographer charges 900", "Your shoot comes in at 4,865"],
     ...["Crew 2000, studio 800", "Crew: 2000", "Seguro: 300"],
+    // Could be a call time or a year: stopped, since a wrong price costs more than a trip to the form.
+    ...["Catering: 1300", "Fee: 2,027"],
     ...["1500 should cover the crew", "Retouching at 15 per image"],
     ...[
       "Lighting kit: 300-450",
@@ -640,6 +642,9 @@ const RUNS = [
   ...["millones de ", "x", "1.111,11", "USD ", "2 million ", "a.b ", "|1"],
   ...["<your_tools>", "<your_tools ", `${"1".repeat(20)} `, "allow 1500 "],
   ...["Label: 200, ", "a: 1 - ", "crew (", "crew 200 ", "at 15 each "],
+  // The worst found for each pattern Codacy calls unsafe: what follows a number, then what is before.
+  ...["100***- 1", "a - 100 ", "a a a a a a a a a a a a: 100 "],
+  ...["crew rental (aaaaaaaaaaaaaaaaaaaa) - about 100 ", "runs about 100 "],
 ];
 /** With the two characters added below, just as long as is still read. */
 const LONG = 199_998;

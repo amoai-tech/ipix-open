@@ -51,5 +51,7 @@ same rule, and it cannot be switched off. Set `IPIX_PLAN_FORM_URL` to the `https
   from 100 up. Spanish cost words and pesos count too, and so does "allow 1500 for the crew". So does
   a number alone after a label ("Insurance: 200"), unless the label names a quantity ("Shot count:
   120"). Other wording with no currency, such as "add another 600", can still get through.
+- Some numbers could be read two ways. "Catering: 1300" (a call time or a cost) and "Fee: 2,027" are
+  stopped; write a time as "13:00". A number that starts with 0 ("0500") is read as a time and passes.
 - One line, one planner answer, or everything the person typed is read up to 200,000 characters. A
   longer line is stopped, and a cost given beyond that does not count as given.
