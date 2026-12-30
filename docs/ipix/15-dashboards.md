@@ -12,9 +12,11 @@ Linear: https://linear.app/amo100/project/ipix-openbot-d956647af610. IPI-1488 ow
 
 Deliver Overview, Brands, Shoots and Production Planner as one Core vertical slice; reuse native Settings. Do not implement all fourteen plans before pilot acceptance. Brand Intelligence, Assets, Campaigns, Completed Shoots, Talent and CRM are subsequent MVP surfaces; Publishing, Commerce and Analytics are Advanced. Core approved Brand DNA and reference-media persistence may be needed independently of their full dashboards (IPI-1518/1520); do not defer required data or authorization. System architecture follows [ADR 001](adr/001-migrate-ipix-into-openbot.md) and engineering rules. [PR #50](https://github.com/amoai-tech/ipix-open/pull/50) merged on Dec 19 as an integration plan; runtime acceptance remains separate.
 
+<a id="shared-architecture"></a>
+
 ## 1A. Shared dashboard architecture (direction set 29 Dec 2026; final approval follows a local proof)
 
-Applies to all 14 plans. Where this conflicts with later sections or a numbered plan, this section wins. Checked against the pinned v1.3.1 release, plus a partial local run of an uncommitted Brands screen (29 Dec 2026). **The proof is not complete:** real brand data, an AI reply, tool calls and two-company isolation are not verified.
+Applies to all 14 plans. Where this conflicts with later sections or a numbered plan, this section wins. Checked against the pinned v1.3.1 release, plus a partial local run of an uncommitted Brands screen (29 Dec 2026). **The proof is not complete:** real brand data and two-company isolation on the screen and in chat are not verified.
 
 ### Rules
 
@@ -31,7 +33,7 @@ Applies to all 14 plans. Where this conflicts with later sections or a numbered 
 | --- | --- |
 | Sidebar entry | Add a route and an entry in `app/src/lib/navigation.ts` |
 | Chat beside the screen | Reuse `ChannelChat` in the screen's detail panel; do not mount CopilotKit's sidebar or popup |
-| Selected-brand context | CopilotKit `useAgentContext`. LOCAL: the run request for the built-in Production Assistant carried the open (sample) brand. Not proven that a model reads it: no model call has succeeded (NVIDIA refused the local key) |
+| Selected-brand context | CopilotKit `useAgentContext`. LOCAL: the connected Mastra Bot named and summarized the open sample brand from it |
 | Read brand data | The only browser-callable tool endpoint found belongs to Pages (`.../artifacts/{artifactId}/page/apps/call`). It needs a carrier Page, "apps in pages" on, and the person's consent. Component `/call` runs only OpenBot's own data functions. **Use for the proof only**, read actions only; consent is per artifact, so edit access to the carrier must stay with its owner |
 | Shipping | `Dockerfile.railway` builds the frontend from the release archive, not this repository. A native screen needs an approved build change, kept through upgrades |
 | Screen guide | The server's guide is in the upstream image, so a Bot cannot yet explain a new screen |
@@ -53,7 +55,12 @@ Local run: a separate Compose project for the database and storage and the relea
 
 ### Model and Mastra path (local run)
 
-iPix uses NVIDIA, through OpenBot's OpenAI-compatible route: `BOT_PROVIDER=openai`, `OPENAI_BASE_URL=https://integrate.api.nvidia.com/v1`, `BOT_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b`, and the NVIDIA key as `OPENAI_API_KEY`. LOCAL: a Mastra server built from `agent-mastra` connected through OpenBot's New Bot form and answered the Brands chat path; both the chat call and the automatic conversation title went to NVIDIA and got **403 Authorization failed**. No reply, streaming or tool call is verified.
+iPix uses NVIDIA, through OpenBot's OpenAI-compatible route: `BOT_PROVIDER=openai`, `OPENAI_BASE_URL=https://integrate.api.nvidia.com/v1` and `BOT_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b`. Supply the NVIDIA key as `OPENAI_API_KEY` only to an isolated local test process, as [Mastra upgrades](mastra-upgrades.md) allows; a shared or hosted route needs its own approval. LOCAL, 30 Dec 2026, with sample brand data:
+
+- A Mastra server built from `agent-mastra`, connected through OpenBot's New Bot form, answered from the Brands screen on `nvidia/nemotron-3.5-lightning-30b-a3b`: it described the open brand from the screen's context and ran the read-only `how_do_i` tool.
+- OpenBot's built-in Production Assistant replied on `nvidia/nemotron-3.5-super-vl-120b-a12b`, chosen in the composer.
+- No request went to OpenAI. Word-by-word streaming and generated conversation titles are not verified.
+- At 390px wide, a long model name in OpenBot's own composer overlaps the microphone button.
 
 Connecting the Production Assistant to the shared Mastra service is already owned by [PR #144](https://github.com/amoai-tech/ipix-open/pull/144) (IPI-1493). Do not build it again here. The `production-planner` agent refuses every run by design until a customer sign-in is wired to it.
 
@@ -74,7 +81,8 @@ Real brand data is also blocked locally: only the staging callback is registered
 5. Verify CopilotKit context or shared state, and component rendering.
 6. Add reusable AI components through the native component system (`app/src/components/gallery`, governed in `/admin/components`) only when a chat answer needs one.
 7. Connect existing Mastra tools and workflows.
-8. Prove Brands locally before repeating the pattern.
+8. In the same change as a new screen, add its screen guide entry and its passage in `docs/`. Each new job gets an OpenBot tool, or one of the guide's fixed reasons why not. The guide the server serves is upstream's, so Bots cannot explain an iPix screen until it accepts iPix entries: **open, owner decision**.
+9. Prove Brands locally before repeating the pattern.
 
 References: [OpenBot v1.3.1 source](https://github.com/CopilotKit/OpenBot/tree/v1.3.1), [architecture](../architecture.md), [app guidelines](../app-guidelines.md), [development](../development.md), [CopilotKit with Mastra](https://docs.copilotkit.ai/mastra), [shared state](https://docs.copilotkit.ai/mastra/shared-state), [AG-UI](https://docs.ag-ui.com/). Upstream documentation is not proof of what v1.3.1 supports.
 
