@@ -23,8 +23,8 @@ for (const name of [
       tools: string;
       permissionMode: string;
       skills?: string[];
-      maxTurns: number;
-      disallowedTools: string;
+      maxTurns?: number;
+      disallowedTools?: string;
       memory?: unknown;
       mcpServers?: unknown;
     };
@@ -35,6 +35,12 @@ for (const name of [
     expect(metadata.permissionMode).toBe("dontAsk");
     expect(metadata.memory).toBeUndefined();
     expect(metadata.mcpServers).toBeUndefined();
+    if (typeof metadata.maxTurns !== "number") {
+      throw new Error(`${name}: required maxTurns must be a number`);
+    }
+    if (typeof metadata.disallowedTools !== "string") {
+      throw new Error(`${name}: required disallowedTools must be a string`);
+    }
     expect(metadata.maxTurns).toBe(30);
     expect(metadata.disallowedTools.split(/,\s*/)).toEqual([
       "mcp__memory__memory_list",
