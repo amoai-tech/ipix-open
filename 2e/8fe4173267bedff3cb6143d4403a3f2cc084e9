@@ -1,0 +1,39 @@
+agent-mastra/src/mastra/index.test.ts
+  s_e5939c5a747104::t_a4185d7ff22ff8 603-606,614-615,647-654
+agent-mastra/src/mastra/index.ts
+  s_d0f497018e9467::t_ee9c1e5bca3cca 34-37,224-227,271,363-395,429-434,438,462-468
+agent-mastra/src/mastra/ipix/production-assistant.test.ts
+  s_d0f497018e9467::t_9292d81d717c23 1-107
+agent-mastra/src/mastra/ipix/production-assistant.ts
+  s_e5939c5a747104::t_bc8e3ab194017e 1-16
+config/ipix/agents.yaml
+  s_e5939c5a747104::t_59471f444fc210 27-43
+config/ipix/channels.yaml
+  s_e5939c5a747104::t_990431c8b53101 5
+docs/ipix/railway.md
+  s_d0f497018e9467::t_cc2f6058ac4966 35-53,62-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2e8fe4173267bedff3cb6143d4403a3f2cc084e9",
+  "prompts": {},
+  "sessions": {
+    "s_d0f497018e9467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10426cc9-f84e-4788-9cd3-68fa691cbf9b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    },
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
