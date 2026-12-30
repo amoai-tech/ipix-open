@@ -15,6 +15,19 @@ token either way. The database refuses decisions and saves from an app token
 (`20261224224545_block_app_token_writes.sql`), and accepting them would leave OpenBot's setting as
 the only thing between a Bot and its own approval.
 
+## Why the OpenBot sign-in cannot be reused
+
+Checked on 30 Dec 2026 against the code and settings named here.
+
+- OpenBot's session is its own cookie. Its server is the released image, so iPix cannot add an
+  endpoint there that holds the person's Supabase session.
+- Every Supabase token OpenBot or an app connection holds came through the OAuth server and carries
+  `client_id`. The database refuses sending, approving and saving with such a token.
+
+So a screen inside OpenBot still needs one Supabase sign-in from the browser, lasting as long as the
+access token (one hour by default). "No second sign-in" would mean accepting app tokens, which would
+let a Bot's connection approve its own plan.
+
 ## Design
 
 A screen in the OpenBot web app, `/shoots/review?approval=<id>`, added the way
