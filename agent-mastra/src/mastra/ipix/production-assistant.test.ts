@@ -41,6 +41,7 @@ Object.assign(process.env, {
 const { createHonoServer } = await import("@mastra/deployer/server");
 // Its own copy: which agents are served is settled at import, and other tests import it without the flag.
 const own = "../index.ts?production-assistant";
+// eslint-disable-next-line no-unsanitized/method -- a fixed path written above, never input
 const { mastra } = (await import(own)) as typeof import("../index.ts");
 const app = await createHonoServer(mastra, { browserStream: false, tools: {} });
 
@@ -59,7 +60,7 @@ test("the package's Production Assistant is served here, on OpenBot's managed ad
     // biome-ignore lint/suspicious/noTemplateCurlyInString: the package's own placeholder
     endpoint: "${MANAGED_AGENT_AG_UI_URL:-}",
   });
-  const id = packaged?.remote_agent_id;
+  const id = String(packaged?.remote_agent_id);
   const headers = { "x-openbot-agent-token": "test-managed-token" };
   for (const path of [`/api/agents/${id}`, `/${id}/capabilities`]) {
     expect((await app.request(path)).status).toBe(401);
