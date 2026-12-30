@@ -104,6 +104,8 @@ begin
   assert public.submit_booking_request(studio,s,e,50000,'USD',quote,' ')->>'code' = 'INVALID_INPUT', 'Blank key accepted';
   assert public.submit_booking_request(studio,s,e,null,'USD',quote,'bad-1')->>'code' = 'INVALID_INPUT', 'No price accepted';
   assert public.submit_booking_request(studio,s,e,50000,'XXX',quote,'bad-2')->>'code' = 'INVALID_INPUT', 'Unknown currency accepted';
+  assert public.submit_booking_request(studio,s,e,-1,'USD',quote,'bad-7')->>'code' = 'INVALID_INPUT', 'Negative price accepted';
+  assert public.submit_booking_request(studio,s,e,50000,'USD','infinity','bad-8')->>'code' = 'INVALID_INPUT', 'Endless price accepted';
   assert public.submit_booking_request(studio,e,s,50000,'USD',quote,'bad-3')->>'code' = 'INVALID_INPUT', 'Reversed times accepted';
   assert public.submit_booking_request(studio,s,'infinity',50000,'USD',quote,'bad-4')->>'code' = 'INVALID_INPUT', 'Endless booking accepted';
   assert public.submit_booking_request(model,s,e,50000,'USD',quote,'bad-5')->>'code' = 'UNSUPPORTED_RESOURCE', 'Person booked without a consent check';
@@ -199,6 +201,7 @@ begin
   assert (select count(*) from booking.groups g where g.shoot_id = shoot) = 1 and j->>'status' = 'pending', 'Shoot has two booking jobs';
   update shoot.shoot_plan_approvals p set status = 'cancelled' from shoot.shoots x where x.id = shoot and p.id = x.approval_id;
   assert public.decide_booking_request((linked->>'requestId')::uuid,1,linked->>'proposalHash','approved','shoot-yes')->>'code' = 'NOT_ALLOWED', 'Cancelled shoot booked';
+  assert public.submit_booking_request(studio,s,e,45000,'USD',quote,'shoot-3',null,shoot)->>'code' = 'NOT_ALLOWED', 'Cancelled shoot blamed on the input';
   assert not exists (select from booking.events v where v.request_id = (linked->>'requestId')::uuid and v.event_type = 'decision'), 'Refused approval left a decision';
   raise notice 'PASS: a busy calendar, expired price or cancelled shoot stops the approval and records nothing';
 end $$;

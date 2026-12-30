@@ -135,8 +135,8 @@ begin
   v_org := (v_begin->>'org')::uuid;
   if (p_starts_at > clock_timestamp() and p_starts_at < clock_timestamp() + interval '2 years'
       and p_ends_at > p_starts_at and p_ends_at <= p_starts_at + interval '31 days'
-      and p_price_minor is not null and p_currency is not null
-      and p_price_expires_at > clock_timestamp()
+      and p_price_minor between 0 and 100000000 and p_currency in ('USD','EUR','GBP','CAD','AUD')
+      and p_price_expires_at > clock_timestamp() and isfinite(p_price_expires_at)
       and p_buffer_before_minutes between 0 and 1440 and p_buffer_after_minutes between 0 and 1440
       and (p_request_id is null or p_shoot_id is null)
       and (p_request_id is null) = (p_expected_revision is null)) is not true then
@@ -210,8 +210,11 @@ begin
     jsonb_build_object('requestHash', v_begin->>'hash', 'result', v_result));
   return v_result;
 exception
-  when data_exception or check_violation then
+  when data_exception then
     return jsonb_build_object('ok', false, 'code', 'INVALID_INPUT');
+  when check_violation then
+    -- The ledger refused it, for example because the shoot's own approval was cancelled.
+    return jsonb_build_object('ok', false, 'code', 'NOT_ALLOWED');
 end;
 $$;
 

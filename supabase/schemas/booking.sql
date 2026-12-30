@@ -161,6 +161,9 @@ create table booking.events (
 );
 comment on table booking.events is 'Append-only revision evidence with actor-scoped replay keys. A decision payload carries decision=approved; any other decision permanently blocks new reservations and confirmations on the revision.';
 
+-- Commands name a request by its id alone; the primary keys put the group first.
+create unique index requests_id_idx on booking.requests(org_id,id);
+create unique index request_revisions_request_idx on booking.request_revisions(org_id,request_id,revision);
 -- One command per person and key, whatever it was for.
 create unique index events_command_key_idx on booking.events(org_id,actor_id,command_key);
 
