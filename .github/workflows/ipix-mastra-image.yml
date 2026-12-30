@@ -58,10 +58,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$REF"
       - uses: $/.github/actions/setup-bun
       - name: Install exact private runtime
-        working-directory: agent-mastra
-        run: bun install --frozen-lockfile
+        working-directory: ipix-mastra-runtime
+        run: |
+          bash ../scripts/prepare-ipix-mastra-qa.sh
+          bun install --frozen-lockfile
       - name: Certify NVIDIA before publishing
-        working-directory: agent-mastra
+        working-directory: ipix-mastra-runtime
         env:
           IPIX_LIVE_QA: "1"
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
@@ -78,6 +80,7 @@ jobs:
         with:
           context: .
           file: agent-mastra/Dockerfile
+          build-args: MASTRA_DEPENDENCIES=ipix-mastra-runtime
           platforms: linux/amd64
           load: true
           tags: ipix-mastra:release-check
@@ -95,6 +98,7 @@ jobs:
         with:
           context: .
           file: agent-mastra/Dockerfile
+          build-args: MASTRA_DEPENDENCIES=ipix-mastra-runtime
           platforms: linux/amd64
           push: true
           tags: ${{ env.IMAGE }}:sha-${{ inputs.ref }}

@@ -6,8 +6,8 @@ image="${1:?Pass the already-built managed Mastra image tag}"
 name="ipix-mastra-smoke-$(id -u)-$$"
 cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
-expected="$(jq -er '.dependencies["@mastra/core"]' agent-mastra/package.json)"
-cli="$(jq -er '.dependencies.mastra' agent-mastra/package.json)"
+expected="$(jq -er '.dependencies["@mastra/core"]' ipix-mastra-runtime/package.json)"
+cli="$(jq -er '.dependencies.mastra' ipix-mastra-runtime/package.json)"
 # The vendor runtime is a separate immutable artifact; never relax local harness version checks.
 # The local harness image is agent-mastra/Dockerfile: its pinned Bun (1.4.5 since OpenBot v1.3.0).
 agents="openbot" # the roster by default: the Planner is registered only when IPIX_PLANNER_ENABLED=true (IPI-1552)
