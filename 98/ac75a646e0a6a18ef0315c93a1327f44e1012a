@@ -1,0 +1,19 @@
+scripts/model-lock.test.ts
+  s_4095465782b81c::t_9257ce96a0efdd 606
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "98ac75a646e0a6a18ef0315c93a1327f44e1012a",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
