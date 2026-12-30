@@ -92,7 +92,7 @@ docker run --rm --pull=never --network none --user apiuser --entrypoint /bin/sh 
         exit 1
     fi
     find /app/app/dist/assets -type f -name "*.js" -exec grep -lF iPix {} + | grep . >/dev/null
-    # iPix's own screen is in the build, not only the release's screens.
+    # The iPix screen is in the build, beside the release screens.
     find /app/app/dist/assets -type f -name "*.js" -exec grep -lF ipix-brands/show_brand_profile {} + | grep . >/dev/null
     for name in brand agents channels model knowledge; do
         path="/app/config/ipix/$name.yaml"
