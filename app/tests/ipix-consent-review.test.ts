@@ -9,6 +9,7 @@ const { composeShootPlan } = await load(
 );
 const { renderReview } = await load("services/ipix-consent/review.ts");
 const { renderPlanForm } = await load("services/ipix-consent/plan-form.ts");
+const { signInForThisPage } = await load("services/ipix-consent/session.ts");
 
 // The review page in a DOM, on a plan from the real rules, with only the database's replies faked.
 // The local Supabase smoke proves the same calls against the real functions.
@@ -107,14 +108,17 @@ function database(stored: Record<string, unknown> = {}) {
 }
 
 const settle = () => new Promise((done) => setTimeout(done, 10));
-async function open(token: string | null = "person") {
+async function open(
+  token: string | null = "person",
+  signIn: () => string | null = () => token,
+) {
   const root = document.createElement("main");
   document.body.replaceChildren(root);
   const visited: string[] = [];
   await renderReview(
     root,
     { url: "https://project.example.test", key: "sb_publishable_test" },
-    () => token,
+    signIn,
     { pathname: "/oauth/review", search: "?approval=a" },
     (path: string) => visited.push(path),
   );
@@ -362,4 +366,23 @@ test("a replaced plan leads to its newer version; a rejected one can be sent aga
   expect((await open()).buttons()).toEqual(["Change and send again"]);
   database({ plan: { ...plan, request }, status: "approved" });
   expect((await open()).buttons()).toEqual(["Save or open the shoot"]);
+});
+
+test("a page opened by one account never decides for another that signed in since", async () => {
+  const account = (sub: string) => `h.${btoa(JSON.stringify({ sub }))}.s`;
+  const stored = (sub: string) =>
+    window.localStorage.setItem("ipix-consent-session", account(sub));
+  stored("ana");
+  const db = database();
+  const page = await open(null, signInForThisPage());
+  // Another tab signs in as somebody else.
+  stored("ben");
+  await page.press("Approve and save");
+  expect(db.calls("decide_shoot_plan_revision")).toHaveLength(0);
+  expect(page.status()).toContain("Another account signed in");
+  // The same person signing in again keeps the page usable.
+  stored("ana");
+  await page.press("Approve and save");
+  expect(db.calls("decide_shoot_plan_revision")).toHaveLength(1);
+  window.localStorage.clear();
 });
