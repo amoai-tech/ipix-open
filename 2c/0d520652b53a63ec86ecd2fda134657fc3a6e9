@@ -1,0 +1,28 @@
+Dockerfile.railway
+  h_d6ab5cbf015cfa 17-18
+Dockerfile.railway.dockerignore
+  h_d6ab5cbf015cfa 25-28
+app/src/components/onboarding/first-task-step.tsx
+  h_d6ab5cbf015cfa 24,405-424
+app/tests/onboarding-first-task.test.tsx
+  h_d6ab5cbf015cfa 22,381-418
+config/ipix/README.md
+  h_d6ab5cbf015cfa 57-65
+config/ipix/registration-url.txt
+  h_d6ab5cbf015cfa 1
+scripts/generate-app-config.test.ts
+  h_d6ab5cbf015cfa 66-92
+scripts/generate-app-config.ts
+  h_d6ab5cbf015cfa 67-96,98,122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2c0d520652b53a63ec86ecd2fda134657fc3a6e9",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
