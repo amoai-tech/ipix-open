@@ -60,6 +60,16 @@ Run the existing guarded smoke twice. It verifies the original 86 identity reque
 Review hardening: every user-bound shoot RPC requires an existing, unexpired session belonging to the verified subject. The private helper is not independently executable by API roles; missing/malformed session claims fail closed. The real local logout regression reuses the original signed access token and requires denial for both reads and decision/save. Reference reads also require a current session. The shoot_id-leading links index supports the saved-shoot readback. This does not change the previously merged identity-table session policy or claim native session-revocation proof.
 
 
+## IPI-1594 booking ledger
+
+`booking` holds the shared reservation ledger; `talent` keeps only model profiles and consent. Both are private: no API role has any access, and IPI-1595 adds the reviewed functions that will.
+
+- `booking.groups` is one booking job. `shoot_id` links it to one approved shoot, or is null for a standalone booking. The link never changes.
+- The forward migration moves the nine tables and renames `shoot_id` to `booking_group_id`, so rows, indexes and exclusion constraints are kept, not rebuilt. An existing shoot's group has the shoot's id. The migration was written by hand because a declarative diff cannot express a move; strict pg-delta parity in the smoke proves it matches `schemas/`.
+- Every reservation needs a `decision` event with payload `{"decision":"approved"}` for its exact revision. Any other decision blocks that revision permanently. The function that writes the event must check who the actor is.
+- An expired hold cannot be confirmed, and still blocks its resource until it is moved to `expired`.
+- The smoke rehearses the upgrade from a populated `talent` foundation in a rolled-back transaction.
+
 ## Declarative quality follow-up (IPI-1513)
 
 The new CLI-generated forward migration adds ten table comments and consolidates two permissive membership DELETE policies using the same OR semantics. It changes no table/column types, RPC signatures or API grants. Existing restrictive permanent-user policy remains. The quality migration is local/review-only until separately authorized for production. Prior deployed SQL and existing tenant protections remain unchanged. Tests cover both legitimate owner removal and member departure plus peer/foreign removal denial, private RPC scope and presence of comments on all ten business tables and exact existing constraint-backed indexes. Unused-index INFO on a new empty database and six private-table RLS-without-policy notices are expected; do not weaken security to remove them. Platform event-trigger warnings and deprecated Auth settings are separate reviewed follow-ups.

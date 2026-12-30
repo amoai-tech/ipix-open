@@ -23,6 +23,7 @@ b4710848da7cd680ca1f8bbee28cb8ff19f4d8bc6e7abae64f73c78b141f41a0  20261225014300
 368723248d1fc73d03cf3a0be3aeac9fc405245475eb808a0ec970771ac2dc4f  20261227002838_brand_stage_null_input.sql
 e2bad34824aa73279978b24e33b8568aa33f8127210534b45c71dffaa4cd473c  20261227005511_submit_shoot_plan_proposal.sql
 bbb101e0bbfe70389df6f76a004eba0f38576380ee2bc1b93c87c03ec2d9c7b3  20261230073841_talent_booking_foundation.sql
+95f0400b41095ae5be78c89e15b241558e0de2d4cedd04e64cedbeff1c2ffb15  20261230114500_booking_groups.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -238,8 +239,9 @@ expected_tables="$(printf '%s\n' \
   ipix_private.mcp_oauth_clients public.brands public.org_members public.organizations public.profiles public.brand_intake_drafts public.brand_profile_approvals public.brand_scores \
   shoot.shoot_deliverables shoot.shoot_plan_approvals shoot.shoots \
   shoot.shot_deliverable_links shoot.shot_list shoot.shot_type_references shoot.shot_type_reference_media \
-  talent.resources talent.talent_profiles talent.source_consents talent.availability_rules talent.availability_exceptions talent.requirements talent.shortlist_entries talent.requests talent.request_revisions talent.reservations talent.events | LC_ALL=C sort)"
-tables="$(local_psql "select n.nspname || '.' || c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','ipix_private','planner','talent');" | LC_ALL=C sort)"
+  talent.talent_profiles talent.source_consents \
+  booking.groups booking.resources booking.availability_rules booking.availability_exceptions booking.requirements booking.shortlist_entries booking.requests booking.request_revisions booking.reservations booking.events | LC_ALL=C sort)"
+tables="$(local_psql "select n.nspname || '.' || c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','shoot','ipix_private','planner','talent','booking');" | LC_ALL=C sort)"
 if [[ "$tables" != "$expected_tables" ]]; then
   echo "Unexpected business table inventory (expected vs actual):" >&2
   diff -u <(printf '%s\n' "$expected_tables") <(printf '%s\n' "$tables") >&2 || true
@@ -338,11 +340,20 @@ python3 -I "$root/supabase/tests/identity_http.py" "$scratch/status.json" shoot 
 [[ "$(local_psql 'select count(*) from shoot.shoots;')" == 2 ]]
 [[ "$(local_psql 'select count(*) from shoot.shot_list;')" == 48 ]]
 [[ "$(local_psql 'select count(*) from shoot.shot_deliverable_links;')" == 48 ]]
-docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/talent.sql"
-local_psql "create table talent.smoke_identity (project text not null); insert into talent.smoke_identity values ('$project');" >/dev/null
-env -i PATH="$PATH" HOME="$scratch/home" bun --no-env-file "$root/supabase/tests/talent_concurrency.ts" "$project" "$scratch/status.json"
-local_psql "drop table talent.smoke_identity;" >/dev/null
-cli db lint --schema public,ipix_private,shoot,talent --level warning --fail-on warning
+docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$root/supabase/tests/booking.sql"
+# Rehearse the upgrade of a populated talent foundation in one transaction that always rolls back.
+{
+  printf '%s\n' 'begin; drop schema booking, talent cascade;'
+  cat "$root/supabase/migrations/20261230073841_talent_booking_foundation.sql"
+  cat "$root/supabase/tests/booking_upgrade_before.sql"
+  cat "$root/supabase/migrations/20261230114500_booking_groups.sql"
+  cat "$root/supabase/tests/booking_upgrade_after.sql"
+  printf '%s\n' 'rollback;'
+} | docker_local exec -i "supabase_db_$project" psql -X -q -U postgres -d postgres -v ON_ERROR_STOP=1 -f -
+local_psql "create table booking.smoke_identity (project text not null); insert into booking.smoke_identity values ('$project');" >/dev/null
+env -i PATH="$PATH" HOME="$scratch/home" bun --no-env-file "$root/supabase/tests/booking_concurrency.ts" "$project" "$scratch/status.json"
+local_psql "drop table booking.smoke_identity;" >/dev/null
+cli db lint --schema public,ipix_private,shoot,talent,booking --level warning --fail-on warning
 cli db advisors --type security --level warn --fail-on error
 cli gen types --schema public 2>"$scratch/types.log" | python3 -I "$root/supabase/tests/normalize_types.py" >"$scratch/database.types.ts"
 cmp "$scratch/database.types.ts" "$root/supabase/database.types.ts"
