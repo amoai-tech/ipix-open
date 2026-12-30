@@ -41,7 +41,7 @@ describe("canonical iPix application package", () => {
     );
   });
 
-  test("ships only two built-in coworkers and no remote Planner or grants", () => {
+  test("ships two built-in coworkers, and one remote that is off until its address is set", () => {
     const { agents } = read("agents.yaml");
     const { skills } = read("skills.yaml");
     const { channels } = read("channels.yaml");
@@ -57,8 +57,15 @@ describe("canonical iPix application package", () => {
     const remote = agents.filter(
       (a: { type: string }) => a.type !== "built-in",
     );
-    expect(remote).toHaveLength(0);
-    expect(agents).toHaveLength(2);
+    // The Production Assistant on the iPix Mastra service. OpenBot leaves out a remote whose
+    // endpoint is blank, so a deployment that sets nothing keeps the two above.
+    expect(
+      remote.map(({ id, endpoint }: { id: string; endpoint: string }) => [
+        id,
+        endpoint,
+      ]),
+    ).toEqual([["production-assistant", `\${MANAGED_AGENT_AG_UI_URL:-}`]]);
+    expect(agents).toHaveLength(3);
     expect(ids.has("ipix-production-planner")).toBe(false);
     expect(
       channels.flatMap(

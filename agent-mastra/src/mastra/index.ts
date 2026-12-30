@@ -31,6 +31,10 @@ import {
 import { reasoningTagsFetch } from "../../../shared/reasoning-tags";
 import { signingFetch } from "./gemini-signatures";
 import { createProductionPlanner, plannerId } from "./ipix/planner";
+import {
+  productionAssistantId,
+  productionAssistantInstructions,
+} from "./ipix/production-assistant";
 import { withPromptCache } from "./prompt-cache";
 import {
   routeAt,
@@ -217,9 +221,10 @@ function isContextEntry(entry: unknown): entry is ContextEntry {
  * used to be dropped here altogether, although the server forwards it and every other harness puts
  * it in front of the model.
  */
-export function buildOpenBotInstructions({
-  requestContext,
-}: OpenBotInstructionArgs = {}) {
+export function buildOpenBotInstructions(
+  { requestContext }: OpenBotInstructionArgs = {},
+  base = openbotBaseInstructions,
+) {
   const contextEntries =
     agUiContextEntries(requestContext).filter(isContextEntry);
   const guidance = RUN_GUIDANCE_DESCRIPTIONS.flatMap((description) => {
@@ -263,8 +268,7 @@ export function buildOpenBotInstructions({
     ...imported,
     ...callerInstructions,
   ];
-  if (instructions.length === 0) return openbotBaseInstructions;
-  return [openbotBaseInstructions, ...instructions].join("\n\n");
+  return [base, ...instructions].join("\n\n");
 }
 
 /** OpenBot's model gateway: its OpenAI and Anthropic wires are under this path on the server. */
@@ -356,35 +360,39 @@ const runModel = async ({
   return pass ? withVerifiedCosts(await buildModel(pass)) : deploymentModel;
 };
 
-const openbot = new Agent({
-  id: "openbot",
-  name: "openbot",
-  instructions: buildOpenBotInstructions,
-  model: runModel,
-  /*
-   * Mastra keeps its own stability error processors alongside this one, except its stream retry,
-   * which this one takes the place of (the same id).
-   *
-   * NO RETRY BENEATH OPENBOT'S. Mastra and the AI SDK each ask a 429 or 5xx again by status alone
-   * (Mastra's stream retry twice more after 3 s, the AI SDK twice more), and neither reads
-   * `x-should-retry: false`. On OpenBot's model gateway, which has already asked as often as
-   * OpenBot's one retry policy allows (shared/model-retry.ts), each final answer was asked three
-   * times. So both are off: the stream retry keeps only a malformed tool call, which is the model's
-   * answer asked for again, not a provider's failure.
-   */
-  errorProcessors: [
-    new StreamErrorRetryProcessor({
-      maxRetries: 0,
-      // retry-policy: a malformed tool call is the model's answer asked again, never a provider failure
-      matchers: [{ match: isMalformedFunctionCallError, maxRetries: 2 }],
-    }),
-  ],
-  // Mastra's own cap once error processors are configured, said here so it is not a warning.
-  maxProcessorRetries: 3,
-  // The AI SDK's own retries, said on the agent: Mastra reads an agent's own value, 0 included,
-  // over a call's.
-  maxRetries: 0,
-});
+/** An agent OpenBot connects to: its tools, memory and approvals come from OpenBot with each run. */
+const connectedAgent = (id: string, base: string) =>
+  new Agent({
+    id,
+    name: id,
+    instructions: (run) => buildOpenBotInstructions(run, base),
+    model: runModel,
+    /*
+     * Mastra keeps its own stability error processors alongside this one, except its stream retry,
+     * which this one takes the place of (the same id).
+     *
+     * NO RETRY BENEATH OPENBOT'S. Mastra and the AI SDK each ask a 429 or 5xx again by status alone
+     * (Mastra's stream retry twice more after 3 s, the AI SDK twice more), and neither reads
+     * `x-should-retry: false`. On OpenBot's model gateway, which has already asked as often as
+     * OpenBot's one retry policy allows (shared/model-retry.ts), each final answer was asked three
+     * times. So both are off: the stream retry keeps only a malformed tool call, which is the model's
+     * answer asked for again, not a provider's failure.
+     */
+    errorProcessors: [
+      new StreamErrorRetryProcessor({
+        maxRetries: 0,
+        // retry-policy: a malformed tool call is the model's answer asked again, never a provider failure
+        matchers: [{ match: isMalformedFunctionCallError, maxRetries: 2 }],
+      }),
+    ],
+    // Mastra's own cap once error processors are configured, said here so it is not a warning.
+    maxProcessorRetries: 3,
+    // The AI SDK's own retries, said on the agent: Mastra reads an agent's own value, 0 included,
+    // over a call's.
+    maxRetries: 0,
+  });
+
+const openbot = connectedAgent("openbot", openbotBaseInstructions);
 
 /** Accept managed and documented connected-Bot credentials without bypassing the Planner gate. */
 function carriesTheServerToken(request: Request): boolean {
@@ -418,9 +426,16 @@ function carriesTheServerToken(request: Request): boolean {
 const planner = createProductionPlanner(runModel);
 const plannerRegistered = process.env.IPIX_PLANNER_ENABLED?.trim() === "true";
 
+// The iPix package's Production Assistant (IPI-1493). Behind a flag for the same reason.
+const productionAssistant =
+  process.env.IPIX_PRODUCTION_ASSISTANT_ENABLED?.trim() === "true"
+    ? [connectedAgent(productionAssistantId, productionAssistantInstructions)]
+    : [];
+
 export const mastra = new Mastra({
   agents: {
     openbot,
+    ...Object.fromEntries(productionAssistant.map((each) => [each.id, each])),
     ...(plannerRegistered ? { [plannerId]: planner.agent } : {}),
   },
   server: {
@@ -444,11 +459,13 @@ export const mastra = new Mastra({
           context.json({ ok: true, harness: "mastra" }),
       }),
       // Native Mastra discovery uses a per-agent route outside the built-in `/api` namespace.
-      registerApiRoute(`/${encodeURIComponent(openbot.id)}/capabilities`, {
-        method: "GET",
-        requiresAuth: true,
-        handler: async (context) => context.json(RUN_GUIDANCE_CAPABILITIES),
-      }),
+      ...[openbot, ...productionAssistant].map(({ id }) =>
+        registerApiRoute(`/${encodeURIComponent(id)}/capabilities`, {
+          method: "GET",
+          requiresAuth: true,
+          handler: async (context) => context.json(RUN_GUIDANCE_CAPABILITIES),
+        }),
+      ),
     ],
   },
 });
