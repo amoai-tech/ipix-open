@@ -14,8 +14,12 @@ import { settleReactWork } from "./settle-react-work";
  * `code-highlighting-lazy.test.ts` runs it in one of its own.
  */
 
-/** A busy CI machine needs over 5 seconds to load the chat and Shiki; the test that runs this allows 60. */
-const SLOW = { timeout: 30_000 };
+/**
+ * A busy CI machine needs over 5 seconds to load the chat and Shiki. Both waits fit inside the test's
+ * limit, so a wait that fails says what was missing; the test that runs this allows 60 seconds.
+ */
+const SLOW = { timeout: 20_000 };
+const TEST_TIMEOUT = 50_000;
 
 let loads = 0;
 const real = realpathSync(Bun.resolveSync("@streamdown/code", import.meta.dir));
@@ -49,7 +53,7 @@ test(
       { id: "a1", role: "assistant", content: "Hi. What are we building?" },
     ];
     const view = render(<ChatTranscript messages={prose} restoring={false} />);
-    await view.findByText("Hi. What are we building?");
+    await view.findByText("Hi. What are we building?", {}, SLOW);
     expect(loads).toBe(0);
     cleanup();
 
@@ -79,5 +83,5 @@ test(
     }, SLOW);
     expect(loads).toBe(1);
   },
-  SLOW.timeout,
+  TEST_TIMEOUT,
 );
