@@ -1,0 +1,25 @@
+agent-mastra/src/mastra/ipix/cost-summary.test.ts
+  s_e5939c5a747104::t_1b87387b3f5c9c 36-45
+docs/ipix/openbot-supabase-sign-in.md
+  s_e5939c5a747104::t_ab689fc9ce72c0 200-201
+agent-mastra/src/mastra/ipix/cost-summary.ts
+  s_e5939c5a747104::t_44cafb861ab2bf 4-5
+  s_e5939c5a747104::t_39bebcff2ec01d 16
+  s_e5939c5a747104::t_86630d94f6204a 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5fbc647c7a156875e46e575b9cf448b5d6c203d6",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
