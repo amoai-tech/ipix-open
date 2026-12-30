@@ -106,6 +106,10 @@ create table booking.request_revisions (
   buffer_before_minutes integer not null default 0 check (buffer_before_minutes >= 0),
   buffer_after_minutes integer not null default 0 check (buffer_after_minutes >= 0),
   check (isfinite(starts_at) and isfinite(ends_at) and starts_at < ends_at),
+  price_minor bigint check (price_minor between 0 and 100000000),
+  currency text check (currency in ('USD','EUR','GBP','CAD','AUD')),
+  price_expires_at timestamptz check (isfinite(price_expires_at)),
+  constraint complete_price check (num_nulls(price_minor,currency,price_expires_at) in (0,3)),
   primary key (org_id,booking_group_id,request_id,revision),
   foreign key (org_id,booking_group_id,request_id) references booking.requests(org_id,booking_group_id,id)
 );
@@ -156,6 +160,9 @@ create table booking.events (
   foreign key (org_id,booking_group_id,request_id,revision) references booking.request_revisions(org_id,booking_group_id,request_id,revision)
 );
 comment on table booking.events is 'Append-only revision evidence with actor-scoped replay keys. A decision payload carries decision=approved; any other decision permanently blocks new reservations and confirmations on the revision.';
+
+-- One command per person and key, whatever it was for.
+create unique index events_command_key_idx on booking.events(org_id,actor_id,command_key);
 
 create function booking.guard_resource() returns trigger
 language plpgsql set search_path = '' as $$
