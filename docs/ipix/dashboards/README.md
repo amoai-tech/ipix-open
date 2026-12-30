@@ -1,6 +1,6 @@
 # Dashboard plans
 
-Shared foundation: [15-dashboards.md](../15-dashboards.md). Individual plans are proposed and inherit its security, reuse and delivery gates. Numbering is navigation, not delivery priority.
+Shared foundation: [15-dashboards.md](../15-dashboards.md). Its [shared architecture (section 1A)](../15-dashboards.md#shared-architecture) is a direction that is not yet approved; read it for: native workspace and chat, design to reuse for each plan. Individual plans are proposed and inherit its security, reuse and delivery gates. Numbering is navigation, not delivery priority.
 
 | Document | Phase | Existing ownership |
 | --- | --- | --- |
@@ -20,6 +20,17 @@ Shared foundation: [15-dashboards.md](../15-dashboards.md). Individual plans are
 | [14 — Settings](14-settings.md) | Core | [IPI-1504](https://linear.app/amo100/issue/IPI-1504), [IPI-1492](https://linear.app/amo100/issue/IPI-1492) |
 
 Core pilot: Overview, Brands, Shoots, Planner and native Settings. MVP and Advanced remain gated. No new dashboard epic or schema changes are authorized; separately justified upgrade tasks follow the foundation.
+
+## Status, 30 Dec 2026
+
+| Dashboard | Built so far |
+| --- | --- |
+| 01 Overview | Page prototype ([#138](https://github.com/amoai-tech/ipix-open/pull/138), draft) |
+| 02 Brands | Page prototype ([#141](https://github.com/amoai-tech/ipix-open/pull/141), draft) and a local, uncommitted native screen |
+| 14 Settings | OpenBot's own screens |
+| 03–13 | No dashboard screen |
+
+No iPix dashboard is deployed as a native screen. Native screens are blocked by the release check ([review](../15-dashboards.md#review-30-dec-2026)).
 
 ## Shared execution playbook
 
