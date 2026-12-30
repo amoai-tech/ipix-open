@@ -197,8 +197,8 @@ applies the Planner's rules. Another company's brand gets the same answer as one
 - What the assistant fills in counts as unconfirmed, so a draft always lists what the person must check.
 - A cost above the ceiling is flagged in the draft. The database refuses it when a plan is saved
   (migration `20261225014300`).
-- With itemized costs the answer has `costs`: every line and the total as text to show unchanged, and
-  `overBudget` when the plan cannot be sent as it is. The Bot may still word its reply badly, so the
+- An answer with a total has `costs`: the total (and, for itemized costs, every line) as text to show
+  unchanged, and `overBudget` when the plan cannot be sent as it is. The Bot may still word its reply badly, so the
   review page is what counts.
 - Channel specifications (IPI-1494) are not read yet, and the library has no Facebook or YouTube shots.
 

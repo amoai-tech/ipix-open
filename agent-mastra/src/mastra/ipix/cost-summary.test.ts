@@ -33,6 +33,16 @@ describe("a draft's cost summary", () => {
     );
   });
 
+  test("says a day-rate estimate is over budget too", async () => {
+    const estimate = (await estimateShootBudget.execute!(
+      { crewCount: 5, studioType: "rental", shotCount: 30, shootDays: 2 },
+      {},
+    )) as Parameters<typeof costSummary>[0];
+    const summary = costSummary(estimate, 100)!;
+    expect(summary.lines).toBeUndefined();
+    expect(summary.overBudget).toContain("cannot be sent for review");
+  });
+
   test("says nothing about the budget at or under the ceiling", async () => {
     expect(costSummary(await budget(), 5600)!.overBudget).toBeUndefined();
     expect(costSummary(await budget(), undefined)!.overBudget).toBeUndefined();

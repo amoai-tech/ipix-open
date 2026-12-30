@@ -1,19 +1,19 @@
 import type { EstimateShootBudgetOutput } from "./planning.ts";
 
 /**
- * A draft's itemized costs as text to copy. A model that retyped the amounts from the raw result has
- * dropped a line, so the table did not add up to its own total.
+ * A draft's costs as text to copy. A model that retyped the amounts from the raw result has dropped a
+ * line, so the table did not add up to its own total. An estimate from day rates has no lines.
  */
 export function costSummary(
   budget: EstimateShootBudgetOutput,
   ceiling: number | undefined,
 ) {
   const { expenses, total, currency } = budget;
-  if (!expenses || total === undefined || !currency) return undefined;
+  if (total === undefined || !currency) return undefined;
   const money = (amount: number) =>
     `${currency} ${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return {
-    lines: expenses.map(
+    lines: expenses?.map(
       (expense) => `${expense.label}: ${money(expense.amountMinor / 100)}`,
     ),
     total: money(total),
