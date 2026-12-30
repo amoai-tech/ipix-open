@@ -9,6 +9,8 @@ create table booking.resources (
   display_name text not null check (btrim(display_name) <> ''),
   capacity integer not null default 1 check (capacity > 0),
   time_zone text not null,
+  -- Counts edits, so a save made from an old copy is refused.
+  revision integer not null default 1,
   primary key (org_id,id),
   unique (org_id,id,kind)
 );

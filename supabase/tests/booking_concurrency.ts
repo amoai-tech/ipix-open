@@ -262,7 +262,7 @@ try {
     async (tx) => {
       await as(tx, owner);
       const [row] =
-        await tx`select public.save_booking_space(${third.name},'UTC','[]',${third.id}) as a`;
+        await tx`select public.save_booking_space(${third.name},'UTC','[]',${third.id},1) as a`;
       ok(row.a);
     },
     (tx) => approve(tx, editor, third),
@@ -271,6 +271,19 @@ try {
   console.log(
     "PASS: closing a studio and approving a booking for it never both win",
   );
+  const shared = await space("Race two edits", 3600);
+  const rename = async (tx: typeof db, email: string) => {
+    await as(tx, email);
+    const [row] =
+      await tx`select public.save_booking_space(${shared.name},'UTC',${hours}::text::jsonb,${shared.id},1) as a`;
+    ok(row.a);
+  };
+  await contend(
+    (tx) => rename(tx, owner),
+    (tx) => rename(tx, editor),
+    "SUPERSEDED_REVISION",
+  );
+  console.log("PASS: the second of two edits at once is told, not saved over");
   // Confirmed in time but not committed yet, and the hold runs out before someone closes the studio.
   const last = await space("Race confirm then block", 3);
   await db.begin((tx) => approve(tx, owner, last));

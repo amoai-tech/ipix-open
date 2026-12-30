@@ -168,7 +168,7 @@ isOneToOne: false
 { Args: { "p_approval_id": string }; Returns: Json
                            },
 "list_booking_spaces":
-{ Args: Record<PropertyKey, never>; Returns: Json
+{ Args: { "p_from"?: string,"p_to"?: string }; Returns: Json
                            },
 "list_shoot_reference_media":
 { Args: Record<PropertyKey, never>; Returns: Json
@@ -186,7 +186,7 @@ isOneToOne: false
 { Args: { "p_approval_id": string }; Returns: Json
                            },
 "save_booking_space":
-{ Args: { "p_hours": Json,"p_name": string,"p_resource_id"?: string,"p_time_zone": string }; Returns: Json
+{ Args: { "p_expected_revision"?: number,"p_hours": Json,"p_name": string,"p_resource_id"?: string,"p_time_zone": string }; Returns: Json
                            },
 "stage_brand_intelligence_draft":
 { Args: { "p_brand_id": string,"p_profile": Json,"p_scores": Json,"p_staged_by": string,"p_workflow_run_id": string }; Returns: Json

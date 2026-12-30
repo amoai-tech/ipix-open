@@ -5,6 +5,9 @@ set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 set local check_function_bodies = off;
 
+alter table "booking"."resources"
+  add column "revision" integer not null default 1;
+
 create or replace function ipix_private.begin_booking_command (
   p_key     text,
   p_request jsonb
@@ -71,10 +74,10 @@ begin
         and r.occupied && tstzrange(p_starts_at, p_ends_at)) then
     return jsonb_build_object('ok', false, 'code', 'ACTIVE_RESERVATION');
   end if;
-  -- The same block sent twice is one block.
+  -- The same block sent twice is one block. An imported closure is not this person's block.
   select x.id into v_id from booking.availability_exceptions x
   where x.org_id = v_org and x.resource_id = p_resource_id and x.availability = 'busy'
-    and x.starts_at = p_starts_at and x.ends_at = p_ends_at limit 1;
+    and starts_with(x.source_ref, 'person:') and x.starts_at = p_starts_at and x.ends_at = p_ends_at limit 1;
   if not found then
     insert into booking.availability_exceptions(org_id, resource_id, starts_at, ends_at,
       availability, source_ref, trusted, observed_at, fresh_until)
@@ -116,7 +119,10 @@ begin
 end;
 $function$;
 
-create or replace function ipix_private.list_booking_spaces()
+create or replace function ipix_private.list_booking_spaces (
+  p_from timestamp with time zone default null::timestamp with time zone,
+  p_to   timestamp with time zone default null::timestamp with time zone
+)
   returns jsonb
   language sql
   stable
@@ -125,8 +131,10 @@ create or replace function ipix_private.list_booking_spaces()
   AS $function$
   select case when (select ipix_private.has_current_shoot_session()) is not true
     then jsonb_build_object('ok', false, 'code', 'UNAUTHENTICATED')
-    else jsonb_build_object('ok', true, 'spaces', coalesce((
-      select jsonb_agg(jsonb_build_object('resourceId', r.id, 'name', r.display_name, 'timeZone', r.time_zone,
+    when (isfinite(w.f) and isfinite(w.t) and w.f < w.t and w.t <= w.f + interval '366 days') is not true
+    then jsonb_build_object('ok', false, 'code', 'INVALID_INPUT')
+    else jsonb_build_object('ok', true, 'from', w.f, 'to', w.t, 'spaces', coalesce((
+      select jsonb_agg(jsonb_build_object('resourceId', r.id, 'revision', r.revision, 'name', r.display_name, 'timeZone', r.time_zone,
         'hours', coalesce((select jsonb_agg(jsonb_build_object('weekday', a.iso_weekday,
             'opens', left(a.local_start::text, 5), 'closes', left(a.local_end::text, 5))
             order by a.iso_weekday, a.local_start)
@@ -134,28 +142,30 @@ create or replace function ipix_private.list_booking_spaces()
           where a.org_id = r.org_id and a.resource_id = r.id and a.availability = 'available'
             and a.trusted and a.fresh_until > now()), '[]'::jsonb),
         'hoursValidUntil', (select min(a.fresh_until) from booking.availability_rules a
-          where a.org_id = r.org_id and a.resource_id = r.id and a.availability = 'available'
-            and a.trusted and a.fresh_until > now()),
-        'blocked', coalesce((select jsonb_agg(jsonb_build_object('blockId', x.id, 'startsAt', x.starts_at, 'endsAt', x.ends_at)
+          where a.org_id = r.org_id and a.resource_id = r.id and a.availability = 'available' and a.trusted),
+        'blocked', coalesce((select jsonb_agg(jsonb_build_object('blockId', x.id, 'startsAt', x.starts_at, 'endsAt', x.ends_at,
+            'removable', x.availability = 'busy' and starts_with(x.source_ref, 'person:'))
             order by x.starts_at)
           from booking.availability_exceptions x
-          where x.org_id = r.org_id and x.resource_id = r.id and x.availability <> 'available' and x.ends_at > now()), '[]'::jsonb),
+          where x.org_id = r.org_id and x.resource_id = r.id and x.availability <> 'available' and x.starts_at < w.t and x.ends_at > w.f), '[]'::jsonb),
         'booked', coalesce((select jsonb_agg(jsonb_build_object('requestId', v.request_id, 'status', v.state,
             'startsAt', lower(v.occupied), 'endsAt', upper(v.occupied)) order by v.occupied)
           from booking.reservations v
-          where v.org_id = r.org_id and v.resource_id = r.id and upper(v.occupied) > now()
+          where v.org_id = r.org_id and v.resource_id = r.id and lower(v.occupied) < w.t and upper(v.occupied) > w.f
             and (v.state = 'confirmed' or (v.state = 'held' and v.hold_until > now()))), '[]'::jsonb))
         order by lower(r.display_name))
       from public.org_members m
       join booking.resources r on r.org_id = m.org_id and r.kind = 'space'
       where m.user_id = (select auth.uid()) and ipix_private.membership_role(m.org_id) is not null), '[]'::jsonb)) end
+  from (select coalesce(p_from, now()) f, coalesce(p_to, coalesce(p_from, now()) + interval '90 days') t) w
 $function$;
 
 create or replace function ipix_private.save_booking_space (
-  p_name        text,
-  p_time_zone   text,
-  p_hours       jsonb,
-  p_resource_id uuid  default null::uuid
+  p_name              text,
+  p_time_zone         text,
+  p_hours             jsonb,
+  p_resource_id       uuid    default null::uuid,
+  p_expected_revision integer default null::integer
 )
   returns jsonb
   language plpgsql
@@ -167,11 +177,13 @@ declare
   v_org uuid := (v_writer->>'org')::uuid;
   v_name text := btrim(p_name);
   v_id uuid := p_resource_id;
+  v_revision integer := 1;
 begin
   if v_writer ? 'ok' then
     return v_writer;
   end if;
   if v_name is null or v_name = '' or char_length(v_name) > 120 or p_time_zone is null
+     or (p_resource_id is null) <> (p_expected_revision is null)
      or jsonb_typeof(p_hours) is distinct from 'array' or jsonb_array_length(p_hours) > 28
      or exists (select from jsonb_array_elements(p_hours) h
        where (h->>'opens' ~ '^[0-9]{2}:[0-9]{2}$' and h->>'closes' ~ '^[0-9]{2}:[0-9]{2}$'
@@ -183,9 +195,15 @@ begin
     values (v_org, 'space', v_name, p_time_zone) returning id into v_id;
   else
     -- This update takes the row lock itself, before any hours change.
-    update booking.resources r set display_name = v_name, time_zone = p_time_zone
-    where r.org_id = v_org and r.id = v_id and r.kind = 'space';
+    update booking.resources r set display_name = v_name, time_zone = p_time_zone, revision = r.revision + 1
+    where r.org_id = v_org and r.id = v_id and r.kind = 'space' and r.revision = p_expected_revision
+    returning r.revision into v_revision;
     if not found then
+      select r.revision into v_revision from booking.resources r
+      where r.org_id = v_org and r.id = v_id and r.kind = 'space';
+      if found then
+        return jsonb_build_object('ok', false, 'code', 'SUPERSEDED_REVISION', 'currentRevision', v_revision);
+      end if;
       return jsonb_build_object('ok', false, 'code', 'NOT_FOUND');
     end if;
     delete from booking.availability_rules a where a.org_id = v_org and a.resource_id = v_id;
@@ -196,7 +214,7 @@ begin
   select v_org, v_id, (h->>'weekday')::smallint, (h->>'opens')::time, (h->>'closes')::time,
     'available', 'person:' || (select auth.uid())::text, true, now(), now() + interval '180 days'
   from jsonb_array_elements(p_hours) h;
-  return jsonb_build_object('ok', true, 'resourceId', v_id);
+  return jsonb_build_object('ok', true, 'resourceId', v_id, 'revision', v_revision);
 exception
   when unique_violation then
     -- Only a repeated add gets the existing id; after a rename it would be a different studio.
@@ -227,7 +245,8 @@ begin
   perform from booking.resources r
   where r.org_id = v_org and r.id = p_resource_id and r.kind = 'space' for no key update;
   delete from booking.availability_exceptions x
-  where x.org_id = v_org and x.resource_id = p_resource_id and x.id = p_block_id and x.availability <> 'available';
+  where x.org_id = v_org and x.resource_id = p_resource_id and x.id = p_block_id and x.availability = 'busy'
+    and starts_with(x.source_ref, 'person:');
   if not found then
     return jsonb_build_object('ok', false, 'code', 'NOT_FOUND');
   end if;
@@ -252,34 +271,39 @@ revoke all
     with time zone, timestamp with time zone)
   from public, "anon", "service_role";
 
-create or replace function public.list_booking_spaces()
+create or replace function public.list_booking_spaces (
+  p_from timestamp with time zone default null::timestamp with time zone,
+  p_to   timestamp with time zone default null::timestamp with time zone
+)
   returns jsonb
   language sql
   stable
   set search_path to ''
   AS $function$
-  select ipix_private.list_booking_spaces()
+  select ipix_private.list_booking_spaces(p_from, p_to)
 $function$;
 
 revoke all
-  on function "public"."list_booking_spaces"()
+  on function "public"."list_booking_spaces"(timestamp with time zone, timestamp
+    with time zone)
   from public, "anon", "service_role";
 
 create or replace function public.save_booking_space (
-  p_name        text,
-  p_time_zone   text,
-  p_hours       jsonb,
-  p_resource_id uuid  default null::uuid
+  p_name              text,
+  p_time_zone         text,
+  p_hours             jsonb,
+  p_resource_id       uuid    default null::uuid,
+  p_expected_revision integer default null::integer
 )
   returns jsonb
   language sql
   set search_path to ''
   AS $function$
-  select ipix_private.save_booking_space(p_name, p_time_zone, p_hours, p_resource_id)
+  select ipix_private.save_booking_space(p_name, p_time_zone, p_hours, p_resource_id, p_expected_revision)
 $function$;
 
 revoke all
-  on function "public"."save_booking_space"(text, text, jsonb, uuid)
+  on function "public"."save_booking_space"(text, text, jsonb, uuid, integer)
   from public, "anon", "service_role";
 
 create or replace function public.unblock_booking_space (
@@ -313,18 +337,24 @@ grant execute
 
 revoke all on function "ipix_private"."booking_writer"() from public;
 
-revoke all on function "ipix_private"."list_booking_spaces"() from public;
-
-grant execute
-  on function "ipix_private"."list_booking_spaces"()
-  to "authenticated";
-
 revoke all
-  on function "ipix_private"."save_booking_space"(text, text, jsonb, uuid)
+  on function "ipix_private"."list_booking_spaces"(timestamp
+    with time zone, timestamp with time zone)
   from public;
 
 grant execute
-  on function "ipix_private"."save_booking_space"(text, text, jsonb, uuid)
+  on function "ipix_private"."list_booking_spaces"(timestamp
+    with time zone, timestamp with time zone)
+  to "authenticated";
+
+revoke all
+  on function
+    "ipix_private"."save_booking_space"(text, text, jsonb, uuid, integer)
+  from public;
+
+grant execute
+  on function
+    "ipix_private"."save_booking_space"(text, text, jsonb, uuid, integer)
   to "authenticated";
 
 revoke all
@@ -350,22 +380,31 @@ grant execute
     with time zone, timestamp with time zone)
   to "postgres";
 
-grant execute on function "public"."list_booking_spaces"() to "authenticated";
-
-revoke all on function "public"."list_booking_spaces"() from "postgres";
-
-grant execute on function "public"."list_booking_spaces"() to "postgres";
-
 grant execute
-  on function "public"."save_booking_space"(text, text, jsonb, uuid)
+  on function "public"."list_booking_spaces"(timestamp with time zone, timestamp
+    with time zone)
   to "authenticated";
 
 revoke all
-  on function "public"."save_booking_space"(text, text, jsonb, uuid)
+  on function "public"."list_booking_spaces"(timestamp with time zone, timestamp
+    with time zone)
   from "postgres";
 
 grant execute
-  on function "public"."save_booking_space"(text, text, jsonb, uuid)
+  on function "public"."list_booking_spaces"(timestamp with time zone, timestamp
+    with time zone)
+  to "postgres";
+
+grant execute
+  on function "public"."save_booking_space"(text, text, jsonb, uuid, integer)
+  to "authenticated";
+
+revoke all
+  on function "public"."save_booking_space"(text, text, jsonb, uuid, integer)
+  from "postgres";
+
+grant execute
+  on function "public"."save_booking_space"(text, text, jsonb, uuid, integer)
   to "postgres";
 
 grant execute
@@ -383,10 +422,10 @@ grant execute
 -- The generator leaves out revokes its own defaults do not need; hosted defaults may differ.
 revoke all on function ipix_private.booking_writer() from public, anon, authenticated, service_role;
 revoke all on function ipix_private.begin_booking_command(text,jsonb) from public, anon, authenticated, service_role;
-revoke all on function ipix_private.save_booking_space(text,text,jsonb,uuid) from public, anon, authenticated, service_role;
-grant execute on function ipix_private.save_booking_space(text,text,jsonb,uuid) to authenticated;
-revoke all on function public.save_booking_space(text,text,jsonb,uuid) from public, anon, authenticated, service_role;
-grant execute on function public.save_booking_space(text,text,jsonb,uuid) to authenticated;
+revoke all on function ipix_private.save_booking_space(text,text,jsonb,uuid,integer) from public, anon, authenticated, service_role;
+grant execute on function ipix_private.save_booking_space(text,text,jsonb,uuid,integer) to authenticated;
+revoke all on function public.save_booking_space(text,text,jsonb,uuid,integer) from public, anon, authenticated, service_role;
+grant execute on function public.save_booking_space(text,text,jsonb,uuid,integer) to authenticated;
 revoke all on function ipix_private.block_booking_space(uuid,timestamptz,timestamptz) from public, anon, authenticated, service_role;
 grant execute on function ipix_private.block_booking_space(uuid,timestamptz,timestamptz) to authenticated;
 revoke all on function public.block_booking_space(uuid,timestamptz,timestamptz) from public, anon, authenticated, service_role;
@@ -395,9 +434,9 @@ revoke all on function ipix_private.unblock_booking_space(uuid,uuid) from public
 grant execute on function ipix_private.unblock_booking_space(uuid,uuid) to authenticated;
 revoke all on function public.unblock_booking_space(uuid,uuid) from public, anon, authenticated, service_role;
 grant execute on function public.unblock_booking_space(uuid,uuid) to authenticated;
-revoke all on function ipix_private.list_booking_spaces() from public, anon, authenticated, service_role;
-grant execute on function ipix_private.list_booking_spaces() to authenticated;
-revoke all on function public.list_booking_spaces() from public, anon, authenticated, service_role;
-grant execute on function public.list_booking_spaces() to authenticated;
+revoke all on function ipix_private.list_booking_spaces(timestamptz,timestamptz) from public, anon, authenticated, service_role;
+grant execute on function ipix_private.list_booking_spaces(timestamptz,timestamptz) to authenticated;
+revoke all on function public.list_booking_spaces(timestamptz,timestamptz) from public, anon, authenticated, service_role;
+grant execute on function public.list_booking_spaces(timestamptz,timestamptz) to authenticated;
 
 commit;

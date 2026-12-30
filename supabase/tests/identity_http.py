@@ -329,8 +329,8 @@ def check_booking_http(ta, tb, te, tv, fixture):
     fixture["studio"] = added[0]["resourceId"]
     block = {"p_resource_id": fixture["studio"], "p_starts_at": f"{day}T18:00:00-05:00", "p_ends_at": f"{day}T19:00:00-05:00"}
     # Another company cannot see, change or block it, and may use the same name.
-    assert shoot_rpc("list_booking_spaces", tv, {}) == {"ok": True, "spaces": []}
-    assert shoot_rpc("save_booking_space", tv, studio | {"p_resource_id": fixture["studio"]})["code"] == "NOT_FOUND"
+    assert shoot_rpc("list_booking_spaces", tv, {})["spaces"] == []
+    assert shoot_rpc("save_booking_space", tv, studio | {"p_resource_id": fixture["studio"], "p_expected_revision": 1})["code"] == "NOT_FOUND"
     assert shoot_rpc("block_booking_space", tv, block)["code"] == "NOT_FOUND"
     early = shoot_rpc("block_booking_space", tb, block | {"p_starts_at": f"{day}T06:00:00-05:00", "p_ends_at": f"{day}T07:00:00-05:00"})
     unblock = {"p_resource_id": fixture["studio"], "p_block_id": early["blockId"]}
