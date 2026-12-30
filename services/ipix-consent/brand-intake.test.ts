@@ -107,3 +107,43 @@ test("upstream errors preserve authentication and availability semantics", async
     await expect(createOrResumeBrand(call, input)).rejects.toThrow(expected);
   }
 });
+
+test("explicit company selection requires current owner or editor membership", async () => {
+  const other = crypto.randomUUID();
+  const f = fixture();
+  const call: IntakeCall = (operation) =>
+    operation.kind === "memberships"
+      ? Promise.resolve(
+          Response.json([
+            { org_id: org, role: "owner" },
+            { org_id: other, role: "editor" },
+          ]),
+        )
+      : f.call(operation);
+  await expect(createOrResumeBrand(call, input)).rejects.toThrow(
+    "ORGANIZATION_SELECTION_REQUIRED",
+  );
+  await expect(
+    createOrResumeBrand(call, {
+      ...input,
+      organizationId: crypto.randomUUID(),
+    }),
+  ).rejects.toThrow("FORBIDDEN");
+  expect(f.writes()).toBe(0);
+  expect(
+    await createOrResumeBrand(call, { ...input, organizationId: other }),
+  ).toEqual({ id: input.id });
+  expect(
+    await createOrResumeBrand(call, { ...input, organizationId: other }),
+  ).toEqual({ id: input.id });
+  await expect(
+    createOrResumeBrand(call, { ...input, organizationId: org }),
+  ).rejects.toThrow("INTAKE_CONFLICT");
+  expect(f.writes()).toBe(1);
+  await expect(
+    createOrResumeBrand(fixture("viewer").call, {
+      ...input,
+      organizationId: other,
+    }),
+  ).rejects.toThrow("FORBIDDEN");
+});

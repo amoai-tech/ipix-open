@@ -10,6 +10,7 @@ export type IntakeCall = (request: IntakeRequest) => Promise<Response>;
 
 const inputSchema = z.strictObject({
   id: z.guid(),
+  organizationId: z.guid().optional(),
   name: z.string().trim().min(1).max(200),
   website: z.string().trim().max(2048),
 });
@@ -52,7 +53,7 @@ function checkResponse(response: Response, auth = false): void {
 
 /** Caller supplies a personal-session transport, never a service credential.
  * A stable request UUID is also the existing brand primary key.
- * Multiple eligible organizations require an explicit future selection contract.
+ * An explicit organization selection must match a current eligible membership.
  */
 export async function createOrResumeBrand(call: IntakeCall, raw: unknown) {
   const parsed = inputSchema.safeParse(raw);
@@ -68,8 +69,16 @@ export async function createOrResumeBrand(call: IntakeCall, raw: unknown) {
   const rows = z
     .array(z.object({ org_id: z.guid(), role: z.enum(["owner", "editor"]) }))
     .parse(await memberships.json());
-  if (rows.length !== 1) throw new Error("ORGANIZATION_SELECTION_REQUIRED");
-  const org: string = rows[0].org_id;
+  const selected = input.organizationId
+    ? rows.find((row) => row.org_id === input.organizationId)
+    : rows.length === 1
+      ? rows[0]
+      : undefined;
+  if (!selected)
+    throw new Error(
+      input.organizationId ? "FORBIDDEN" : "ORGANIZATION_SELECTION_REQUIRED",
+    );
+  const org: string = selected.org_id;
   const read = async () => {
     const response = await call({ kind: "read", id: requestId });
     checkResponse(response);
