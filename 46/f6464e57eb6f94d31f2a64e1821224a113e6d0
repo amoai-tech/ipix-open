@@ -1,0 +1,32 @@
+app/tests/ipix-shoot-form.test.tsx
+  s_4095465782b81c::t_40ad79c9fc0db7 765-768
+  s_4095465782b81c::t_7527a82c1c69b0 597-598,758
+  s_4095465782b81c::t_20a8a15803359d 761-763,769
+  s_4095465782b81c::t_adafe1bc60dadc 602,612,703-720,722-757,759-760,771-778
+  s_4095465782b81c::t_3cbc8c78700c37 764,770
+  s_4095465782b81c::t_4454998ac8b26e 721
+agent-mastra/src/mastra/ipix/booking-form.ts
+  s_4095465782b81c::t_118d40dd4b9416 21-22,27,33-48,50,52,54-56,66,75,78,144,165,167,303,321,325,337-344,349,354-357
+  s_4095465782b81c::t_f04be9ac84e5bd 189-200,250-251,279
+docs/ipix/studio-booking.md
+  s_4095465782b81c::t_738a10c50c6385 23-24
+agent-mastra/src/mastra/ipix/draft-form.ts
+  s_4095465782b81c::t_d9212467c50aa2 255-269
+  s_4095465782b81c::t_a53238cfabb145 281-284
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "46f6464e57eb6f94d31f2a64e1821224a113e6d0",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
