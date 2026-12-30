@@ -223,6 +223,10 @@ test("artifact release verifier lets only the named iPix files differ from the r
       expect(refused.exitCode).not.toBe(0);
       expect(refused.stderr.toString()).toContain("must name single files");
     }
+    writeFileSync(list, `${original}  !${screen}\n`);
+    const indented = run();
+    expect(indented.exitCode).not.toBe(0);
+    expect(indented.stderr.toString()).toContain("starting with !");
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

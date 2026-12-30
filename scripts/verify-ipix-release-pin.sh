@@ -107,7 +107,12 @@ if [[ -f "$runtime_pin" ]]; then
   # copies them over the release's source. Only there may app/src differ from the release.
   excludes=()
   while IFS= read -r line; do
-    path="${line#*!}"
+    # Docker trims a line; the image check reads only lines that start with "!". Refuse the gap.
+    if [[ "$line" != "!"* ]]; then
+      echo "Dockerfile.railway.dockerignore must name single files, each line starting with !: $line" >&2
+      exit 1
+    fi
+    path="${line#!}"
     case "$path" in
       *[\*\?\[\\]*)
         echo "Dockerfile.railway.dockerignore must name single files, not a pattern: $path" >&2
