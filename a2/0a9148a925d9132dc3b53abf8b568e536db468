@@ -1,0 +1,66 @@
+supabase/migrations/20261230125233_booking_api.sql
+  s_4095465782b81c::t_c71efb439af358 364-365,385,395-396,432-434,537-538,544,551-552,626-627,634-635,680-681,688-689,696-697,699-720
+  s_4095465782b81c::t_6a050b6adff67f 1-278,280-363,366-384,386-394,397-431,435-536,539-543,545-550,553-625,628-633,636-679,682-687,690-695,698,721-722
+  s_4095465782b81c::t_43ba5927f5602e 279
+supabase/schemas/booking.sql
+  s_4095465782b81c::t_cb7342ec9d042f 109-112
+  s_4095465782b81c::t_01772b71f573b1 164-166
+scripts/ipix-supabase-local-smoke.sh
+  s_4095465782b81c::t_ab1832612f6b1a 345
+  s_4095465782b81c::t_3d3826fcb90d64 358-360
+  s_4095465782b81c::t_d2bc2c90c4b3b3 27
+supabase/tests/booking_functions.sql
+  s_4095465782b81c::t_a225fd28bb46e6 56
+  s_4095465782b81c::t_adb382416964ca 55
+  s_4095465782b81c::t_090354e4bd7774 1-54,57-118,120-121,124-145,147-166,168-181,195-205
+  s_4095465782b81c::t_8325f727a222f6 119,122-123,146,167,182-194
+supabase/tests/identity_http.py
+  s_4095465782b81c::t_2a7a98144cbf37 9
+  s_4095465782b81c::t_297df0ddaf1f5f 298,304-373
+  s_4095465782b81c::t_9d7e23b657050b 292
+  s_4095465782b81c::t_f3d367de5d8bd6 432
+  s_e5939c5a747104::t_9317d34f0a574e 374-376
+supabase/tests/booking_http_fixture.sql
+  s_4095465782b81c::t_03216c87ef65bd 1-14,16-17
+  s_4095465782b81c::t_9250e2f7a71e48 15
+supabase/README.md
+  s_4095465782b81c::t_002ee94e9f79d3 81
+  s_4095465782b81c::t_d29031a5f1b2b9 74-80,82-85
+supabase/schemas/booking_functions.sql
+  s_4095465782b81c::t_9409d795e9ab42 1-100,103-113,116-130,132-140,143-177,181-405,407-425,427,429-446,451-462
+  s_4095465782b81c::t_bf132ce967e2cd 114-115
+  s_4095465782b81c::t_b74fa9f73145c4 178-180
+  s_4095465782b81c::t_0826edc7600dd8 141-142
+  s_4095465782b81c::t_ea7cbe2e3c00ed 426
+  s_4095465782b81c::t_1b7ed2f3d8c854 428
+  s_4095465782b81c::t_acac5c96153fa5 101-102
+  s_4095465782b81c::t_0e598d26438011 131
+  s_4095465782b81c::t_5c73fb0e08be55 406
+  s_4095465782b81c::t_912bfa7d20bcf1 447-450
+supabase/database.types.ts
+  s_4095465782b81c::t_d6517822bd57ac 143-145,152-154,173-175,187-189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a20a9148a925d9132dc3b53abf8b568e536db468",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    },
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
