@@ -62,7 +62,7 @@ press **Update draft**. The chat then says only what changed ("Number of images:
 drafts again, and the new draft appears below, with its changes at the top. The draft before it stays
 where it was, marked as replaced and without its buttons. A chat can hold several shoots: each brand
 and shoot title has its own form and its own draft numbers, and a shoot with no title is one of its
-own.
+own. So a change asked for in words, not in the form, opens a second form when the shoot has no title.
 
 - **Check and send for review** opens the review page with this draft filled in. It waits while the form
   holds a change that is not drafted yet. Sending, approving and saving still happen only there.
