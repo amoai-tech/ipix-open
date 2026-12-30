@@ -1,0 +1,14 @@
+app/tests/onboarding-first-task.test.tsx
+  h_d6ab5cbf015cfa 274-292
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f6820aacf8351251ad9222270d4a9d4acf65ac83",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
