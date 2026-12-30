@@ -1,0 +1,14 @@
+agent-mastra/src/mastra/ipix/cost-summary.test.ts
+  h_d6ab5cbf015cfa 20,26,35-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cd461feb412bdda9253373644cb6b8d1a44d83e6",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
