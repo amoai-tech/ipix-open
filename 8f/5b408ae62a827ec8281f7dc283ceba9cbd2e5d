@@ -1,0 +1,21 @@
+mobile/tests/isolated/push-everywhere.check.ts
+  s_90534998af4bef::t_379632ad477a5f 13-21
+  s_90534998af4bef::t_afb21338937430 338
+  s_90534998af4bef::t_b9efaaf520a053 339
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8f5b408ae62a827ec8281f7dc283ceba9cbd2e5d",
+  "prompts": {},
+  "sessions": {
+    "s_90534998af4bef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87756a7a-65a3-4087-b671-73eb8af9350b",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
