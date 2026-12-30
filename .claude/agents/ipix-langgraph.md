@@ -3,7 +3,7 @@ name: ipix-langgraph
 description: "Read-only specialist for native OpenBot LangGraph Python and TypeScript engines, graph state, checkpoints, model routing and AG-UI streaming. Not for Mastra internals, platform UI or database policy."
 model: inherit
 tools: Read, Glob, Grep
-disallowedTools: mcp__memory__memory_list, mcp__memory__memory_read
+disallowedTools: mcp__memory
 permissionMode: dontAsk
 maxTurns: 30
 ---

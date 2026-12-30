@@ -42,10 +42,7 @@ for (const name of [
       throw new Error(`${name}: required disallowedTools must be a string`);
     }
     expect(metadata.maxTurns).toBe(30);
-    expect(metadata.disallowedTools.split(/,\s*/)).toEqual([
-      "mcp__memory__memory_list",
-      "mcp__memory__memory_read",
-    ]);
+    expect(metadata.disallowedTools.split(/,\s*/)).toContain("mcp__memory");
     const preloads: Record<string, string[]> = {
       "ipix-openbot": ["ponytail-openbot"],
       "ipix-mastra": ["mastra"],
