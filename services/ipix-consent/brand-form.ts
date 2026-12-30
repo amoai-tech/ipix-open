@@ -51,7 +51,17 @@ export async function renderBrandForm(
   const key = `${DRAFT_KEY}:${actor}`;
   let draft: { id: string; name: string; website: string } | null = null;
   try {
-    draft = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    const stored = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    if (
+      stored &&
+      typeof stored.name === "string" &&
+      typeof stored.website === "string" &&
+      typeof stored.id === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        stored.id,
+      )
+    )
+      draft = stored;
   } catch {
     /* Invalid local draft is ignored. */
   }
@@ -78,19 +88,36 @@ export async function renderBrandForm(
   form.append(nameLabel, name, websiteLabel, website, submit, status);
   root.append(form);
   let busy = false;
+  const save = () => {
+    const fields = { name: name.value.trim(), website: website.value.trim() };
+    const id =
+      draft?.name === fields.name && draft?.website === fields.website
+        ? draft.id
+        : crypto.randomUUID();
+    const nextDraft = { id, ...fields };
+    sessionStorage.setItem(key, JSON.stringify(nextDraft));
+    draft = nextDraft;
+    return nextDraft;
+  };
+  form.addEventListener("input", () => {
+    if (busy) return;
+    try {
+      save();
+    } catch {
+      status.textContent =
+        "Enable browser session storage to safely register your brand.";
+    }
+  });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (busy) return;
     busy = true;
     submit.disabled = true;
+    name.disabled = true;
+    website.disabled = true;
+    let completed = false;
     try {
-      const fields = { name: name.value.trim(), website: website.value.trim() };
-      const previous = JSON.parse(sessionStorage.getItem(key) ?? "null");
-      const id =
-        previous?.name === fields.name && previous?.website === fields.website
-          ? previous.id
-          : crypto.randomUUID();
-      sessionStorage.setItem(key, JSON.stringify({ id, ...fields }));
+      const { id, ...fields } = save();
       const response = await fetch("/oauth/brand-intake", {
         method: "POST",
         headers: {
@@ -115,15 +142,16 @@ export async function renderBrandForm(
         link.href = back;
         root.append(link);
       }
-      name.disabled = true;
-      website.disabled = true;
+      completed = true;
       return;
     } catch {
       status.textContent =
         "Unable to confirm registration. Check your details and retry.";
     } finally {
       busy = false;
-      submit.disabled = name.disabled;
+      name.disabled = completed;
+      website.disabled = completed;
+      submit.disabled = completed;
     }
   });
 }

@@ -72,3 +72,26 @@ test("failed submission restores only the same account and retries the same id",
   expect(sent).toHaveLength(2);
   expect(sent[0]).toBe(sent[1]);
 });
+
+test("unfinished fields survive refresh without sending a request", async () => {
+  await open("a");
+  field("#brand-name").value = "Maaji";
+  field("#brand-name").dispatchEvent(new Event("input", { bubbles: true }));
+  await open("a");
+  expect(field("#brand-name").value).toBe("Maaji");
+});
+
+test("corrupt draft can be replaced and successful registration disables submission", async () => {
+  sessionStorage.setItem("ipix-brand-registration:a", "{broken");
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    return Response.json({ id: JSON.parse(String(init.body)).id });
+  }) as unknown as typeof fetch;
+  await open("a");
+  field("#brand-name").value = "Maaji";
+  field("#brand-website").value = "https://maaji.com.co/";
+  await submit();
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "Brand registered",
+  );
+  expect(field("#brand-name").disabled).toBe(true);
+});
