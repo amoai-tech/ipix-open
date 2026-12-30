@@ -17,6 +17,7 @@ import {
   textOf,
   typed,
 } from "../verified-costs.ts";
+import { bookingFormCall } from "./booking-form.ts";
 import {
   type Call,
   CHANNELS,
@@ -251,7 +252,7 @@ function textParts(delta: string): Json[] {
   ];
 }
 
-/** `model`, with the draft form's two calls made for it. */
+/** `model`, with the two calls of the shoot plan form, and of the booking form, made for it. */
 export function withDraftForm<M>(model: M): M {
   const inner = model as unknown as Json & { doGenerate: Ask; doStream: Ask };
   return {
@@ -262,7 +263,9 @@ export function withDraftForm<M>(model: M): M {
     doGenerate: (options: Json) => inner.doGenerate(options),
     doStream: async (options: Json) => {
       const reply = replacedFormReply(options);
-      const call = draftFormCall(options);
+      const call =
+        draftFormCall(options) ??
+        bookingFormCall(messagesIn(options), offeredIn(options));
       if (!reply && !call) return inner.doStream(options);
       const none = { total: 0 };
       const parts: Json[] = [
