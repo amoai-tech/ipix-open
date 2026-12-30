@@ -29,10 +29,10 @@ import { queryClient } from "@/query-client";
 // The database's brand_intake_status values, in words and in the design's groups.
 const STATUS = new Map<string, readonly [label: string, group: string]>([
   ["brand_created", ["Created", "Draft"]],
-  ["crawl_running", ["Reading website", "Analysing"]],
-  ["crawl_complete", ["Website read", "Analysing"]],
-  ["analysis_running", ["Analyzing", "Analysing"]],
-  ["scores_complete", ["Scored", "Analysing"]],
+  ["crawl_running", ["Reading website", "Analyzing"]],
+  ["crawl_complete", ["Website read", "Analyzing"]],
+  ["analysis_running", ["Analyzing", "Analyzing"]],
+  ["scores_complete", ["Scored", "Analyzing"]],
   ["draft_ready", ["Draft to review", "Draft"]],
   ["ready", ["Ready", "Active"]],
   ["failed", ["Failed", "Failed"]],
@@ -251,7 +251,7 @@ function BrandBrowser({ brands, note }: { brands: Brand[]; note?: string }) {
     );
   }
   const query = search.trim().toLowerCase();
-  const groups = ["All", "Active", "Analysing", "Draft"];
+  const groups = ["All", "Active", "Analyzing", "Draft"];
   if (brands.some((brand) => groupOf(brand) === "Failed")) {
     groups.push("Failed");
   }
