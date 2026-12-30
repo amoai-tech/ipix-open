@@ -2,6 +2,7 @@
 // so nothing calculated here is trusted, and sending approves and saves nothing.
 import {
   fromFieldValues,
+  libraryWord,
   PLAN_FIELDS,
   type PlanField,
   type PlanFieldName,
@@ -118,7 +119,7 @@ function mark(name: PlanFieldName, node: HTMLElement, value: string) {
   node.addEventListener("input", () => note.remove(), { once: true });
 }
 
-/** One field, and how to read it. A value no choice offers is left undecided. */
+/** One field, and how to read it. Outside the library fields, a value no choice offers is left undecided. */
 function control(name: PlanFieldName, field: PlanField, value: string) {
   if (field.many) {
     const chosen = value.split("\n");
@@ -143,7 +144,23 @@ function control(name: PlanFieldName, field: PlanField, value: string) {
   }
   if (field.choices) {
     const input = select(field.choices);
-    input.value = field.choices.some(([each]) => each === value) ? value : "";
+    const shown = field.library ? libraryWord(field, value) : value;
+    const known = field.choices.some(([each]) => each === shown);
+    if (field.library && value && !known) {
+      const option = element(
+        "option",
+        `${value} (not in the list: choose one)`,
+      );
+      option.value = value;
+      input.append(option);
+      // The option's own words are the message.
+      input.setAttribute("aria-invalid", "true");
+      input.addEventListener("input", () => {
+        if (input.value === value) input.setAttribute("aria-invalid", "true");
+        else input.removeAttribute("aria-invalid");
+      });
+    }
+    input.value = known || field.library ? shown : "";
     return {
       node: labelled(name, field.label, input),
       read: () => input.value,
