@@ -68,9 +68,14 @@ try {
     state = "confirmed",
   ) =>
     tx`insert into booking.reservations(org_id,booking_group_id,request_id,revision,requirement_id,resource_id,unit_no,allocation_unit,state,hold_until)
-    values (${org},${request === solo ? soloGroup : group},${request},${revision},${request === solo ? soloQ : q},${r},${unit},1,${state},case when ${state}='held' then clock_timestamp() + interval '1 hour' else null end)`;
+    values (${org},${request === solo ? soloGroup : group},${request},${revision},${request === solo ? soloQ : q},${r},${unit},1,${state},case when ${state}='held' then clock_timestamp() - interval '1 second' else null end)`;
+  // Reservations are permanent, so only this disposable database's owner can reset them.
   const clear = () =>
-    db`delete from booking.reservations where resource_id=${r}`;
+    db.begin(async (tx) => {
+      await tx`alter table booking.reservations disable trigger immutable`;
+      await tx`delete from booking.reservations where resource_id=${r}`;
+      await tx`alter table booking.reservations enable trigger immutable`;
+    });
   async function active() {
     const [row] =
       await db`select count(*)::int as n from booking.reservations where resource_id=${r} and state in ('held','confirmed')`;

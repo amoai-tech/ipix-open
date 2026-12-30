@@ -269,6 +269,9 @@ begin
          (old.state = 'confirmed' and new.state = 'released')) then
       raise exception 'Invalid reservation change' using errcode = '23514';
     end if;
+    if old.state = 'held' and new.state = 'expired' and old.hold_until > clock_timestamp() then
+      raise exception 'Hold has not expired' using errcode = '23514';
+    end if;
     if new.state in ('released','expired') then
       return new;
     end if;
@@ -355,6 +358,8 @@ begin
 end;
 $$;
 create trigger immutable before update or delete on booking.groups
+for each row execute function booking.prevent_change();
+create trigger immutable before delete on booking.reservations
 for each row execute function booking.prevent_change();
 create trigger immutable before update or delete on booking.request_revisions
 for each row execute function booking.prevent_change();

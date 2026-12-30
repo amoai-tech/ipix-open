@@ -2,8 +2,12 @@
 -- Tables, rows, keys, exclusion constraints and triggers keep their identity: they are moved and
 -- renamed, never rebuilt. An existing shoot's bookings become the group whose id is that shoot's id,
 -- so no immutable revision or event row is rewritten.
+-- The Supabase CLI adds no transaction: without this one a failure would leave the ledger half moved.
+begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
+-- Strongest lock first: taking it after the new foreign key's lock could deadlock with a shoot save.
+lock table shoot.shoots in access exclusive mode;
 
 create schema booking;
 revoke all on schema booking from public, anon, authenticated, service_role;
@@ -159,6 +163,9 @@ begin
          (old.state = 'confirmed' and new.state = 'released')) then
       raise exception 'Invalid reservation change' using errcode = '23514';
     end if;
+    if old.state = 'held' and new.state = 'expired' and old.hold_until > clock_timestamp() then
+      raise exception 'Hold has not expired' using errcode = '23514';
+    end if;
     if new.state in ('released','expired') then
       return new;
     end if;
@@ -236,9 +243,13 @@ create trigger guard_shoot before insert on booking.groups
 for each row execute function booking.guard_shoot();
 create trigger immutable before update or delete on booking.groups
 for each row execute function booking.prevent_change();
+create trigger immutable before delete on booking.reservations
+for each row execute function booking.prevent_change();
 
 comment on table booking.groups is 'One booking job. Without a shoot it is a standalone booking; the link is permanent.';
 comment on table booking.requirements is 'Required role and quantity for a booking group.';
 comment on table booking.requests is 'Booking request for one group. Shoot approval does not approve booking.';
 comment on table booking.request_revisions is 'Immutable proposal with exact requirement, resource and quantity per allocation. Shoot version is null only for standalone groups.';
 comment on table booking.events is 'Append-only revision evidence with actor-scoped replay keys. A decision payload carries decision=approved; any other decision permanently blocks new reservations and confirmations on the revision.';
+
+commit;

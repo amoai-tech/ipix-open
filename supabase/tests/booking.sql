@@ -69,8 +69,16 @@ begin
   end;
   insert into booking.events(org_id,booking_group_id,request_id,revision,actor_id,event_type,command_key,payload)
     values(o,g,req,1,gen_random_uuid(),'decision','approve-1','{"decision":"approved"}');
+  begin
+    insert into booking.reservations(org_id,booking_group_id,request_id,revision,requirement_id,resource_id,unit_no,allocation_unit,state)
+      values(o,g,req,1,q,r,4,1,'confirmed');
+    raise exception 'Unit above capacity accepted';
+  exception when check_violation then null;
+  end;
   insert into booking.reservations(org_id,booking_group_id,request_id,revision,requirement_id,resource_id,unit_no,allocation_unit,state)
     values(o,g,req,1,q,r,1,1,'confirmed'),(o,g,req,1,q,r,2,2,'confirmed');
+  -- Room for a third, so only the approved quantity can refuse it.
+  update booking.requirements set quantity=3 where id=q;
   begin
     insert into booking.reservations(org_id,booking_group_id,request_id,revision,requirement_id,resource_id,unit_no,allocation_unit,state)
       values(o,g,req,1,q,r,3,3,'confirmed');
@@ -83,7 +91,6 @@ begin
     raise exception 'Duplicate allocation slot accepted';
   exception when unique_violation then null;
   end;
-  update booking.requirements set quantity=3 where id=q;
   begin
     update booking.requirements set quantity=1 where id=q;
     raise exception 'Quantity decrease accepted';
@@ -102,6 +109,26 @@ begin
   begin
     update booking.reservations set unit_no=3 where request_id=req and unit_no=1;
     raise exception 'Identity change accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update booking.resources set capacity=2 where id=r;
+    raise exception 'Capacity decrease accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update booking.request_revisions set ends_at='2030-01-01 14:00+00' where request_id=req and revision=1;
+    raise exception 'Approved revision changed';
+  exception when check_violation then null;
+  end;
+  begin
+    update booking.events set payload='{"decision":"rejected"}' where request_id=req and revision=1;
+    raise exception 'Recorded decision changed';
+  exception when check_violation then null;
+  end;
+  begin
+    delete from booking.reservations where request_id=req;
+    raise exception 'Reservation history deleted';
   exception when check_violation then null;
   end;
   update booking.reservations set state='released' where request_id=req;
@@ -163,7 +190,28 @@ begin
   exception when check_violation then null;
   end;
   update booking.reservations set state='expired' where request_id=solo_req;
+  -- Unit 3 is taken from 10:00 to 12:00: a buffer reaching into that is refused, back to back is not.
+  insert into booking.request_revisions(org_id,booking_group_id,request_id,revision,allocations,starts_at,ends_at,buffer_before_minutes) values
+    (o,solo,solo_req,3,a,'2030-01-01 12:00+00','2030-01-01 13:00+00',30),
+    (o,solo,solo_req,4,a,'2030-01-01 12:00+00','2030-01-01 13:00+00',0);
+  insert into booking.events(org_id,booking_group_id,request_id,revision,actor_id,event_type,command_key,payload)
+    select o,solo,solo_req,n,gen_random_uuid(),'decision','approve','{"decision":"approved"}' from generate_series(3,4) n;
+  begin
+    insert into booking.reservations(org_id,booking_group_id,request_id,revision,requirement_id,resource_id,unit_no,allocation_unit,state)
+      values(o,solo,solo_req,3,solo_q,r,3,1,'confirmed');
+    raise exception 'Buffer overlap accepted';
+  exception when exclusion_violation then null;
+  end;
+  insert into booking.reservations(org_id,booking_group_id,request_id,revision,requirement_id,resource_id,unit_no,allocation_unit,state,hold_until)
+    values(o,solo,solo_req,4,solo_q,r,3,1,'held','2099-01-01 00:00+00');
+  begin
+    update booking.reservations set state='expired' where request_id=solo_req and revision=4;
+    raise exception 'Live hold expired early';
+  exception when check_violation then null;
+  end;
+  update booking.reservations set state='released' where request_id=solo_req and revision=4;
   raise notice 'PASS: standalone group, booking decision, cross-group overlap and expired hold';
+  raise notice 'PASS: buffers, back-to-back slots, permanent history and live holds';
   update shoot.shoot_plan_approvals set status='cancelled' where id=s.approval_id;
   begin
     insert into booking.reservations(org_id,booking_group_id,request_id,revision,requirement_id,resource_id,unit_no,allocation_unit,state)

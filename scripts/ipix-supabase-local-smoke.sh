@@ -23,7 +23,7 @@ b4710848da7cd680ca1f8bbee28cb8ff19f4d8bc6e7abae64f73c78b141f41a0  20261225014300
 368723248d1fc73d03cf3a0be3aeac9fc405245475eb808a0ec970771ac2dc4f  20261227002838_brand_stage_null_input.sql
 e2bad34824aa73279978b24e33b8568aa33f8127210534b45c71dffaa4cd473c  20261227005511_submit_shoot_plan_proposal.sql
 bbb101e0bbfe70389df6f76a004eba0f38576380ee2bc1b93c87c03ec2d9c7b3  20261230073841_talent_booking_foundation.sql
-91ece839a98ace961c117944f5c0e5b87483264bcc55e7bff3cba5ef772b5632  20261230114500_booking_groups.sql
+dc657dacaaa9903980655527be0ec50b0ce44899565af655fdf0e79f131eecd0  20261230114500_booking_groups.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -346,7 +346,7 @@ docker_local exec -i "supabase_db_$project" psql -X -U postgres -d postgres -v O
   printf '%s\n' 'begin; drop schema booking, talent cascade;'
   cat "$root/supabase/migrations/20261230073841_talent_booking_foundation.sql"
   cat "$root/supabase/tests/booking_upgrade_before.sql"
-  cat "$root/supabase/migrations/20261230114500_booking_groups.sql"
+  grep -vxE 'begin;|commit;' "$root/supabase/migrations/20261230114500_booking_groups.sql"
   cat "$root/supabase/tests/booking_upgrade_after.sql"
   printf '%s\n' 'rollback;'
 } | docker_local exec -i "supabase_db_$project" psql -X -q -U postgres -d postgres -v ON_ERROR_STOP=1 -f -
