@@ -1,7 +1,8 @@
 # Review and approve a shoot plan inside OpenBot (design)
 
-IPI-1508. Design only: nothing here is built. The review page on the consent service stays until the
-tests below pass.
+IPI-1508. Not chosen: OpenBot's own approval card does this without a second sign-in, see
+[Save a shoot from the chat](openbot-supabase-sign-in.md#save-a-shoot-from-the-chat-on-openbots-approval-card-switched-off)
+(IPI-1611). Kept for the reasons it was considered.
 
 ## Goal
 
@@ -9,9 +10,9 @@ A person reads a proposed shoot plan and approves or rejects it without leaving 
 
 ## Why not OpenBot's approval card
 
-[Approvals](../approvals.md) can make an action ask every time (**Always ask**). We found no
-documented way for the app being called to learn that a person answered: it receives the same app
-token either way. The database refuses decisions and saves from an app token
+[Approvals](../approvals.md) can make an action ask every time (**Always ask**). The app being called
+is not told that a person answered: it receives the same app token either way. (Found since: OpenBot
+can send its activity records, which say so.) The database refuses decisions and saves from an app token
 (`20261224224545_block_app_token_writes.sql`), and accepting them would leave OpenBot's setting as
 the only thing between a Bot and its own approval.
 

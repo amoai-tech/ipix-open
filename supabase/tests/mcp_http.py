@@ -181,7 +181,7 @@ def tools_once_drafting(token):
     for _ in range(60):
         try:
             code, _, result = mcp(token, "tools/list")
-            if code == 200 and len(result["tools"]) == 4:
+            if code == 200 and len(result["tools"]) == 5:
                 return result
         except OSError:
             pass
@@ -623,10 +623,175 @@ def refused(token, why):
     assert "resource_metadata=" in headers.get("WWW-Authenticate", ""), f"{why}: no challenge"
 
 
+RECORDS = MCP + "/openbot-records"
+
+
+def openbot_sends(*records, records_key=None):
+    """What OpenBot v1.3.1 posts for its activity records: OTLP over HTTP, as JSON."""
+    def attributes(record):
+        return [{"key": "openbot." + name, "value": {"stringValue": value}}
+                for name, value in record.items() if name != "at"]
+
+    body = {"resourceLogs": [{
+        "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "openbot"}}]},
+        "scopeLogs": [{"scope": {"name": "openbot.audit"}, "logRecords": [{
+            "timeUnixNano": str(int(record.get("at", time.time()) * 1e9)), "severityNumber": 9,
+            "severityText": "INFO", "body": {"stringValue": record["event_type"]},
+            "attributes": attributes(record)} for record in records]}]}]}
+    headers = {"Content-Type": "application/json"}
+    if records_key != "":
+        headers["x-ipix-records-key"] = records_key or sys.argv[4]
+    return http(RECORDS, headers, json.dumps(body).encode(), "POST")[0]
+
+
+def allowed(person, **changes):
+    """One Allow once on a card, by the person the Bot asked."""
+    record = {"surface": "control_plane", "event_type": "approval.person_decided",
+              "target_type": "approval", "target_id": str(uuid.uuid4()), "actor_user_id": person,
+              "initiator_kind": "person", "payload.decidedBy": "person",
+              "payload.decision": "allow_once", "payload.bot": "planner",
+              "payload.tool": "ipix-brands/save_shoot_plan", "payload.scope": "ipix-brands"}
+    return {**record, **changes}
+
+
+def check_openbot_approval():
+    """Allow once on OpenBot's card saves one shoot. Nothing else an app sends can."""
+    uid, person = company("card-a", ["Maaji"])
+    other_uid, other = company("card-b", ["Bravo"])
+    app = register(CALLBACK)
+    bot, other_bot = approve(app, person), approve(app, other)
+    brand = api("/rest/v1/brands?select=id", person)[0]["id"]
+    # OpenBot has ids of its own; its sign-in records carry the address Supabase verified.
+    me, them = "ob-" + secrets.token_hex(8), "ob-" + secrets.token_hex(8)
+
+    def plan(name="Maaji Summer", brand_name="Maaji", **changes):
+        return {"brand": brand_name, **plan_request(brand)["request"], "shootName": name, **changes}
+
+    def save(token, arguments):
+        code, _, result = mcp(token, "tools/call", {"name": "save_shoot_plan", "arguments": arguments})
+        assert code == 200, f"save_shoot_plan: HTTP {code}"
+        if result.get("isError"):
+            return result["content"][0]["text"]
+        return result["structuredContent"]
+
+    def shoots():
+        return int(psql("select count(*) from shoot.shoots s join public.brands b on b.id = s.brand_id "
+                        "where b.name in ('Maaji', 'Bravo') and s.name like 'Maaji %';"))
+
+    listed = next(row for row in mcp(bot, "tools/list")[2]["tools"] if row["name"] == "save_shoot_plan")
+    assert listed["annotations"]["destructiveHint"] is True, "OpenBot would not ask by itself"
+    start = shoots()
+
+    # The key, then the shape. Neither keeps anything.
+    assert openbot_sends(allowed(me), records_key="x" * 64) == 401
+    assert openbot_sends(allowed(me), records_key="") == 401
+    assert http(RECORDS, {"x-ipix-records-key": sys.argv[4]}, b"{}", "POST")[0] == 400
+
+    assert "DISABLED" in save(bot, plan()), "saved before the database held its key"
+    psql("select vault.create_secret(:'key', 'openbot_approval_signing_key');", key=sys.argv[4])
+    assert "sign out of OpenBot" in save(bot, plan())
+    assert openbot_sends(
+        {"event_type": "session.signed_in", "actor_user_id": me, "payload.email": "MCP-card-a@example.com"},
+        {"event_type": "session.signed_in", "actor_user_id": them, "payload.email": "mcp-card-b@example.com"},
+    ) == 200
+
+    # None of these is this person's own fresh Allow once for this action.
+    assert openbot_sends(
+        allowed(them),
+        allowed(me, **{"payload.decision": "deny"}),
+        allowed(me, **{"payload.decision": "allow_always"}),
+        allowed(me, **{"payload.onBehalfOf": them}),
+        allowed(me, **{"payload.tool": "ipix-brands/draft_shoot_plan"}),
+        allowed(me, **{"payload.tool": "lookalike/save_shoot_plan"}),
+        allowed(me, event_type="approval.evaluated", **{"payload.decidedBy": "policy"}),
+        allowed(me, event_type="approval.requested"),
+        allowed(me, at=time.time() - 180),
+    ) == 200
+    assert "no fresh approval" in save(bot, plan()), "saved without the person's approval"
+    assert shoots() == start
+
+    # The call can arrive before the record of the answer does.
+    once = allowed(me)
+    with ThreadPoolExecutor(1) as pool:
+        waiting = pool.submit(save, bot, plan())
+        time.sleep(1.5)
+        assert openbot_sends(once) == 200
+        saved = waiting.result()
+    assert saved["saved"] and saved["shootName"] == "Maaji Summer", saved
+    assert saved["costs"]["total"] == "USD 4,800.00"
+    shoot = rpc("get_saved_shoot", person, p_shoot_id=saved["shootId"])
+    assert shoot["shoot"]["name"] == "Maaji Summer" and shoot["shots"]
+    assert "code" in rpc("get_saved_shoot", other, p_shoot_id=saved["shootId"])
+    proof = psql("select a.decided_by, a.staged_by, a.status, a.workflow_run_id "
+                 "from shoot.shoots s join shoot.shoot_plan_approvals a on a.id = s.approval_id "
+                 "where s.id = :'id';", id=saved["shootId"]).decode().strip()
+    assert proof == f"{uid}|{uid}|approved|openbot:{once['target_id']}", proof
+
+    # A retry returns the same shoot. The record sent again, or changed values, save nothing.
+    with ThreadPoolExecutor(4) as pool:
+        again = list(pool.map(lambda _: save(bot, plan())["shootId"], range(4)))
+    assert set(again) == {saved["shootId"]} and shoots() == start + 1
+    assert openbot_sends(once) == 200
+    assert "no fresh approval" in save(bot, plan("Maaji Changed")), "one approval saved two shoots"
+
+    # One approval and several calls at once: one shoot.
+    assert openbot_sends(allowed(me)) == 200
+    with ThreadPoolExecutor(3) as pool:
+        raced = list(pool.map(lambda n: save(bot, plan(f"Maaji Race {n}")), range(3)))
+    assert sum(isinstance(answer, dict) for answer in raced) == 1 and shoots() == start + 2, raced
+
+    # An approval does not reach another company, an incomplete plan or one above its ceiling.
+    assert openbot_sends(allowed(them)) == 200
+    assert save(other_bot, plan()) == "Your company has no brand with that name."
+    incomplete = plan()
+    del incomplete["location"]
+    assert "location" in save(bot, incomplete)
+    assert "above ceiling" in save(bot, plan(expenses=[{"label": "Crew", "amountMinor": 550_000}]))
+
+    # Straight to the database with the app's token, or with the person's own.
+    payload = {"actorId": uid, "brandId": brand, "tool": "ipix-brands/save_shoot_plan",
+               "request": {"shootName": "Forged"}, "plan": {"status": "complete"}}
+
+    def direct(token, body, signed_with):
+        text = json.dumps(body)
+        return rpc("save_openbot_approved_shoot", token, p_payload=text, p_signature=hmac.new(
+            signed_with.encode(), text.encode(), "sha256").hexdigest())["code"]
+
+    assert openbot_sends(allowed(me)) == 200
+    assert direct(bot, payload, "x" * 64) == "UNSIGNED"
+    assert direct(person, payload, sys.argv[4]) == "FORBIDDEN", "an approval without OpenBot"
+    assert direct(other_bot, payload, sys.argv[4]) == "FORBIDDEN", "sent as someone else"
+    assert direct(other_bot, payload | {"actorId": other_uid}, sys.argv[4]) == "FORBIDDEN", "another company"
+    # A plan that cannot be saved leaves nothing behind, and the approval unused.
+    assert direct(bot, payload, sys.argv[4]) == "INVALID_PLAN"
+    assert psql("select count(*) from shoot.shoot_plan_approvals where plan = '{\"status\": \"complete\"}';"
+                ).strip() == b"0"
+    for token in (bot, person):
+        code = http(BASE + "/rest/v1/rpc/record_openbot_activity",
+                    {"apikey": key, "Authorization": "Bearer " + token, "Content-Type": "application/json"},
+                    b'{"p_people":[],"p_approvals":[]}', "POST")[0]
+        assert code in (401, 403, 404), f"recorded an approval directly: HTTP {code}"
+    # The app's token still cannot use the ordinary functions, here or after a save.
+    assert rpc("save_approved_shoot", bot, p_approval_id=str(uuid.uuid4()))["code"] == "FORBIDDEN"
+
+    # Role and session are the ones at the moment of saving, not at the moment of approving.
+    psql("update public.org_members set role = 'viewer' where user_id = :'uid';", uid=uid)
+    assert "owner or editor" in save(bot, plan("Maaji Viewer"))
+    psql("update public.org_members set role = 'owner' where user_id = :'uid';", uid=uid)
+    assert save(bot, plan("Maaji Last"))["saved"], "control: the unused approval still works"
+    assert openbot_sends(allowed(me)) == 200
+    api("/auth/v1/logout?scope=global", person, "POST", expected=(204,))
+    assert mcp(bot, "tools/call", {"name": "save_shoot_plan", "arguments": plan("Maaji Ended")})[0] == 401
+    assert shoots() == start + 3
+    print("PASS: Allow once on OpenBot's card saves one shoot; no, old, used, automatic, changed or "
+          "another person's approval, another company, a viewer, an ended session and forged calls save none.")
+
+
 if len(sys.argv) > 3:
     check_drafting()
     check_send_refusals(*check_send_and_save())
     check_booking()
+    check_openbot_approval()
     raise SystemExit
 
 # The first request boots the function and fetches its packages.

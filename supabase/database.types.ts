@@ -185,6 +185,9 @@ isOneToOne: false
 "record_booking_response":
 { Args: { "p_evidence_ref": string,"p_idempotency_key": string,"p_request_id": string,"p_response": string,"p_revision": number }; Returns: Json
                            },
+"record_openbot_activity":
+{ Args: { "p_approvals": Json,"p_people": Json }; Returns: undefined
+                           },
 "reject_brand_intelligence_draft":
 { Args: { "p_brand_id": string,"p_expected_draft_hash": string }; Returns: Json
                            },
@@ -193,6 +196,9 @@ isOneToOne: false
                            },
 "save_booking_space":
 { Args: { "p_expected_revision"?: number,"p_hours": Json,"p_name": string,"p_resource_id"?: string,"p_time_zone": string }; Returns: Json
+                           },
+"save_openbot_approved_shoot":
+{ Args: { "p_payload": string,"p_signature": string }; Returns: Json
                            },
 "stage_brand_intelligence_draft":
 { Args: { "p_brand_id": string,"p_profile": Json,"p_scores": Json,"p_staged_by": string,"p_workflow_run_id": string }; Returns: Json

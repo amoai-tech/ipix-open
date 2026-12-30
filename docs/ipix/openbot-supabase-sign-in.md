@@ -272,5 +272,45 @@ while sending is switched on. The person signs in, reads the plan and its costs,
 - A rejected or expired plan offers **Change and send again**.
 - Pressing twice, or again after a lost answer, saves one shoot. Opening an approved plan again offers
   **Save or open the shoot**, which only the person who saved it can use once it is saved.
-- An OpenBot approval card cannot do this: its token carries the app's `client_id`, which these
-  functions refuse.
+- An app's token still cannot use these functions. Saving from the chat has its own, below.
+
+### Save a shoot from the chat, on OpenBot's approval card (switched off)
+
+The person says "save it". OpenBot shows its own card with the plan's values, with **Allow once** and
+**Deny**. Allow once saves one shoot and the Bot confirms it in the same conversation. There is no
+other page and no second sign-in. IPI-1611.
+
+How iPix knows a person approved: OpenBot can send [every activity record](../configuration.md#opentelemetry-export)
+to an address as it happens. iPix receives them at `<mcp function>/openbot-records` and keeps only two:
+
+| Record | Kept as |
+| --- | --- |
+| `session.signed_in` | which Supabase account this OpenBot person is, by the address Supabase verified |
+| `approval.person_decided`, Allow once, one of this app's tools | one approval, usable once, for two minutes |
+
+`save_shoot_plan` then works the plan out again, signs it, and the database stages, approves and saves
+it in one transaction, using up that approval. iPix holds no OpenBot key or administrator account.
+
+- Refused: no record, Deny, an answer that lasts beyond this once, a decision by a rule, Auto or Skip
+  approvals, somebody else's answer, an old or used approval, another company's brand, a viewer, an
+  ended session.
+- The same request again within ten minutes returns the shoot already saved.
+- The record names the person and the tool, not the values. That they are the values on the card rests
+  on OpenBot, which refuses to run an approved action whose arguments changed. So keep the tool on
+  **Always ask**: every call then has an approval of its own.
+- Anyone holding the records key could claim an approval happened. They would also need that
+  person's live connection to use it.
+
+To switch it on, each a separately approved change:
+
+1. Apply migration `20261230183000`. In Vault, add `openbot_approval_signing_key`, 32 random characters or more.
+2. Deploy the function with `MCP_OPENBOT_SIGNING_KEY` (that same key), `MCP_OPENBOT_RECORDS_KEY`
+   (another one) and `MCP_OPENBOT_APP_ID=ipix-brands`. Leave `MCP_SHOOT_FORM_URL` out, so drafts carry
+   no link to the review page.
+3. On OpenBot, set `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` to `<mcp function>/openbot-records` and
+   `OTEL_EXPORTER_OTLP_LOGS_HEADERS` to `x-ipix-records-key=<records key>`, and redeploy.
+4. In OpenBot, **Refresh tools**, grant `save_shoot_plan` to the Production Assistant and set it to
+   **Always ask** for everybody.
+5. Everyone signs out of OpenBot and in again once, so iPix learns who they are.
+
+To switch it off at once, delete the Vault key.
