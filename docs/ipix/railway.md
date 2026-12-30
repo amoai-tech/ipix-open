@@ -49,6 +49,11 @@ Mastra service under the cost rule below. It is left out until both services are
 
 To go back, clear `MANAGED_AGENT_AG_UI_URL` and redeploy: the Bot is left out again.
 
+The chat form's **Check and send for review** button follows the address the iPix brands app gives.
+Staging and production share that app, so where a deployment needs its own review page, set
+`IPIX_SHOOT_FORM_URL` on its Mastra service, for example `https://<openbot>/shoots/plan`. The draft
+stays in the link. Unset, nothing changes.
+
 - OpenBot gives each person a private copy of `general-assistant`, also named Production Assistant.
   Changing the package never changes a copy already given out, so those copies still answer outside the
   cost rule until they are deleted. The new Bot's title is "Photoshoot planning".

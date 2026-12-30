@@ -263,6 +263,17 @@ const note = (id: string, text: string): Component => ({
   text,
 });
 
+/**
+ * A deployment's own review page, keeping the draft the link holds. The planner's app is shared by
+ * staging and production, so the address it writes cannot suit both (IPI-1611).
+ */
+function ownReviewPage(link: unknown) {
+  const page = process.env.IPIX_SHOOT_FORM_URL?.trim() ?? "";
+  if (typeof link !== "string" || !/^https?:\/\/[^#]+$/.test(page)) return link;
+  const draft = link.indexOf("#");
+  return draft < 0 ? link : page + link.slice(draft);
+}
+
 /** The link holds this draft, so it waits while the form holds something else. */
 const sendButton = (href: unknown, disabled: Json): Component[] =>
   typeof href === "string"
@@ -284,7 +295,7 @@ function top(shoot: Shoot): Component[] {
   const { changed, unchanged, message } = watched(shoot);
   const difference = before ? changes(fieldsOf(before), fieldsOf(now)) : [];
   const said = difference.length ? `Changed: ${difference.join(". ")}. ` : "";
-  const send = sendButton(now.answer.sendLink, changed);
+  const send = sendButton(ownReviewPage(now.answer.sendLink), changed);
   return [
     {
       id: "root",

@@ -37,6 +37,7 @@ import {
   productionAssistantInstructions,
 } from "./ipix/production-assistant";
 import { withPromptCache } from "./prompt-cache";
+import { withReadableErrors } from "./readable-errors";
 import {
   routeAt,
   withStatelessReasoning,
@@ -464,6 +465,17 @@ export const mastra = new Mastra({
         ) {
           const listed = (await context.res.json()) as Record<string, unknown>;
           context.res = context.json({ openbot: listed.openbot });
+        }
+      },
+      // A run or a resumed run that fails says so in a sentence.
+      async (context, next) => {
+        await next();
+        if (
+          /^\/api\/agents\/[^/]+\/[^/]*(stream|tool-call)/.test(
+            new URL(context.req.url).pathname,
+          )
+        ) {
+          context.res = withReadableErrors(context.res);
         }
       },
       planner.gate,
