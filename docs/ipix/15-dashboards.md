@@ -118,7 +118,7 @@ Other references, read on 30 Dec 2026 and not run:
 
 | Finding | Where | Fix |
 | --- | --- | --- |
-| A native screen added to this repository cannot merge or ship. CI requires `app/src` to be identical to the official release, and the image builds the web app from the release download | `scripts/verify-ipix-release-pin.sh` (`git diff --exit-code` against the baseline), `Dockerfile.railway` frontend stage | Owner decision: allow a reviewed list of iPix-only files in that check, and copy the same files into the build. The alternative is Pages only |
+| A native screen added to this repository cannot merge or ship. CI requires `app/src` to be identical to the official release, and the image builds the web app from the release download | `scripts/verify-ipix-release-pin.sh` (`git diff --exit-code` against the baseline), `Dockerfile.railway` frontend stage | Built in draft [#147](https://github.com/amoai-tech/ipix-open/pull/147): one reviewed list of tracked single files, copied into the build. It takes effect only when the owner approves and merges it |
 | The local Brands screen read through a carrier Page, and did not check each brand | Local, uncommitted files, not in this repository: `app/src/lib/brands/queries.ts` and `app/src/routes/_authed/_app/brands.tsx` | Fixed locally, 30 Dec 2026: it calls `/api/plugins/call` with the person's Bot that has the app (if several do, the lowest Bot ID, so list order never changes which rules and audit record apply), and checks the answer. Not yet tried in a running OpenBot |
 | One brand without a name crashes the page (reproduced) | `app/ipix-pages/brands.tsx` `readBrands` (#141); same check in `overview.tsx` (#138) | Check each brand before accepting the answer |
 | In one shared test process all five Brands page tests fail; alone or isolated, 10 pass | #141 tests; CI runs files isolated | Load React after the DOM exists in the earlier file |
@@ -186,6 +186,22 @@ Files are in the owner's design set (`Universal-design-prompt-4/Pages`), matched
 | 12 Commerce | None | Brand, product |
 | 13 Analytics | Analytics, Campaign Performance | Brand, campaign |
 | 14 Settings | None: native OpenBot settings | None |
+
+#### Brands: design references and visual acceptance
+
+References: `Pages/Brand List.v2.image-first.dc.html`, `Pages/Brand Detail.v2.image-first.dc.html` and `DESIGN.md` in the owner's design set; the running iPix app at <https://ipixai-mu.vercel.app> (reference only, never a dependency). Colors, type, radius and controls come from OpenBot's design system, not the design files.
+
+The first release passes when the owner approves screenshots that show:
+
+| Check | Required |
+| --- | --- |
+| Layout | Title and primary action, search, status filters (All, Active, Analysing, Draft), then a card grid; native sidebar and page width |
+| Card | 16:9 cover on top, status on the cover, name, one profile line, one action. No cover: the brand's initial, never a stock or invented image |
+| Detail | Back to all brands, cover, name and status, then website, Instagram and approved profile |
+| Sizes | Desktop 1440 and phone 390, light and dark, Chrome and Safari engines: no sideways scrolling, long names and addresses wrap |
+| States | Loading draws nothing; empty, no Bot with the app, and a failed read say what happened |
+
+Not in the first release, because no data or approved workflow exists yet: brand images, DNA scores and history, Add brand, sorting, bulk selection, the portfolio side panel and AI drafts with Approve. Each needs its own data source before it is drawn.
 
 ## 2. Foundation shell and reusable frontend
 
