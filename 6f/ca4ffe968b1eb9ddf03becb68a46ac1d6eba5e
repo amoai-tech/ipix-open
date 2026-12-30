@@ -1,0 +1,27 @@
+app/tests/ipix-consent-brand.test.ts
+  s_e5939c5a747104::t_ea4c4e12416ceb 158-177
+docs/ipix/openbot-supabase-sign-in.md
+  s_e5939c5a747104::t_73b9c67cc58165 266-271
+services/ipix-consent/brand-form.ts
+  s_e5939c5a747104::t_3bec866f7b3023 176,178-182
+services/ipix-consent/config.ts
+  s_e5939c5a747104::t_ef9d4316fcbcc2 73-82
+services/ipix-consent/server.ts
+  s_e5939c5a747104::t_eb5f0eaf2a3a49 4-9,15,69,81-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6fca4ffe968b1eb9ddf03becb68a46ac1d6eba5e",
+  "prompts": {},
+  "sessions": {
+    "s_e5939c5a747104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a603122-4aac-41fc-a8fb-3bbaf77903a3",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
