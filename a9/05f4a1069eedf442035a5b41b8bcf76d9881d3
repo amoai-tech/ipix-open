@@ -1,0 +1,24 @@
+app/ipix-preview/preview.tsx
+  h_d6ab5cbf015cfa 54,56-58,130-132,154-156,198-200,284,295
+app/ipix-preview/questions/brand-details-question.tsx
+  h_d6ab5cbf015cfa 24-26,80,133
+app/ipix-preview/questions/build-type-question.tsx
+  h_d6ab5cbf015cfa 17
+app/ipix-preview/questions/channels-question.tsx
+  h_d6ab5cbf015cfa 21-23,78
+app/ipix-preview/questions/growth-preference-question.tsx
+  h_d6ab5cbf015cfa 17-19
+app/tests/ipix-onboarding-preview.test.tsx
+  h_d6ab5cbf015cfa 90-92,94-96,107-111,126-128,130-132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a905f4a1069eedf442035a5b41b8bcf76d9881d3",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
