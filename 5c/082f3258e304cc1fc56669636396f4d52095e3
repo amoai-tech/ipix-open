@@ -1,0 +1,30 @@
+app/tests/ipix-shoot-form.test.tsx
+  s_90534998af4bef::t_dc1f4d9559de05 26,258-264,278-285,287,290-296
+  s_90534998af4bef::t_10a6ac1a3f3e10 286,288-289
+  s_90534998af4bef::t_d70ef3294ec6bf 297-298
+agent-mastra/src/mastra/verified-costs.test.ts
+  s_90534998af4bef::t_d6a65d1ad86b14 787-796
+agent-mastra/src/mastra/ipix/draft-form-view.ts
+  s_90534998af4bef::t_fd16b30bf698b1 189
+  s_90534998af4bef::t_a9258689a9f596 200-205
+  s_90534998af4bef::t_e79518bd86c496 26-27
+agent-mastra/src/mastra/ipix/draft-form.ts
+  s_90534998af4bef::t_6e5caccbe36c92 159-180,183,185,201,216-235,246,248,252,255
+  s_90534998af4bef::t_92a21963c6df28 256-258
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5c082f3258e304cc1fc56669636396f4d52095e3",
+  "prompts": {},
+  "sessions": {
+    "s_90534998af4bef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87756a7a-65a3-4087-b671-73eb8af9350b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
