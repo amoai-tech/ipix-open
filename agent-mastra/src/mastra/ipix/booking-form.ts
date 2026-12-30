@@ -18,23 +18,42 @@ import type { Call } from "./draft-form-view.ts";
 import { PLAN_FIELDS } from "./plan-fields.ts";
 
 type Component = Json & { id: string; component: string };
-type Booking = Call & { name: string; id: string; answer: Json; asked: Json };
+/** `turn` counts what the person had said when it was drafted. */
+type Booking = Call & { name: string; id: string; answer: Json; turn: number };
 
 const DRAFT = /^(?:mcp__)?ipix[-_]brands__draft_studio_booking$/;
 const FIND = /^(?:mcp__)?ipix[-_]brands__find_studios$/;
 
-/** Numbers the bookings of a conversation, so a sent form closes only the form it came from. */
+/** Numbers the bookings of a conversation, so a sent form names the one it changes. */
 const heading = (number: number) => `Check studio booking ${number}:`;
 const surfaceOf = ({ id }: Booking) => `studio-booking-${id}`;
 const written = (value: unknown) =>
   value === undefined || value === null ? "" : String(value);
 
-/** Every booking drafted in the conversation, and the studio names the tools gave. */
+/** Follows which surfaces are open: `close` is the only thing that updates one it did not create. */
+function redraw(open: Set<unknown>, input: Json) {
+  const created = new Set<unknown>();
+  for (const { createSurface, updateComponents } of list(input.operations)) {
+    if (isObject(createSurface)) {
+      created.add(createSurface.surfaceId);
+      open.add(createSurface.surfaceId);
+    } else if (
+      isObject(updateComponents) &&
+      !created.has(updateComponents.surfaceId)
+    )
+      open.delete(updateComponents.surfaceId);
+  }
+}
+
+/** Every booking drafted in the conversation, the forms still open, and the studio names the tools gave. */
 function readBookings(messages: Json[]) {
-  const calls = new Map<unknown, Call & { name: string; asked: Json }>();
+  const calls = new Map<unknown, Call & { name: string }>();
   const bookings: Booking[] = [];
+  const open = new Set<unknown>();
   let studios: string[] = [];
-  for (const { content } of messages) {
+  let turn = 0;
+  for (const { role, content } of messages) {
+    if (role === "user") turn++;
     for (const part of list(content)) {
       if (part.type === "tool-call") {
         const { name, input } = called(part.toolName, part.input);
@@ -43,8 +62,8 @@ function readBookings(messages: Json[]) {
             toolName: String(part.toolName),
             name,
             input,
-            asked: input,
           });
+        if (name === "render_ui" && isObject(input)) redraw(open, input);
       }
       const call = calls.get(part.toolCallId);
       if (part.type !== "tool-result" || !call) continue;
@@ -53,10 +72,10 @@ function readBookings(messages: Json[]) {
         studios = list(answer.studios).map(({ name }) => String(name));
       // A refusal or a failure is the model's to explain.
       if (answer?.saved === false && DRAFT.test(call.name))
-        bookings.push({ ...call, id: String(part.toolCallId), answer });
+        bookings.push({ ...call, id: String(part.toolCallId), answer, turn });
     }
   }
-  return { bookings, studios };
+  return { bookings, open, studios, turn };
 }
 
 /** The draft a sent form asks for, or nothing when it is not wholly understood. */
@@ -122,7 +141,7 @@ function statusOf({ answer }: Booking): string {
 }
 
 function draw(booking: Booking, number: number, known: string[]): Json[] {
-  const { answer, asked } = booking;
+  const { answer, input: asked } = booking;
   const choices = Array.isArray(answer.choices)
     ? answer.choices.map(String)
     : undefined;
@@ -143,14 +162,9 @@ function draw(booking: Booking, number: number, known: string[]): Json[] {
     ...fields.map((name) => [name, { "@path": `/${name}` }]),
     ...Object.entries(values).map(([name, was]) => [`was_${name}`, was]),
   ]);
-  // OpenBot keeps a cleared number as 0, which is no quote.
-  const priced = "('' + price != '' && '' + price != '0')";
+  const priced = "'' + price != ''";
   const changed = fields
-    .map((name) =>
-      name === "price"
-        ? `(${priced} ? '' + price : '') != was_price`
-        : `'' + ${name} != was_${name}`,
-    )
+    .map((name) => `'' + ${name} != was_${name}`)
     .join(" || ");
   const incomplete = `(${["studio", "date", "startTime", "endTime"]
     .map((name) => `'' + ${name} == ''`)
@@ -172,6 +186,18 @@ function draw(booking: Booking, number: number, known: string[]): Json[] {
     ...more,
   });
   const choice = (each: string) => ({ value: each, label: each });
+  const checks = [
+    {
+      condition: {
+        "@call": "regex",
+        args: {
+          value: { "@path": "/price" },
+          pattern: "^(\\d+(\\.\\d{1,2})?)?$",
+        },
+      },
+      message: "Write the price as a number, like 450.",
+    },
+  ];
   const link = typeof answer.sendLink === "string" ? answer.sendLink : "";
   const rows = [
     ["date", "startTime", "endTime"],
@@ -221,7 +247,8 @@ function draw(booking: Booking, number: number, known: string[]): Json[] {
     values.endTime === "24:00"
       ? field("endTime", "To", "TextField")
       : field("endTime", "To", "DateTimeInput", { enableTime: true }),
-    field("price", "Quoted price", "TextField", { variant: "number" }),
+    // Not the number variant: OpenBot keeps a number that was cleared as 0, and 0 is a price here.
+    field("price", "Quoted price", "TextField", { checks }),
     field("currency", "Currency", "Select", {
       placeholder: "Not chosen",
       clearable: true,
@@ -249,6 +276,7 @@ function draw(booking: Booking, number: number, known: string[]): Json[] {
       label: "Check availability",
       ...(link ? {} : { variant: "primary" }),
       submit: true,
+      checks,
       disabled: calc(`!(${changed}) || ${incomplete}`, args),
     },
     // The link holds this draft, so it waits while the form holds something else.
@@ -272,7 +300,7 @@ function draw(booking: Booking, number: number, known: string[]): Json[] {
   ];
 }
 
-/** Marks the form a new draft came from as replaced, so only one of them can be sent. */
+/** Marks a form as replaced by a newer draft, and takes its buttons away. */
 const close = (booking: Booking): Json => ({
   version: "1.0",
   updateComponents: {
@@ -290,11 +318,11 @@ export function bookingFormCall(
   offered: Set<unknown>,
 ): Call | undefined {
   const last = messages.at(-1);
-  const { bookings, studios } = readBookings(messages);
+  const { bookings, open, studios, turn } = readBookings(messages);
   if (!last || !bookings.length || !offered.has("render_ui")) return undefined;
   const said = messages.findLast(({ role }) => role === "user");
   const text = typed(textOf(said?.content)).trim();
-  const from = bookings.findIndex((_, index) =>
+  const from = bookings.find((_, index) =>
     text.startsWith(`${heading(index + 1)}\n`),
   );
 
@@ -306,19 +334,27 @@ export function bookingFormCall(
       answered.has(booking.id) ? draw(booking, index + 1, studios) : [],
     );
     if (!drawn.length) return undefined;
-    const before = bookings.at(from);
+    // A sent form replaces itself. A change asked for in words, or sent from a form already
+    // replaced, replaces every form of an earlier turn: which one was meant is not known.
+    const replaced =
+      from && open.has(surfaceOf(from))
+        ? [from]
+        : bookings.filter(
+            (booking) => booking.turn < turn && open.has(surfaceOf(booking)),
+          );
     return {
       toolName: "render_ui",
       input: {
         target: "chat",
-        operations: [...(from >= 0 && before ? [close(before)] : []), ...drawn],
+        operations: [...replaced.map(close), ...drawn],
       },
     };
   }
 
-  const request = from >= 0 ? requested(text) : undefined;
-  const { toolName, name } = bookings[Math.max(from, 0)];
-  if (last !== said || !request || !offered.has(toolName)) return undefined;
+  const request = from ? requested(text) : undefined;
+  if (last !== said || !from || !request || !offered.has(from.toolName))
+    return undefined;
+  const { toolName, name } = from;
   return {
     toolName,
     input:
