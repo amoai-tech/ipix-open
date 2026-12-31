@@ -1032,7 +1032,7 @@ mod tests {
     }
 
     /**
-    A person on Regular who picked CrewAI moves to native: the pick arrives in native's folder with
+    A person on Regular who picked LangChain moves to native: the pick arrives in native's folder with
     the AI sign-ins, before native Start and the Bot import, so the server starts knowing it.
     */
     #[test]
@@ -1040,11 +1040,11 @@ mod tests {
         let from = scv1("scv1-pick");
         let to = temp_root("scv1-pick-native");
         std::fs::create_dir_all(&to).unwrap();
-        // As Regular's Start writes it for CrewAI (`write_picked_harness_file`).
+        // As Regular's Start writes it for LangChain (`write_picked_harness_file`).
         std::fs::create_dir_all(from.join(".openbot")).unwrap();
         std::fs::write(
             from.join(crate::ai_connection::PICKED_HARNESS_FILE),
-            r#"{"image":"ghcr.io/copilotkit/openbot/agent-crewai@sha256:00","url":"http://127.0.0.1:52106","containerUrl":"http://agent-harness:4202","kind":"","name":"CrewAI","source":"installed"}"#,
+            r#"{"image":"ghcr.io/copilotkit/openbot/agent-langgraph-agui@sha256:00","url":"http://127.0.0.1:52106","containerUrl":"http://agent-harness:4206","kind":"","name":"LangChain","source":"installed"}"#,
         )
         .unwrap();
         let carried =
@@ -1059,7 +1059,7 @@ mod tests {
                 .expect("the pick is in native's folder"),
         )
         .unwrap();
-        assert_eq!(landed.name, "CrewAI");
+        assert_eq!(landed.name, "LangChain");
         assert_eq!(landed.source, "installed");
         // Regular's image and addresses name its own containers: none of them come along.
         assert_eq!(
@@ -1074,7 +1074,7 @@ mod tests {
         assert_eq!(
             crate::ai_connection::native_picked_harness(&to),
             Some(crate::ai_connection::NativePickedHarness {
-                name: "CrewAI".into(),
+                name: "LangChain".into(),
                 source: "installed".into(),
             })
         );
@@ -1083,7 +1083,7 @@ mod tests {
                 .unwrap()
                 .settings(),
             BTreeMap::from([
-                ("PICKED_HARNESS_NAME".to_owned(), "CrewAI".to_owned()),
+                ("PICKED_HARNESS_NAME".to_owned(), "LangChain".to_owned()),
                 ("PICKED_HARNESS_SOURCE".to_owned(), "installed".to_owned()),
             ])
         );
@@ -1091,8 +1091,10 @@ mod tests {
         // and nothing lands.
         for refused in [
             r#"{"image":"x","url":"","containerUrl":"","kind":"","name":"Evil\nPICKED_HARNESS_URL=http://x","source":"installed"}"#,
-            r#"{"image":"x","url":"","containerUrl":"","kind":"","name":"CrewAI","source":"elsewhere"}"#,
-            r#"{"name":"CrewAI"}"#,
+            r#"{"image":"x","url":"","containerUrl":"","kind":"","name":"LangChain","source":"elsewhere"}"#,
+            r#"{"name":"LangChain"}"#,
+            // iPix retired its local CrewAI Bot, so an earlier pick of it is not carried.
+            r#"{"image":"x","url":"","containerUrl":"","kind":"","name":"CrewAI","source":"installed"}"#,
             "not json",
         ] {
             let other = temp_root("scv1-pick-refused");
@@ -1121,7 +1123,7 @@ mod tests {
         std::fs::create_dir_all(&other).unwrap();
         std::fs::write(
             from.join(crate::ai_connection::PICKED_HARNESS_FILE),
-            r#"{"image":"x","url":"agent.example","containerUrl":"http://agent-harness:4202","kind":"","name":"An agent you already run","source":"byo"}"#,
+            r#"{"image":"x","url":"agent.example","containerUrl":"http://agent-harness:4206","kind":"","name":"An agent you already run","source":"byo"}"#,
         )
         .unwrap();
         assert!(
@@ -1157,7 +1159,7 @@ mod tests {
         );
         assert_eq!(
             crate::ai_connection::native_picked_harness(&to).map(|pick| pick.name),
-            Some("CrewAI".to_owned())
+            Some("LangChain".to_owned())
         );
         let _ = std::fs::remove_dir_all(from);
         let _ = std::fs::remove_dir_all(to);

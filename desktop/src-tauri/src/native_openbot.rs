@@ -2101,7 +2101,7 @@ mod model_parity_tests {
         fs::remove_dir_all(&base).unwrap();
     }
 
-    /// A person moved from Regular on CrewAI: each start of the native server is given the pick
+    /// A person moved from Regular on LangChain: each start of the native server is given the pick
     /// from native's folder, the engine's name and source only; with no pick, nothing.
     #[test]
     fn the_native_server_gets_the_picked_engine_by_name_and_source() {
@@ -2122,13 +2122,13 @@ mod model_parity_tests {
         assert!(env(&root).is_empty());
         fs::write(
             root.join(ai_connection::PICKED_HARNESS_FILE),
-            r#"{"image":"","url":"","containerUrl":"","kind":"","name":"CrewAI","source":"installed"}"#,
+            r#"{"image":"","url":"","containerUrl":"","kind":"","name":"LangChain","source":"installed"}"#,
         )
         .unwrap();
         assert_eq!(
             env(&root),
             BTreeMap::from([
-                ("PICKED_HARNESS_NAME".to_owned(), "CrewAI".to_owned()),
+                ("PICKED_HARNESS_NAME".to_owned(), "LangChain".to_owned()),
                 ("PICKED_HARNESS_SOURCE".to_owned(), "installed".to_owned()),
             ])
         );
@@ -2219,14 +2219,14 @@ mod guest_engine_tests {
     use super::*;
     use openbot_desktop_lib::{deployment, native_engine_image::EngineTar};
 
-    const IMAGES: &str = r#"{"version":"1.3.2","images":{"agent-crewai":{"reference":"ghcr.io/copilotkit/openbot-agent-crewai@sha256:b643"}}}"#;
+    const IMAGES: &str = r#"{"version":"1.3.2","images":{"agent-langgraph-agui":{"reference":"ghcr.io/copilotkit/openbot-agent-langgraph-agui@sha256:b643"}}}"#;
 
     fn pin() -> deployment::Pin {
         deployment::pin_from(IMAGES, "abc").unwrap()
     }
 
     fn pulled(_: &deployment::Pin, image: &str) -> Result<EngineTar, Problem> {
-        assert_eq!(image, "agent-crewai");
+        assert_eq!(image, "agent-langgraph-agui");
         Ok(EngineTar {
             path: PathBuf::from("/data/engine-images/b643.tar"),
             sha256: "b6".repeat(32),
@@ -2265,13 +2265,13 @@ mod guest_engine_tests {
     }
 
     #[test]
-    fn a_crewai_pick_runs_its_image_with_the_gateway_token_and_the_server_is_told_where() {
+    fn a_langchain_pick_runs_its_image_with_the_gateway_token_and_the_server_is_told_where() {
         let secrets = EngineSecrets::new(45215);
         let pin = pin();
-        let engine = guest_engine_from("CrewAI", Some(&pin), pulled, &secrets, &model(), 47_001)
+        let engine = guest_engine_from("LangChain", Some(&pin), pulled, &secrets, &model(), 47_001)
             .unwrap()
             .unwrap();
-        assert_eq!(engine.launch.guest_port, 4202);
+        assert_eq!(engine.launch.guest_port, 4206);
         assert_eq!(engine.launch.server_port, 47_001);
         let settings = settings(&engine);
         let env = settings["env"].as_object().unwrap();
@@ -2288,7 +2288,7 @@ mod guest_engine_tests {
             "http://10.0.2.100:3001/api/agent-tools/call"
         );
         assert_eq!(env["BOT_MODEL"], "claude-sonnet-5-5");
-        assert_eq!(env["PORT"], "4202");
+        assert_eq!(env["PORT"], "4206");
         assert_eq!(env["PATH"], "/usr/local/bin:/usr/bin");
         for absent in ["GPG_KEY", "PYTHON_VERSION", "CLAUDE_CODE_OAUTH_TOKEN"] {
             assert!(
@@ -2313,7 +2313,7 @@ mod guest_engine_tests {
                 pair("PICKED_HARNESS_URL", "http://127.0.0.1:52011"),
                 pair(
                     "PICKED_HARNESS_IMAGE",
-                    "ghcr.io/copilotkit/openbot-agent-crewai@sha256:b643"
+                    "ghcr.io/copilotkit/openbot-agent-langgraph-agui@sha256:b643"
                 ),
                 pair("PICKED_HARNESS_KIND", "remote-ag-ui"),
             ]
@@ -2360,7 +2360,7 @@ mod guest_engine_tests {
         let origin = engine_answering(503);
         let swept = std::cell::Cell::new(false);
         let refused = confirm_engine(
-            "CrewAI",
+            "LangChain",
             &origin,
             Some("/health"),
             Duration::from_secs(2),
@@ -2371,7 +2371,10 @@ mod guest_engine_tests {
         )
         .err()
         .unwrap();
-        assert_eq!(refused.said, "The Bot you picked, CrewAI, could not start.");
+        assert_eq!(
+            refused.said,
+            "The Bot you picked, LangChain, could not start."
+        );
         assert_eq!(
             refused.detail.as_deref(),
             Some("Its health check answered 503.")
@@ -2388,7 +2391,7 @@ mod guest_engine_tests {
         let origin = engine_answering(200);
         let swept = std::cell::Cell::new(false);
         confirm_engine(
-            "CrewAI",
+            "LangChain",
             &origin,
             Some("/health"),
             Duration::from_secs(2),
@@ -2588,7 +2591,7 @@ mod guest_engine_tests {
         let secrets = EngineSecrets::new(45215);
         let pin = pin();
         let refused = guest_engine_from(
-            "CrewAI",
+            "LangChain",
             Some(&pin),
             unreachable,
             &secrets,
@@ -2597,14 +2600,17 @@ mod guest_engine_tests {
         )
         .err()
         .unwrap();
-        assert_eq!(refused.said, "The Bot you picked, CrewAI, could not start.");
+        assert_eq!(
+            refused.said,
+            "The Bot you picked, LangChain, could not start."
+        );
         assert_eq!(refused.detail.as_deref(), Some("ghcr.io answered 503"));
-        let unpinned = guest_engine_from("CrewAI", None, pulled, &secrets, &model(), 47_001)
+        let unpinned = guest_engine_from("LangChain", None, pulled, &secrets, &model(), 47_001)
             .err()
             .unwrap();
         assert_eq!(
             unpinned.said,
-            "The Bot you picked, CrewAI, could not start."
+            "The Bot you picked, LangChain, could not start."
         );
     }
 
@@ -2615,7 +2621,7 @@ mod guest_engine_tests {
         secrets.gateway = Zeroizing::new(String::new());
         let pin = pin();
         assert!(
-            guest_engine_from("CrewAI", Some(&pin), pulled, &secrets, &model(), 47_001).is_err()
+            guest_engine_from("LangChain", Some(&pin), pulled, &secrets, &model(), 47_001).is_err()
         );
     }
 
