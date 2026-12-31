@@ -1,0 +1,14 @@
+docs/ipix/native-chat-approval-and-booking-plan.md
+  h_d6ab5cbf015cfa 9-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1e8cddf2d09e02e14a11cb3e9f12ab12dbe06b9a",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
