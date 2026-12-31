@@ -4,6 +4,13 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.108.2";
 import { z } from "zod";
 
 import { costSummary } from "../../../agent-mastra/src/mastra/ipix/cost-summary.ts";
+import {
+  fromFieldValues,
+  PLAN_FIELDS,
+  type PlanFieldName,
+  type PlanFieldValues,
+  toFieldValues,
+} from "../../../agent-mastra/src/mastra/ipix/plan-fields.ts";
 import { PlanRequestSchema, planFor } from "./draft.ts";
 import { failed } from "./tool.ts";
 
@@ -14,88 +21,115 @@ export type OpenBotSettings = {
   signingKey: string;
 };
 
-const PRODUCTION = {
-  location: true,
-  lighting: true,
-  setBackground: true,
-  modelType: true,
-  talent: true,
-  crew: true,
-  crewCount: true,
-  studio: true,
-  studioType: true,
-  equipment: true,
-} as const;
-const SCHEDULE = {
-  shootDays: true,
-  scheduleStartDate: true,
-  scheduleEndDate: true,
-  scheduleNotes: true,
-} as const;
-const MONEY = { currency: true, budgetCeiling: true, rates: true } as const;
+const SECTIONS = {
+  shoot: [
+    "shootName",
+    "objective",
+    "brief",
+    "channels",
+    "shootType",
+    "mediaType",
+    "imageCount",
+    "videoCount",
+    "productCategory",
+    "productNames",
+    "modelType",
+    "styleKeywords",
+    "campaignContext",
+    "risks",
+  ],
+  production: [
+    "scheduleStartDate",
+    "scheduleEndDate",
+    "shootDays",
+    "location",
+    "lighting",
+    "setBackground",
+    "studio",
+    "studioType",
+    "talent",
+    "crew",
+    "crewCount",
+    "equipment",
+    "scheduleNotes",
+  ],
+  costs: [
+    "currency",
+    "budgetCeiling",
+    "expenses",
+    "crewDayRate",
+    "studioDayRate",
+    "equipmentDayRate",
+    "postPerAsset",
+  ],
+} satisfies Record<string, PlanFieldName[]>;
+type Section = keyof typeof SECTIONS;
+const sections = Object.keys(SECTIONS) as Section[];
 
-// What the card shows. In groups, because OpenBot v1.4.5 drops every field after the twentieth from it.
-// Money is written as people read it, and the total is there to be allowed too.
-const SaveRequestSchema = PlanRequestSchema.omit({
-  ...PRODUCTION,
-  ...SCHEDULE,
-  ...MONEY,
-  expenses: true,
-}).extend({
-  production: PlanRequestSchema.pick(PRODUCTION).optional(),
-  schedule: PlanRequestSchema.pick(SCHEDULE).optional(),
-  budget: PlanRequestSchema.pick(MONEY).extend({
-    expenses: z
-      .array(
-        z.strictObject({
-          label: z.string().trim().min(1).max(120),
-          amount: z
-            .number()
-            .min(0)
-            .max(1_000_000)
-            .multipleOf(0.01)
-            .describe("In whole currency units, not cents: 480 means 480.00"),
-        }),
-      )
-      .min(1)
-      .max(20)
-      .optional(),
-    total: z
-      .number()
-      .min(0)
-      .describe("The draft's total in whole currency units, not cents"),
-  }),
+// Text, one "Label: value" a line, because it is what OpenBot v1.4.5 shows whole: its card drops every
+// field after the twentieth, the names inside a group, and what comes after 2,000 characters.
+const lines = z.string().min(1).max(2_000);
+const SaveRequestSchema = z.strictObject({
+  brand: PlanRequestSchema.shape.brand,
+  shoot: lines,
+  production: lines.optional(),
+  costs: lines,
+  total: z.string().max(100),
 });
+type SaveRequest = z.infer<typeof SaveRequestSchema>;
 
-/** A draft as save_shoot_plan takes it, so the card shows that draft and not a model's retyping. */
+function textOf(values: PlanFieldValues) {
+  return Object.fromEntries(
+    sections.flatMap((section) => {
+      const text = SECTIONS[section].flatMap(
+        (name) =>
+          values[name]
+            ?.split("\n")
+            .map((line) => `${PLAN_FIELDS[name].label}: ${line}`) ?? [],
+      );
+      return text.length ? [[section, text.join("\n")]] : [];
+    }),
+  );
+}
+
+/** The values in the text, or nothing when it says anything they would not say back word for word. */
+function valuesOf(request: SaveRequest) {
+  const values: PlanFieldValues = {};
+  for (const section of sections) {
+    for (const line of request[section]?.split("\n") ?? []) {
+      const name = SECTIONS[section].find((each) =>
+        line.startsWith(`${PLAN_FIELDS[each].label}: `),
+      );
+      if (!name) return undefined;
+      const value = line.slice(PLAN_FIELDS[name].label.length + 2);
+      const before = values[name];
+      values[name] = before === undefined ? value : `${before}\n${value}`;
+    }
+  }
+  const read = fromFieldValues(values);
+  const again = textOf(toFieldValues(read.request));
+  return read.problems.length === 0 &&
+    sections.every((section) => again[section] === request[section])
+    ? PlanRequestSchema.safeParse({ ...read.request, brand: request.brand })
+        .data
+    : undefined;
+}
+
+/** A draft as save_shoot_plan takes it, or nothing when a card could not show all of it. */
 export function saveArguments(
   request: z.infer<typeof PlanRequestSchema>,
-  total: number,
-) {
-  const { expenses, ...flat } = request;
-  const group = (keys: object) => {
-    const kept = Object.entries(flat).filter(
-      ([key, value]) => key in keys && value !== undefined,
-    );
-    return kept.length ? Object.fromEntries(kept) : undefined;
-  };
-  return SaveRequestSchema.parse({
-    ...Object.fromEntries(
-      Object.entries(flat).filter(
-        ([key]) => !(key in PRODUCTION || key in SCHEDULE || key in MONEY),
-      ),
-    ),
-    production: group(PRODUCTION),
-    schedule: group(SCHEDULE),
-    budget: {
-      ...group(MONEY),
-      expenses: expenses?.map(({ label, amountMinor }) => ({
-        label,
-        amount: amountMinor / 100,
-      })),
-      total,
-    },
+  total: string,
+): SaveRequest | undefined {
+  const values = toFieldValues(request);
+  const { data } = SaveRequestSchema.safeParse({
+    brand: request.brand,
+    ...textOf(values),
+    total,
   });
+  const read = data && valuesOf(data);
+  return read && JSON.stringify(toFieldValues(read)) === JSON.stringify(values)
+    ? data
+    : undefined;
 }
 
 const ApprovalsSchema = z.object({
@@ -138,22 +172,12 @@ async function approvalFor(
   });
 }
 
-/** OpenBot cuts what it shows on a card at these sizes, and nobody can allow what they were not shown. */
-function fitsCard(value: unknown, depth = 0): boolean {
-  if (typeof value === "string") return value.length <= 2_000;
-  if (typeof value !== "object" || value === null) return true;
-  const parts = Object.values(value);
-  return (
-    depth < 4 &&
-    parts.length <= 20 &&
-    parts.every((part) => fitsCard(part, depth + 1))
-  );
-}
-
 const REFUSED: Record<string, string> = {
   FORBIDDEN:
     "Not saved: only an owner or editor of the brand's company can save a shoot.",
 };
+const UNREADABLE =
+  "Not saved: these values are not as draft_shoot_plan wrote them. Draft the plan again and pass on its save unchanged.";
 const NO_APPROVAL =
   "Not saved: OpenBot has no approval from this person for exactly these values. It needs Allow once on OpenBot's card.";
 
@@ -179,11 +203,8 @@ export function registerSaveTool(
       },
     },
     async (request) => {
-      if (!fitsCard(request)) {
-        return failed(
-          "Not saved: this plan is too long for OpenBot's card to show in full. Use at most 20 items in a list and shorter text.",
-        );
-      }
+      const values = valuesOf(request);
+      if (!values) return failed(UNREADABLE);
       let approval: Awaited<ReturnType<typeof approvalFor>>;
       try {
         approval = await approvalFor(settings, person, tool, request);
@@ -197,26 +218,8 @@ export function registerSaveTool(
         );
       }
       if (!approval) return failed(NO_APPROVAL);
-      const { production, schedule, budget, ...rest } = request;
-      const { total, expenses, ...money } = budget;
       // "operator": the person allowed exactly these values on the card. Without that, nothing is saved.
-      const planned = await planFor(
-        supabase,
-        person.id,
-        {
-          ...rest,
-          ...production,
-          ...schedule,
-          ...money,
-          ...(expenses && {
-            expenses: expenses.map(({ label, amount }) => ({
-              label,
-              amountMinor: Math.round(amount * 100),
-            })),
-          }),
-        },
-        "operator",
-      );
+      const planned = await planFor(supabase, person.id, values, "operator");
       if ("refusal" in planned) return planned.refusal;
       const { brandId, input, brandDna, plan } = planned;
       if (plan.status !== "complete") {
@@ -224,9 +227,10 @@ export function registerSaveTool(
           `Not saved. Still needed: ${plan.missingInputs.join("; ")}`,
         );
       }
-      if (plan.budgetResult.total !== total) {
+      const costs = costSummary(plan.budgetResult, input.budgetCeiling);
+      if (costs?.total !== request.total) {
         return failed(
-          `Not saved: the total the person was shown (${total}) is not this plan's total (${plan.budgetResult.total ?? "none"}). Draft it again and use that total.`,
+          `Not saved: the total the person was shown (${request.total}) is not this plan's total (${costs?.total ?? "none"}). Draft it again and use that total.`,
         );
       }
       const payload = JSON.stringify({
@@ -258,7 +262,7 @@ export function registerSaveTool(
         shootId: data.shootId as string,
         brand: request.brand,
         shootName: input.shootName,
-        costs: costSummary(plan.budgetResult, input.budgetCeiling),
+        costs,
       };
       return {
         content: [{ type: "text" as const, text: JSON.stringify(result) }],

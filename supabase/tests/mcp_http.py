@@ -742,14 +742,20 @@ def check_openbot_approval():
     me, them = "ob-" + secrets.token_hex(8), "ob-" + secrets.token_hex(8)
 
     def plan(name="Maaji Summer", brand_name="Maaji", **changes):
-        flat = {"brand": brand_name, **plan_request(brand)["request"], "shootName": name,
-                "expenses": [{"label": "Crew", "amount": 4800}], "total": 4800, **changes}
-        groups = {
-            "production": ("location", "lighting", "setBackground", "talent", "crew", "studio", "equipment"),
-            "schedule": ("scheduleStartDate", "scheduleEndDate"),
-            "budget": ("currency", "budgetCeiling", "expenses", "total")}
-        grouped = {group: {k: flat.pop(k) for k in keys if flat.get(k) is not None} for group, keys in groups.items()}
-        return {**{k: v for k, v in flat.items() if k not in sum(groups.values(), ())}, **grouped}
+        flat = {**plan_request(brand)["request"], "shootName": name, "expenses": ["Crew: 4800"],
+                "total": "USD 4,800.00", **changes}
+        labels = {
+            "shoot": {"shootName": "Shoot title", "objective": "Objective", "channels": "Channels",
+                      "shootType": "Shoot type", "mediaType": "Photo or video"},
+            "production": {"scheduleStartDate": "First day", "scheduleEndDate": "Last day", "location": "Location",
+                           "lighting": "Lighting", "setBackground": "Background", "studio": "Studio",
+                           "talent": "Talent", "crew": "Crew", "equipment": "Equipment"},
+            "costs": {"currency": "Currency", "budgetCeiling": "Budget ceiling", "expenses": "Costs"}}
+        assert set(flat) == {"total"}.union(*labels.values())
+        return {"brand": brand_name, "total": flat["total"], **{
+            section: "\n".join(f"{label}: {value}" for key, label in names.items() if flat[key] is not None
+                               for value in (flat[key] if isinstance(flat[key], list) else [flat[key]]))
+            for section, names in labels.items()}}
 
     def save(token, arguments):
         code, _, result = mcp(token, "tools/call", {"name": "save_shoot_plan", "arguments": arguments})
@@ -793,7 +799,7 @@ def check_openbot_approval():
     for why, who, arguments, changes in (
         ("a leftover approval of another plan", me, plan("Maaji Other Plan"), {}),
         ("a budget changed after approval", me, plan(budgetCeiling=9000), {}),
-        ("a cost changed after approval", me, plan(expenses=[{"label": "Crew", "amount": 1}]), {}),
+        ("a cost changed after approval", me, plan(expenses=["Crew: 1"]), {}),
         ("a value left off the card", me, plan(talent=None), {}),
         ("another person's approval", them, plan(), {}),
         ("a card still waiting", me, plan(), {"status": "pending", "decision": ""}),
@@ -860,10 +866,11 @@ def check_openbot_approval():
     assert "save" not in dear and "by USD 500.00" in dear["costs"]["overBudget"], dear["costs"]
     assert "save" not in priced(300_000, 180_050, channels=["shopify"]), "offered a plan that cannot be saved"
     ready = priced(300_000, 180_050)["save"]
-    assert ready["budget"]["total"] == 4800.5
-    assert [e["amount"] for e in ready["budget"]["expenses"]] == [3000, 1800.5]
-    # OpenBot's card drops what comes after the twentieth field, and this is a full plan.
-    assert len(ready) <= 20 and ready["production"]["talent"] == "Two female models"
+    # Text with every value's name beside it: OpenBot's card drops the names inside a group.
+    assert ready["total"] == "USD 4,800.50", ready
+    assert ready["costs"].endswith("Budget ceiling: 5000\nCosts: Crew: 3000\nCosts: Models: 1800.5"), ready
+    assert "\nTalent: Two female models\n" in ready["production"] and ready["shoot"].count("Swimsuit") == 10
+    assert "Number of images: 30\nNumber of videos: 5" in ready["shoot"]
     refused_for_want_of_approval(bot, ready, "a draft nobody allowed")
     allowed(me, ready)
     edited = priced(300_000, 190_000)["save"]
@@ -889,12 +896,16 @@ def check_openbot_approval():
     incomplete = plan("Maaji Incomplete", location=None)
     allowed(me, incomplete)
     assert "location" in save(bot, incomplete)
-    over = plan("Maaji Over", expenses=[{"label": "Crew", "amount": 5500}], total=5500)
+    over = plan("Maaji Over", expenses=["Crew: 5500"], total="USD 5,500.00")
     allowed(me, over)
     assert "above ceiling" in save(bot, over)
-    wrong = plan("Maaji Total", total=480)
+    wrong = plan("Maaji Total", total="USD 480.00")
     allowed(me, wrong)
     assert "is not this plan's total" in save(bot, wrong), "the card showed another total"
+    for extra in ("\nNote: the client agreed", "\nTalent: One more model", "\n"):
+        odd = plan("Maaji Odd") | {"shoot": plan("Maaji Odd")["shoot"] + extra}
+        allowed(me, odd)
+        assert "not as draft_shoot_plan wrote them" in save(bot, odd), "the card said more than is saved"
     long = plan("Maaji Long", objective="x" * 2001)
     allowed(me, long)
     refused = save(bot, long)

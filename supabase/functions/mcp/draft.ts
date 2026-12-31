@@ -103,7 +103,10 @@ export function registerDraftTool(
   userId: string,
   formUrl: string | undefined,
   toSave:
-    | ((request: z.infer<typeof PlanRequestSchema>, total: number) => unknown)
+    | ((
+        request: z.infer<typeof PlanRequestSchema>,
+        total: string,
+      ) => object | undefined)
     | undefined,
 ): void {
   server.registerTool(
@@ -123,24 +126,28 @@ export function registerDraftTool(
       if ("refusal" in planned) return planned.refusal;
       const { brandId, input, brandDna, plan } = planned;
       const costs = costSummary(plan.budgetResult, input.budgetCeiling);
-      const { total } = plan.budgetResult;
       // Offered only when saving would work, so nobody allows a plan that is then refused.
       const confirmed =
-        toSave && total !== undefined
+        toSave && costs
           ? await planFor(supabase, userId, request, "operator")
+          : undefined;
+      const save =
+        costs &&
+        confirmed &&
+        "plan" in confirmed &&
+        confirmed.plan.status === "complete"
+          ? toSave?.(request, costs.total)
           : undefined;
       const result = {
         brand: request.brand,
         saved: false,
         brandDna,
         costs,
-        ...(toSave &&
-          total !== undefined &&
-          confirmed?.plan?.status === "complete" && {
-            save: toSave(request, total),
-            howToSave:
-              "Only when the person asks to save or approve this plan: call save_shoot_plan with exactly the values in save. OpenBot then asks them on its own card, in this conversation.",
-          }),
+        ...(save && {
+          save,
+          howToSave:
+            "Only when the person asks to save or approve this plan: call save_shoot_plan with exactly the values in save. OpenBot then asks them on its own card, in this conversation.",
+        }),
         note: brandDna
           ? undefined
           : "This brand has no approved Brand DNA, so the draft does not follow one. Tell the person.",
