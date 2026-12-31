@@ -1,0 +1,19 @@
+.claude/skills/copilotkit/SKILL.md
+  s_e674b318ea006d::t_df7ea359b5e3e5 3,8,33-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9ede2163b8499168ad9332f8dd617f1ff2d9a030",
+  "prompts": {},
+  "sessions": {
+    "s_e674b318ea006d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ce23585d-9803-4b85-8943-3bb2cc9cd588",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
