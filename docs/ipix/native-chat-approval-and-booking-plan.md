@@ -6,6 +6,16 @@
 
 **Faster approach:** Reuse the current OpenBot account/session, OpenBot approval policy, installed CopilotKit, existing iPix user-scoped Supabase MCP, Mastra specialist Planner, consent proposal endpoint, and five business RPCs. **No new database, MCP server, second Mastra runtime or approval engine.** Start with one safely staged shoot and only then extend to studio/talent bookings.
 
+## Decision (2026-12-31): how the exact approval is proved
+
+This replaces every STOP below that waits for proof of the exact approved action. Other gates stay.
+
+OpenBot v1.4.5 sends no approval ID with a connector call, but its own database holds the exact values and marks an approval as in use before the call. The owner approved that iPix reads this, read-only. [PR #176](https://github.com/amoai-tech/ipix-open/pull/176) saves a shoot only when the values match. It does not use the activity export.
+
+- **PASS (LOCAL):** another plan, changed values, Deny, old, used or somebody else's approvals save nothing. OpenBot's side was a stand-in database.
+- **NOT VERIFIED:** a real card, sign-in and staging.
+- **Limit:** OpenBot does not promise these tables stay the same. Recheck at each upgrade.
+
 ## Delivery gates (2026-12-31)
 
 | Order | Existing work | Required proof |
