@@ -1,0 +1,34 @@
+supabase/functions/mcp/draft.ts
+  s_07626620cfe89d::t_8292d9adfb6d74 36
+agent-mastra/src/mastra/ipix/production-assistant.ts
+  s_07626620cfe89d::t_1338547714e1d4 13
+docs/ipix/railway.md
+  s_07626620cfe89d::t_99941d5254c040 119-122
+agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
+  s_07626620cfe89d::t_28f2ad6525e6af 136
+  s_07626620cfe89d::t_e32452e6ce4a50 128-131,133-135
+config/ipix/agents.yaml
+  s_07626620cfe89d::t_3b142e8e71fd50 18-19
+  s_07626620cfe89d::t_a096cd18e77944 17
+supabase/tests/mcp_http.py
+  s_07626620cfe89d::t_b8b30ad6e646d9 284-291
+config/ipix/skills.yaml
+  s_07626620cfe89d::t_ddb007068901eb 271
+  s_07626620cfe89d::t_06f74bfa4a96d8 273-276
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4673919b511b0028f6d0f9376f28f85f105dc80f",
+  "prompts": {},
+  "sessions": {
+    "s_07626620cfe89d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2987a595-96c8-4890-81f7-ff156ba2213c",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
