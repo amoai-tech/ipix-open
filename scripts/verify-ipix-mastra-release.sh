@@ -17,6 +17,12 @@ bun="$(jq -er .bun "$pin")"
 if [[ "$#" == 2 ]]; then
   [[ "$2" == "$image" ]] || { echo "Deployed image differs from certified pin" >&2; exit 1; }
 fi
+# The versions come from the certified commit, which a shallow checkout or a stale clone does not have.
+if ! git cat-file -e "$source^{commit}" 2>/dev/null; then
+  depth=()
+  [[ "$(git rev-parse --is-shallow-repository)" != true ]] || depth=(--depth=1)
+  git fetch --quiet --no-tags "${depth[@]}" origin "$source" || { echo "Certified source commit $source is not available from origin" >&2; exit 1; }
+fi
 test "$core" = "$(git show "$source:ipix-mastra-runtime/package.json" | jq -er '.dependencies["@mastra/core"]')" || { echo "Mastra Core pin mismatch" >&2; exit 1; }
 test "$cli" = "$(git show "$source:ipix-mastra-runtime/package.json" | jq -er '.dependencies.mastra')" || { echo "Mastra CLI pin mismatch" >&2; exit 1; }
 test "$bun" = "$(git show "$source:agent-mastra/Dockerfile" | sed -nE 's#^FROM oven/bun:([0-9.]+)-alpine@sha256:[0-9a-f]{64}$#\1#p')" || { echo "Bun pin mismatch" >&2; exit 1; }

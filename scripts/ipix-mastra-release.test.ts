@@ -1,19 +1,63 @@
 // Real pin checks against disposable fixtures. No registry write or deployment.
-import { expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 setDefaultTimeout(20_000);
 const root = join(import.meta.dir, "..");
-const original = await Bun.file(
+const pinned = await Bun.file(
   join(root, "config/ipix/mastra-release.json"),
 ).json();
+
+// A repository whose certified commit is behind main, with other versions on main since.
+const fixture = mkdtempSync(join(tmpdir(), "ipix-mastra-fixture-"));
+afterAll(() => rmSync(fixture, { recursive: true, force: true }));
+const origin = join(fixture, "origin");
+const git = (cwd: string, ...args: string[]) => {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`git ${args[0]}: ${r.stderr}`);
+  return r.stdout.trim();
+};
+const commit = async (core: string, cli: string, bun: string) => {
+  await Bun.write(
+    join(origin, "ipix-mastra-runtime/package.json"),
+    JSON.stringify({ dependencies: { "@mastra/core": core, mastra: cli } }),
+  );
+  await Bun.write(
+    join(origin, "agent-mastra/Dockerfile"),
+    `FROM oven/bun:${bun}-alpine@sha256:${"a".repeat(64)}\n`,
+  );
+  git(origin, "add", ".");
+  const author = ["-c", "user.name=Test", "-c", "user.email=test@example.test"];
+  git(origin, ...author, "commit", "--quiet", "--no-gpg-sign", "-m", core);
+  return git(origin, "rev-parse", "HEAD");
+};
+git(fixture, "init", "--quiet", "--initial-branch=main", origin);
+// GitHub serves any commit by its id.
+git(origin, "config", "uploadpack.allowAnySHA1InWant", "true");
+for (const file of ["verify-ipix-mastra-release.sh", "gh.sh"])
+  cpSync(join(root, "scripts", file), join(origin, "scripts", file));
+const certified = await commit(pinned.core, pinned.cli, pinned.bun);
+await commit("9.9.9", "9.9.9", "9.9.9");
+const original = { ...pinned, sourceCommit: certified };
+
+// As CI checks out: main's last commit alone, so not the certified one.
+const checkout = () => {
+  const clone = mkdtempSync(join(fixture, "clone-"));
+  git(clone, "clone", "--quiet", "--depth=1", `file://${origin}`, ".");
+  return clone;
+};
+const has = (clone: string, id: string) =>
+  spawnSync("git", ["cat-file", "-e", `${id}^{commit}`], { cwd: clone })
+    .status === 0;
+
 const run = async (
   pin: unknown,
   image?: string,
   mode: "valid" | "reject" = "valid",
+  cwd = checkout(),
 ) => {
   const dir = mkdtempSync(join(tmpdir(), "ipix-mastra-release-"));
   try {
@@ -32,7 +76,7 @@ const run = async (
         ...(image ? ["--deployed-image", image] : []),
       ],
       {
-        cwd: root,
+        cwd,
         env: {
           ...process.env,
           IPIX_MASTRA_RELEASE_PIN: join(dir, "pin.json"),
@@ -58,7 +102,10 @@ const run = async (
 };
 
 test("accepts the certified image only when GitHub verifies the source workflow and main ref", async () => {
-  const r = await run(original, original.image);
+  const clone = checkout();
+  expect(has(clone, certified)).toBe(false);
+  const r = await run(original, original.image, "valid", clone);
+  expect(r.stderr).toBe("");
   expect(r.status).toBe(0);
   expect(r.args).toContain(`oci://${original.image}`);
   expect(r.args).toContain(original.sourceCommit);
@@ -94,4 +141,10 @@ test("rejects missing or incorrect Sigstore provenance, including otherwise vali
   const r = await run(original, original.image, "reject");
   expect(r.status).not.toBe(0);
   expect(r.stderr).toContain("untrusted provenance");
+});
+
+test("says the certified commit is missing when origin does not have it", async () => {
+  const r = await run({ ...original, sourceCommit: "0".repeat(40) });
+  expect(r.status).not.toBe(0);
+  expect(r.stderr).toContain("is not available from origin");
 });
