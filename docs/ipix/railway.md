@@ -33,6 +33,22 @@ connected app.
 
 Use Railway native volume backups (https://docs.railway.com/volumes/backups). Record the backup timestamp and retain matching encryption and authentication keys securely in the existing secret store. Restore only to a separate service; remove inherited production integrations and verify isolation before starting a compatible database-only runtime. Check migration history, database integrity and aggregate counts. Reuse `scripts/ipix-native-recovery.sh` for synthetic migration rehearsal; CI runs it when the runtime changes. It does not certify a production snapshot. Never restore in place without separate authorization. Record recovery evidence and the potential loss of writes after the backup.
 
+Check these before each upgrade, on staging and on production:
+
+- **Room for a new backup.** Railway keeps 10 manual backups for each volume and refuses the next one.
+  A manual backup also has to be under half the volume's size
+  ([limits](https://docs.railway.com/volumes/backups#volume-backup-limits)). Deleting an old backup
+  cannot be undone and needs the owner's approval.
+- **A schedule.** A service with its own volume starts with none
+  ([schedules](https://docs.railway.com/volumes/backups#backup-schedules)). Turn on daily and weekly:
+  they expire by themselves and do not count toward the 10. A schedule does not replace the backup made
+  just before an upgrade.
+- **Room on the volume.** The rehearsal prints how much the upgrade adds (`SIZE`).
+- **No restored copy left running.** Railway's **Restore into new service** starts the same code with the
+  same variables ([Railway's warning](https://docs.railway.com/volumes/backups#restore-into-a-new-service)).
+  A running copy repeats the original's scheduled work and calls the AI provider with its key. Remove
+  the integrations before its first start, and the copy once the check is recorded.
+
 ### Native Mastra Bot connection (IPI-1552)
 
 In staging, open Bots, choose New Bot, Bring your own agent, then Mastra. Use the private Mastra base address and keep the Bot private. The Key field sends an Authorization header; its format is `Bearer <approved connection credential>`. The existing managed header remains supported. Never paste a Railway variable reference as the actual Key or expose credentials in screenshots, logs or PRs.

@@ -1,6 +1,6 @@
 # OpenBot v1.4.5 upgrade: reconciliation report
 
-Status: **draft, not merged, not deployed.** Linear: [IPI-1592](https://linear.app/amo100/issue/IPI-1592).
+Status: **ready for review, not merged, not deployed.** Linear: [IPI-1592](https://linear.app/amo100/issue/IPI-1592).
 Rules: [upstream automation](upstream-automation.md) and [upstream upgrades](../upstream-upgrades.md).
 
 | | Before | This branch |
@@ -86,6 +86,8 @@ Each run opens the old data volume with the new image, migrates twice, and compa
 259 tables before the upgrade, after it and after the restore. It also checks the two migrations that
 move data (0325 and 0353). A run with one changed row fails.
 
+The upgrade adds about 6 MB to the volume on this data (111 MB to 117 MB).
+
 The old image cannot run on the upgraded database, so going back means restoring the backup and losing
 what was written after it.
 
@@ -102,7 +104,7 @@ what was written after it.
 | Duplicate bookings | PASS (CI) | The same check, with two requests at once |
 | Mastra versions and sign-in tokens | PASS (CI) | `iPix Mastra Docker runtime`: Core 1.89.0 and 1.91.0, vendor 1.82.0 |
 | New workflows that publish | PASS | None starts by itself; the publishing jobs run only in CopilotKit/OpenBot |
-| Browser tests | NOT RUN | CI leaves them out of a draft |
+| Browser tests | See the checks on the pull request | CI runs them now that it is not a draft |
 | Full server start, sign-in, NVIDIA, connected apps, conversations after a restart | NOT VERIFIED | They need a CopilotKit licence and staging |
 
 Known problem: the stale approval card (IPI-1556) is still in v1.4.5. It can show an old value, so
@@ -110,6 +112,18 @@ don't use it as the proof of what was approved. iPix records are approved on the
 
 ## Still to do
 
-1. Mark the pull request ready, so CI runs the browser tests.
+1. Get every required check green, browser tests included, then ask for approval to merge.
 2. After the merge, with approval: back up staging, deploy, and check the NOT VERIFIED row.
 3. Back up production and deploy, with separate approval.
+
+Railway, read on 31 December 2026 without changing it:
+
+| Found | Why it matters | Fix, with the owner's approval |
+|---|---|---|
+| Production holds 10 manual backups, the most Railway allows | The backup before the upgrade would be refused | Delete one old backup |
+| Neither production nor staging has a backup schedule | The newest backups are from 24 and 27 December | Turn on daily and weekly |
+| A copy restored on 21 December still runs in production, with the same variables | It makes 53 to 80 AI calls a day of its own | Remove it |
+| The AI provider refused 28% of staging's calls with 429 since 29 December | Runs fail when the retries run out, and checks on staging look broken | Raise the provider's limit, or test with fewer calls at once |
+
+Production's volume is 500 MB with 163 MB used, so the database upgrade fits. The recovery gate in
+[railway.md](railway.md#recovery-gate) now lists these checks.

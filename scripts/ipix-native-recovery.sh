@@ -76,6 +76,8 @@ fingerprint_query() {
       from information_schema.columns c join information_schema.tables using (table_schema, table_name)
       where table_schema = 'public' and table_type = 'BASE TABLE' group by 1) s"
 }
+# Megabytes the whole volume holds, write-ahead log included: what Railway's volume limit counts.
+volume_mb() { local_docker exec "$db" du -sm /var/lib/postgresql | cut -f1; }
 # Two organizations with people, Bots, a conversation and a pending approval, and the rows the
 # upgrade's two backfills read: a Windows computer, and files a Bot handed over in a shared
 # conversation, one in a private session (marked private by 0353) and one shared (left as it is).
@@ -112,6 +114,7 @@ for start in "${starts[@]}"; do
   rows=$(sql "$up" "$query")
   [[ $rows == *'attachments|2|'* && $rows == *'recovery_probe|1|'* ]] || fail "the seed is not in the fingerprint"
   local_docker exec "$db" pg_dump -h 127.0.0.1 -U openbot -Fc -f /var/lib/postgresql/before.dump "$up"
+  size=$(volume_mb)
 
   start_database "$new"
   migrate "$new" "$up"
@@ -127,6 +130,7 @@ for start in "${starts[@]}"; do
   [[ $(sql "$up" "select (select count(*) from approval_bot_skips) + (select count(*) from approval_conversation_skips) + (select count(*) from approval_team_settings where skip_approvals_available)") == 0 ]] ||
     fail "the upgrade turned Skip approvals on"
   echo "PASS $from -> $version ($target): history, repeat, every row of $(wc -l <<<"$rows") tables, both backfills"
+  echo "SIZE $from -> $version: the volume went from $size MB to $(volume_mb) MB"
 
   start_database "$old"
   sql postgres "create database $back template template0"
