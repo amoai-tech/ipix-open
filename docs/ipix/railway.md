@@ -111,7 +111,6 @@ Mastra service under the cost rule below. It is left out until both services are
    them it says it can't draft yet.
 
 To go back, clear `MANAGED_AGENT_AG_UI_URL` and redeploy: the Bot is left out again.
-
 - OpenBot gives each person a private copy of `general-assistant`, also named Production Assistant.
   Changing the package never changes a copy already given out, so those copies still answer outside the
   cost rule until they are deleted. The new Bot's title is "Photoshoot planning".
@@ -142,6 +141,10 @@ person gave it or the latest `draft_shoot_plan` answer worked it out. Otherwise 
 and says how to go on; what came before it stays. Cards, charts, files and messages are held to the
 same rule, and it cannot be switched off. Set `IPIX_PLAN_FORM_URL` to the `https://` address of
 `/oauth/plan` so a stopped answer links to the form; without it, the answer names the form only.
+The chat form's **Check and send for review** button opens that address too, with the draft after
+`#`, so a deployment can use its own review page although staging and production share the brands
+app that writes the link. Where the two addresses differ, a stopped answer links to the page without
+the draft.
 
 - It covers every Bot on this Mastra service, the Production Planner included, and the Production
   Assistant once it is switched to this service (below). The `general-assistant` one runs on the engine
