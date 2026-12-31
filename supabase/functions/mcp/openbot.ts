@@ -11,7 +11,7 @@ import {
   type PlanFieldValues,
   toFieldValues,
 } from "../../../agent-mastra/src/mastra/ipix/plan-fields.ts";
-import { PlanRequestSchema, planFor } from "./draft.ts";
+import { PlanRequestSchema, planFor, type WorkedOutPlan } from "./draft.ts";
 import { failed } from "./tool.ts";
 
 export type OpenBotSettings = {
@@ -92,8 +92,26 @@ function textOf(values: PlanFieldValues) {
   );
 }
 
+// Characters that draw as a new line, turn text around or show nothing, so a card could mislead.
+const HIDDEN =
+  /[^\P{Cc}\n]|[\p{Zl}\p{Zp}\p{Bidi_Control}\u{200B}\u{2060}\u{FEFF}]/u;
+
+/** The amounts nobody gave, for the Bot: a save would write them, and the card cannot show them. */
+function unstatedAmounts(plan: WorkedOutPlan) {
+  const usual = plan.deliverablesResult.deliverables.filter((d) => d.assumed);
+  return usual.length
+    ? `This plan cannot be saved from the chat yet: nobody said how many of these they want: ${usual
+        .map((d) => `${d.channel} ${d.format}`)
+        .join(
+          ", ",
+        )}. Ask the person for the number of images and videos, or leave that channel out, then draft it again.`
+    : undefined;
+}
+
 /** The values in the text, or nothing when it says anything they would not say back word for word. */
 function valuesOf(request: SaveRequest) {
+  if (sections.some((section) => HIDDEN.test(request[section] ?? "")))
+    return undefined;
   const values: PlanFieldValues = {};
   for (const section of sections) {
     for (const line of request[section]?.split("\n") ?? []) {
@@ -119,7 +137,10 @@ function valuesOf(request: SaveRequest) {
 export function saveArguments(
   request: z.infer<typeof PlanRequestSchema>,
   total: string,
+  plan: WorkedOutPlan,
 ): SaveRequest | string {
+  const unstated = unstatedAmounts(plan);
+  if (unstated) return unstated;
   const values = toFieldValues(request);
   const { data, error } = SaveRequestSchema.safeParse({
     brand: request.brand,
@@ -231,6 +252,8 @@ export function registerSaveTool(
           `Not saved. Still needed: ${plan.missingInputs.join("; ")}`,
         );
       }
+      const unstated = unstatedAmounts(plan);
+      if (unstated) return failed(unstated);
       const costs = costSummary(plan.budgetResult, input.budgetCeiling);
       if (costs?.total !== request.total) {
         return failed(
@@ -267,6 +290,9 @@ export function registerSaveTool(
         brand: request.brand,
         shootName: input.shootName,
         costs,
+        ...(data.replayed && {
+          note: "This same plan was saved less than ten minutes ago, so this is that shoot and no second one was made. Tell the person.",
+        }),
       };
       return {
         content: [{ type: "text" as const, text: JSON.stringify(result) }],

@@ -742,11 +742,12 @@ def check_openbot_approval():
     me, them = "ob-" + secrets.token_hex(8), "ob-" + secrets.token_hex(8)
 
     def plan(name="Maaji Summer", brand_name="Maaji", **changes):
-        flat = {**plan_request(brand)["request"], "shootName": name, "expenses": ["Crew: 4800"],
+        flat = {**plan_request(brand)["request"], "shootName": name, "imageCount": 20, "expenses": ["Crew: 4800"],
                 "total": "USD 4,800.00", **changes}
         labels = {
             "shoot": {"shootName": "Shoot title", "objective": "Objective", "channels": "Channels",
-                      "shootType": "Shoot type", "mediaType": "Photo or video"},
+                      "shootType": "Shoot type", "mediaType": "Photo or video",
+                      "imageCount": "Number of images"},
             "production": {"scheduleStartDate": "First day", "scheduleEndDate": "Last day", "location": "Location",
                            "lighting": "Lighting", "setBackground": "Background", "studio": "Studio",
                            "talent": "Talent", "crew": "Crew", "equipment": "Equipment"},
@@ -839,6 +840,15 @@ def check_openbot_approval():
     assert set(again) == {saved["shootId"]} and shoots() == expected
     refused_for_want_of_approval(bot, plan("Maaji Changed"), "a used approval with other values")
     finished(once)
+    # A second card for the same plan says no second shoot was made, and does not make the ten minutes longer.
+    assert "note" not in saved
+    second = allowed(me, plan())
+    twice = save(bot, plan())
+    assert twice["shootId"] == saved["shootId"] and "no second one" in twice["note"], twice
+    assert shoots() == expected
+    assert psql("select count(*) || '|' || count(distinct used_at) from ipix_private.openbot_approvals "
+                "where approval_id in (:'a', :'b');", a=once, b=second).strip() == b"2|1"
+    finished(second)
     refused_for_want_of_approval(bot, plan(), "a finished approval")
 
     # Two cards allowed together save their own plans, never each other's; calls at once save each once.
@@ -859,8 +869,9 @@ def check_openbot_approval():
               "budgetCeiling": 5000, "currency": "USD"}
 
     def priced(crew, models, **changes):
-        return draft(bot, "Maaji", **words | {"channels": ["instagram_feed", "tiktok"], "expenses": [
-            {"label": "Crew", "amountMinor": crew}, {"label": "Models", "amountMinor": models}]} | changes)
+        given = words | {"channels": ["instagram_feed", "tiktok"], "expenses": [
+            {"label": "Crew", "amountMinor": crew}, {"label": "Models", "amountMinor": models}]} | changes
+        return draft(bot, "Maaji", **{k: v for k, v in given.items() if v is not None})
 
     dear = priced(350_000, 200_000)
     assert "save" not in dear and "by USD 500.00" in dear["costs"]["overBudget"], dear["costs"]
@@ -870,6 +881,10 @@ def check_openbot_approval():
                           ("production", {"lighting": "Soft. " * 200, "scheduleNotes": "Early. " * 200})):
         long = priced(300_000, 180_050, **changes)
         assert "save" not in long and f"too long: {part}. " in long["note"], long.get("note")
+    # Amounts nobody gave would be saved without being on the card.
+    unstated = priced(300_000, 180_050, videoCount=None)
+    assert "save" not in unstated and "nobody said how many of these they want: tiktok" in unstated["note"], \
+        unstated.get("note")
     ready = priced(300_000, 180_050)["save"]
     # Text with every value's name beside it: OpenBot's card drops the names inside a group.
     assert ready["total"] == "USD 4,800.50", ready
@@ -898,6 +913,9 @@ def check_openbot_approval():
     # card cannot show in full.
     allowed(them, plan())
     assert save(other_bot, plan()) == "Your company has no brand with that name."
+    usual = plan("Maaji Usual", imageCount=None)
+    allowed(me, usual)
+    assert "nobody said how many" in save(bot, usual), "saved amounts the card did not show"
     incomplete = plan("Maaji Incomplete", location=None)
     allowed(me, incomplete)
     assert "location" in save(bot, incomplete)
@@ -907,7 +925,8 @@ def check_openbot_approval():
     wrong = plan("Maaji Total", total="USD 480.00")
     allowed(me, wrong)
     assert "is not this plan's total" in save(bot, wrong), "the card showed another total"
-    for extra in ("\nNote: the client agreed", "\nTalent: One more model", "\n"):
+    for extra in ("\nNote: the client agreed", "\nTalent: One more model", "\n", "\r",
+                  "\N{LINE SEPARATOR}Talent: One more model", "\N{RIGHT-TO-LEFT OVERRIDE}x", "\N{ZERO WIDTH SPACE}"):
         odd = plan("Maaji Odd") | {"shoot": plan("Maaji Odd")["shoot"] + extra}
         allowed(me, odd)
         assert "not as draft_shoot_plan wrote them" in save(bot, odd), "the card said more than is saved"

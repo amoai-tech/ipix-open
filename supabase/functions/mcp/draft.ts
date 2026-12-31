@@ -96,6 +96,11 @@ export async function planFor(
   }
 }
 
+export type WorkedOutPlan = Extract<
+  Awaited<ReturnType<typeof planFor>>,
+  { plan: unknown }
+>["plan"];
+
 /** Drafts with the Planner's own rules. Reads as the signed-in person; saves and approves nothing. */
 export function registerDraftTool(
   server: McpServer,
@@ -106,6 +111,7 @@ export function registerDraftTool(
     | ((
         request: z.infer<typeof PlanRequestSchema>,
         total: string,
+        plan: WorkedOutPlan,
       ) => object | string)
     | undefined,
 ): void {
@@ -137,7 +143,7 @@ export function registerDraftTool(
         confirmed &&
         "plan" in confirmed &&
         confirmed.plan.status === "complete"
-          ? toSave?.(request, costs.total)
+          ? toSave?.(request, costs.total, confirmed.plan)
           : undefined;
       const notes = [
         brandDna

@@ -83,8 +83,8 @@ begin
    where a.user_id = v_actor and a.request_hash = v_hash and a.used_at > now() - interval '10 minutes'
    order by a.used_at desc limit 1;
   if found then
-    insert into ipix_private.openbot_approvals (approval_id, user_id, tool, request_hash, result)
-    values (v_approval, v_actor, v_payload->>'tool', v_hash, v_used.result)
+    insert into ipix_private.openbot_approvals (approval_id, user_id, tool, request_hash, result, used_at)
+    values (v_approval, v_actor, v_payload->>'tool', v_hash, v_used.result, v_used.used_at)
     on conflict (approval_id) do nothing;
     return v_used.result || jsonb_build_object('replayed', true);
   end if;

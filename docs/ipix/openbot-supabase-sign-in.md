@@ -289,9 +289,11 @@ plan in one transaction and keeps the approval's ID, so it counts once.
 
 - Refused: another plan, any changed value, Deny, **Always allow**, **Allow for this conversation**, Auto,
   Skip approvals or a rule, somebody else's answer, an old or finished approval, another company's brand,
-  a viewer, an ended session, a total that is not the plan's, and a plan too long for the card (the draft
-  says which part to shorten).
-- The same values again within ten minutes return the shoot already saved.
+  a viewer, an ended session, a total that is not the plan's, hidden characters, a plan too long for the
+  card (the draft says which part to shorten), and a plan whose number of images or videos nobody gave.
+- The same values again within ten minutes return the shoot already saved, and the answer says so.
+- The card shows how many images and videos, not the shot list. That is worked out from the reference
+  library when saving, so a change to the library in between changes the shots.
 - If the consent service or OpenBot's database cannot be reached, nothing is saved.
 
 **Risks to accept before switching it on**
