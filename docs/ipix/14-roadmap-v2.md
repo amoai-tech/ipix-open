@@ -46,7 +46,7 @@ This page matches the Linear tracker, [IPI-1488](https://linear.app/amo100/issue
 | 24 | [IPI-1514](https://linear.app/amo100/issue/IPI-1514) | Safe Mastra updates | 🟡 In Review | 15% | [#27](https://github.com/amoai-tech/ipix-open/pull/27), [#54](https://github.com/amoai-tech/ipix-open/pull/54), [#82](https://github.com/amoai-tech/ipix-open/pull/82) | Confirm what is left |
 | 25 | [IPI-1550](https://linear.app/amo100/issue/IPI-1550) | Mastra 1.91.0 compatibility | 🟡 In Review | 70% | [#90](https://github.com/amoai-tech/ipix-open/pull/90), [#148](https://github.com/amoai-tech/ipix-open/pull/148), [#152](https://github.com/amoai-tech/ipix-open/pull/152), [#154](https://github.com/amoai-tech/ipix-open/pull/154) | #90 merged; check on staging |
 | 26 | [IPI-1579](https://linear.app/amo100/issue/IPI-1579) | Confirm server MCP version | 🔵 Backlog | 0% | — | Check during row 27 |
-| 27 | [IPI-1592](https://linear.app/amo100/issue/IPI-1592) | OpenBot v1.3.1 to v1.4.5 | 🟡 In Progress | 30% | [#179](https://github.com/amoai-tech/ipix-open/pull/179) | Restore rehearsal passes; browser tests, then staging |
+| 27 | [IPI-1592](https://linear.app/amo100/issue/IPI-1592) | OpenBot v1.3.1 to v1.4.5 | 🟡 In Progress | 0% | [#179](https://github.com/amoai-tech/ipix-open/pull/179) | Restore rehearsal passes; browser tests, then staging |
 | 28 | [IPI-1590](https://linear.app/amo100/issue/IPI-1590) | File storage for interactive pages | 🔵 Backlog | 0% | — | Deferred; not needed for core screens |
 
 ## 4. Secure shoot pilot
