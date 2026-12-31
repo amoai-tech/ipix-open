@@ -274,3 +274,9 @@ while sending is switched on. The person signs in, reads the plan and its costs,
   **Save or open the shoot**, which only the person who saved it can use once it is saved.
 - An OpenBot approval card cannot do this: its token carries the app's `client_id`, which these
   functions refuse.
+
+### Brand registration origin configuration
+
+Brand intake is disabled unless `BRAND_INTAKE_ALLOWED_ORIGINS` is configured. Include the consent service public origin (scheme, host and port if applicable), as well as any explicitly authorized app origins. The registration page is served only at an allowed origin; the POST retains its independent origin and personal-session checks.
+
+Behind Railway or another TLS-terminating proxy, set `BRAND_INTAKE_FORM_ORIGIN` to the consent service public HTTPS origin. It must also appear in the allowlist. Do not derive it from forwarded headers. Direct local access can omit this setting.
