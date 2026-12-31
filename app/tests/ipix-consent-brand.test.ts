@@ -7,6 +7,7 @@ import {
   test,
 } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { refuseStorageWrites } from "./refused-storage";
 
 const load = (path: string) => import(`../../${path}`);
 const { renderBrandForm, registrationReturn } = await load(
@@ -222,27 +223,12 @@ test("storage write failure prevents submission and explains recovery", async ()
   await open("a");
   field("#brand-name").value = "Maaji";
   field("#brand-website").value = "https://maaji.com.co/";
-  const original = Object.getOwnPropertyDescriptor(
-    globalThis,
-    "sessionStorage",
+  refuseStorageWrites("sessionStorage");
+  await submit();
+  expect(calls).toBe(0);
+  expect(document.querySelector('[role="status"]')?.textContent).toContain(
+    "Enable browser session storage",
   );
-  Object.defineProperty(globalThis, "sessionStorage", {
-    configurable: true,
-    value: {
-      setItem: () => {
-        throw new Error("Storage unavailable");
-      },
-    },
-  });
-  try {
-    await submit();
-    expect(calls).toBe(0);
-    expect(document.querySelector('[role="status"]')?.textContent).toContain(
-      "Enable browser session storage",
-    );
-  } finally {
-    if (original) Object.defineProperty(globalThis, "sessionStorage", original);
-  }
 });
 
 test("expired or renewed session explains how to sign in again without sending", async () => {
