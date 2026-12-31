@@ -904,7 +904,7 @@ def check_openbot_approval():
     miami = {"channels": ["instagram_feed", "instagram_story", "pinterest", "website"], "shootName": "Maaji Miami",
              "productNames": [f"Swimsuit {n}" for n in range(1, 7)], "scheduleStartDate": "2027-06-01",
              "scheduleEndDate": "2027-06-01", "location": "Miami", "imageCount": 12, "budgetCeiling": 4000,
-             "currency": "USD"}
+             "currency": "USD", "productCount": 6, "modelCount": 1}
     asked = draft(bot, "Maaji", **miami)
     assert "save" not in asked and {"crewCount", "studioType"} <= set(asked["plan"]["budgetResult"]["missingInputs"])
     miami |= {"crewCount": 3, "studioType": "rental"}
@@ -921,6 +921,7 @@ def check_openbot_approval():
     raised = draft(bot, "Maaji", **miami, **given)
     assert "neededToSave" not in raised
     assert raised["save"]["total"] == "USD 4,230.00", raised.get("note")
+    assert "Number of products: 6\nNumber of models: 1" in raised["save"]["shoot"], raised["save"]
     allowed(me, raised["save"])
     estimated = save(bot, raised["save"])
     assert isinstance(estimated, dict) and estimated["saved"], estimated

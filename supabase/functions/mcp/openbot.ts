@@ -31,6 +31,8 @@ const SECTIONS = {
     "mediaType",
     "imageCount",
     "videoCount",
+    "productCount",
+    "modelCount",
     "productCategory",
     "productNames",
     "modelType",
