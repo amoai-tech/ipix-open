@@ -1,0 +1,231 @@
+# Native in-chat approval and booking — verified implementation plan
+
+**Purpose:** Finish AI plan generation, editing, human approval and internal shoot/studio booking **inside one authenticated OpenBot conversation**. No external review page, extra sign-in, domain change, autonomous approval, payment or supplier confirmation. Example: the Maaji producer edits a Medellín swimwear shoot, approves the exact USD 4,000 revision and sees the real saved record in chat.
+
+**Status (evidence checked 2026-12-30):** Proposed integration; source and hosted configuration verified as labeled, **no authenticated end-to-end native approval/save proof yet**. This document is an implementation guide, not permission to merge, migrate, enable agents, change approvals, upgrade packages or deploy. [Existing acceptance/decision record](approval-and-save.md) and [ADR 001](adr/001-migrate-ipix-into-openbot.md) govern when they disagree. Existing deployment, approval and security requirements stay in force.
+
+**Faster approach:** Reuse the current OpenBot account/session, OpenBot approval policy, installed CopilotKit, existing iPix user-scoped Supabase MCP, Mastra specialist Planner, consent proposal endpoint, and five business RPCs. **No new database, MCP server, second Mastra runtime or approval engine.** Start with one safely staged shoot and only then extend to studio/talent bookings.
+
+## 1. Verified facts versus remaining proof
+
+| Component | Verified from | Current result | STOP / remaining proof |
+| --- | --- | --- | --- |
+| OpenBot release | [runtime pin](https://github.com/amoai-tech/ipix-open/blob/main/config/openbot-runtime.json), [root manifest](https://github.com/amoai-tech/ipix-open/blob/main/package.json), [official v1.4.5](https://github.com/CopilotKit/OpenBot/releases/tag/v1.4.5) | Current iPix repo/pin is **v1.3.1**, upstream **v1.4.5** is available. | Neither upstream docs nor a healthy Railway service certifies v1.4.5 is deployed. |
+| CopilotKit | [app manifest](https://github.com/amoai-tech/ipix-open/blob/main/app/package.json), [skill UI](https://github.com/amoai-tech/ipix-open/blob/main/app/src/lib/copilot/skill-tools.tsx), [bot UI](https://github.com/amoai-tech/ipix-open/blob/main/app/src/lib/copilot/bot-tools.tsx) | Installed manifest targets **`@copilotkit/react-core` and `@copilotkit/runtime` 1.92.0**; native `useHumanInTheLoop` patterns already exist. | Verify actual installed declarations, UI lifecycle, sign-in access and secure click handler before implementing. |
+| Mastra | [Mastra manifest](https://github.com/amoai-tech/ipix-open/blob/main/agent-mastra/package.json), [registry](https://github.com/amoai-tech/ipix-open/blob/main/agent-mastra/src/mastra/index.ts), [planner](https://github.com/amoai-tech/ipix-open/blob/main/agent-mastra/src/mastra/ipix/planner.ts), [upgrade PR #90](https://github.com/amoai-tech/ipix-open/pull/90) | Current main declares `@mastra/core` 1.89.0, `mastra` 1.43.0, `@ag-ui/mastra` 2.1.1. **PR #90 is open**, targeting core 1.91.0 / CLI 1.44.1 / client-js 1.66.1. Planner is fail-closed behind `IPIX_PLANNER_ENABLED` and its trusted authorizer. | Current runtime, compatibility, NVIDIA and auth certification cannot be inferred from PR content. Do not activate Planner or change version here. |
+| OpenBot and Mastra on Railway | Live Railway staging service metadata, checked 2026-12-30; [deployment runbook](railway.md) | OpenBot, Mastra and consent services all have successful deployments. OpenBot staging Git source configuration points to `eba16459…`; Mastra staging has immutable image digest `886fcd1e…`; OpenBot has a mounted PostgreSQL volume. | Health/config ≠ authenticated journey; deployment SHA ≠ proven built artifact identity without provenance. |
+| Supabase business functions | Live **read-only** `pg_proc` query on hosted iPix project, checked 2026-12-30; [schema](https://github.com/amoai-tech/ipix-open/blob/main/supabase/schemas/05_shoot_functions.sql) | Authenticated roles may call public wrapper RPCs; anonymous role denied. Private submit/decide/save functions contain **current-session** and **`client_id`-rejection** guards. Public wrappers delegate to private guarded functions with an empty search path. | A catalog/source check is not authenticated A/B browser acceptance. Preserve all existing guards and approved GRANTs. |
+| Proposal submission | [consent server](https://github.com/amoai-tech/ipix-open/blob/main/services/ipix-consent/server.ts), [handler](https://github.com/amoai-tech/ipix-open/blob/main/services/ipix-consent/shoot-plans.ts), live consent Railway configuration | `POST /oauth/shoot-plans` is **implemented**, requires human Bearer token and exact Origin, computes/signs a proposal, and calls hosted `submit_shoot_plan_proposal`. Railway contains necessary variable *names*; values were not revealed. | Prove enabled browser action and signed-in first-party token. Do not create a duplicate endpoint. |
+| Current review/save | [existing review code](https://github.com/amoai-tech/ipix-open/blob/main/services/ipix-consent/review.ts) | Existing human page calls `get_shoot_plan_approval` → `decide_shoot_plan_revision` → `save_approved_shoot` → `get_saved_shoot` as its user. | This is **not** the required in-chat flow; adapt its business functions, not its page or redirect. |
+| MCP and studios | [MCP entrypoint](https://github.com/amoai-tech/ipix-open/blob/main/supabase/functions/mcp/index.ts), [booking tools](https://github.com/amoai-tech/ipix-open/blob/main/supabase/functions/mcp/booking.ts) | User-scoped MCP registers `show_brand_profile`; draft and booking tools are conditional. `find_studios` reads availability, `draft_studio_booking` only drafts and returns **`sendLink` to external page**, not confirmed booking. | Which tools are enabled on hosted Edge Function remains unverified. External `sendLink` does not satisfy native booking requirement. |
+| Supabase security advisory | Hosted Supabase security check on 2026-12-30 | One **warning**: leaked-password protection disabled. No critical finding in the earlier critical-only check. | Separate admin security configuration review; not justification to weaken approval controls. [Password guidance](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection). |
+
+**Security distinction:** A valid OpenBot session, signed `openbotRun`, an MCP OAuth token with `client_id`, a CopilotKit `respond()` response, and a Supabase first-party user session are **not interchangeable approval credentials**. [OpenBot signed-run/tool behavior](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/agent-frameworks.md), [Supabase OAuth RLS/token security](https://supabase.com/docs/guides/auth/oauth-server/token-security).
+
+## 2. Architecture — where each existing part belongs
+
+```mermaid
+flowchart TD
+    U[Human in one authenticated OpenBot chat] --> O[OpenBot native conversation and policies]
+    O --> M[Existing Mastra via AG-UI]
+    M --> P[Planner or authorized read-only MCP]
+    P --> D[Structured draft and validated budget]
+    D --> UI[Native CopilotKit editable review card]
+    UI --> A{Human acts on stored exact revision}
+    A -->|Reject| N[No business save; preserve outcome]
+    A -->|Approve with verified first-party session| G[Existing consent or first-party action boundary]
+    G --> V[Supabase validates current user, brand, revision, hash and retry]
+    V --> S[(Supabase durable fashion business data)]
+    S --> R[Read back canonical record]
+    R --> O
+    O --> U
+    A -. Native Allow once/Deny only if governed tool path is proven .-> X[OpenBot approval enforcement]
+    X -. Must not bypass first-party Supabase authorization .-> G
+    O -. Platform data .-> PG[(OpenBot PostgreSQL)]
+```
+
+```mermaid
+sequenceDiagram
+    actor H as Producer
+    participant O as OpenBot chat
+    participant M as Mastra and planning tools
+    participant C as Consent / trusted first-party boundary
+    participant S as Supabase
+    H->>O: Create and revise Maaji shoot
+    O->>M: Draft with authorized brand data
+    M-->>O: Structured plan; never approval
+    O-->>H: Editable review card
+    H->>O: Submit for review
+    O->>C: Real human action with first-party Supabase token
+    C->>S: Validate proposal, current user and sign payload
+    S-->>O: Approval ID + revision + plan hash
+    O->>S: Fetch stored latest revision under user identity
+    S-->>O: Canonical plan and review status
+    O-->>H: Full plan and explicit budget/differences
+    alt Reject
+      H->>O: Reject exact revision
+      O->>S: Decide rejected with fresh user authorization
+      S-->>O: Rejected, no shoot created
+    else Approve
+      H->>O: Approve exact revision
+      O->>S: Decide approved as real first-party user
+      O->>S: Save approved shoot idempotently
+      O->>S: Read back saved shoot
+      S-->>O: Verified shoot ID and status
+    end
+    O-->>H: Durable confirmation inside same conversation
+```
+
+These diagrams are **target behavior, not proof of an existing native end-to-end path**. The consent/first-party boundary may be used as a server behind the existing same-origin OpenBot UI, **not** as a new approval page, domain redirect or extra login.
+
+## 3. Ordered implementation steps — one smallest secure vertical slice
+
+Each step states the **outcome → exact destination → source/reference → change → evidence/STOP**. Follow the repository [engineering rules](engineering-rules.md), [API and migration compatibility](../api-and-migrations.md), [app guidelines](../app-guidelines.md), [design system](../design-system.md) and [iPix Supabase skill](../../.claude/skills/ipix-supabase/SKILL.md).
+
+### Step 0 — Reconcile the actual runtime and concurrent PRs (READ ONLY)
+
+- **Outcome:** One verified baseline before coding or upgrading.
+- **Destination:** `config/openbot-runtime.json`, `package.json`, `bun.lock`, `app/package.json`, `agent-mastra/package.json`, `config/ipix/`, `agent-mastra/src/mastra/index.ts` and [PR #90](https://github.com/amoai-tech/ipix-open/pull/90).
+- **Source/reference (REFERENCE):** [OpenBot v1.4.5 release](https://github.com/CopilotKit/OpenBot/releases/tag/v1.4.5), [official upgrade rules](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/upstream-upgrades.md), [iPix Railway runbook](railway.md).
+- **Inspect:** Current `origin/main`, PR #177 head, worktrees, PR #90 final head, approved Linear dependencies, installed package declarations/types, signed image provenance, actual Railway staging service config and runtime version logs (without disclosing variables). Existing repo pin is v1.3.1; target release v1.4.5 **must not be called deployed**.
+- **Do not:** Alter a shared checkout, reset branches, run migrations, modify hosted variables or merge PRs.
+- **PASS:** Pinned source+installed+deployed matrix with exact SHA/digest and open dependencies recorded. **STOP:** Incompatible identity, migration or signed-image contract.
+
+### Step 1 — Prove same-session human identity (P0 hard blocker)
+
+- **Outcome:** OpenBot's currently signed-in human can perform a **human-click-only** first-party Supabase business action in the same chat, including after refresh, without a redirect or second login.
+- **Destination:** Existing auth/session code in `app/src/lib/auth/`, `services/ipix-consent/client.ts`, `services/ipix-consent/consent.ts` (verify actual path), and `services/ipix-consent/review.ts`. Source: [iPix OpenBot–Supabase sign-in design](openbot-supabase-sign-in.md), [Supabase session guidance](https://supabase.com/docs/guides/auth/sessions), [OAuth client token policy](https://supabase.com/docs/guides/auth/oauth-server/token-security).
+- **Method:** Trace the actual native OpenBot session for both **Supabase/Okta and Google** login. Determine if a **genuine non-`client_id` Supabase first-party user JWT** is already available to the browser action, through an existing approved auth integration. Verify issuer, audience, signature/`auth.getUser`, expiry, `auth.sessions`, actor and live company role. Identity may not come from browser organization IDs, email, metadata, model output, Bot token or OpenBot's run assertion.
+- **Change:** Prefer **REUSE** of existing first-party auth state; no custom login or impersonation. If unavailable, STOP and present a **minimal, separately reviewed** in-chat host-auth bridge design reusing consent service; prove it can satisfy first-party Supabase RPC requirements without a new login. The old separate review page is not an acceptable fallback for this feature.
+- **Verify:** Real signed-in valid user succeeds; app OAuth token, anonymous, expired/revoked, different account, wrong company, stale tab and invalid origin all fail with zero writes. **STOP:** Any identity cannot be proven or requires exposing a JWT to Mastra/LLM.
+
+### Step 2 — Prove OpenBot's governed native approval (P0 experiment, no writes)
+
+- **Outcome:** Native OpenBot `Always ask` displays **Allow once / Deny** inside the authenticated conversation, even when user's mode is Auto/Skip approvals.
+- **Destination:** Existing OpenBot admin policy/config (no custom approval DB), current connector registration in `supabase/functions/mcp/index.ts`, agent bridge `agent-mastra/src/mastra/index.ts`.
+- **Official sources:** [OpenBot v1.4.5 approvals and priority](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/approvals.md), [OpenBot custom MCP registration](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/plugins/mcp-by-url.md), [OpenBot agent callback and tool handoff](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/agent-frameworks.md).
+- **Native setup to test (after admin approval):** In the installed version's **Admin → Connectors** verify iPix's existing custom MCP, scoped to approved people and tools. Give the test Bot **only** a harmless non-write, non-sensitive action. In **Admin → Approvals**, configure that exact action **Always ask**. Confirm actual installed UI labels and settings before changing. Use a fresh conversation; test user Auto and Skip mode.
+- **Critical implementation detail:** v1.4.5 documents `POST /api/agent-tools/call` with callback credential + `openbotRun`, but **approval-needing actions are refused on direct callback**: Mastra must finish its AG-UI run leaving the tool call for OpenBot to execute and ask. Do not call a privileged tool directly from Mastra to bypass this handoff. v1.4.5's new `openbotPerson`/`openbotThreadId` forwarded props **exclude Mastra-connected Bots**.
+- **PASS:** Human Allow once triggers one harmless operation, Deny triggers none, approval appears inside chat, Auto/Skip cannot bypass, no additional login, action and actor visible in audit. **STOP:** Approval cannot bind to the right call/actor or can be bypassed. **Do not register write tools yet.**
+- **Boundary:** A native tool approval does **not** alone authorize a Supabase shoot write; the existing business RPC rejects connector OAuth `client_id` and requires a first-party current session.
+
+### Step 3 — Reuse deployed proposal staging (P0)
+
+- **Outcome:** A full, deterministic shoot plan is staged to Supabase as a **pending exact revision**, under a genuine first-party user.
+- **Destination:** `services/ipix-consent/shoot-plans.ts` → `shootPlanHandler` / `submit`, `services/ipix-consent/config.ts` → `shootActions`, `services/ipix-consent/server.ts`, `supabase/functions/mcp/index.ts` → `registerDraftTool`, `agent-mastra/src/mastra/ipix/compose-shoot-plan.ts`.
+- **Source/reference (REUSE):** [Existing proposal handler](https://github.com/amoai-tech/ipix-open/blob/main/services/ipix-consent/shoot-plans.ts), [existing RPC schema](https://github.com/amoai-tech/ipix-open/blob/main/supabase/schemas/05_shoot_functions.sql), [Supabase OAuth security](https://supabase.com/docs/guides/auth/oauth-server/token-security).
+- **Change:** **No new endpoint**. Reuse `POST /oauth/shoot-plans`, which already accepts Bearer user token, checks exact Origin, computes/validates proposal and signs it with a server-only HMAC; its matching Supabase RPC is already live. Only adapt how an authenticated **human chat action** calls it, if Step 1 proves that user token. Do not give `SHOOT_PLAN_SIGNING_KEY`, first-party JWT or service-role to the agent/MCP/frontend.
+- **Verify:** Complete Maaji plan with correct line-item sum and ceiling; pending approval ID/revision/hash read back; missing inputs/brand DNA assumptions explicit; token missing, wrong Origin, foreign brand or overbudget rejected. **STOP:** Source plan differs from stored plan in a way the user cannot review, or server and DB validators disagree.
+
+### Step 4 — Add the native stored-revision review renderer (P0; minimal UI only)
+
+- **Outcome:** Human can review/edit the actual **stored revision**, not model arguments, then approve/reject inside OpenBot.
+- **Destination:** Candidate new `app/src/lib/copilot/shoot-plan-tools.tsx` and `app/src/components/approvals/shoot-plan-review.tsx`, registered through the **existing** provider/container entrypoint only after verifying it. Existing patterns: `app/src/lib/copilot/skill-tools.tsx` → `useHumanInTheLoop` / `ProposedSkillRender` and `bot-tools.tsx` → `ProposedBotRender`.
+- **Official source:** [CopilotKit–Mastra human-in-the-loop](https://docs.copilotkit.ai/mastra/human-in-the-loop/index); agent-invoked `useHumanInTheLoop` versus server-invoked `useInterrupt`, both supported as **distinct** patterns. [OpenBot app UI rules](../app-guidelines.md), [design](../design-system.md).
+- **Change (ADAPT):** One purpose-built accessible card displays brand, products, talent, studio, dates, channel deliverables, line-item costs/total, current approval status and **revision/hash** fetched via first-party `get_shoot_plan_approval`. Explicitly show changed old/new values and prevent confirmation when hash mismatch, expired, non-current or pending network read. Use existing draft form components where valid. Do not use generic `ActionDetails`/`InlineApproval` as the authoritative plan. Preserve chat/thread history and mobile states.
+- **Important:** `useHumanInTheLoop.respond()` informs the agent/UI; it is **not business authorization**. A server-originated Mastra `suspend()`/`useInterrupt` is optional only if durable workflow recovery truly requires it; do not build a duplicate suspend engine.
+- **Verify:** Approved plan exactly matches database snapshot; edits create a new verified revision through an existing validated workflow or separately reviewed minimal additive path; stale card never approves, reject/no-write, keyboard/mobile and refresh correctly restore state. **STOP:** No secure revision replacement exists—never approve a silently changed plan.
+
+### Step 5 — Execute approval and save only as the real user (P0)
+
+- **Outcome:** The human's explicit approval saves **once**, and the result appears in the same conversation.
+- **Destination:** **REUSE** business logic from `services/ipix-consent/review.ts` → `renderReview` / `decide` / `save`, but **DROP** the page and `/oauth/review` navigation. Reuse `public.decide_shoot_plan_revision`, `public.save_approved_shoot`, `public.get_saved_shoot`, and private membership/revision guards in `supabase/schemas/05_shoot_functions.sql`.
+- **Source/reference:** [Existing review implementation](https://github.com/amoai-tech/ipix-open/blob/main/services/ipix-consent/review.ts), [Supabase secure API/RLS](https://supabase.com/docs/guides/api/securing-your-api), [current session guidance](https://supabase.com/docs/guides/auth/sessions).
+- **Change:** The **direct human click**, not a model tool-call or `respond()` payload, calls the existing RPCs with the genuine first-party user session verified in Step 1. The backend rereads approval ID, latest revision, hash, current membership and role, validates exact approved revision, executes idempotently, then reads back the canonical saved shoot. Prefer existing method or consent service behind same-origin chat, **no new domain/page/login**. Add an API route only for a demonstrated gap, obeying [API-first compatibility rules](../api-and-migrations.md). Never send browser/AI-supplied identity or approval status as trusted evidence.
+- **Proof:** Allow → one saved shoot and read-back; reject → zero; revoked user, viewer, Org A/B, changed budget/hash, old revision, expired session, direct model callback, forged token, duplicate/concurrent requests → zero unauthorized or duplicate writes. Repeat after refresh/restart.
+- **STOP:** A user-scoped first-party token is inaccessible; or permission safety requires removing the existing `client_id` guard. **Do not weaken the guard, add service-role bypass or use OpenBot run assertion as a signed human decision.**
+
+### Step 6 — Decide if OpenBot's *exact* native Allow once/Deny must authorize the database write
+
+- **Outcome:** Meet the explicit product requirement **native OpenBot approval card**, not merely a React human-review card.
+- **Decision:** If Step 2 tool governance can deliver a **verified human-approved exact action** to a server which independently validates the **same real first-party Supabase user and stored revision**, adapt only the smallest supported governed action boundary. If it cannot, **STOP and record it as a product gap**; Step 5's in-chat human form is not falsely labeled OpenBot-native `Allow once`.
+- **Avoid:** Minting a first-party Supabase token for an arbitrary OpenBot OAuth app token; trusting signed `openbotRun` without approval evidence; generic MCP decide/save; service-role writes; UI state as receipt.
+- **Reference (REFERENCE ONLY):** [OpenBot approvals](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/approvals.md), [OpenBot agent tools](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/agent-frameworks.md), [Supabase OAuth access tokens](https://supabase.com/docs/guides/auth/oauth-server/token-security).
+- **PASS:** One native Allow once/Deny card in current chat, valid first-party actor and exact approved revision validated inside backend, durable audit, denied direct invocation. If this cannot be proven without custom security infrastructure, present minimal options for owner decision before any code or DB change.
+
+```mermaid
+flowchart TD
+    A[Can chat provide genuine first-party Supabase identity?]
+    A -->|No| B[STOP: design secure in-chat identity bridge]
+    A -->|Yes| C[Can human review stored exact revision in chat?]
+    C -->|No| D[Add minimal CopilotKit review renderer]
+    C -->|Yes| E[Try governed OpenBot approval action]
+    D --> E
+    E --> F{Does its authorized execution prove person + exact action?}
+    F -->|Yes| G[Revalidate in Supabase and save once]
+    F -->|No| H[STOP: native gate to database write unproven]
+    H --> I[Use human-click first-party path only if explicitly accepted as a distinct UI]
+    G --> J[Read back and confirm in chat]
+```
+
+### Step 7 — Extend the same proven mechanism to studio/talent booking (P1)
+
+- **Destination:** `supabase/functions/mcp/booking.ts` → `find_studios`, `draft_studio_booking`; existing booking schema/API and secure booking request/reservation RPCs after inspecting actual definitions. **Do not create vendor booking marketplace or second calendar engine.**
+- **Source (REUSE):** [Current booking MCP](https://github.com/amoai-tech/ipix-open/blob/main/supabase/functions/mcp/booking.ts), [tracked booking schema/migrations](https://github.com/amoai-tech/ipix-open/tree/main/supabase).
+- **Gap:** Current tool returns `sendLink` to external booking page; `find_studios` states availability **holds nothing**. The target chat card must show choice, time zone, date/time, availability, complete price and expiry. User's native approval is intent to request/reserve only—not external supplier confirmation or payment.
+- **Change:** First reuse existing availability reader and human-approved server booking RPC, atomically recheck availability and tenant/price/revision before reservation; return pending/confirmed/unavailable accurately. Add only the missing adapter/rendering surface after existing RPC authorization is proved. Never invent availability, quoted price, payment or confirmed suppliers.
+- **PASS:** One in-chat internal studio booking, deny/no reservation, stale availability refused, double-book prevention, same-company isolation, retry once, readback. **STOP:** External URL/new login is needed or existing booking RPC is not authorized.
+
+### Step 8 — Release and upgrade dependencies (separate PRs, no simultaneous unbounded upgrades)
+
+**Recommendation:** Complete **Mastra PR #90 first** against its exact locked versions, then move OpenBot **v1.3.1 → pinned v1.4.5** in a **separate vendor integration/release PR** with migration/backups and native approval regression, then address **CopilotKit** in its **own compatible upgrade PR**. This ordering reduces moving parts and makes regressions attributable. If a specific v1.4.5 capability is required for the P0 proof, test it in isolation without changing the deployed release prematurely.
+
+```mermaid
+flowchart LR
+    A[Current v1.3.1 baseline] --> B[Prove security contracts without upgrading]
+    B --> C[PR 90 Mastra 1.91: CI + NVIDIA + auth]
+    C --> D[Review and pin OpenBot v1.4.5 separately]
+    D --> E[Check database migrations, rollback and signed images]
+    E --> F[Separate CopilotKit version upgrade]
+    F --> G[Authenticated staging E2E and release approval]
+```
+
+| Release step | Precise work | Evidence / STOP |
+| --- | --- | --- |
+| 8A Mastra PR #90 | In [existing upgrade PR](https://github.com/amoai-tech/ipix-open/pull/90), reconcile model-lock, `bun.lock`, NVIDIA Lightning/Super bounds, AG-UI callbacks, error handling and auth isolation. Never copy upgrade into PR #177. | Fresh required GitHub CI, reviewed final head, reproducible pinned build, authenticated NVIDIA streaming and tool continuation, cancellation, wrong-token refusal. Merge/deploy **only with approval**. |
+| 8B OpenBot v1.4.5 | Pin exact signed upstream tag/source, manifest/build provenance, Docker entrypoint, PostgreSQL migrations, app/server API compatibility and rollback recovery using [upstream release](https://github.com/CopilotKit/OpenBot/releases/tag/v1.4.5), [upstream upgrade docs](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/upstream-upgrades.md), [iPix runtime pin](https://github.com/amoai-tech/ipix-open/blob/main/config/openbot-runtime.json), [deployment rules](railway.md). | Isolated environment migration compatibility and backup restore proof, native Always ask/Skip/Auto/restart, OAuth sign-in, existing Mastra model choice, plugins, media, memory, brand isolation. Do not assume rollback-compatible; current pin explicitly records `rollbackCompatible: false`. Separate owner release approval. |
+| 8C CopilotKit | Inventory `@copilotkit/react-core`, `@copilotkit/core`, `@copilotkit/runtime` and `@ag-ui/{client,core,mastra}` against the **new approved** OpenBot commit, installed types and frozen lockfile. [Official Mastra HITL](https://docs.copilotkit.ai/mastra/human-in-the-loop/index), [official AG-UI](https://docs.ag-ui.com/). | Separate Renovate/upgrade PR, no blind "latest"; React UI cards and tool rendering, typed event streams, suspend/resume, mobile, auth and approvals all pass. Do not mix with PR #90 or vendor migration. |
+| 8D App integration | Only after P0 sign-in/approval proof, build the smallest source change (one vertical slice) under the right accepted feature PR. | Focused tests + synthetic A/B Supabase replay + actual authenticated staging E2E + verified deployed SHA/digest, logs and restart. No production approval implied. |
+
+**Potential concurrency optimization:** While Mastra PR #90 is being completed, research and code-review OpenBot v1.4.5 and CopilotKit compatibility **read-only or in isolated branches**, but do not merge/deploy simultaneous runtime upgrades. Avoid repeated compatibility audits by sharing one pinned evidence matrix in each PR.
+
+## 4. Example implementation checklist and commands
+
+Use the worktree policy: `/home/sk/ipix-open-wt/ipi-1495-native-chat-approval/`. **First check** `git worktree list --porcelain`, existing branches/PRs and `git status --short`. Do not create a duplicate worktree if this issue already has one. Any feature implementation must branch from current verified `origin/main` or the approved integration base; **PR #177 remains docs only**.
+
+Source scripts verified in current [root manifest](https://github.com/amoai-tech/ipix-open/blob/main/package.json):
+
+```bash
+# Inspect first; commands only in a safe clean existing worktree.
+git worktree list --porcelain
+git status --short
+git fetch origin
+git rev-parse HEAD
+git rev-parse origin/main
+
+# From the verified worktree, after reviewing env and package setup:
+bun install --frozen-lockfile
+bun run lint
+bun run typecheck
+bun run test:ci
+bun run build
+
+# Existing local isolated database runner, only after verifying
+# destination/fixtures. It must not target hosted customer data:
+bash scripts/ipix-supabase-local-smoke.sh
+
+# Existing signed image/release verification after an approved upgrade:
+bash scripts/check-ipix-railway-image.sh
+```
+
+Tests to add to existing focused suites (not a new test framework): (1) true first-party session and stale/revoked/cross-tenant denial, (2) native approval Allow once/Deny and bypass refusal, (3) exact snapshot/revision/hash/budget/role, (4) approve→one saved readback / reject→zero, (5) retries/concurrency, (6) restart+refresh account change, (7) studio availability/requote and booking status, (8) post-upgrade AG-UI and NVIDIA stream. Record PASS/FAIL/BLOCKED individually. **Do not run write tests on hosted iPix without explicitly approved isolated QA setup.**
+
+**Minimum PR proof:** one real authenticated human journey; both company A and B tests in both directions; no new sign-in/domain; audit of actual user, precise revision/hash and one write; denied direct API/tool invocations; deterministic budget; signed artifact SHA and provenance; consent path and session refresh/restart; actual database read-back; CI and rollback instructions. A 200 health result, mocked UI or green docs check does **not** certify this feature.
+
+## 5. Pre-merge / post-merge stop points
+
+- **For documentation PR #177:** review factual accuracy and source URLs; keep existing `approval-and-save.md`, ADR 001 and Plan 20; check rendered Mermaid, check links/format, confirm no runtime files or schema changed, merge only after owner approval. This merely publishes the implementation guide to `main/docs/ipix/`.
+- **For later feature PR:** secure user/session proof first, isolated local test evidence, GitHub CI/security review, correct API compatibility and approvals, then separately authorized Railway staging deployment and authenticated QA. No hidden feature flags switched on during docs merge.
+- **For production:** separately approved backup, migration and deployed artifact evidence, full tenant/approval/booking/browser QA on the exact staging SHA and immutable image; do not migrate or deploy merely because this document says how.
+
+**Final acceptance:** User asks → AI prepares a realistic draft → edits/approval in the *same* authenticated OpenBot chat → server verifies **real human + latest exact revision + current membership + one-time execution** → Supabase saves once → confirmation in chat. No external approval link, login, new domain, self-approval, duplicate booking or invented supplier confirmation.
