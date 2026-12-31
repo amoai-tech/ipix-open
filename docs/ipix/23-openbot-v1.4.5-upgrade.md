@@ -72,9 +72,44 @@ published signatures, and `scripts/verify-ipix-release-pin.sh` passes. A changed
 runtime against the source, which has already moved. Its own steps were run one by one instead. The
 Mastra image's proof came from the image registry, not GitHub's API.
 
-## Still to do before a merge
+## Database upgrade and recovery
 
-1. Add v1.3.1 (0323) to the restore rehearsal, `scripts/ipix-native-recovery.sh`, and run it.
-2. Check NVIDIA, sign-in, approvals and the licence on staging.
+`bash scripts/ipix-native-recovery.sh` passes, on synthetic data. It uses the signed images and the
+PostgreSQL 16 inside them, as on Railway. It used to use the Compose database, which is PostgreSQL 17.
 
-Known problem: the stale approval card (IPI-1556) is still in v1.4.5.
+| From | Upgrade to 0353 | Back from the backup |
+|---|---|---|
+| v1.2.25 (0319), last recorded in production | PASS | PASS |
+| v1.3.1 (0323), last recorded on staging | PASS | PASS |
+
+Each run opens the old data volume with the new image, migrates twice, and compares every row of all
+259 tables before the upgrade, after it and after the restore. It also checks the two migrations that
+move data (0325 and 0353). A run with one changed row fails.
+
+The old image cannot run on the upgraded database, so going back means restoring the backup and losing
+what was written after it.
+
+## Risk review
+
+| Risk | Result | Evidence |
+|---|---|---|
+| Database upgrade and recovery | PASS (local) | The section above |
+| Wrong or unsigned image | PASS | Signatures here and in CI, `iPix release image provenance` |
+| Docker build | PASS (CI) | The same check builds the Railway image and starts the Mastra image |
+| Unauthorized writes, other companies' data | PASS (CI) | `iPix Supabase local replay`: two companies, removed members, forged and app tokens |
+| Approval bypass and replay | PASS (CI) for iPix records | The same check: stale, forged, repeated and Bot approvals are refused |
+| Skip approvals, new in v1.4 | Check on staging | [railway.md](railway.md#approvals-after-openbot-v145) |
+| Duplicate bookings | PASS (CI) | The same check, with two requests at once |
+| Mastra versions and sign-in tokens | PASS (CI) | `iPix Mastra Docker runtime`: Core 1.89.0 and 1.91.0, vendor 1.82.0 |
+| New workflows that publish | PASS | None starts by itself; the publishing jobs run only in CopilotKit/OpenBot |
+| Browser tests | NOT RUN | CI leaves them out of a draft |
+| Full server start, sign-in, NVIDIA, connected apps, conversations after a restart | NOT VERIFIED | They need a CopilotKit licence and staging |
+
+Known problem: the stale approval card (IPI-1556) is still in v1.4.5. It can show an old value, so
+don't use it as the proof of what was approved. iPix records are approved on their own review page.
+
+## Still to do
+
+1. Mark the pull request ready, so CI runs the browser tests.
+2. After the merge, with approval: back up staging, deploy, and check the NOT VERIFIED row.
+3. Back up production and deploy, with separate approval.

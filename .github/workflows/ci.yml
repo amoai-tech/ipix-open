@@ -2764,6 +2764,20 @@ jobs:
             bash scripts/pull-image.sh "$mastra_image"
             bash scripts/ipix-mastra-docker-smoke.sh "$mastra_image" --vendor-runtime
           fi
+      # The upgrade cannot be undone by the old image alone, so a new runtime shows its database step
+      # and the way back from a backup before it merges.
+      - name: Rehearse the database upgrade and its recovery
+        if: steps.select.outputs.required == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet "$BASE" HEAD -- config/openbot-runtime.json scripts/ipix-native-recovery.sh; then
+            echo "The runtime is unchanged"
+            exit 0
+          fi
+          df -h /
+          bash scripts/ipix-native-recovery.sh
       - if: failure()
         uses: $/.github/actions/stop-on-failure
         with:
