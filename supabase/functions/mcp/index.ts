@@ -13,7 +13,7 @@ import {
 import { registerBookingTools } from "./booking.ts";
 import { boundedFetch, unavailable, withDeadline } from "./deadline.ts";
 import { registerDraftTool } from "./draft.ts";
-import { registerSaveTool } from "./openbot.ts";
+import { registerSaveTool, saveArguments } from "./openbot.ts";
 import { acceptsMcpToken, sessionFailureStatus } from "./policy.ts";
 import { registerBrandTool } from "./tool.ts";
 
@@ -97,6 +97,7 @@ const serve = !resource
               supabase,
               userClaims.id,
               Deno.env.get("MCP_SHOOT_FORM_URL")?.trim() || undefined,
+              openbotOn ? saveArguments : undefined,
             );
           }
           // Off unless the booking page's address is set.

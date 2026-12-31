@@ -311,7 +311,8 @@ To switch it on, each a separately approved change:
 3. Apply migration `20261231190000`. In Vault add `openbot_approval_signing_key`, another random key.
 4. Deploy the mcp function with `MCP_OPENBOT_APP_ID` (the connector's ID in OpenBot),
    `MCP_OPENBOT_APPROVALS_URL` (`https://<consent service>/internal/openbot-approvals`),
-   `MCP_OPENBOT_APPROVALS_KEY` and `MCP_OPENBOT_SIGNING_KEY`.
+   `MCP_OPENBOT_APPROVALS_KEY` and `MCP_OPENBOT_SIGNING_KEY`. Drafts then carry the exact values to
+   save. Unset `MCP_SHOOT_FORM_URL`, and `IPIX_PLAN_FORM_URL` on Mastra, so none links to another page.
 5. In OpenBot, **Refresh tools**, grant `save_shoot_plan` to the Production Assistant and set it to
    **Always ask** for everybody.
 

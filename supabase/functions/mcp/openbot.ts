@@ -14,28 +14,89 @@ export type OpenBotSettings = {
   signingKey: string;
 };
 
-// What the card shows, so money is written as people read it, and the total is there to be allowed too.
-const SaveRequestSchema = PlanRequestSchema.omit({ expenses: true }).extend({
-  expenses: z
-    .array(
-      z.strictObject({
-        label: z.string().trim().min(1).max(120),
-        amount: z
-          .number()
-          .min(0)
-          .max(1_000_000)
-          .multipleOf(0.01)
-          .describe("In whole currency units, not cents: 480 means 480.00"),
-      }),
-    )
-    .min(1)
-    .max(20)
-    .optional(),
-  total: z
-    .number()
-    .min(0)
-    .describe("The draft's total in whole currency units, not cents"),
+const PRODUCTION = {
+  location: true,
+  lighting: true,
+  setBackground: true,
+  modelType: true,
+  talent: true,
+  crew: true,
+  crewCount: true,
+  studio: true,
+  studioType: true,
+  equipment: true,
+} as const;
+const SCHEDULE = {
+  shootDays: true,
+  scheduleStartDate: true,
+  scheduleEndDate: true,
+  scheduleNotes: true,
+} as const;
+const MONEY = { currency: true, budgetCeiling: true, rates: true } as const;
+
+// What the card shows. In groups, because OpenBot v1.4.5 drops every field after the twentieth from it.
+// Money is written as people read it, and the total is there to be allowed too.
+const SaveRequestSchema = PlanRequestSchema.omit({
+  ...PRODUCTION,
+  ...SCHEDULE,
+  ...MONEY,
+  expenses: true,
+}).extend({
+  production: PlanRequestSchema.pick(PRODUCTION).optional(),
+  schedule: PlanRequestSchema.pick(SCHEDULE).optional(),
+  budget: PlanRequestSchema.pick(MONEY).extend({
+    expenses: z
+      .array(
+        z.strictObject({
+          label: z.string().trim().min(1).max(120),
+          amount: z
+            .number()
+            .min(0)
+            .max(1_000_000)
+            .multipleOf(0.01)
+            .describe("In whole currency units, not cents: 480 means 480.00"),
+        }),
+      )
+      .min(1)
+      .max(20)
+      .optional(),
+    total: z
+      .number()
+      .min(0)
+      .describe("The draft's total in whole currency units, not cents"),
+  }),
 });
+
+/** A draft as save_shoot_plan takes it, so the card shows that draft and not a model's retyping. */
+export function saveArguments(
+  request: z.infer<typeof PlanRequestSchema>,
+  total: number,
+) {
+  const { expenses, ...flat } = request;
+  const group = (keys: object) => {
+    const kept = Object.entries(flat).filter(
+      ([key, value]) => key in keys && value !== undefined,
+    );
+    return kept.length ? Object.fromEntries(kept) : undefined;
+  };
+  return SaveRequestSchema.parse({
+    ...Object.fromEntries(
+      Object.entries(flat).filter(
+        ([key]) => !(key in PRODUCTION || key in SCHEDULE || key in MONEY),
+      ),
+    ),
+    production: group(PRODUCTION),
+    schedule: group(SCHEDULE),
+    budget: {
+      ...group(MONEY),
+      expenses: expenses?.map(({ label, amountMinor }) => ({
+        label,
+        amount: amountMinor / 100,
+      })),
+      total,
+    },
+  });
+}
 
 const ApprovalsSchema = z.object({
   approvals: z.array(
@@ -108,7 +169,7 @@ export function registerSaveTool(
     "save_shoot_plan",
     {
       description:
-        "Save a photoshoot plan the person has agreed to in this conversation. Call it only when they ask to save or approve the plan, with exactly the values they saw, amounts in whole currency units and not cents, and never send them to another page for it. OpenBot shows them these values and asks for Allow once; do not ask for approval yourself as well. If they deny it, nothing is saved. To change a plan, draft it again first. Nothing is booked or paid.",
+        "Save a photoshoot plan the person has agreed to in this conversation. Call it only when they ask to save or approve the plan, with exactly the values in save from the latest draft_shoot_plan answer, and never send them to another page for it. OpenBot shows them these values and asks for Allow once; do not ask for approval yourself as well. If they deny it, nothing is saved. To change a plan, draft it again first. Nothing is booked or paid.",
       inputSchema: SaveRequestSchema,
       annotations: {
         readOnlyHint: false,
@@ -136,13 +197,17 @@ export function registerSaveTool(
         );
       }
       if (!approval) return failed(NO_APPROVAL);
-      const { total, expenses, ...rest } = request;
+      const { production, schedule, budget, ...rest } = request;
+      const { total, expenses, ...money } = budget;
       // "operator": the person allowed exactly these values on the card. Without that, nothing is saved.
       const planned = await planFor(
         supabase,
         person.id,
         {
           ...rest,
+          ...production,
+          ...schedule,
+          ...money,
           ...(expenses && {
             expenses: expenses.map(({ label, amount }) => ({
               label,

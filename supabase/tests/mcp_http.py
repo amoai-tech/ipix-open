@@ -742,8 +742,14 @@ def check_openbot_approval():
     me, them = "ob-" + secrets.token_hex(8), "ob-" + secrets.token_hex(8)
 
     def plan(name="Maaji Summer", brand_name="Maaji", **changes):
-        return {"brand": brand_name, **plan_request(brand)["request"], "shootName": name,
+        flat = {"brand": brand_name, **plan_request(brand)["request"], "shootName": name,
                 "expenses": [{"label": "Crew", "amount": 4800}], "total": 4800, **changes}
+        groups = {
+            "production": ("location", "lighting", "setBackground", "talent", "crew", "studio", "equipment"),
+            "schedule": ("scheduleStartDate", "scheduleEndDate"),
+            "budget": ("currency", "budgetCeiling", "expenses", "total")}
+        grouped = {group: {k: flat.pop(k) for k in keys if flat.get(k) is not None} for group, keys in groups.items()}
+        return {**{k: v for k, v in flat.items() if k not in sum(groups.values(), ())}, **grouped}
 
     def save(token, arguments):
         code, _, result = mcp(token, "tools/call", {"name": "save_shoot_plan", "arguments": arguments})
@@ -788,7 +794,7 @@ def check_openbot_approval():
         ("a leftover approval of another plan", me, plan("Maaji Other Plan"), {}),
         ("a budget changed after approval", me, plan(budgetCeiling=9000), {}),
         ("a cost changed after approval", me, plan(expenses=[{"label": "Crew", "amount": 1}]), {}),
-        ("a value left off the card", me, {k: v for k, v in plan().items() if k != "talent"}, {}),
+        ("a value left off the card", me, plan(talent=None), {}),
         ("another person's approval", them, plan(), {}),
         ("a card still waiting", me, plan(), {"status": "pending", "decision": ""}),
         ("a card allowed but not started", me, plan(), {"status": "approved"}),
@@ -830,12 +836,42 @@ def check_openbot_approval():
     refused_for_want_of_approval(bot, plan(), "a finished approval")
 
     # Two cards allowed together save their own plans, never each other's; calls at once save each once.
-    allowed(me, plan("Maaji First")), allowed(me, plan("Maaji Second"))
+    allowed(me, plan("Maaji First"))
+    allowed(me, plan("Maaji Second"))
     with ThreadPoolExecutor(6) as pool:
         both = list(pool.map(lambda n: save(bot, plan(n)), ["Maaji First", "Maaji Second"] * 3))
     expected += 2
     assert [row["shootName"] for row in both] == ["Maaji First", "Maaji Second"] * 3
     assert len({row["shootId"] for row in both}) == 2 and shoots() == expected
+
+    # The chat's own path: a draft over budget offers no save, the edited one offers exactly what to
+    # allow, and an edit after Allow once needs a new one.
+    words = plan_request(brand)["request"] | {
+              "shootName": "Maaji Medellin", "productNames": [f"Swimsuit {n}" for n in range(1, 11)],
+              "productCategory": "clothing", "modelType": "full_body", "shootDays": 1,
+              "scheduleEndDate": "2027-06-01", "location": "Medellin", "mediaType": "both", "imageCount": 30, "videoCount": 5, "talent": "Two female models",
+              "budgetCeiling": 5000, "currency": "USD"}
+
+    def priced(crew, models, **changes):
+        return draft(bot, "Maaji", **words | {"channels": ["instagram_feed", "tiktok"], "expenses": [
+            {"label": "Crew", "amountMinor": crew}, {"label": "Models", "amountMinor": models}]} | changes)
+
+    dear = priced(350_000, 200_000)
+    assert "save" not in dear and "by USD 500.00" in dear["costs"]["overBudget"], dear["costs"]
+    assert "save" not in priced(300_000, 180_050, channels=["shopify"]), "offered a plan that cannot be saved"
+    ready = priced(300_000, 180_050)["save"]
+    assert ready["budget"]["total"] == 4800.5
+    assert [e["amount"] for e in ready["budget"]["expenses"]] == [3000, 1800.5]
+    # OpenBot's card drops what comes after the twentieth field, and this is a full plan.
+    assert len(ready) <= 20 and ready["production"]["talent"] == "Two female models"
+    refused_for_want_of_approval(bot, ready, "a draft nobody allowed")
+    allowed(me, ready)
+    edited = priced(300_000, 190_000)["save"]
+    refused_for_want_of_approval(bot, edited, "a plan edited after Allow once")
+    kept = save(bot, ready)
+    assert isinstance(kept, dict) and kept["costs"]["total"] == "USD 4,800.50", kept
+    expected += 1
+    assert shoots() == expected
 
     # Google sign-in: the Google account both sides hold.
     openbot("delete from accounts where user_id = :'me'; insert into accounts values (:'me', 'g-77', 'google', :'me');", me=me)
@@ -850,8 +886,7 @@ def check_openbot_approval():
     # card cannot show in full.
     allowed(them, plan())
     assert save(other_bot, plan()) == "Your company has no brand with that name."
-    incomplete = plan("Maaji Incomplete")
-    del incomplete["location"]
+    incomplete = plan("Maaji Incomplete", location=None)
     allowed(me, incomplete)
     assert "location" in save(bot, incomplete)
     over = plan("Maaji Over", expenses=[{"label": "Crew", "amount": 5500}], total=5500)

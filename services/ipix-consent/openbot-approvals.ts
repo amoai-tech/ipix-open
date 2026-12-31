@@ -46,7 +46,7 @@ export function openbotApprovalsHandler(settings: OpenBotApprovals | null) {
       // Never the message: it can name the address or the role.
       console.error(
         "Reading OpenBot's approvals failed",
-        (error as { code?: string })?.code,
+        (error as { code?: string }).code,
       );
       return answer(503, { code: "UNAVAILABLE" });
     }
