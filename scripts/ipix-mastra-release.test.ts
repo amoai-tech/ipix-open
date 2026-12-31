@@ -37,7 +37,7 @@ const commit = async (core: string, cli: string, bun: string) => {
 git(fixture, "init", "--quiet", "--initial-branch=main", origin);
 // GitHub serves any commit by its id.
 git(origin, "config", "uploadpack.allowAnySHA1InWant", "true");
-for (const file of ["verify-ipix-mastra-release.sh", "gh.sh"])
+for (const file of ["verify-ipix-mastra-release.sh", "gh.sh", "retry.sh"])
   cpSync(join(root, "scripts", file), join(origin, "scripts", file));
 const certified = await commit(pinned.core, pinned.cli, pinned.bun);
 await commit("9.9.9", "9.9.9", "9.9.9");
@@ -80,6 +80,7 @@ const run = async (
         env: {
           ...process.env,
           IPIX_MASTRA_RELEASE_PIN: join(dir, "pin.json"),
+          RETRY_FIRST_DELAY: "0",
           GH_REAL_BIN: gh,
           GH_TEST_ARGS: argsFile,
           GH_TEST_MODE: mode,
