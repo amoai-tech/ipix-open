@@ -69,9 +69,23 @@ export function ActionDetails({
   // Text the action would replace is shown as it is too, never the new words alone (IPI-1556).
   const sent = textRows(args, item);
   const sends = (line: Row) => sent.some((other) => other.label === line.label);
-  const texts = changedRows(textRows(item).filter(sends), sent);
+  const held = textRows(item).filter(sends);
+  // The same words over other markup can still go somewhere else, as a link does: then show it all.
+  const markup = sent.some((line) =>
+    held.some(
+      (other) =>
+        other.label === line.label &&
+        other.value === line.value &&
+        other.raw !== line.raw,
+    ),
+  );
+  const said = ({ label, value, raw }: TextRow): Row => ({
+    label,
+    value: markup ? raw : value,
+  });
+  const texts = changedRows(held.map(said), sent.map(said));
   const replaced = texts.some((line) => !sends(line));
-  if (lines.length === 0 && !message) return null;
+  if (lines.length === 0 && !message && !replaced) return null;
   return (
     <div className="space-y-2" data-slot="action-details">
       {lines.length > 0 ? (
@@ -79,7 +93,9 @@ export function ActionDetails({
           <DetailRows lines={lines} />
         </div>
       ) : null}
-      {replaced ? (
+      {replaced && markup ? (
+        <DetailRows lines={texts} />
+      ) : replaced ? (
         texts.map((line) => (
           <div className="space-y-1" key={`${line.label}: ${line.value}`}>
             <p className="text-muted-foreground text-xs">{line.label}</p>
@@ -97,9 +113,11 @@ export function ActionDetails({
 }
 
 type Row = { label: string; value: string };
+/** `value` is the words a person reads, `raw` what is sent, markup and all. */
+type TextRow = Row & { raw: string };
 
 /** The words an action writes, by the argument that carries them: what `actionSummary` joins into one. */
-function textRows(args: unknown, item?: Record<string, unknown>): Row[] {
+function textRows(args: unknown, item?: Record<string, unknown>): TextRow[] {
   if (!args || typeof args !== "object" || Array.isArray(args)) return [];
   return Object.entries(args).flatMap(([key, value]) => {
     const [line] = approvalDetails({ [key]: value }, item);
@@ -108,7 +126,9 @@ function textRows(args: unknown, item?: Record<string, unknown>): Row[] {
       item,
     );
     if (!line || where.length + title.length + rest.length > 0) return [];
-    return [{ label: line.label, value: message ?? "(no text)" }];
+    return [
+      { label: line.label, value: message ?? "(no text)", raw: line.value },
+    ];
   });
 }
 

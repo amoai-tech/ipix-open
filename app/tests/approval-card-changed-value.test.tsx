@@ -371,6 +371,20 @@ test("conversation says so when a replaced text is only markup", async () => {
   ).toEqual(["Body (current): Meet at 9", "Body (requested): (no text)"]);
 });
 
+for (const surface of ["conversation", "waiting"] as const)
+  for (const [what, markup] of [
+    ["link", (host: string) => `<a href="https://${host}.example">Pay</a>`],
+    ["picture", (host: string) => `<img src="https://${host}.example/1.png">`],
+  ] as const)
+    test(`${surface} shows a ${what} that changed under the same words`, async () => {
+      const body = markup("b");
+      const shown = await shownOn(surface, { body: markup("a") }, { body });
+      expect(rows(shown)).toEqual([
+        `Body (current): ${markup("a")}`,
+        `Body (requested): ${body}`,
+      ]);
+    });
+
 test("conversation keeps a preview for a request with no text, and only the text sent when nothing differs", async () => {
   const item = { subject: "Fitting", body: "Meet at 9" };
   expect(
