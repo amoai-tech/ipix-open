@@ -710,6 +710,18 @@ def check_openbot_approval():
     assert "no fresh approval" in save(bot, plan()), "saved without the person's approval"
     assert shoots() == start
 
+    # Security contract: an OTLP decision record has no immutable plan/revision/hash
+    # or authenticated tool-call binding. It must NEVER authorize a write merely
+    # because its actor, tool and timestamp match this request.
+    unbound_approval = allowed(me)
+    assert openbot_sends(unbound_approval) == 200
+    unapproved = save(bot, plan("Maaji UNAPPROVED DIFFERENT PLAN"))
+    assert not (isinstance(unapproved, dict) and unapproved.get("saved")), (
+        "SECURITY REGRESSION: unbound approval audit event saved a different shoot: "
+        + repr(unapproved)
+    )
+    assert shoots() == start, "an unbound approval must write zero shoots"
+
     # The call can arrive before the record of the answer does.
     once = allowed(me)
     with ThreadPoolExecutor(1) as pool:

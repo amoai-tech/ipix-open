@@ -276,6 +276,22 @@ while sending is switched on. The person signs in, reads the plan and its costs,
 
 ### Save a shoot from the chat, on OpenBot's approval card (switched off)
 
+**SECURITY HOLD (2026-12-30): do not enable or deploy this path.** The local
+isolated Supabase/MCP regression reproduced an unauthorized save: a synthetic
+`approval.person_decided` audit record with no immutable request binding was
+accepted for a different shoot. The proposed database code selects by person,
+tool and time and temporarily removes the OAuth `client_id` claim. These do
+**not** prove that the saved plan is the action that the person approved.
+[OpenBot's own OTLP documentation](../configuration.md#opentelemetry-export)
+says export never blocks execution and may drop records; it is for audit, not
+a guaranteed trusted execution receipt. The new regression in
+`supabase/tests/mcp_http.py` must FAIL before correction and PASS afterward.
+Keep the feature flags and Vault secret unset. Do not apply migration
+`20261230183000` or grant `save_shoot_plan` on hosted environments until a
+verified OpenBot-native exact-action execution contract, secure actor binding,
+immutable stored revision, and a separate review authorize release. The setup
+steps below are historical proposed steps, **not approved instructions**.
+
 The person says "save it". OpenBot shows its own card with the plan's values, with **Allow once** and
 **Deny**. Allow once saves one shoot and the Bot confirms it in the same conversation. There is no
 other page and no second sign-in. IPI-1611.
