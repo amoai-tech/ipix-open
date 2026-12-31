@@ -17,9 +17,9 @@ bun="$(jq -er .bun "$pin")"
 if [[ "$#" == 2 ]]; then
   [[ "$2" == "$image" ]] || { echo "Deployed image differs from certified pin" >&2; exit 1; }
 fi
-test "$core" = "$(jq -er '.dependencies["@mastra/core"]' ipix-mastra-runtime/package.json)" || { echo "Mastra Core pin mismatch" >&2; exit 1; }
-test "$cli" = "$(jq -er '.dependencies.mastra' ipix-mastra-runtime/package.json)" || { echo "Mastra CLI pin mismatch" >&2; exit 1; }
-test "$bun" = "$(sed -nE 's#^FROM oven/bun:([0-9.]+)-alpine@sha256:[0-9a-f]{64}$#\1#p' agent-mastra/Dockerfile)" || { echo "Bun pin mismatch" >&2; exit 1; }
+test "$core" = "$(git show "$source:ipix-mastra-runtime/package.json" | jq -er '.dependencies["@mastra/core"]')" || { echo "Mastra Core pin mismatch" >&2; exit 1; }
+test "$cli" = "$(git show "$source:ipix-mastra-runtime/package.json" | jq -er '.dependencies.mastra')" || { echo "Mastra CLI pin mismatch" >&2; exit 1; }
+test "$bun" = "$(git show "$source:agent-mastra/Dockerfile" | sed -nE 's#^FROM oven/bun:([0-9.]+)-alpine@sha256:[0-9a-f]{64}$#\1#p')" || { echo "Bun pin mismatch" >&2; exit 1; }
 # Keyless GitHub provenance must bind this exact image to the reviewed source
 # and the main-branch publishing workflow, not merely to this repository.
 bash scripts/gh.sh attestation verify "oci://$image" \
