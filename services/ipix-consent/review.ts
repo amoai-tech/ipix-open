@@ -268,6 +268,8 @@ export function renderReview(
       change("Change this plan", stored);
       button("Reject", () => decide("rejected"));
     }
+    // The first is what the person came to do.
+    buttons[0]?.classList.add("primary");
     const link = element("a", "Open the newer version");
     link.href = `${REVIEW_PATH}?${new URLSearchParams({ approval: newer ?? "" })}`;
     body.replaceChildren(

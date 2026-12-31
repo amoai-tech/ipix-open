@@ -32,6 +32,8 @@ const build = await Bun.build({
 const script = await build.outputs[0]?.text();
 if (!build.success || !script) throw new Error("Unable to build the page");
 
+const style = await Bun.file(join(import.meta.dir, "style.css")).text();
+
 // "<" is written as an escape so no setting can close the script element.
 const serialized = JSON.stringify(config).replaceAll(
   "<",
@@ -43,15 +45,7 @@ const page = `<!doctype html>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>iPix</title>
-    <style>
-      body { font: 16px/1.5 system-ui, sans-serif; max-width: 32rem; margin: 2rem auto; padding: 0 1rem; }
-      pre { overflow-x: auto; }
-      form input:not([type="checkbox"]), select, textarea { box-sizing: border-box; display: block; font: inherit; min-height: 2.5rem; width: 100%; }
-      form > div, details > div, fieldset { margin-bottom: 1rem; }
-      fieldset label { display: block; min-height: 2rem; }
-      form small { display: block; }
-      button { min-height: 2.5rem; margin: 0 0.5rem 0.5rem 0; }
-    </style>
+    <style>${style}</style>
   </head>
   <body>
     <main id="root"></main>

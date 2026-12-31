@@ -14,6 +14,13 @@ import { settleReactWork } from "./settle-react-work";
  * `code-highlighting-lazy.test.ts` runs it in one of its own.
  */
 
+/**
+ * A busy CI machine needs over 5 seconds to load the chat and Shiki. Both waits fit inside the test's
+ * limit, so a wait that fails says what was missing; the test that runs this allows 60 seconds.
+ */
+const SLOW = { timeout: 20_000 };
+const TEST_TIMEOUT = 50_000;
+
 let loads = 0;
 const real = realpathSync(Bun.resolveSync("@streamdown/code", import.meta.dir));
 mock.module("@streamdown/code", async () => {
@@ -35,39 +42,46 @@ afterAll(async () => {
   GlobalRegistrator.unregister();
 });
 
-test("a conversation loads Shiki only once it has code to highlight", async () => {
-  const { ChatTranscript } = await import(
-    "@/components/channels/chat-transcript"
-  );
-  const prose: Message[] = [
-    { id: "u1", role: "user", content: "Hello" },
-    { id: "a1", role: "assistant", content: "Hi. What are we building?" },
-  ];
-  const view = render(<ChatTranscript messages={prose} restoring={false} />);
-  await view.findByText("Hi. What are we building?");
-  expect(loads).toBe(0);
-  cleanup();
+test(
+  "a conversation loads Shiki only once it has code to highlight",
+  async () => {
+    const { ChatTranscript } = await import(
+      "@/components/channels/chat-transcript"
+    );
+    const prose: Message[] = [
+      { id: "u1", role: "user", content: "Hello" },
+      { id: "a1", role: "assistant", content: "Hi. What are we building?" },
+    ];
+    const view = render(<ChatTranscript messages={prose} restoring={false} />);
+    await view.findByText("Hi. What are we building?", {}, SLOW);
+    expect(loads).toBe(0);
+    cleanup();
 
-  const code: Message[] = [
-    ...prose,
-    {
-      id: "a2",
-      role: "assistant",
-      content: ["```python", "def greet(name):", "    return name", "```"].join(
-        "\n",
-      ),
-    },
-  ];
-  const highlighted = render(
-    <ChatTranscript messages={code} restoring={false} />,
-  );
-  await waitFor(() => {
-    const keyword = Array.from(
-      highlighted.container.querySelectorAll<HTMLElement>(
-        '[data-streamdown="code-block-body"] code span',
-      ),
-    ).find((span) => span.textContent === "def");
-    expect(keyword?.getAttribute("style") ?? "").toContain("--shiki-dark");
-  });
-  expect(loads).toBe(1);
-});
+    const code: Message[] = [
+      ...prose,
+      {
+        id: "a2",
+        role: "assistant",
+        content: [
+          "```python",
+          "def greet(name):",
+          "    return name",
+          "```",
+        ].join("\n"),
+      },
+    ];
+    const highlighted = render(
+      <ChatTranscript messages={code} restoring={false} />,
+    );
+    await waitFor(() => {
+      const keyword = Array.from(
+        highlighted.container.querySelectorAll<HTMLElement>(
+          '[data-streamdown="code-block-body"] code span',
+        ),
+      ).find((span) => span.textContent === "def");
+      expect(keyword?.getAttribute("style") ?? "").toContain("--shiki-dark");
+    }, SLOW);
+    expect(loads).toBe(1);
+  },
+  TEST_TIMEOUT,
+);

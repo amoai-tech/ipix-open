@@ -90,6 +90,21 @@ const submitForm = () =>
     ?.dispatchEvent(new Event("submit", { cancelable: true }));
 const refused = async () => Response.json({ msg: "no" }, { status: 401 });
 
+test("iPhone Safari does not zoom in on a field", async () => {
+  await open(login(request));
+  const style = document.createElement("style");
+  style.textContent = await Bun.file(
+    `${import.meta.dir}/../../services/ipix-consent/style.css`,
+  ).text();
+  document.head.append(style);
+  const email = document.querySelector('input[type="email"]');
+  // It zooms the page into anything smaller.
+  expect(
+    Number.parseFloat(getComputedStyle(email as Element).fontSize),
+  ).toBeGreaterThanOrEqual(16);
+  style.remove();
+});
+
 describe("consent sign-in page with a password", () => {
   test("stores the session and returns to the request", async () => {
     await open(login(request));
