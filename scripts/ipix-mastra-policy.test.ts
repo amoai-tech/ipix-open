@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import pins from "../agent-mastra/package.json";
+import pins from "../ipix-mastra-runtime/package.json";
 import config from "../renovate.json";
 
 // Each test starts processes or reads trees: room for a loaded runner.
@@ -23,7 +23,10 @@ test("Renovate only opts in the managed Mastra Bun family and the Planner's AG-U
   expect(deny).toMatchObject({ matchManagers: ["bun"], enabled: false });
   expect(allow).toMatchObject({
     matchManagers: ["bun"],
-    matchFileNames: ["agent-mastra/package.json", "agent-mastra/bun.lock"],
+    matchFileNames: [
+      "ipix-mastra-runtime/package.json",
+      "ipix-mastra-runtime/bun.lock",
+    ],
     matchPackageNames: ["mastra", "@mastra/**"],
     enabled: true,
     rangeStrategy: "pin",
@@ -60,7 +63,7 @@ test("pin guard accepts compatible forward pins but rejects wildcards and downgr
       join(dir, "scripts/check-ipix-mastra-pins.sh"),
       Bun.file(guardSource),
     );
-    const manifest = join(dir, "agent-mastra/package.json");
+    const manifest = join(dir, "ipix-mastra-runtime/package.json");
     const write = async (core: string) => {
       await Bun.write(
         manifest,
@@ -72,7 +75,7 @@ test("pin guard accepts compatible forward pins but rejects wildcards and downgr
     };
     git("init", "-q");
     await write("1.87.0");
-    git("add", "agent-mastra/package.json");
+    git("add", "ipix-mastra-runtime/package.json");
     git(
       "-c",
       "user.name=Fixture",

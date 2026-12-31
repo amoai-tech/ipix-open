@@ -682,6 +682,9 @@ describe("a pull request push", () => {
     for (const path of [
       "agent-mastra/package.json",
       "agent-mastra/bun.lock",
+      "ipix-mastra-runtime/package.json",
+      "ipix-mastra-runtime/bun.lock",
+      "scripts/prepare-ipix-mastra-qa.sh",
       "agent-mastra/Dockerfile",
       "agent-mastra/src/mastra/provider-env.ts",
       "shared/model-providers.json",
