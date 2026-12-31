@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -493,6 +493,15 @@ function createImageIdentityFixture(cwd: string, env: Record<string, string>) {
   mkdirSync(join(cwd, "config/ipix"));
   writeFileSync(join(cwd, "config/ipix/brand.yaml"), "name: fixture\n");
   writeFileSync(join(cwd, "image-files.txt"), "config/ipix/brand.yaml\n");
+  const overlays = ["app/src/screen.tsx", "shared/tool-name.ts"];
+  for (const path of overlays) {
+    mkdirSync(dirname(join(cwd, path)), { recursive: true });
+    writeFileSync(join(cwd, path), "export const x = 1;\n");
+  }
+  writeFileSync(
+    join(cwd, "Dockerfile.railway.dockerignore"),
+    overlays.map((path) => `!${path}\n`).join(""),
+  );
   const git = (args: string[]) => {
     const result = Bun.spawnSync(["git", ...args], { cwd, env });
     expect(result.exitCode).toBe(0);
@@ -502,6 +511,8 @@ function createImageIdentityFixture(cwd: string, env: Record<string, string>) {
     "add",
     "config",
     "Dockerfile.railway",
+    "Dockerfile.railway.dockerignore",
+    ...overlays,
     "scripts/check-ipix-railway-image.sh",
   ]);
   git([
@@ -585,6 +596,14 @@ test("image smoke independently validates original and branded image identity", 
     );
     save(neutral, final);
     expect(run().exitCode).toBe(0);
+    // Every file iPix lays over the release is a reviewed input, wherever it sits.
+    for (const path of ["app/src/screen.tsx", "shared/tool-name.ts"]) {
+      writeFileSync(join(cwd, path), "export const x = 2;\n");
+      const result = run();
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr.toString()).toContain("Build inputs differ");
+      writeFileSync(join(cwd, path), "export const x = 1;\n");
+    }
     for (const inventory of [
       "",
       "config/ipix/brand.yaml\nconfig/ipix/extra.yaml\n",

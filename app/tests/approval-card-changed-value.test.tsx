@@ -279,3 +279,101 @@ for (const surface of ["conversation", "waiting"] as const) {
     );
   });
 }
+
+const surfaces = ["conversation", "waiting"] as const;
+/** The approval as one of its two places draws it, once its details are there. */
+async function shownOn(
+  surface: (typeof surfaces)[number],
+  item: Values,
+  args: Values,
+) {
+  requests = [request("one", "call", item, args)];
+  if (surface === "conversation") {
+    draw(<InlineApproval fallback={null} toolCallId="call" />);
+    return card();
+  }
+  const view = draw(<WaitingForYou agentId="assistant" />);
+  await view.findAllByRole("definition");
+  return view.container;
+}
+
+for (const surface of surfaces)
+  test(`${surface} shows a change to the person's own default, and to a value with no words`, async () => {
+    const shown = await shownOn(
+      surface,
+      { calendar_id: "work", owner_id: "u2", extra: { note: "Paris" } },
+      { calendar_id: "primary", owner_id: "me", extra: {}, user_id: "me" },
+    );
+    expect(rows(shown).sort()).toEqual(
+      [
+        "Calendar ID (current): work",
+        "Calendar ID (requested): primary",
+        "Owner ID (current): u2",
+        "Owner ID (requested): me",
+        "Extra (current): Note: Paris",
+        "Extra (requested): (none)",
+      ].sort(),
+    );
+  });
+
+for (const surface of surfaces)
+  test(`${surface} never calls a value it cannot show empty`, async () => {
+    // "…" is what the server puts in place of a value too deep for a card.
+    const shown = await shownOn(surface, { plan: "Paris" }, { plan: "…" });
+    expect(rows(shown)).toEqual([
+      "Plan (current): Paris",
+      "Plan (requested): …",
+    ]);
+  });
+
+/** Each text the card in the conversation quotes, by the name a screen reader hears. */
+const texts = (shown: HTMLElement) =>
+  within(shown)
+    .getAllByRole("blockquote")
+    .map(
+      (quote) => `${quote.getAttribute("aria-label")}: ${quote.textContent}`,
+    );
+
+for (const [what, body, requested] of [
+  ["rewritten", "Meet at 10", "Meet at 10"],
+  ["cleared", "", "(none)"],
+] as const) {
+  test(`conversation shows text as it is and as requested when it is ${what}`, async () => {
+    const shown = await shownOn(
+      "conversation",
+      { body: "Meet at 9" },
+      { body },
+    );
+    expect(texts(shown)).toEqual([
+      "Body (current): Meet at 9",
+      `Body (requested): ${requested}`,
+    ]);
+  });
+  test(`waiting shows text as it is and as requested when it is ${what}`, async () => {
+    const shown = await shownOn("waiting", { body: "Meet at 9" }, { body });
+    expect(rows(shown)).toEqual([
+      "Body (current): Meet at 9",
+      `Body (requested): ${requested}`,
+    ]);
+  });
+}
+
+test("conversation says so when a replaced text is only markup", async () => {
+  expect(
+    texts(
+      await shownOn("conversation", { body: "Meet at 9" }, { body: "<p></p>" }),
+    ),
+  ).toEqual(["Body (current): Meet at 9", "Body (requested): (no text)"]);
+});
+
+test("conversation keeps a preview for a request with no text, and only the text sent when nothing differs", async () => {
+  const item = { subject: "Fitting", body: "Meet at 9" };
+  expect(
+    texts(await shownOn("conversation", item, { draft_id: "r-1" })),
+  ).toEqual(["Preview: Meet at 9"]);
+  cleanup();
+  queryClient.clear();
+  expect(
+    texts(await shownOn("conversation", item, { body: "Meet at 9" })),
+  ).toEqual(["What it would send: Meet at 9"]);
+});

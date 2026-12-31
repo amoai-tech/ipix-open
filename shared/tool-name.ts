@@ -1531,23 +1531,28 @@ export function approvalDetails(
 ): { label: string; value: string }[] {
   if (!args || typeof args !== "object" || Array.isArray(args)) return [];
   return Object.entries(args).flatMap(([key, value]) => {
-    if (internalArg(key) || value === undefined || placeholderArg(key, value))
-      return [];
+    if (internalArg(key) || value === undefined) return [];
     const words = keyWords(key);
     const label = words ? upperFirst(words) : key;
-    const explicitEmpty =
-      value === null ||
-      value === "" ||
-      (Array.isArray(value) && value.length === 0);
-    const empty =
-      explicitEmpty &&
-      approvalDetails(current).some((row) => row.label === label)
-        ? "(none)"
-        : undefined;
-    const text = empty ?? messageTime(key, value) ?? readableValue(value);
+    // Where the thing being changed shows a value under this name, nothing that would replace it is
+    // left out: not the person's own default, and not a value with no words (IPI-1556).
+    const replaces = approvalDetails(current).some(
+      (row) => row.label === label,
+    );
+    if (placeholderArg(key, value) && !replaces) return [];
+    let text = messageTime(key, value) ?? readableValue(value);
+    if (replaces && !text.trim()) text = saysNothing(value) ? "(none)" : CUT;
     if (!text) return [];
     return [{ label, value: text }];
   });
+}
+
+/** Whether a value is empty all the way down, not one whose content a card cannot show. */
+function saysNothing(value: unknown): boolean {
+  if (typeof value === "string") return !value.trim();
+  if (value && typeof value === "object")
+    return Object.values(value).every(saysNothing);
+  return value === null || value === undefined;
 }
 
 /** An argument's name in words, initialisms in capitals: `sheetId` as "sheet ID". */
@@ -1911,14 +1916,7 @@ export function actionSummary(
     const words = wordsOf(key);
     // A message's timestamp (`message_ts`) says which message, not what it says.
     const which = words.at(-1) === "ts" || words.at(-1) === "timestamp";
-    if (
-      current !== undefined &&
-      (value === null ||
-        value === "" ||
-        (Array.isArray(value) && value.length === 0))
-    )
-      rest.push(line);
-    else if (!which && words.some((word) => MESSAGE_WORDS.has(word)))
+    if (!which && words.some((word) => MESSAGE_WORDS.has(word)))
       messages.push(plainText(line.value));
     else if (words.some((word) => WHERE_WORDS.has(word))) where.push(line);
     else if (words.some((word) => TITLE_WORDS.has(word))) title.push(line);

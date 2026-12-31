@@ -4,11 +4,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 image=ipix-railway-check:local
 printf 'Source revision: %s\n' "$(git rev-parse HEAD)"
-# iPix's screen files that enter the build. Named one by one: app/src also holds generated files,
-# which the dockerignore keeps out of the build.
-screens=()
-while IFS= read -r path; do screens+=("$path"); done < <(sed -n 's/^!\(app\/src\/.*\)$/\1/p' Dockerfile.railway.dockerignore)
-reviewed_status="$(git status --porcelain --untracked-files=all --ignored -- config/ipix Dockerfile.railway Dockerfile.railway.dockerignore config/openbot-runtime.json backend-images.env scripts/check-ipix-railway-image.sh ${screens[@]+"${screens[@]}"})"
+# iPix's files that replace the release's in the build. Named one by one: app/src also holds
+# generated files, which the dockerignore keeps out of the build.
+overlays=()
+while IFS= read -r path; do overlays+=("$path"); done < <(sed -nE 's/^!((app\/src|shared)\/.*)$/\1/p' Dockerfile.railway.dockerignore)
+reviewed_status="$(git status --porcelain --untracked-files=all --ignored -- config/ipix Dockerfile.railway Dockerfile.railway.dockerignore config/openbot-runtime.json backend-images.env scripts/check-ipix-railway-image.sh ${overlays[@]+"${overlays[@]}"})"
 if [[ -n "$reviewed_status" ]]; then
     echo "Build inputs differ from reviewed revision" >&2
     exit 1

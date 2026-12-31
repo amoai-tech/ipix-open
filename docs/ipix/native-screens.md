@@ -62,7 +62,7 @@ OpenBot v1.4.5 shows only the old value ([upstream issue 4410](https://github.co
 IPI-1556). On an upgrade, if `app/tests/approval-card-changed-value.test.tsx` passes with the
 release's own approval components and shared formatter, remove their overlay entries and the matching shared formatter COPY and verification exception together. Otherwise apply the fix to the new release's copies.
 
-Explicit null, empty string and empty list are displayed as (none) when a matching current field has a visible value. Empty optional arguments without a matching current value are omitted. Omitted fields are not treated as deletions. Repeated labels with differing value sets distinguish current and requested values, including overlaps. These labels describe the request, not its execution semantics.
+A request that empties a field shows (none) when the matching current field has a visible value; one whose new value is too deep for a card shows "…". A change to the person's own default ("primary" calendar, "me") is listed too. Replaced message text is shown twice, as Body (current) and Body (requested). Empty optional arguments without a matching current value are omitted. Omitted fields are not treated as deletions. Repeated labels with differing value sets distinguish current and requested values, including overlaps. These labels describe the request, not its execution semantics.
 
 ## Brands
 

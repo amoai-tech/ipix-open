@@ -210,6 +210,19 @@ test("artifact release verifier lets only the named iPix files differ from the r
       cwd,
     });
     expect(run().exitCode).toBe(0);
+    // The approval formatter may differ while it is named, and only then.
+    const formatter = join(cwd, "shared/tool-name.ts");
+    const shipped = readFileSync(formatter, "utf8");
+    writeFileSync(formatter, `${shipped}\nexport const added = 1;\n`);
+    expect(run().exitCode).toBe(0);
+    writeFileSync(
+      list,
+      `${original.replace("!shared/tool-name.ts\n", "")}!${screen}\n`,
+    );
+    expect(run().exitCode).not.toBe(0);
+    writeFileSync(formatter, shipped);
+    writeFileSync(list, `${original}!${screen}\n`);
+    expect(run().exitCode).toBe(0);
     // Of the shared code, only the approval formatter may differ, not a neighbour.
     write("shared/other.ts");
     expect(run().exitCode).not.toBe(0);
