@@ -1,0 +1,23 @@
+app/tests/approval-card-changed-value.test.tsx
+  s_07626620cfe89d::t_c46b41dded5be4 230,239-240,250-251
+docs/ipix/native-screens.md
+  s_07626620cfe89d::t_73d7f89f7afbd2 48-50,66
+shared/tool-name.ts
+  s_07626620cfe89d::t_bb09bc7be2edce 1543-1546
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "388f3afc252e6102026c8cca2a71abbf18d13b3f",
+  "prompts": {},
+  "sessions": {
+    "s_07626620cfe89d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2987a595-96c8-4890-81f7-ff156ba2213c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
