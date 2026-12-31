@@ -1,0 +1,45 @@
+docs/ipix/openbot-supabase-sign-in.md
+  s_07626620cfe89d::t_dbd38b2597d727 292-296
+supabase/functions/mcp/draft.ts
+  s_07626620cfe89d::t_c2e8e6b4a28e6a 146
+  s_07626620cfe89d::t_f15f95396ff70c 99-103
+  s_07626620cfe89d::t_3e4ccfac986f10 114
+supabase/migrations/20261231190000_openbot_approvals.sql
+  s_07626620cfe89d::t_691d18e6a82c12 90-91
+supabase/schemas/11_openbot_approvals.sql
+  s_07626620cfe89d::t_5e7c343b77e99f 86-87
+supabase/functions/mcp/openbot.ts
+  s_07626620cfe89d::t_bdff5b72daa888 113-114
+  s_07626620cfe89d::t_934bd50ff135b6 142-143
+  s_07626620cfe89d::t_842de6cd908c53 100,140
+  s_07626620cfe89d::t_439bbf29d8413c 14
+  s_07626620cfe89d::t_4702b69c08f11d 255-256
+  s_07626620cfe89d::t_266a8a394d4f68 95-99,101-110
+  s_07626620cfe89d::t_7e452549959a04 293-295
+supabase/tests/mcp_http.py
+  s_07626620cfe89d::t_fcd68d8b774541 843-851
+  s_07626620cfe89d::t_4ebc05fc561109 884-887
+  s_07626620cfe89d::t_e58f2bc7143d0f 749-750
+  s_07626620cfe89d::t_847c3493c8cc4e 916-918
+  s_07626620cfe89d::t_6f07e93ad19c7a 928-929
+  s_07626620cfe89d::t_4809f133070e4c 745
+  s_07626620cfe89d::t_23ac03822b93ca 872-874
+scripts/ipix-supabase-local-smoke.sh
+  s_07626620cfe89d::t_2ebeefd5600544 30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "40411d114065868d703b1aee8614a4358b768e65",
+  "prompts": {},
+  "sessions": {
+    "s_07626620cfe89d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2987a595-96c8-4890-81f7-ff156ba2213c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
