@@ -1530,15 +1530,14 @@ export function approvalDetails(
   current: unknown = undefined,
 ): { label: string; value: string }[] {
   if (!args || typeof args !== "object" || Array.isArray(args)) return [];
+  const shown = new Set(approvalDetails(current).map((row) => row.label));
   return Object.entries(args).flatMap(([key, value]) => {
     if (internalArg(key) || value === undefined) return [];
     const words = keyWords(key);
     const label = words ? upperFirst(words) : key;
     // Where the thing being changed shows a value under this name, nothing that would replace it is
     // left out: not the person's own default, and not a value with no words (IPI-1556).
-    const replaces = approvalDetails(current).some(
-      (row) => row.label === label,
-    );
+    const replaces = shown.has(label);
     if (placeholderArg(key, value) && !replaces) return [];
     let text = messageTime(key, value) ?? readableValue(value);
     if (replaces && !text.trim()) text = saysNothing(value) ? "(none)" : CUT;

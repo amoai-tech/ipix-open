@@ -317,7 +317,7 @@ for (const surface of surfaces)
   });
 
 for (const surface of surfaces)
-  test(`${surface} never calls a value it cannot show empty`, async () => {
+  test(`${surface} shows a value the server cut as "…", not as "(none)"`, async () => {
     // "…" is what the server puts in place of a value too deep for a card.
     const shown = await shownOn(surface, { plan: "Paris" }, { plan: "…" });
     expect(rows(shown)).toEqual([

@@ -598,11 +598,12 @@ test("image smoke independently validates original and branded image identity", 
     expect(run().exitCode).toBe(0);
     // Every file iPix lays over the release is a reviewed input, wherever it sits.
     for (const path of ["app/src/screen.tsx", "shared/tool-name.ts"]) {
+      const original = readFileSync(join(cwd, path), "utf8");
       writeFileSync(join(cwd, path), "export const x = 2;\n");
       const result = run();
       expect(result.exitCode).not.toBe(0);
       expect(result.stderr.toString()).toContain("Build inputs differ");
-      writeFileSync(join(cwd, path), "export const x = 1;\n");
+      writeFileSync(join(cwd, path), original);
     }
     for (const inventory of [
       "",
