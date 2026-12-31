@@ -17,15 +17,15 @@ the only thing between a Bot and its own approval.
 
 OpenBot's [activity export](../configuration.md#opentelemetry-export) looked like that way and is not.
 We built it (IPI-1611), a test saved a different plan with a leftover approval, and we removed it.
-Read in the v1.3.1 server program:
+Read in the server programs of v1.3.1 and v1.4.5 (30 Dec 2026), which are the same here:
 
 - OpenBot keeps a fingerprint of the approved action's exact values, but leaves it out of the exported
   record, which names the person, the Bot and the tool.
-- The call to a custom connector carries only the tool's name and its arguments: no approval ID, no
-  tool call ID and no fingerprint. So a record cannot be matched to a call.
+- The call to a custom connector carries only the app's own sign-in token, the tool's name and its
+  arguments: no approval ID, no tool call ID and no fingerprint. So a record cannot be matched to a call.
 - The export is an audit copy. It never holds an action up and can drop records.
 
-Look again when an OpenBot release sends the approval's ID or fingerprint with the call itself, in a
+Look again when a release after v1.4.5 sends the approval's ID or fingerprint with the call itself, in a
 form the app can verify.
 
 ## Why the OpenBot sign-in cannot be reused
