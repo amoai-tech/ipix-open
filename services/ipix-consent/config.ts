@@ -40,6 +40,31 @@ export function shootActions(
   };
 }
 
+/** OpenBot's database, read as the role that can ask one question, and the key the mcp function sends. */
+export type OpenBotApprovals = { databaseUrl: string; key: string };
+
+/** Off, the default, while no database is set. */
+export function openbotApprovals(
+  env: Record<string, string | undefined>,
+): OpenBotApprovals | null {
+  const databaseUrl = env.OPENBOT_APPROVALS_DATABASE_URL?.trim();
+  if (!databaseUrl) return null;
+  // OpenBot's own login can change its data, so only the narrow role may start this.
+  if (
+    !URL.canParse(databaseUrl) ||
+    new URL(databaseUrl).username !== "ipix_approval_reader"
+  ) {
+    throw new Error(
+      "OPENBOT_APPROVALS_DATABASE_URL must sign in as ipix_approval_reader",
+    );
+  }
+  const key = env.OPENBOT_APPROVALS_KEY?.trim() ?? "";
+  if (key.length < 32) {
+    throw new Error("OPENBOT_APPROVALS_KEY must be at least 32 characters");
+  }
+  return { databaseUrl, key };
+}
+
 export function consentConfig(
   env: Record<string, string | undefined>,
 ): ConsentConfig {

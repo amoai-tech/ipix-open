@@ -13,6 +13,7 @@ import {
 import { registerBookingTools } from "./booking.ts";
 import { boundedFetch, unavailable, withDeadline } from "./deadline.ts";
 import { registerDraftTool } from "./draft.ts";
+import { registerSaveTool } from "./openbot.ts";
 import { acceptsMcpToken, sessionFailureStatus } from "./policy.ts";
 import { registerBrandTool } from "./tool.ts";
 
@@ -22,6 +23,15 @@ const resource = Deno.env.get("MCP_RESOURCE_URL")?.trim() ?? "";
 const issuer =
   Deno.env.get("MCP_AUTH_ISSUER")?.trim() ||
   `${Deno.env.get("SUPABASE_URL")}/auth/v1`;
+
+// Saving on OpenBot's approval card: off unless all four are set. The id is the one OpenBot gave this app.
+const openbot = {
+  app: Deno.env.get("MCP_OPENBOT_APP_ID")?.trim() ?? "",
+  approvalsUrl: Deno.env.get("MCP_OPENBOT_APPROVALS_URL")?.trim() ?? "",
+  approvalsKey: Deno.env.get("MCP_OPENBOT_APPROVALS_KEY")?.trim() ?? "",
+  signingKey: Deno.env.get("MCP_OPENBOT_SIGNING_KEY")?.trim() ?? "",
+};
+const openbotOn = Object.values(openbot).every(Boolean);
 
 const serve = !resource
   ? unavailable
@@ -67,7 +77,7 @@ const serve = !resource
         const token = request.headers
           .get("authorization")
           ?.replace(/^bearer /i, "");
-        const { error } = await supabase.auth.getUser(token);
+        const { data, error } = await supabase.auth.getUser(token);
         if (error) {
           return sessionFailureStatus(error.status) === 401
             ? unauthorized()
@@ -92,6 +102,19 @@ const serve = !resource
           // Off unless the booking page's address is set.
           const bookingUrl = Deno.env.get("MCP_BOOKING_FORM_URL")?.trim();
           if (bookingUrl) registerBookingTools(server, supabase, bookingUrl);
+          if (openbotOn) {
+            registerSaveTool(
+              server,
+              supabase,
+              {
+                id: userClaims.id,
+                googleId:
+                  data.user.identities?.find((i) => i.provider === "google")
+                    ?.id ?? null,
+              },
+              openbot,
+            );
+          }
           return server;
         }).fetch(request);
       },

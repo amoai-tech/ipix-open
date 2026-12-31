@@ -6,8 +6,13 @@ import {
   brandFormOrigin,
   brandIntakeOrigins,
   consentConfig,
+  openbotApprovals,
   shootActions,
 } from "./config";
+import {
+  OPENBOT_APPROVALS_PATH,
+  openbotApprovalsHandler,
+} from "./openbot-approvals";
 import { PLAN_PATH, REVIEW_PATH } from "./person";
 import { SHOOT_PLANS_PATH, shootPlanHandler } from "./shoot-plans";
 
@@ -17,6 +22,7 @@ const formOrigin = brandFormOrigin(process.env);
 const intake = brandIntakeHandler(config, intakeOrigins);
 const actions = shootActions(process.env);
 const sendForReview = shootPlanHandler(config, actions);
+const approvals = openbotApprovalsHandler(openbotApprovals(process.env));
 
 // Off until the database has the booking functions these pages call.
 const bookingPages =
@@ -96,6 +102,7 @@ const server = Bun.serve({
     }
     if (pathname === BRAND_INTAKE_PATH) return intake(request);
     if (pathname === SHOOT_PLANS_PATH) return sendForReview(request);
+    if (pathname === OPENBOT_APPROVALS_PATH) return approvals(request);
     return new Response("Not found", { status: 404 });
   },
 });

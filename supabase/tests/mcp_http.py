@@ -181,7 +181,7 @@ def tools_once_drafting(token):
     for _ in range(60):
         try:
             code, _, result = mcp(token, "tools/list")
-            if code == 200 and len(result["tools"]) == 4:
+            if code == 200 and len(result["tools"]) == 5:
                 return result
         except OSError:
             pass
@@ -189,13 +189,13 @@ def tools_once_drafting(token):
     raise SystemExit("Drafting tool did not appear")
 
 
-def psql(statement, **values):
+def psql(statement, database="postgres", user="postgres", **values):
     """In the disposable database container this run started."""
     docker = shutil.which("docker")
     assert docker, "docker is required"
     named = [part for name, value in values.items() for part in ("-v", f"{name}={value}")]
     # Fixed command, no shell: the container name comes from the smoke script, not a person.
-    command = [docker, "exec", "-i", sys.argv[3], "psql", "-qAtU", "postgres", "-d", "postgres",
+    command = [docker, "exec", "-i", sys.argv[3], "psql", "-h", "127.0.0.1", "-qAtU", user, "-d", database,
                "-v", "ON_ERROR_STOP=1", *named]
     sql = statement.encode()
     # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args, python_exec_rule-subprocess-call-array
@@ -697,12 +697,222 @@ def check_brand_intake():
 if len(sys.argv) == 5 and sys.argv[4] == "brand-intake":
     check_brand_intake()
     raise SystemExit
+APPROVALS = "http://127.0.0.1:59330/internal/openbot-approvals"
+
+
+def openbot(statement, **values):
+    """In the stand-in for OpenBot's own database, as its administrator."""
+    return psql(statement, database="openbot", user="supabase_admin", **values)
+
+
+def allowed(person, arguments, **changes):
+    """One Allow once that OpenBot is carrying out now, as v1.4.5 stores it before it calls an app."""
+    row = {"id": str(uuid.uuid4()), "person": person, "tool": "mcp/ipix-brands/save_shoot_plan",
+           "status": "consumed", "decision": "allow_once", "age": "1 second", "done": False,
+           "answered_by": person, "decided_by": "person", "behalf": False, **changes}
+    openbot("""
+        insert into approval_requests (id, owner_user_id, run_id, tool_call_id, action_digest, action,
+          status, decision, result, decided_at, consumed_at, completed_at)
+        values (:'id', :'person', 'run', :'id', 'digest',
+          jsonb_build_object('toolRef', :'tool'::text, 'args', :'args'::jsonb), :'status',
+          nullif(:'decision', ''), case when :'done' = 'True' then '{}'::jsonb end,
+          now() - :'age'::interval,
+          case when :'status' in ('consumed', 'completed') then now() - :'age'::interval end,
+          case when :'done' = 'True' then now() end);
+        insert into audit_events (actor_user_id, event_type, target_type, target_id, payload, created_at)
+        values (:'answered_by', 'approval.person_decided', 'approval', :'id',
+          jsonb_build_object('decidedBy', :'decided_by'::text, 'decision', :'decision'::text)
+            || case when :'behalf' = 'True' then '{"onBehalfOf": "x"}'::jsonb else '{}'::jsonb end,
+          now() - :'age'::interval);""", args=json.dumps(arguments), **row)
+    return row["id"]
+
+
+def finished(approval):
+    openbot("update approval_requests set status = 'completed', result = '{}', completed_at = now() "
+            "where id = :'id';", id=approval)
+
+
+def check_openbot_approval():
+    """Allow once on OpenBot's card saves one shoot, with exactly the allowed values. Nothing else can."""
+    uid, person = company("card-a", ["Maaji"])
+    other_uid, other = company("card-b", ["Bravo"])
+    app = register(CALLBACK)
+    bot, other_bot = approve(app, person), approve(app, other)
+    brand = api("/rest/v1/brands?select=id", person)[0]["id"]
+    me, them = "ob-" + secrets.token_hex(8), "ob-" + secrets.token_hex(8)
+
+    def plan(name="Maaji Summer", brand_name="Maaji", **changes):
+        return {"brand": brand_name, **plan_request(brand)["request"], "shootName": name,
+                "expenses": [{"label": "Crew", "amount": 4800}], "total": 4800, **changes}
+
+    def save(token, arguments):
+        code, _, result = mcp(token, "tools/call", {"name": "save_shoot_plan", "arguments": arguments})
+        assert code == 200, f"save_shoot_plan: HTTP {code}"
+        if result.get("isError"):
+            return result["content"][0]["text"]
+        return result["structuredContent"]
+
+    def shoots():
+        return int(psql("select count(*) from shoot.shoots s join public.brands b on b.id = s.brand_id "
+                        "where b.name in ('Maaji', 'Bravo') and s.name like 'Maaji %';"))
+
+    def refused_for_want_of_approval(token, arguments, why):
+        answer = save(token, arguments)
+        assert isinstance(answer, str) and "no approval" in answer, f"SECURITY: {why}: {answer!r}"
+        assert shoots() == expected, f"SECURITY: {why} wrote a shoot"
+
+    listed = next(row for row in mcp(bot, "tools/list")[2]["tools"] if row["name"] == "save_shoot_plan")
+    assert listed["annotations"]["destructiveHint"] is True, "OpenBot would not ask by itself"
+    expected = shoots()
+
+    # The endpoint answers only the mcp function's key, and the reader's login only its one question.
+    question = json.dumps({"userId": uid, "googleId": None, "tool": "ipix-brands/save_shoot_plan"}).encode()
+    for headers in ({}, {"x-ipix-approvals-key": "x" * 64}):
+        assert http(APPROVALS, headers, question, "POST")[0] == 401
+    assert http(APPROVALS, {"x-ipix-approvals-key": sys.argv[4]}, b"{}", "POST")[0] == 400
+    for table in ("approval_requests", "audit_events", "accounts"):
+        assert openbot("select has_any_column_privilege('ipix_approval_reader', :'t', 'select');",
+                       t=table).strip() == b"f", f"the reader can open {table}"
+
+    # Their OpenBot account is not known by email, only by the account they signed in with.
+    allowed(me, plan())
+    refused_for_want_of_approval(bot, plan(), "an OpenBot person nobody linked")
+    openbot("insert into accounts values (:'a', :'uid', 'okta', :'me'), (:'b', :'other', 'okta', :'them');",
+            a=me, b=them, uid=uid, other=other_uid, me=me, them=them)
+    assert "DISABLED" in save(bot, plan()), "saved before the database held its key"
+    psql("select vault.create_secret(:'key', 'openbot_approval_signing_key');", key=sys.argv[4])
+    openbot("delete from approval_requests;")
+
+    # None of these is this person's own Allow once, being used now, for exactly these values.
+    for why, who, arguments, changes in (
+        ("a leftover approval of another plan", me, plan("Maaji Other Plan"), {}),
+        ("a budget changed after approval", me, plan(budgetCeiling=9000), {}),
+        ("a cost changed after approval", me, plan(expenses=[{"label": "Crew", "amount": 1}]), {}),
+        ("a value left off the card", me, {k: v for k, v in plan().items() if k != "talent"}, {}),
+        ("another person's approval", them, plan(), {}),
+        ("a card still waiting", me, plan(), {"status": "pending", "decision": ""}),
+        ("a card allowed but not started", me, plan(), {"status": "approved"}),
+        ("Deny", me, plan(), {"status": "denied", "decision": "deny"}),
+        ("an approval already finished", me, plan(), {"status": "completed", "done": True}),
+        ("an approval with a result", me, plan(), {"done": True}),
+        ("an old approval", me, plan(), {"age": "3 minutes"}),
+        ("Always allow", me, plan(), {"decision": "allow_always"}),
+        ("Allow for this conversation", me, plan(), {"decision": "allow_conversation"}),
+        ("a rule's decision", me, plan(), {"decided_by": "policy"}),
+        ("somebody else's answer", me, plan(), {"answered_by": them, "behalf": True}),
+        ("another tool", me, plan(), {"tool": "mcp/ipix-brands/draft_shoot_plan"}),
+        ("a lookalike app", me, plan(), {"tool": "mcp/lookalike/save_shoot_plan"}),
+    ):
+        allowed(who, arguments, **changes)
+        refused_for_want_of_approval(bot, plan(), why)
+        openbot("delete from approval_requests;")
+
+    # Exactly the allowed values: one shoot, in the person's name.
+    once = allowed(me, plan())
+    saved = save(bot, plan())
+    assert isinstance(saved, dict) and saved["saved"] and saved["shootName"] == "Maaji Summer", saved
+    assert saved["costs"]["total"] == "USD 4,800.00"
+    expected += 1
+    shoot = rpc("get_saved_shoot", person, p_shoot_id=saved["shootId"])
+    assert shoot["shoot"]["name"] == "Maaji Summer" and shoot["shots"]
+    assert "code" in rpc("get_saved_shoot", other, p_shoot_id=saved["shootId"])
+    proof = psql("select a.decided_by, a.staged_by, a.status, a.workflow_run_id "
+                 "from shoot.shoots s join shoot.shoot_plan_approvals a on a.id = s.approval_id "
+                 "where s.id = :'id';", id=saved["shootId"]).decode().strip()
+    assert proof == f"{uid}|{uid}|approved|openbot:{once}", proof
+
+    # A lost answer tried again, several times at once, returns the same shoot.
+    with ThreadPoolExecutor(4) as pool:
+        again = list(pool.map(lambda _: save(bot, plan())["shootId"], range(4)))
+    assert set(again) == {saved["shootId"]} and shoots() == expected
+    refused_for_want_of_approval(bot, plan("Maaji Changed"), "a used approval with other values")
+    finished(once)
+    refused_for_want_of_approval(bot, plan(), "a finished approval")
+
+    # Two cards allowed together save their own plans, never each other's; calls at once save each once.
+    allowed(me, plan("Maaji First")), allowed(me, plan("Maaji Second"))
+    with ThreadPoolExecutor(6) as pool:
+        both = list(pool.map(lambda n: save(bot, plan(n)), ["Maaji First", "Maaji Second"] * 3))
+    expected += 2
+    assert [row["shootName"] for row in both] == ["Maaji First", "Maaji Second"] * 3
+    assert len({row["shootId"] for row in both}) == 2 and shoots() == expected
+
+    # Google sign-in: the Google account both sides hold.
+    openbot("delete from accounts where user_id = :'me'; insert into accounts values (:'me', 'g-77', 'google', :'me');", me=me)
+    allowed(me, plan("Maaji Google"))
+    refused_for_want_of_approval(bot, plan("Maaji Google"), "a Google account this person does not hold")
+    psql("insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, "
+         "updated_at) values ('g-77', :'uid', '{\"sub\": \"g-77\"}', 'google', now(), now(), now());", uid=uid)
+    assert save(bot, plan("Maaji Google"))["saved"]
+    expected += 1
+
+    # An approval does not reach another company, an incomplete plan, one above its ceiling, or one a
+    # card cannot show in full.
+    allowed(them, plan())
+    assert save(other_bot, plan()) == "Your company has no brand with that name."
+    incomplete = plan("Maaji Incomplete")
+    del incomplete["location"]
+    allowed(me, incomplete)
+    assert "location" in save(bot, incomplete)
+    over = plan("Maaji Over", expenses=[{"label": "Crew", "amount": 5500}], total=5500)
+    allowed(me, over)
+    assert "above ceiling" in save(bot, over)
+    wrong = plan("Maaji Total", total=480)
+    allowed(me, wrong)
+    assert "is not this plan's total" in save(bot, wrong), "the card showed another total"
+    long = plan("Maaji Long", objective="x" * 2001)
+    allowed(me, long)
+    refused = save(bot, long)
+    assert isinstance(refused, str) and shoots() == expected, "saved what a card cuts short"
+
+    # Straight to the database with the app's token, or with the person's own.
+    payload = {"actorId": uid, "brandId": brand, "tool": "ipix-brands/save_shoot_plan",
+               "approval": {"id": str(uuid.uuid4()), "usedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+               "request": {"shootName": "Forged"}, "plan": {"status": "complete"}}
+
+    def direct(token, body, signed_with):
+        text = json.dumps(body)
+        return rpc("save_openbot_approved_shoot", token, p_payload=text, p_signature=hmac.new(
+            signed_with.encode(), text.encode(), "sha256").hexdigest())["code"]
+
+    assert direct(bot, payload, "x" * 64) == "UNSIGNED"
+    assert direct(person, payload, sys.argv[4]) == "FORBIDDEN", "an approval without OpenBot"
+    assert direct(other_bot, payload, sys.argv[4]) == "FORBIDDEN", "sent as someone else"
+    assert direct(other_bot, payload | {"actorId": other_uid}, sys.argv[4]) == "FORBIDDEN", "another company"
+    assert direct(bot, payload | {"approval": {}}, sys.argv[4]) == "NO_APPROVAL"
+    assert direct(bot, payload | {"approval": payload["approval"] | {"usedAt": "2026-01-01T00:00:00Z"}},
+                  sys.argv[4]) == "NO_APPROVAL"
+    assert direct(bot, payload | {"approval": payload["approval"] | {"id": once}}, sys.argv[4]) == "NO_APPROVAL"
+    # A plan that cannot be saved leaves nothing behind.
+    assert direct(bot, payload, sys.argv[4]) == "INVALID_PLAN"
+    assert psql("select count(*) from shoot.shoot_plan_approvals where plan = '{\"status\": \"complete\"}';"
+                ).strip() == b"0"
+    # The app's token still cannot use the ordinary functions, here or after a save.
+    assert rpc("save_approved_shoot", bot, p_approval_id=str(uuid.uuid4()))["code"] == "FORBIDDEN"
+
+    # Role and session are the ones at the moment of saving, not at the moment of approving.
+    last = plan("Maaji Last")
+    allowed(me, last)
+    psql("update public.org_members set role = 'viewer' where user_id = :'uid';", uid=uid)
+    assert "owner or editor" in save(bot, last)
+    psql("update public.org_members set role = 'owner' where user_id = :'uid';", uid=uid)
+    assert save(bot, last)["saved"], "control: the same approval works for an owner"
+    expected += 1
+    ended = plan("Maaji Ended")
+    allowed(me, ended)
+    api("/auth/v1/logout?scope=global", person, "POST", expected=(204,))
+    assert mcp(bot, "tools/call", {"name": "save_shoot_plan", "arguments": ended})[0] == 401
+    assert shoots() == expected
+    print("PASS: Allow once on OpenBot's card saves exactly the allowed plan, once. Another plan, changed "
+          "values, Deny, a rule, an old, used or someone else's approval, another company, a viewer, an "
+          "ended session and forged calls save none.")
 
 
 if len(sys.argv) > 3:
     check_drafting()
     check_send_refusals(*check_send_and_save())
     check_booking()
+    check_openbot_approval()
     raise SystemExit
 
 # The first request boots the function and fetches its packages.

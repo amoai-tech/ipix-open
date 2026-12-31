@@ -272,8 +272,50 @@ while sending is switched on. The person signs in, reads the plan and its costs,
 - A rejected or expired plan offers **Change and send again**.
 - Pressing twice, or again after a lost answer, saves one shoot. Opening an approved plan again offers
   **Save or open the shoot**, which only the person who saved it can use once it is saved.
-- An OpenBot approval card cannot do this: its token carries the app's `client_id`, which these
-  functions refuse.
+- An app's token cannot use these functions. Saving from the chat has its own, below.
+
+### Save a shoot from the chat, on OpenBot's approval card (switched off)
+
+The person says "save it". OpenBot shows its own card with the plan's values, with **Allow once** and
+**Deny**. Allow once saves one shoot and the Bot confirms it in the same conversation. There is no
+other page and no second sign-in. IPI-1611.
+
+How iPix knows what the person allowed: OpenBot marks an approval as being used in its own database,
+with the exact values, before it calls the app. `save_shoot_plan` asks the consent service, which asks
+one read-only function in that database (`services/ipix-consent/openbot-approvals.sql`). It saves only
+if this person, matched by account and not by email, answered **Allow once** on a card with exactly
+these values, and OpenBot is carrying that out now. The database then stages, approves and saves the
+plan in one transaction and keeps the approval's ID, so it counts once.
+
+- Refused: another plan, any changed value, Deny, **Always allow**, **Allow for this conversation**, Auto,
+  Skip approvals or a rule, somebody else's answer, an old or finished approval, another company's brand,
+  a viewer, an ended session, a total that is not the plan's, and a plan too long for the card.
+- The same values again within ten minutes return the shoot already saved.
+- If the consent service or OpenBot's database cannot be reached, nothing is saved.
+
+**Risks to accept before switching it on**
+
+- OpenBot does not promise these tables stay the same. A renamed column stops saving; it cannot allow
+  one. On each upgrade, run the setup file again and try one save and one Deny on staging.
+- The mcp function's signing key can save a plan for a person whose OpenBot connection it is serving, so
+  whoever holds that function's settings is trusted, as with sending for review.
+- Inside its one transaction the save drops the app's `client_id` to reuse the ordinary functions. Every
+  other call from an app is still refused.
+
+To switch it on, each a separately approved change:
+
+1. In OpenBot's database run `services/ipix-consent/openbot-approvals.sql` as its administrator, then
+   `\password ipix_approval_reader`.
+2. On the consent service set `OPENBOT_APPROVALS_DATABASE_URL` (that login, over the private network)
+   and `OPENBOT_APPROVALS_KEY` (32 random characters or more).
+3. Apply migration `20261231190000`. In Vault add `openbot_approval_signing_key`, another random key.
+4. Deploy the mcp function with `MCP_OPENBOT_APP_ID` (the connector's ID in OpenBot),
+   `MCP_OPENBOT_APPROVALS_URL` (`https://<consent service>/internal/openbot-approvals`),
+   `MCP_OPENBOT_APPROVALS_KEY` and `MCP_OPENBOT_SIGNING_KEY`.
+5. In OpenBot, **Refresh tools**, grant `save_shoot_plan` to the Production Assistant and set it to
+   **Always ask** for everybody.
+
+To switch it off at once, delete the Vault key.
 
 ### Brand registration origin configuration
 
