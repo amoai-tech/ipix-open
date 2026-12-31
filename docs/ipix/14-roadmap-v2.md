@@ -4,7 +4,7 @@ This page matches the Linear tracker, [IPI-1488](https://linear.app/amo100/issue
 
 **Updated 31 Dec 2026.** 🔴 failing or blocked · 🟡 in progress or proof missing · 🔵 not started · ⚪ closed, replaced. **%** = built 30, tested 25, merged 15, deployed 15, proven live 15; open PRs score 0.
 
-**Current steps:** finish rows 1 to 8 → sign off 9 to 23 → upgrade OpenBot 24 to 28 → certify the pilot 29 to 40 → onboarding 41 to 46 → booking 47 to 52.
+**Current steps:** finish rows 1 to 8 → sign off 9 to 23 → upgrade OpenBot 24 to 28 → certify the pilot 29 to 40 → onboarding 41 to 46 → booking 47 to 53.
 
 ## 1. Finish work in flight
 
@@ -242,11 +242,12 @@ This page matches the Linear tracker, [IPI-1488](https://linear.app/amo100/issue
 | OpenBot v1.4.5 | LOCAL trial merge with Mastra 1.91.0: code compiles and 259 of 259 agent tests pass. 10 iPix tests need updating. NOT VERIFIED: signed release, NVIDIA, approvals and restore on staging. Details: [IPI-1592](https://linear.app/amo100/issue/IPI-1592) |
 | Interactive pages | Deferred. Core screens are native, like Brands |
 | Staging and production | Both use one Supabase project, accepted by the owner until launch |
+| Production gate | All of these must pass before any customer rollout: signed deployed commit, private native Mastra in `agent-mastra/`, two-account sign-in and data separation (RLS), real streaming and Stop, approval of the exact plan revision, retry tied to the same person, save once and read back, restart and recovery, staging acceptance, and explicit release approval |
 | Merging and releases | Each merge, deployment and production change needs the owner's approval |
 
 ## Native OpenBot implementation contract — verified Dec 21
 
-On Dec 21 the latest published upstream was [v1.3.1](https://github.com/CopilotKit/OpenBot/releases/tag/v1.3.1); on Dec 31 it is [v1.4.5](https://github.com/CopilotKit/OpenBot/releases/tag/v1.4.5), the target of row 27. iPix main package.json and .openbot-upstream.json match that version and upstream commit [78ce2d0](https://github.com/CopilotKit/OpenBot/commit/78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5). Source alignment is not deployment proof. Use tag-pinned references below, not main-only features. The following is a cross-reference implementation checklist, not additional scored tasks.
+On Dec 21 the latest published upstream was [v1.3.1](https://github.com/CopilotKit/OpenBot/releases/tag/v1.3.1); on Dec 31 it is [v1.4.5](https://github.com/CopilotKit/OpenBot/releases/tag/v1.4.5), the target of row 27. iPix main package.json and .openbot-upstream.json still match v1.3.1 and upstream commit [78ce2d0](https://github.com/CopilotKit/OpenBot/commit/78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5). Source alignment is not deployment proof. Use tag-pinned references below, not main-only features. The following is a cross-reference implementation checklist, not additional scored tasks.
 
 | Phase / existing tasks | Native reuse and official reference | iPix destination / action | PASS evidence / stop condition |
 |---|---|---|---|
