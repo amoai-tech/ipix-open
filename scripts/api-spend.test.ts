@@ -234,6 +234,11 @@ describe("every caller declares its cost", () => {
         ),
         why: `one listing of Desktop's runs on the head; on a pull request Desktop runs on, ${rest("watched-on-pull per minute it waits for a watched workflow's run")} a minute while it does, and one more for its jobs when it failed (watched-on-pull.test.ts)`,
       },
+      "ipix-mastra-docker: Verify certified iPix Mastra release provenance before deployment":
+        {
+          rest: rest("Mastra certified image attestation verification"),
+          why: "GitHub CLI reads the image's attestations; budget includes bounded retries",
+        },
       "verify: Require every check": {
         rest: 0,
         why: "reads the run's jobs only on a red run",

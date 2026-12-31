@@ -76,6 +76,7 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 | [14-roadmap-v2](14-roadmap-v2.md) | Progress tracker, matching IPI-1488; Linear owns current status |
 | [14-roadmap-v2-history](14-roadmap-v2-history.md) | Trackers from before 31 Dec 2026, history only |
 | [17-openbot-v1.3.0-upgrade](17-openbot-v1.3.0-upgrade.md) | Historical reconciliation; not current release instructions |
+| [23-openbot-v1.4.5-upgrade](23-openbot-v1.4.5-upgrade.md) | Draft v1.4.5 reconciliation (IPI-1592); not merged or deployed |
 | [upgrade-v1.2.7](upgrade-v1.2.7.md) | Historical release evidence |
 | [clean-v122-foundation](clean-v122-foundation.md) | Historical foundation |
 | [ipi-1552-native-planner-registry](upstream-patches/ipi-1552-native-planner-registry.md) | Patch provenance |
