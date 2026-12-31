@@ -1,0 +1,25 @@
+app/tests/approval-card-changed-value.test.tsx
+  s_07626620cfe89d::t_268ba58a0c2425 374,387
+  s_07626620cfe89d::t_081c92408324f5 375-386
+app/src/components/approvals/action-details.tsx
+  s_07626620cfe89d::t_f8e3a849bf9cd7 88
+  s_07626620cfe89d::t_b80e52d61dac6b 72-86,96-98,116-117,120,129-131
+docs/ipix/native-screens.md
+  s_07626620cfe89d::t_c6ff814425f294 66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "34c1ef790edfcd4592dd296a259a309c9edd0433",
+  "prompts": {},
+  "sessions": {
+    "s_07626620cfe89d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2987a595-96c8-4890-81f7-ff156ba2213c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
