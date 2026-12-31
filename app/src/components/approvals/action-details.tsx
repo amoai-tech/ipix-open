@@ -56,9 +56,11 @@ export function CommandPreview({ command }: { command: string }) {
 export function ActionDetails({
   args,
   item,
+  replacesItemText = false,
 }: {
   args: unknown;
   item?: Record<string, unknown>;
+  replacesItemText?: boolean;
 }) {
   const described = actionSummary(item);
   const called = actionSummary(args, item);
@@ -67,7 +69,7 @@ export function ActionDetails({
     [...called.where, ...called.title, ...called.rest],
   );
   const message = called.message ?? described.message;
-  const texts = replacedTexts(args, item);
+  const texts = replacedTexts(args, item, replacesItemText);
   const lines = texts ? [...fields, ...texts] : fields;
   if (lines.length === 0 && !message) return null;
   return (
@@ -105,6 +107,7 @@ const textsOf = (value: unknown): Record<string, unknown> =>
 function replacedTexts(
   args: unknown,
   item?: Record<string, unknown>,
+  replacesItemText = false,
 ): Row[] | null {
   const texts = textsOf(args);
   const current = approvalDetails(textsOf(item));
@@ -112,13 +115,24 @@ function replacedTexts(
   const named = (rows: Row[], label: string) =>
     rows.some((row) => row.label === label);
   if (current.some((row) => named(sent, row.label))) {
-    const rows = changedRows(current, sent);
+    // Compare only the current rows whose label the request actually carries. An item can carry
+    // other text-bearing fields (a draft's HTML or a Slack message's blocks) that the request does
+    // not mention; they must not be presented as part of what would change.
+    const rows = changedRows(
+      current.filter((row) => named(sent, row.label)),
+      sent,
+    );
     return rows.every(
       ({ label }) => named(current, label) || named(sent, label),
     )
       ? null
       : rows;
   }
+  // A different label can still name the same text (a Gmail draft's `text` and an update's
+  // `body`), but only for an action that overwrites the item. A reply carries the original message
+  // as its item and the new reply as its body; showing those as "current" and "requested" would
+  // make the person think the original message is being replaced.
+  if (!replacesItemText) return null;
   // An emptied text has no row of its own unless something under its name would be replaced.
   const asked =
     sent.length > 0
@@ -143,9 +157,10 @@ function replacedTexts(
 export function approvalRows(
   args: unknown,
   item?: Record<string, unknown>,
+  replacesItemText = false,
 ): Row[] {
   const rows = (value: unknown) => approvalDetails(value, item);
-  const texts = replacedTexts(args, item);
+  const texts = replacedTexts(args, item, replacesItemText);
   if (!texts) return changedRows(approvalDetails(item), rows(args));
   const fields = (value: unknown) =>
     Object.fromEntries(
@@ -155,6 +170,26 @@ export function approvalRows(
     ...changedRows(approvalDetails(fields(item)), rows(fields(args))),
     ...texts,
   ];
+}
+
+/**
+ * Whether the action overwrites the thing the server describes as its item, rather than acting on
+ * it without replacing it (a reply acts on the message it answers). The item and the request may
+ * name one text differently; only an update-like tool can mean the item's text is being replaced.
+ */
+export function replacesItemText(action?: {
+  toolRef?: unknown;
+  target?: unknown;
+}): boolean {
+  const target = action?.target;
+  const targetName =
+    target && typeof target === "object" && "toolName" in target
+      ? (target as { toolName?: unknown }).toolName
+      : undefined;
+  const name = [action?.toolRef, targetName]
+    .filter((value): value is string => typeof value === "string")
+    .join(" ");
+  return /(^|[/_\s-])(update|edit|patch|replace|revise)([/_\s-]|$)/i.test(name);
 }
 
 /**

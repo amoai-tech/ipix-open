@@ -31,7 +31,14 @@ let decided: { path: string; decision: string }[] = [];
 let saved = () => {};
 
 /** A change to one shoot, as the inbox holds it: `item` is the shoot now, `args` what would be sent. */
-function request(id: string, call: string, item: Values, args: Values) {
+function request(
+  id: string,
+  call: string,
+  item: Values,
+  args: Values,
+  toolRef = "shoot-desk/update_shoot",
+) {
+  const [serverId, ...tool] = toolRef.split("/");
   return {
     id,
     status: "pending",
@@ -39,17 +46,17 @@ function request(id: string, call: string, item: Values, args: Values) {
     action: {
       actorId: "me",
       botId: "assistant",
-      toolRef: "shoot-desk/update_shoot",
+      toolRef,
       effect: "write",
-      scope: "shoot-desk",
+      scope: serverId,
       threadId: "thread",
       runId: `run-${id}`,
       toolCallId: call,
       actionDigest: `digest-${id}`,
       args,
       target: {
-        serverId: "shoot-desk",
-        toolName: "update_shoot",
+        serverId,
+        toolName: tool.join("/"),
         effect: "write",
         item,
       },
@@ -291,8 +298,9 @@ async function shownOn(
   surface: (typeof surfaces)[number],
   item: Values,
   args: Values,
+  toolRef = "shoot-desk/update_shoot",
 ) {
-  requests = [request("one", "call", item, args)];
+  requests = [request("one", "call", item, args, toolRef)];
   if (surface === "conversation") {
     draw(<InlineApproval fallback={null} toolCallId="call" />);
     return card();
@@ -301,6 +309,36 @@ async function shownOn(
   await view.findAllByRole("definition");
   return view.container;
 }
+
+for (const surface of surfaces)
+  test(`${surface} does not show a reply as replacing the message it answers`, async () => {
+    const shown = await shownOn(
+      surface,
+      { text: "<p>Original message</p>" },
+      { thread_id: "thread-1", body: "Thanks" },
+      "composio-slack/SLACK_SEND_MESSAGE",
+    );
+    expect(
+      rows(shown).filter((row) =>
+        /^(Text|Body) \((current|requested)\):/.test(row),
+      ),
+    ).toEqual([]);
+    if (surface === "conversation")
+      expect(texts(shown)).toEqual(["What it would send: Thanks"]);
+  });
+
+for (const surface of surfaces)
+  test(`${surface} omits an unrelated text field the request does not carry`, async () => {
+    const shown = await shownOn(
+      surface,
+      { body: "Meet at 9", html: "<p>Old body</p>" },
+      { body: "Meet at 10" },
+    );
+    expect(rows(shown).sort()).toEqual([
+      "Body (current): Meet at 9",
+      "Body (requested): Meet at 10",
+    ]);
+  });
 
 for (const surface of surfaces)
   test(`${surface} shows a change to the person's own default, and to a value with no words`, async () => {

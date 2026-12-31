@@ -14,7 +14,11 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Fragment, type ReactNode, useState } from "react";
 import { BotOrb } from "@/components/agents/bot-orb";
-import { approvalRows, ShareItem } from "@/components/approvals/action-details";
+import {
+  approvalRows,
+  replacesItemText,
+  ShareItem,
+} from "@/components/approvals/action-details";
 import { ShareDetails, shareOf } from "@/components/approvals/share-details";
 import {
   IconDots,
@@ -201,7 +205,11 @@ export function ApprovalDetails({
       </section>
     );
   // What an id names first, as the app described it (who a draft goes to, its subject), then the arguments.
-  const details = approvalRows(action.args, approvalItemOf(action.target));
+  const details = approvalRows(
+    action.args,
+    approvalItemOf(action.target),
+    replacesItemText(action),
+  );
   if (details.length === 0) return null;
   return (
     <dl

@@ -21,6 +21,7 @@ import {
   ActionDetails,
   CommandPreview,
   commandOf,
+  replacesItemText,
   ShareItem,
 } from "@/components/approvals/action-details";
 import { ShareText, shareOf } from "@/components/approvals/share-details";
@@ -286,6 +287,7 @@ export function InlineApproval({
                 <ActionDetails
                   args={request.action.args}
                   item={approvalItemOf(request.action.target)}
+                  replacesItemText={replacesItemText(request.action)}
                 />
               ) : null}
             </DecisionCard>
