@@ -385,6 +385,24 @@ for (const surface of ["conversation", "waiting"] as const)
       ]);
     });
 
+for (const surface of surfaces)
+  for (const [what, before, after] of [
+    [
+      "a link and its words",
+      '<a href="https://a.example">Pay</a>',
+      '<a href="https://b.example">Pay now</a>',
+    ],
+    ["a Markdown link", "[Pay](https://a.example)", "[Pay](https://b.example)"],
+    ["only the markup", "<p>Meet at 9</p>", "<b>Meet at 9</b>"],
+  ] as const)
+    test(`${surface} shows a change to ${what} in a text`, async () => {
+      const shown = await shownOn(surface, { body: before }, { body: after });
+      expect(rows(shown)).toEqual([
+        `Body (current): ${before}`,
+        `Body (requested): ${after}`,
+      ]);
+    });
+
 test("conversation keeps a preview for a request with no text, and only the text sent when nothing differs", async () => {
   const item = { subject: "Fitting", body: "Meet at 9" };
   expect(

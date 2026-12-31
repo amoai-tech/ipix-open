@@ -61,7 +61,7 @@ export function ActionDetails({
 }) {
   const described = actionSummary(item);
   const called = actionSummary(args, item);
-  const lines = changedRows(
+  const fields = changedRows(
     [...described.where, ...described.title, ...described.rest],
     [...called.where, ...called.title, ...called.rest],
   );
@@ -69,22 +69,14 @@ export function ActionDetails({
   // Text the action would replace is shown as it is too, never the new words alone (IPI-1556).
   const sent = textRows(args, item);
   const sends = (line: Row) => sent.some((other) => other.label === line.label);
-  const held = textRows(item).filter(sends);
-  // The same words over other markup can still go somewhere else, as a link does: then show it all.
-  const markup = sent.some((line) =>
-    held.some(
-      (other) =>
-        other.label === line.label &&
-        other.value === line.value &&
-        other.raw !== line.raw,
-    ),
-  );
-  const said = ({ label, value, raw }: TextRow): Row => ({
-    label,
-    value: markup ? raw : value,
-  });
-  const texts = changedRows(held.map(said), sent.map(said));
+  const was = textRows(item).filter(sends);
+  const texts = changedRows(was, sent);
   const replaced = texts.some((line) => !sends(line));
+  // Drawn as words, a new link behind the same words looks like no change: then the text itself.
+  const exact = was.some((before) =>
+    sent.some((after) => before.label === after.label && hides(before, after)),
+  );
+  const lines = replaced && exact ? [...fields, ...texts] : fields;
   if (lines.length === 0 && !message && !replaced) return null;
   return (
     <div className="space-y-2" data-slot="action-details">
@@ -93,13 +85,11 @@ export function ActionDetails({
           <DetailRows lines={lines} />
         </div>
       ) : null}
-      {replaced && markup ? (
-        <DetailRows lines={texts} />
-      ) : replaced ? (
+      {replaced && exact ? null : replaced ? (
         texts.map((line) => (
           <div className="space-y-1" key={`${line.label}: ${line.value}`}>
             <p className="text-muted-foreground text-xs">{line.label}</p>
-            <ShareText label={line.label} text={line.value} />
+            <ShareText label={line.label} text={wordsIn(line.value)} />
           </div>
         ))
       ) : message ? (
@@ -113,24 +103,36 @@ export function ActionDetails({
 }
 
 type Row = { label: string; value: string };
-/** `value` is the words a person reads, `raw` what is sent, markup and all. */
-type TextRow = Row & { raw: string };
 
-/** The words an action writes, by the argument that carries them: what `actionSummary` joins into one. */
-function textRows(args: unknown, item?: Record<string, unknown>): TextRow[] {
+/** The texts an action writes, each by the argument that carries it: what `actionSummary` joins into one. */
+function textRows(args: unknown, item?: Record<string, unknown>): Row[] {
   if (!args || typeof args !== "object" || Array.isArray(args)) return [];
   return Object.entries(args).flatMap(([key, value]) => {
     const [line] = approvalDetails({ [key]: value }, item);
-    const { where, title, rest, message } = actionSummary(
-      { [key]: value },
-      item,
-    );
-    if (!line || where.length + title.length + rest.length > 0) return [];
-    return [
-      { label: line.label, value: message ?? "(no text)", raw: line.value },
-    ];
+    const { where, title, rest } = actionSummary({ [key]: value }, item);
+    return line && where.length + title.length + rest.length === 0
+      ? [line]
+      : [];
   });
 }
+
+/** A text as its words, an HTML body without its markup. */
+const wordsIn = (text: string) =>
+  actionSummary({ text }).message ?? "(no text)";
+
+/** Where a text's links and pictures lead, in HTML and in Markdown: what its words do not say. */
+const linksIn = (text: string) =>
+  (
+    text.match(
+      /\b(?:href|src)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)|\]\([^)]*\)|^ {0,3}\[[^\]]+\]:\s*\S+/gim,
+    ) ?? []
+  ).join("\n");
+
+/** Whether two texts differ in something their words, drawn on a card, would not show. */
+const hides = (before: Row, after: Row) =>
+  before.value !== after.value &&
+  (wordsIn(before.value) === wordsIn(after.value) ||
+    linksIn(before.value) !== linksIn(after.value));
 
 /**
  * The rows of the described item and the requested arguments, without assuming an update. A row
