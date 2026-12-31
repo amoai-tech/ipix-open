@@ -1,5 +1,7 @@
 # Approve and save a photoshoot (IPI-1495)
 
+> **Current execution checklist:** [Native in-chat approval and booking — verified implementation plan](native-chat-approval-and-booking-plan.md) is the active step-by-step checklist for source changes, official upstream references, Supabase/Railway proof, four Mermaid diagrams, PR #90 / OpenBot / CopilotKit upgrade sequence and release STOP gates. It updates stale December 25 status snapshots below without approving an upgrade, migration or deployment.
+
 > **Conditional owner decision (26 Dec 2026):** [ADR 001](adr/001-migrate-ipix-into-openbot.md) and [Plan 20](20-mastra-completion-plan.md) govern the proposed Option A connector draft/proposal route. The native Mastra prototype below is historical baseline guidance, not the target after gates pass. Use native approval for review submission where supported; final decide/save must use a verified first-party human session (existing consent service if necessary). Preserve all exact-revision, membership and idempotency gates. No activation or deployment authorized.
 
 
