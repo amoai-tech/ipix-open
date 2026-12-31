@@ -199,7 +199,7 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
   1. *(Done in PR #62 at `4f47927d8`; see checkpoint.)* Change the non-thinking profile to a positive temperature (for example 0.6) or omit it; add a unit test that rejects 0.
   2. Report deadline expiry as "Deadline exceeded" (thread at line 380) and surface the request-budget breach as its own label (thread at line 96).
   3. Read the actual Codacy findings and fix the valid ones.
-  3a. Lower the request cap in the live QA script that the owner names to the T2 share of 12: `calls.length < 15` in `services/ipix-planner/src/mastra/nvidia-live.qa.ts` (PR #62's branch), or `createRequestBudget(15)` in `agent-mastra/test/qa/nvidia-live.qa.ts` (`:38`).
+  3a. Lower the request cap in the live QA script that the owner names to the T2 share of 12: `calls.length < 15` in `services/ipix-planner/src/mastra/nvidia-live.qa.ts` (PR #62's branch), or, for the native script `agent-mastra/test/qa/nvidia-live.qa.ts`, set `IPIX_QA_REQUEST_LIMIT=12` (it reads the cap from that variable, default 15, at most 15, `:76–81`, IPI-1550; LOCAL, code read) instead of editing code.
   4. After T1 merges, retarget PR #62 to `main` and check the diff is still the three files.
 - **Don't:** use this relay in production, load a project `.env`, print the key or run it in CI.
 - **Live run (only after IPI-1557 passes; once, owner-authorized, synthetic data, ≤12 requests as the T2 share of the 15-request budget, within the shared 300 s deadline):**
@@ -211,18 +211,18 @@ Reuse key: **COPY** take as is · **ADAPT** change to fit · **REFERENCE** read 
   umask 077
   qa_env=$(mktemp)
   trap 'rm -f "$qa_env"' EXIT
-  printf 'IPIX_LIVE_QA=1\nNVIDIA_API_KEY=op://<vault>/<nvidia-item>/credential\n' > "$qa_env"
+  printf 'IPIX_LIVE_QA=1\nIPIX_QA_REQUEST_LIMIT=12\nNVIDIA_API_KEY=op://<vault>/<nvidia-item>/credential\n' > "$qa_env"
   op run --env-file="$qa_env" -- sh -c '
-    # Allowlist: drop every inherited variable except these four, without putting the key in argv.
+    # Allowlist: drop every inherited variable except these five, without putting the key in argv.
     for v in $(env | cut -d= -f1); do
-      case "$v" in PATH|HOME|IPIX_LIVE_QA|NVIDIA_API_KEY) ;; *) unset "$v" 2>/dev/null ;; esac
+      case "$v" in PATH|HOME|IPIX_LIVE_QA|IPIX_QA_REQUEST_LIMIT|NVIDIA_API_KEY) ;; *) unset "$v" 2>/dev/null ;; esac
     done
     # Count the remaining seconds here, after any 1Password unlock delay.
     remaining=$(( $1 - $(date +%s) ))
     [ "$remaining" -gt 0 ] || { echo "Shared deadline already spent; stop." >&2; exit 1; }
     exec timeout --kill-after=5s "${remaining}s" bun --no-env-file <owner-named-live-qa-script>' sh "$QA_DEADLINE"
   ```
-  The child keeps only `PATH`, `HOME`, `IPIX_LIVE_QA` and `NVIDIA_API_KEY`; unrelated provider keys, Supabase or Railway tokens in the parent shell do not reach it. The deadline is passed as an argument and the remaining seconds are counted just before the run starts, so T2 never gets more time than T0 left, even if 1Password is slow to unlock. Replace `<owner-named-live-qa-script>` with the script for the target the owner names at authorization (see checkpoint), and confirm the path and revision match that target before running. Two live QA scripts exist today: `services/ipix-planner/src/mastra/nvidia-live.qa.ts` on PR #62's branch and `agent-mastra/test/qa/nvidia-live.qa.ts` on the native Planner (PR #126, LOCAL, code read). Either is the target only if the owner names it, and both cap at 15 requests, so lower the named one to 12 first (step 3a), or T0 plus T2 can exceed the 15-request budget. Any later target needs its own authorization. Request counts are still enforced by each script, not by this command. `op run` puts the key in the child's environment, not on the command line, so `ps` cannot show it. The 1Password item path is **NOT VERIFIED**; use the existing item the owner approved.
+  The child keeps only `PATH`, `HOME`, `IPIX_LIVE_QA`, `IPIX_QA_REQUEST_LIMIT` (read only by the native script) and `NVIDIA_API_KEY`; unrelated provider keys, Supabase or Railway tokens in the parent shell do not reach it. The deadline is passed as an argument and the remaining seconds are counted just before the run starts, so T2 never gets more time than T0 left, even if 1Password is slow to unlock. Replace `<owner-named-live-qa-script>` with the script for the target the owner names at authorization (see checkpoint), and confirm the path and revision match that target before running. Two live QA scripts exist today: `services/ipix-planner/src/mastra/nvidia-live.qa.ts` on PR #62's branch and `agent-mastra/test/qa/nvidia-live.qa.ts` on the native Planner (PR #126, LOCAL, code read). Either is the target only if the owner names it, and both default to 15 requests, so lower the named one to 12 first (step 3a), or T0 plus T2 can exceed the 15-request budget. Any later target needs its own authorization. Request counts are still enforced by each script, not by this command. `op run` puts the key in the child's environment, not on the command line, so `ps` cannot show it. The 1Password item path is **NOT VERIFIED**; use the existing item the owner approved.
 - **PASS:** native baseline passes and Planner exit 0; phases A (tool call + exact result + grounded status), B (Stop during tool), C (fresh recovery), D (Stop during active model stream), E (recovery after model Stop) all print PASS; every request HTTP 200; no invalid tool arguments; result recorded with SHA in IPI-1514.
 - **Failure:** 403 → key or model access (check in NVIDIA dashboard, not by retrying). 429 → record retry-after and stop; another paid attempt requires explicit approval. Invalid arguments → fix tool description or profile, never weaken the schema. Any failed authorized attempt → stop and report. No automatic paid reruns.
 
