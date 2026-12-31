@@ -1,0 +1,21 @@
+docs/ipix/in-openbot-review-screen.md
+  s_4095465782b81c::t_cf2cc2c4e38595 20
+  s_4095465782b81c::t_1522083fc193b4 28
+  s_4095465782b81c::t_69c54d83f94c84 24-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "80f05c935524c9eb4e1f8f615b05372904b46c59",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
