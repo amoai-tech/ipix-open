@@ -13,3 +13,7 @@ app/dist
 *.log
 .DS_Store
 assets/*.svg
+
+# Generated private QA copies are not Docker build inputs.
+ipix-mastra-runtime/src
+ipix-mastra-runtime/test

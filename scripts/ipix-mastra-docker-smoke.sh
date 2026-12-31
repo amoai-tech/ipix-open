@@ -6,8 +6,8 @@ image="${1:?Pass the already-built managed Mastra image tag}"
 name="ipix-mastra-smoke-$(id -u)-$$"
 cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
-expected="$(jq -er '.dependencies["@mastra/core"]' agent-mastra/package.json)"
-cli="$(jq -er '.dependencies.mastra' agent-mastra/package.json)"
+expected="$(jq -er '.dependencies["@mastra/core"]' ipix-mastra-runtime/package.json)"
+cli="$(jq -er '.dependencies.mastra' ipix-mastra-runtime/package.json)"
 # The vendor runtime is a separate immutable artifact; never relax local harness version checks.
 # The local harness image is agent-mastra/Dockerfile: its pinned Bun (1.4.5 since OpenBot v1.3.0).
 agents="openbot" # the roster by default: the Planner is registered only when IPIX_PLANNER_ENABLED=true (IPI-1552)
@@ -15,6 +15,11 @@ expected_bun="$(sed -nE 's#^FROM oven/bun[:]([0-9.]+)-alpine@sha256:[0-9a-f]{64}
 [[ "$expected_bun" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 case "${2:-}" in
   '') [[ "$#" == 1 ]] ;;
+  --native-runtime)
+    [[ "$#" == 2 ]]
+    expected="$(jq -er '.dependencies["@mastra/core"]' agent-mastra/package.json)"
+    cli="$(jq -er '.dependencies.mastra' agent-mastra/package.json)"
+    ;;
   --vendor-runtime)
     [[ "$#" == 2 ]]
     test "$image" = "$(jq -er .managedMastraImage config/openbot-runtime.json)"
@@ -30,7 +35,7 @@ common=(--network none -e MANAGED_AGENT_TOKEN=qa-fixture-only -e DO_NOT_TRACK=1 
 # Each provider runs with the flag unset (the roster OpenBot's New Bot form needs); one more run switches the Planner on.
 for run in openai anthropic anthropic+planner; do
   provider="${run%%+*}"
-  [[ "$run" != *+planner || -z "${2:-}" ]] || continue # the vendor image has no Planner
+  [[ "$run" != *+planner || "${2:-}" != --vendor-runtime ]] || continue # the vendor image has no Planner
   if [[ "$provider" = openai ]]; then
     model=(-e BOT_PROVIDER=openai -e BOT_MODEL=gpt-4o-mini -e ANTHROPIC_BASE_URL= -e OPENAI_BASE_URL=http://127.0.0.1:9/v1 -e OPENAI_API_KEY=fixture-only)
   else
