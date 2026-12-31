@@ -7,6 +7,7 @@ Names only; never put credential values here. Use the original templates for aut
 - `DATABASE_URL`
 - `KEY_ENCRYPTION_KEY`
 - `PORT`
+- `POSTGRES_PASSWORD`
 - `SERVER_PORT`
 - `TENANT_PACKAGE_DIR`
 - `OPENBOT_SINGLE_USER`
