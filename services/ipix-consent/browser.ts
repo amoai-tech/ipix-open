@@ -5,6 +5,7 @@ import {
   renderBookingReview,
   STUDIOS_PATH,
 } from "./booking";
+import { BRAND_FORM_PATH, renderBrandForm } from "./brand-form";
 import { createAuthClient } from "./client";
 import { OAuthConsentController } from "./consent";
 import { MESSAGES, PLAN_PATH, REVIEW_PATH, signInLink } from "./person";
@@ -85,6 +86,7 @@ function consentTarget(): string | null {
       "/oauth/consent",
       PLAN_PATH,
       REVIEW_PATH,
+      BRAND_FORM_PATH,
       BOOKING_PATH,
       BOOKING_REVIEW_PATH,
       STUDIOS_PATH,
@@ -288,16 +290,17 @@ function offerSignOut() {
     forgetSignIn();
     // The next person at this browser must not find a half-finished request.
     window.sessionStorage.clear();
+    leave();
     const reload = () => window.location.reload();
     if (token) void client.signOut(token).then(reload, reload);
     else reload();
   });
   rootElement().after(button);
   // Signed out in another tab: what is on the screen was read with that sign-in.
-  const leave = (event: StorageEvent) => {
+  const leave = (event?: StorageEvent) => {
     if (storedSignIn()) return;
     // A sign-in that only ran out keeps the draft for the same person to continue.
-    if (event.oldValue && !ranOut(event.oldValue)) {
+    if (event?.oldValue && !ranOut(event.oldValue)) {
       window.sessionStorage.clear();
     }
     window.removeEventListener("storage", leave);
@@ -314,6 +317,17 @@ if (window.location.pathname === "/oauth/login") {
   renderLogin();
 } else if (window.location.pathname === "/oauth/consent") {
   renderConsentPage();
+} else if (window.location.pathname === BRAND_FORM_PATH) {
+  offerSignOut();
+  void renderBrandForm(
+    rootElement(),
+    signInForThisPage(),
+    async (token) => {
+      const result = await client.getUser(token);
+      return result.data?.user?.id;
+    },
+    config.allowedRedirectOrigins,
+  );
 } else if (window.location.pathname === REVIEW_PATH) {
   offerSignOut();
   void renderReview(

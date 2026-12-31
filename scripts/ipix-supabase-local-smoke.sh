@@ -379,17 +379,19 @@ consent() {
   grep -Fq '/consent.js' "$scratch/consent-page.html"
 }
 consent
+[[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: http://127.0.0.1:59330' http://127.0.0.1:59330/oauth/brand-intake)" == 404 ]]
 [[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: http://127.0.0.1:3010' http://127.0.0.1:59330/oauth/shoot-plans)" == 404 ]]
 [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:59330/oauth/review)" == 404 ]]
 [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:59330/oauth/plan)" == 404 ]]
 [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:59330/oauth/booking)" == 404 ]]
 signing_key="$(openssl rand -hex 32)"
-consent -e SHOOT_ACTION_ALLOWED_ORIGINS=http://127.0.0.1:59330 -e SHOOT_PLAN_SIGNING_KEY="$signing_key" -e BOOKING_PAGES=true
+consent -e BRAND_INTAKE_ALLOWED_ORIGINS=http://127.0.0.1:59330 -e SHOOT_ACTION_ALLOWED_ORIGINS=http://127.0.0.1:59330 -e SHOOT_PLAN_SIGNING_KEY="$signing_key" -e BOOKING_PAGES=true
 [[ "$(curl -fsS http://127.0.0.1:59330/oauth/review)" == *'/consent.js'* ]]
 [[ "$(curl -fsS http://127.0.0.1:59330/oauth/plan)" == *'/consent.js'* ]]
 for page in booking booking/review studios; do
   [[ "$(curl -fsS "http://127.0.0.1:59330/oauth/$page")" == *'/consent.js'* ]]
 done
+python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem" "supabase_db_$project" brand-intake
 # Everything above ran with the drafting tool off. Serve the same function again with it on.
 printf 'MCP_DRAFT_SHOOT_PLAN=true\nMCP_SHOOT_FORM_URL=http://127.0.0.1:59330/oauth/plan\nMCP_BOOKING_FORM_URL=http://127.0.0.1:59330/oauth/booking\n' >"$scratch/draft.env"
 cli functions serve --network-id "$network" --env-file "$scratch/draft.env" >"$scratch/serve.log" 2>&1 &
