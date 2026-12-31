@@ -13,7 +13,6 @@ import {
 import { registerBookingTools } from "./booking.ts";
 import { boundedFetch, unavailable, withDeadline } from "./deadline.ts";
 import { registerDraftTool } from "./draft.ts";
-import { receiveRecords, registerSaveTool } from "./openbot.ts";
 import { acceptsMcpToken, sessionFailureStatus } from "./policy.ts";
 import { registerBrandTool } from "./tool.ts";
 
@@ -23,26 +22,6 @@ const resource = Deno.env.get("MCP_RESOURCE_URL")?.trim() ?? "";
 const issuer =
   Deno.env.get("MCP_AUTH_ISSUER")?.trim() ||
   `${Deno.env.get("SUPABASE_URL")}/auth/v1`;
-
-// Saving on OpenBot's approval card: off unless all three are set. The id is the one OpenBot gave this app.
-const openbot = {
-  app: Deno.env.get("MCP_OPENBOT_APP_ID")?.trim() ?? "",
-  recordsKey: Deno.env.get("MCP_OPENBOT_RECORDS_KEY")?.trim() ?? "",
-  signingKey: Deno.env.get("MCP_OPENBOT_SIGNING_KEY")?.trim() ?? "",
-};
-const openbotOn = Object.values(openbot).every(Boolean);
-
-const supabaseOptions = {
-  global: {
-    fetch: boundedFetch(8_000, Deno.env.get("SUPABASE_URL") ?? issuer),
-  },
-};
-
-const receive = pipeline(
-  [withSupabase({ auth: "none", cors: "disabled", supabaseOptions })],
-  (request, ctx) =>
-    receiveRecords(request, ctx.supabaseAdmin, openbot.recordsKey, openbot.app),
-);
 
 const serve = !resource
   ? unavailable
@@ -57,7 +36,14 @@ const serve = !resource
           auth: "user",
           issuer,
           cors: "disabled",
-          supabaseOptions,
+          supabaseOptions: {
+            global: {
+              fetch: boundedFetch(
+                8_000,
+                Deno.env.get("SUPABASE_URL") ?? issuer,
+              ),
+            },
+          },
         }),
       ],
       async (request, ctx) => {
@@ -106,26 +92,9 @@ const serve = !resource
           // Off unless the booking page's address is set.
           const bookingUrl = Deno.env.get("MCP_BOOKING_FORM_URL")?.trim();
           if (bookingUrl) registerBookingTools(server, supabase, bookingUrl);
-          if (openbotOn) {
-            registerSaveTool(
-              server,
-              supabase,
-              userClaims.id,
-              openbot.signingKey,
-              openbot.app,
-            );
-          }
           return server;
         }).fetch(request);
       },
     );
 
-Deno.serve(
-  withDeadline(
-    (request) =>
-      openbotOn && new URL(request.url).pathname.endsWith("/openbot-records")
-        ? receive(request)
-        : serve(request),
-    10_000,
-  ),
-);
+Deno.serve(withDeadline(serve, 10_000));

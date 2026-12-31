@@ -27,7 +27,6 @@ bbb101e0bbfe70389df6f76a004eba0f38576380ee2bc1b93c87c03ec2d9c7b3  20261230073841
 4d13505742e3ccd4d025c3551976577a0e5d756233fb6c8dd09cb21e26f37b4f  20261230125233_booking_api.sql
 c0ad7daf32962e7e5fd76132dc43a29198a34dc4990abd3abbf8b5fffa482318  20261230132545_booking_spaces.sql
 1736a93226481da15afafb582ec1dfc7c75e9902b3641b8953cc61cfc6ebb355  20261230142303_booking_find_spaces.sql
-79ce4b6fc6e9eaaf119b1bd06992bdc1244d11d42e2eee4ce993849afb921c1e  20261230183000_openbot_approvals.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -240,7 +239,7 @@ local_psql() {
 }
 # Enforce the approved exact inventory, including schema names; never ignore extras.
 expected_tables="$(printf '%s\n' \
-  ipix_private.mcp_oauth_clients ipix_private.openbot_approvals ipix_private.openbot_people public.brands public.org_members public.organizations public.profiles public.brand_intake_drafts public.brand_profile_approvals public.brand_scores \
+  ipix_private.mcp_oauth_clients public.brands public.org_members public.organizations public.profiles public.brand_intake_drafts public.brand_profile_approvals public.brand_scores \
   shoot.shoot_deliverables shoot.shoot_plan_approvals shoot.shoots \
   shoot.shot_deliverable_links shoot.shot_list shoot.shot_type_references shoot.shot_type_reference_media \
   talent.talent_profiles talent.source_consents \
@@ -393,7 +392,6 @@ for page in booking booking/review studios; do
 done
 # Everything above ran with the drafting tool off. Serve the same function again with it on.
 printf 'MCP_DRAFT_SHOOT_PLAN=true\nMCP_SHOOT_FORM_URL=http://127.0.0.1:59330/oauth/plan\nMCP_BOOKING_FORM_URL=http://127.0.0.1:59330/oauth/booking\n' >"$scratch/draft.env"
-printf 'MCP_OPENBOT_APP_ID=ipix-brands\nMCP_OPENBOT_RECORDS_KEY=%s\nMCP_OPENBOT_SIGNING_KEY=%s\n' "$signing_key" "$signing_key" >>"$scratch/draft.env"
 cli functions serve --network-id "$network" --env-file "$scratch/draft.env" >"$scratch/serve.log" 2>&1 &
 serve_pid=$!
 draft_code=0

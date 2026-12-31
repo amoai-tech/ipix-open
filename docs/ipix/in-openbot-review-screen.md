@@ -1,8 +1,7 @@
 # Review and approve a shoot plan inside OpenBot (design)
 
-IPI-1508. Not chosen: OpenBot's own approval card does this without a second sign-in, see
-[Save a shoot from the chat](openbot-supabase-sign-in.md#save-a-shoot-from-the-chat-on-openbots-approval-card-switched-off)
-(IPI-1611). Kept for the reasons it was considered.
+IPI-1508. Design only: nothing here is built. The review page on the consent service stays until the
+tests below pass.
 
 ## Goal
 
@@ -10,11 +9,24 @@ A person reads a proposed shoot plan and approves or rejects it without leaving 
 
 ## Why not OpenBot's approval card
 
-[Approvals](../approvals.md) can make an action ask every time (**Always ask**). The app being called
-is not told that a person answered: it receives the same app token either way. (Found since: OpenBot
-can send its activity records, which say so.) The database refuses decisions and saves from an app token
+[Approvals](../approvals.md) can make an action ask every time (**Always ask**). We found no
+way for the app being called to learn which action a person approved: it receives the same app
+token either way. The database refuses decisions and saves from an app token
 (`20261224224545_block_app_token_writes.sql`), and accepting them would leave OpenBot's setting as
 the only thing between a Bot and its own approval.
+
+OpenBot's [activity export](../configuration.md#opentelemetry-export) looked like that way and is not.
+We built it (IPI-1611), a test saved a different plan with a leftover approval, and we removed it.
+Read in the v1.3.1 server program:
+
+- OpenBot keeps a fingerprint of the approved action's exact values, but leaves it out of the exported
+  record, which names the person, the Bot and the tool.
+- The call to a custom connector carries only the tool's name and its arguments: no approval ID, no
+  tool call ID and no fingerprint. So a record cannot be matched to a call.
+- The export is an audit copy. It never holds an action up and can drop records.
+
+Look again when an OpenBot release sends the approval's ID or fingerprint with the call itself, in a
+form the app can verify.
 
 ## Why the OpenBot sign-in cannot be reused
 
