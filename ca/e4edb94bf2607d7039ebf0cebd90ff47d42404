@@ -1,0 +1,20 @@
+app/src/components/approvals/action-details.tsx
+  h_d6ab5cbf015cfa 90,92,99-112,114-123
+app/tests/approval-card-changed-value.test.tsx
+  h_d6ab5cbf015cfa 157-160,162-167,206,208,233-238,254-276
+docs/ipix/23-openbot-v1.4.5-upgrade.md
+  h_d6ab5cbf015cfa 111
+docs/ipix/native-screens.md
+  h_d6ab5cbf015cfa 57-58,63,65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cae4edb94bf2607d7039ebf0cebd90ff47d42404",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
