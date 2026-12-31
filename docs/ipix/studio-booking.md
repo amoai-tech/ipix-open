@@ -1,4 +1,4 @@
-# Book a studio (IPI-1596, on for staging)
+# Book a studio (IPI-1596, being set up on staging)
 
 A Bot finds a free studio and drafts the request. A signed-in person sends it, approves it and records the
 studio's answer. The Bot can do none of those three: the database refuses an app's sign-in.
@@ -53,7 +53,7 @@ Nobody needs the Bot: the form also works opened on its own.
 ## Switch it on
 
 Each step is its own approved change on a hosted project, in this order. Until then nothing is visible.
-Steps 1 to 3 were done for staging on 30 Dec 2026.
+Steps 1 to 3 were done for staging on 30 Dec 2026. Step 4 is not confirmed yet.
 
 1. Apply migration `20261230142303`.
 2. Deploy the consent service with `BOOKING_PAGES=true`.
