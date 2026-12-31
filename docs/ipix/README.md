@@ -73,7 +73,8 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 
 | Document | Purpose / authority |
 | --- | --- |
-| [14-roadmap-v2](14-roadmap-v2.md) | Master progress tracker (IPI-1488), plus dated historical sections; Linear owns current status |
+| [14-roadmap-v2](14-roadmap-v2.md) | Progress tracker, matching IPI-1488; Linear owns current status |
+| [14-roadmap-v2-history](14-roadmap-v2-history.md) | Trackers from before 31 Dec 2026, history only |
 | [17-openbot-v1.3.0-upgrade](17-openbot-v1.3.0-upgrade.md) | Historical reconciliation; not current release instructions |
 | [upgrade-v1.2.7](upgrade-v1.2.7.md) | Historical release evidence |
 | [clean-v122-foundation](clean-v122-foundation.md) | Historical foundation |

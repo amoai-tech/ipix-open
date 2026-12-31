@@ -26,7 +26,7 @@ Core pilot: Overview, Brands, Shoots, Planner and native Settings. MVP and Advan
 | Dashboard | Built so far |
 | --- | --- |
 | 01 Overview | Page prototype ([#138](https://github.com/amoai-tech/ipix-open/pull/138), draft) |
-| 02 Brands | Native screen, merged ([#147](https://github.com/amoai-tech/ipix-open/pull/147)) and in the staging build; not yet accepted. Replaces the page prototype ([#141](https://github.com/amoai-tech/ipix-open/pull/141)) |
+| 02 Brands | Native screen, merged ([#147](https://github.com/amoai-tech/ipix-open/pull/147)) and in the staging build. Design approved; two-company check still to do. Replaces the closed page prototype ([#141](https://github.com/amoai-tech/ipix-open/pull/141)) |
 | 14 Settings | OpenBot's own screens |
 | 03–13 | No dashboard screen |
 | Booking | No screen yet ([plan](../15-dashboards.md#booking-screens-ipi-1597)) |

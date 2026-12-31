@@ -135,16 +135,16 @@ Other references, read on 30 Dec 2026 and not run:
 1. **Native Brands.** Done: merged in #147 and in the staging build. Reading brands is proven LIVE; the screen itself is not yet accepted.
 2. **Company A and B.** Each QA owner signs in on staging, opens Brands and sees only their own; then refresh, sign out and switch.
 3. **Packaging.** Done in #147.
-4. **Design.** Apply the existing iPix Brands design and get visual approval.
+4. **Design.** Approved by the owner at 84/100. Small improvements come later ([IPI-1354](https://linear.app/amo100/issue/IPI-1354)).
 5. **Upgrade.** Move to OpenBot v1.4.5 ([IPI-1592](https://linear.app/amo100/issue/IPI-1592)) before adding screens. The upgrade changes `lib/navigation.ts`, `routeTree.gen.ts` and `-screen-guide.json`, which every native screen also edits.
-6. **Then** Overview, Shoots, the booking screens and Planner on the same factory. #141 is replaced by the native screen; #138 is a reference until native Overview replaces it.
+6. **Then** Overview, Shoots, the booking screens and Planner on the same factory. #141 is closed, replaced by the native screen; #138 is a reference until native Overview replaces it.
 
 ### Booking screens ([IPI-1597](https://linear.app/amo100/issue/IPI-1597))
 
 Four native screens on the Brands pattern: Bookings, Studios, Calendar (one week per studio) and Pending approvals. They start after one full booking passes on staging ([IPI-1596](https://linear.app/amo100/issue/IPI-1596)).
 
 - **Reading.** The database functions `list_booking_spaces`, `list_pending_booking_requests` and `get_booking_request` already return the data. The connector offers only `find_studios` and `draft_studio_booking` (`supabase/functions/mcp/booking.ts`), so the screens first need read-only tools for them.
-- **Saving.** The database refuses booking writes from an app sign-in. Do not loosen that. Approval happens on OpenBot's card in the same chat ([IPI-1613](https://linear.app/amo100/issue/IPI-1613)), reusing the shoot path once it is proven ([IPI-1611](https://linear.app/amo100/issue/IPI-1611)). The separate sign-in page is a fallback only.
+- **Saving.** The database refuses booking writes from an app sign-in. Do not loosen that. The goal is approval in the same chat ([IPI-1613](https://linear.app/amo100/issue/IPI-1613)), reusing the shoot path. That path is blocked for now: OpenBot's approval record does not say which plan was approved ([IPI-1611](https://linear.app/amo100/issue/IPI-1611)).
 - **Counts** come from the same reads, never sample data.
 
 ### Implementation sequence
