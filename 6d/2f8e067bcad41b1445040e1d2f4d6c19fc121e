@@ -1,0 +1,41 @@
+supabase/functions/mcp/openbot.ts
+  s_4095465782b81c::t_d3cd66b84f0ca7 122,124,129-133,136
+  s_4095465782b81c::t_abfc82650e4b5d 118
+docs/ipix/in-openbot-review-screen.md
+  s_4095465782b81c::t_668355371893c8 16-18
+  s_4095465782b81c::t_f3de4327dbcd2c 11-13
+  s_4095465782b81c::t_0ed7afa3c8f8a2 3
+  s_4095465782b81c::t_7a39b43043c1d7 5
+docs/ipix/openbot-supabase-sign-in.md
+  s_4095465782b81c::t_4460c71429c179 292-293
+  s_4095465782b81c::t_0c846ee5f5e1d0 299-303
+supabase/tests/mcp_http.py
+  s_4095465782b81c::t_488030e4a2584d 868-872
+services/ipix-consent/openbot-approvals.sql
+  s_4095465782b81c::t_07cac3b78f6411 25
+  s_4095465782b81c::t_64a02f3bd33c61 26
+supabase/tests/openbot_fixture.sql
+  s_4095465782b81c::t_544a3b7d75076e 2-3
+supabase/functions/mcp/draft.ts
+  s_4095465782b81c::t_f82b1c65a53876 142-147
+  s_4095465782b81c::t_4a9be1a915a2cf 158
+  s_4095465782b81c::t_7557a89bdb33c4 153-154
+  s_4095465782b81c::t_cd45e9de852aeb 109
+  s_4095465782b81c::t_d40d68325f50f6 134-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6d2f8e067bcad41b1445040e1d2f4d6c19fc121e",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
