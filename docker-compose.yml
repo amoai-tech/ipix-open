@@ -827,6 +827,9 @@ services:
       # lists it, otherwise the middle of the provider's line. A stand-in here was how a ChatGPT
       # plan ran gpt-5.5, which it refuses.
       BOT_MODEL: ${BOT_MODEL:-}
+      # Optional Mastra compatible-chat request controls. Empty preserves defaults.
+      BOT_THINKING: ${BOT_THINKING:-}
+      BOT_MODEL_TIMEOUT_MS: ${BOT_MODEL_TIMEOUT_MS:-}
     extra_hosts:
       - "host.docker.internal:${OPENBOT_HOST_GATEWAY:-host-gateway}"
 

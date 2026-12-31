@@ -42,7 +42,7 @@ function requestContextWith(context: unknown) {
  */
 async function runProbe(
   command: string[],
-  env: Record<string, string>,
+  env: Record<string, string | undefined>,
   timeoutMs?: number,
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
   const directory = mkdtempSync(join(tmpdir(), "mastra-probe-"));
@@ -152,13 +152,17 @@ async function configuredPort(port: string | undefined) {
  * The message is the result rather than an error to be thrown past the assertion, so the exit
  * status is returned the way the port probe returns it.
  */
-async function providerStartup(botProvider: string) {
+async function providerStartup(
+  botProvider: string,
+  overrides: Record<string, string> = {},
+) {
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin",
     MASTRA_TELEMETRY_DISABLED: "true",
     DO_NOT_TRACK: "1",
     NODE_ENV: "test",
     BOT_PROVIDER: botProvider,
+    ...overrides,
   };
 
   const { stderr, exitCode } = await runProbe(
@@ -256,6 +260,25 @@ test("the bundled Mastra Bot declares and applies run guidance through its nativ
           'assert.equal((await otherAgent.text()).includes("openbot.runGuidance"), false);',
           "const declaration = await app.request(path, { headers });",
           "assert.equal(declaration.status, 200);",
+          'const bearer = { authorization: "Bearer " + process.env.CONNECTED_BOT_TOKEN };',
+          "assert.equal((await app.request(path, { headers: bearer })).status, 200);",
+          'assert.equal((await app.request(path, { headers: { authorization: "Bearer  " + process.env.CONNECTED_BOT_TOKEN } })).status, 401);',
+          'assert.equal((await app.request(path, { headers: { authorization: "Bearer " + process.env.CONNECTED_BOT_TOKEN + ",other" } })).status, 401);',
+          'assert.equal((await app.request("/api/agents/openbot", { headers: bearer })).status, 200);',
+          'assert.equal((await app.request(path, { headers: { authorization: "Bearer fake-managed-token" } })).status, 401);',
+          'assert.equal((await app.request(path, { headers: { authorization: "Basic test-managed-token" } })).status, 401);',
+          'assert.equal((await app.request(path, { headers: { ...bearer, "x-openbot-agent-token": "wrong" } })).status, 401);',
+          'assert.equal((await app.request(path, { headers: { ...headers, authorization: "Bearer wrong" } })).status, 401);',
+          "assert.equal((await app.request(path, { headers: { ...headers, ...bearer } })).status, 200);",
+          'assert.equal((await app.request(path, { headers: { authorization: "Bearer " + process.env.MANAGED_AGENT_TOKEN } })).status, 401);',
+          'assert.equal((await app.request(path, { headers: { "x-openbot-agent-token": process.env.CONNECTED_BOT_TOKEN } })).status, 401);',
+          "const saved = process.env.CONNECTED_BOT_TOKEN;",
+          "process.env.CONNECTED_BOT_TOKEN = process.env.MANAGED_AGENT_TOKEN;",
+          'assert.equal((await app.request(path, { headers: { authorization: "Bearer " + process.env.MANAGED_AGENT_TOKEN } })).status, 401);',
+          "delete process.env.CONNECTED_BOT_TOKEN;",
+          "assert.equal((await app.request(path, { headers: bearer })).status, 401);",
+          "assert.equal((await app.request(path, { headers })).status, 200);",
+          "process.env.CONNECTED_BOT_TOKEN = saved;",
           'assert.deepEqual(await declaration.json(), { custom: { "openbot.runGuidance": { version: 1 } } });',
           `for (const context of ${JSON.stringify(contexts)}) {`,
           '  const response = await app.request("/api/agents/openbot/generate", {',
@@ -267,6 +290,9 @@ test("the bundled Mastra Bot declares and applies run guidance through its nativ
           '  assert.equal(body.text, "hello");',
           "}",
           "delete process.env.MANAGED_AGENT_TOKEN;",
+          "assert.equal((await app.request(path, { headers: bearer })).status, 200);",
+          "delete process.env.CONNECTED_BOT_TOKEN;",
+          "assert.equal((await app.request(path, { headers: bearer })).status, 401);",
           "assert.equal((await app.request(path, { headers })).status, 401);",
         ].join("\n"),
       ],
@@ -276,6 +302,7 @@ test("the bundled Mastra Bot declares and applies run guidance through its nativ
         DO_NOT_TRACK: "1",
         NODE_ENV: "test",
         MANAGED_AGENT_TOKEN: "test-managed-token",
+        CONNECTED_BOT_TOKEN: "test-connected-token",
         OPENAI_API_KEY: "test-openai-key",
         OPENAI_BASE_URL: new URL("/v1", provider.url).toString(),
       },
@@ -515,6 +542,48 @@ describe("OpenBot Mastra model configuration", () => {
  * quietly answer with somebody else's model.
  */
 describe("OpenBot Mastra provider configuration", () => {
+  for (const route of [
+    {
+      name: "Anthropic",
+      provider: "anthropic",
+      base: "",
+      model: "claude-sonnet-4",
+    },
+    {
+      name: "native OpenAI",
+      provider: "openai",
+      base: "https://api.openai.com/v1",
+      model: "gpt-6-luna",
+    },
+    {
+      name: "gateway Responses",
+      provider: "openai",
+      base: "http://127.0.0.1:1/api/model-provider/v1",
+      model: "gpt-6-luna",
+    },
+    {
+      name: "compatible Chat",
+      provider: "openai",
+      base: "http://127.0.0.1:1/v1",
+      model: "fixture/chat",
+    },
+  ]) {
+    for (const [key, value] of [
+      ["BOT_THINKING", "of"],
+      ["BOT_MODEL_TIMEOUT_MS", "soon"],
+    ]) {
+      test(`refuses invalid ${key} for ${route.name}`, async () => {
+        const { exitCode, stderr } = await providerStartup(route.provider, {
+          OPENAI_BASE_URL: route.base,
+          BOT_MODEL: route.model,
+          [key]: value,
+        });
+        expect(exitCode).not.toBe(0);
+        expect(stderr).toContain(`${key}=${value}`);
+      });
+    }
+  }
+
   test("refuses a provider it loads no module for", async () => {
     const { exitCode, stderr } = await providerStartup("google");
 
@@ -527,6 +596,61 @@ describe("OpenBot Mastra provider configuration", () => {
 
     expect(exitCode).not.toBe(0);
     expect(stderr).toContain("is not one this Bot knows");
+  });
+});
+
+describe("OpenBot Mastra agent roster", () => {
+  async function roster(
+    planner: string | undefined,
+    productionAssistant?: string,
+  ) {
+    const env: Record<string, string> = {
+      PATH: process.env.PATH ?? "/opt/homebrew/bin:/usr/bin:/bin",
+      MASTRA_TELEMETRY_DISABLED: "true",
+      DO_NOT_TRACK: "1",
+      NODE_ENV: "test",
+    };
+    if (planner !== undefined) env.IPIX_PLANNER_ENABLED = planner;
+    if (productionAssistant !== undefined)
+      env.IPIX_PRODUCTION_ASSISTANT_ENABLED = productionAssistant;
+    const { stdout, exitCode, stderr } = await runProbe(
+      [
+        Bun.argv[0],
+        "--no-env-file",
+        "-e",
+        [
+          'const { mastra } = await import("./agent-mastra/src/mastra/index.ts");',
+          "console.log(JSON.stringify({ agents: Object.keys(mastra.listAgents()).sort() }));",
+        ].join("\n"),
+      ],
+      env,
+    );
+    expect(exitCode, stderr).toBe(0);
+    const line = stdout
+      .trim()
+      .split("\n")
+      .reverse()
+      .find((l: string) => l.startsWith("{"));
+    return JSON.parse(line ?? "{}").agents as string[];
+  }
+
+  // One probe per value, so each test keeps its own 15 s and a slow runner fails one case, not four.
+  for (const value of [undefined, "", "false", "1"]) {
+    test(`serves one agent when IPIX_PLANNER_ENABLED is ${JSON.stringify(value)}, so OpenBot's New Bot form can connect`, async () => {
+      expect(await roster(value)).toEqual(["openbot"]);
+    });
+  }
+
+  test("registers the Production Planner only when IPIX_PLANNER_ENABLED is true", async () => {
+    expect(await roster("true")).toEqual(["openbot", "production-planner"]);
+  });
+
+  test("registers the Production Assistant only when IPIX_PRODUCTION_ASSISTANT_ENABLED is true", async () => {
+    expect(await roster(undefined, "true")).toEqual([
+      "openbot",
+      "production-assistant",
+    ]);
+    expect(await roster(undefined, "1")).toEqual(["openbot"]);
   });
 });
 

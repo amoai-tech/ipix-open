@@ -1,11 +1,21 @@
 ---
 name: better-motion
-description: Decides what should animate and builds it, with exact values for duration, easing, scale and distance and recipes for enters, exits, icon swaps, shared layout animation and drag.
+description: Decides what should animate and builds it, with exact values for duration, easing, scale and distance and recipes for enters, exits, icon swaps, shared layout animation and drag. Also routes motion terminology, read-only opportunity discovery, audit plans and subtraction-only requests.
 ---
 
 # Motion
 
 This skill decides whether an element should move and gives the values and recipes for when it should. It covers transitions, springs, enters and exits, icon swaps, shared layout animation, animated height and drag.
+
+## Choose the requested workflow first
+
+- Naming an effect only: [vocabulary](references/vocabulary.md); do not design or edit.
+- Finding missing motion: [opportunities](references/opportunities.md); read-only proposals.
+- Auditing existing motion: [audit workflow](references/audit-workflow.md), [audit](references/AUDIT.md) and [plan template](references/PLAN-TEMPLATE.md); audit and `plan <description>` modes never edit source. `/better-motion execute <plan>` requires explicit authorization and delegates implementation to an isolated worktree under iPix engineering rules.
+- Removing excessive motion: [subtraction](references/subtraction.md); only subtract when implementation is requested.
+- Choosing a specialist: [routing](references/routing.md). Keep Expo work in `animate-expo`, diff review in `review-animations`, coordinated motion in `choreograph` and touch interaction in `gestures`.
+
+OpenBot design rules and the motion values below take precedence over imported reference examples. Read only the reference needed for the requested workflow. Do not turn an audit into implementation without authorization.
 
 ## Less motion, exact values
 

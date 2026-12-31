@@ -69,3 +69,7 @@ extension/**/*.pem
 # The config `bun scripts/ci-of-ci.ts run` writes beside a project for its type check, and removes
 # after it; one is left behind only when a run is stopped part way.
 tsconfig.ci-of-ci.json
+
+# Generated private QA workspace; canonical source stays in agent-mastra.
+/ipix-mastra-runtime/src/
+/ipix-mastra-runtime/test/

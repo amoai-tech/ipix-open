@@ -613,7 +613,7 @@ export const ALLOWED: Allowed[] = [
   },
   {
     file: "scripts/ipix-mastra-docker-smoke.sh",
-    what: /^(\/health|\/api\/agents)$/,
+    what: /^(\/health|\/api\/agents|\/api\/agents\/production-planner\/stream)$/,
     rule: "third-party",
     why: "the disposable no-network Mastra container's native HTTP endpoints, never OpenBot's server",
   },
@@ -654,4 +654,13 @@ export const ALLOWED: Allowed[] = [
  * Today's calls made by hand that are moving onto the API. Each change that moves one deletes its
  * entry here; the test then fails if the call is still made by hand.
  */
-export const TEMPORARY: Temporary[] = [];
+export const TEMPORARY: Temporary[] = [
+  {
+    file: "app/src/lib/brands/queries.ts",
+    what: "/api/plugins/call",
+    rule: "temporary",
+    why: "iPix Brands runs one read-only app tool as the signed-in person, with no model",
+    until:
+      "api/openapi.yaml has an operation that runs an app's tool for a screen",
+  },
+];

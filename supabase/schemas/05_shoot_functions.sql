@@ -110,6 +110,92 @@ exception
 end;
 $$;
 
+-- The person's own way to send a plan for review, through the consent service that works the plan out.
+-- That service signs what it sends with a key held in Vault, so a direct call cannot skip its checks.
+-- While Vault holds no key, nobody can submit.
+create function ipix_private.submit_shoot_plan_proposal(
+  p_payload text,
+  p_signature text
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := (select auth.uid());
+  v_secret text;
+  v_payload jsonb;
+  v_request jsonb;
+  v_plan jsonb;
+  v_brand uuid;
+  v_key text;
+  v_run text;
+  v_first shoot.shoot_plan_approvals%rowtype;
+begin
+  if ipix_private.has_current_shoot_session() is not true then
+    return jsonb_build_object('ok', false, 'code', 'UNAUTHENTICATED');
+  end if;
+  -- Sending for review is the person's own act, never an app's token.
+  if (auth.jwt()->>'client_id') is not null then
+    return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
+  end if;
+  select s.decrypted_secret into v_secret from vault.decrypted_secrets s
+   where s.name = 'shoot_plan_signing_key';
+  if coalesce(char_length(v_secret), 0) < 32 then
+    return jsonb_build_object('ok', false, 'code', 'DISABLED');
+  end if;
+  if p_payload is null or octet_length(p_payload) > 1500000 then
+    return jsonb_build_object('ok', false, 'code', 'INVALID_INPUT');
+  end if;
+  if encode(extensions.hmac(p_payload, v_secret, 'sha256'), 'hex') is distinct from p_signature then
+    return jsonb_build_object('ok', false, 'code', 'UNSIGNED');
+  end if;
+  v_payload := p_payload::jsonb;
+  v_request := v_payload->'request';
+  v_plan := v_payload->'plan';
+  -- Signed for one person: nobody else can send it.
+  if v_payload->>'actorId' is distinct from v_actor::text then
+    return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
+  end if;
+  if v_payload->>'idempotencyKey' is null
+     or v_request is null
+     or v_plan->>'status' is distinct from 'complete' then
+    return jsonb_build_object('ok', false, 'code', 'INVALID_INPUT');
+  end if;
+  v_brand := (v_payload->>'brandId')::uuid;
+  if coalesce(ipix_private.shoot_actor_role(v_brand, v_actor), '') not in ('owner','editor') then
+    return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
+  end if;
+
+  -- One submission at a time per person, so a repeat and the hourly limit cannot race.
+  perform pg_advisory_xact_lock(hashtextextended('submit_shoot_plan:' || v_actor::text, 0));
+  -- The run names the key and the request, so a retry still matches after the plan's sources change.
+  v_key := 'submit:' || encode(extensions.digest(
+    jsonb_build_array(v_actor, v_brand, v_payload->>'idempotencyKey')::text, 'sha256'), 'hex') || ':';
+  v_run := v_key || encode(extensions.digest(v_request::text, 'sha256'), 'hex');
+  select * into v_first from shoot.shoot_plan_approvals a
+   where a.workflow_run_id = v_run and a.revision = 1;
+  if found then
+    return jsonb_build_object('ok', true, 'replayed', true, 'approvalId', v_first.id,
+      'revision', v_first.revision, 'planHash', v_first.plan_hash, 'status', v_first.status);
+  end if;
+  if exists (select 1 from shoot.shoot_plan_approvals a
+       where a.staged_by = v_actor and starts_with(a.workflow_run_id, v_key)) then
+    return jsonb_build_object('ok', false, 'code', 'IDEMPOTENCY_CONFLICT');
+  end if;
+  if (select count(*) from shoot.shoot_plan_approvals a
+       where a.staged_by = v_actor and starts_with(a.workflow_run_id, 'submit:')
+         and a.created_at > now() - interval '1 hour') >= 20 then
+    return jsonb_build_object('ok', false, 'code', 'RATE_LIMITED');
+  end if;
+  return ipix_private.stage_shoot_plan_revision(
+    v_brand, v_run, v_plan, v_actor, null, now() + interval '7 days'
+  ) || jsonb_build_object('replayed', false);
+end;
+$$;
+
 create function ipix_private.decide_shoot_plan_revision(
   p_approval_id uuid,
   p_revision integer,
@@ -132,6 +218,10 @@ declare
 begin
   if ipix_private.has_current_shoot_session() is not true then
     return jsonb_build_object('ok', false, 'code', 'UNAUTHENTICATED');
+  end if;
+  -- Approving and saving are the person's own acts, never an app's token.
+  if (auth.jwt()->>'client_id') is not null then
+    return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
   end if;
   if p_approval_id is null or p_revision is null then
     return jsonb_build_object('ok', false, 'code', 'INVALID_INPUT', 'detail', 'approval and revision are required');
@@ -379,6 +469,7 @@ declare
   v_plan jsonb;
   v_recomputed_hash text;
   v_existing_id uuid;
+  v_existing_actor uuid;
   v_shoot_id uuid;
   v_item jsonb;
   v_name text;
@@ -399,6 +490,10 @@ declare
 begin
   if ipix_private.has_current_shoot_session() is not true then
     return jsonb_build_object('ok', false, 'code', 'UNAUTHENTICATED');
+  end if;
+  -- Approving and saving are the person's own acts, never an app's token.
+  if (auth.jwt()->>'client_id') is not null then
+    return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
   end if;
   if p_approval_id is null then
     return jsonb_build_object('ok', false, 'code', 'INVALID_INPUT');
@@ -431,10 +526,14 @@ begin
   if v_approval.status is distinct from 'approved' then
     return jsonb_build_object('ok', false, 'code', 'NOT_APPROVED');
   end if;
-  select s.id into v_existing_id
+  select s.id, s.created_by into v_existing_id, v_existing_actor
     from shoot.shoots s
    where s.approval_id = v_approval.id;
   if found then
+    -- A retry belongs to whoever saved; an unknown saver fails closed.
+    if v_existing_actor is distinct from v_actor then
+      return jsonb_build_object('ok', false, 'code', 'FORBIDDEN');
+    end if;
     return jsonb_build_object('ok', true, 'shootId', v_existing_id, 'replayed', true);
   end if;
 
@@ -597,6 +696,118 @@ returns jsonb language sql stable security definer set search_path = '' as $$
         from shoot.shot_type_references order by category,subcategory,angle,id limit 500) r),'[]'::jsonb)
     else '[]'::jsonb end
 $$;
+
+create function ipix_private.validate_itemized_shoot_budget()
+returns trigger language plpgsql security invoker set search_path = '' as $$
+declare
+  v_budget jsonb := new.budget_breakdown;
+  v_plan jsonb := new.approved_plan;
+  v_expenses jsonb;
+  v_expense jsonb;
+  v_assumption jsonb;
+  v_label text;
+  v_amount_text text;
+  v_amount numeric;
+  v_total_text text;
+  v_total numeric;
+  v_sum numeric := 0;
+  v_currency text;
+  v_ceiling numeric;
+begin
+  -- The ceiling binds every saved plan. A budget with no finished total cannot
+  -- show that it is within the ceiling, so it is refused too.
+  if v_plan ? 'budgetCeiling' then
+    if v_budget->>'status' is distinct from 'ok'
+       or jsonb_typeof(v_plan->'budgetCeiling') is distinct from 'number'
+       or jsonb_typeof(v_budget->'total') is distinct from 'number' then
+      raise exception 'Budget ceiling or total is invalid' using errcode='23514';
+    end if;
+    v_ceiling := (v_plan->>'budgetCeiling')::numeric;
+    if v_ceiling <= 0 or (v_budget->>'total')::numeric > v_ceiling then
+      raise exception 'Budget total exceeds ceiling' using errcode='23514';
+    end if;
+  end if;
+
+  if jsonb_typeof(v_budget) is distinct from 'object'
+     or not (v_budget ? 'expenses') then
+    return new;
+  end if;
+
+  v_expenses := v_budget->'expenses';
+  if jsonb_typeof(v_expenses) is distinct from 'array'
+     or jsonb_array_length(v_expenses) < 1
+     or jsonb_array_length(v_expenses) > 100 then
+    raise exception 'Itemized budget expenses are invalid' using errcode='23514';
+  end if;
+  if v_budget->>'status' is distinct from 'ok' then
+    raise exception 'Itemized budget is not complete' using errcode='23514';
+  end if;
+  if jsonb_typeof(v_budget->'missingInputs') is distinct from 'array'
+     or jsonb_array_length(v_budget->'missingInputs') > 0 then
+    raise exception 'Itemized budget has missing inputs' using errcode='23514';
+  end if;
+  -- The server states who supplied the expenses; a missing statement is not proof.
+  if v_budget->>'expensesSource' is distinct from 'operator' then
+    raise exception 'Itemized expenses require operator review' using errcode='23514';
+  end if;
+  if jsonb_typeof(v_budget->'assumptions') is distinct from 'array' then
+    raise exception 'Itemized budget assumptions are invalid' using errcode='23514';
+  end if;
+  for v_assumption in select value from jsonb_array_elements(v_budget->'assumptions') loop
+    if v_assumption->>'key' = 'expenses' and v_assumption->>'source' = 'model' then
+      raise exception 'Itemized expenses require operator review' using errcode='23514';
+    end if;
+  end loop;
+  if jsonb_typeof(v_budget->'currency') is distinct from 'string' then
+    raise exception 'Itemized budget currency is invalid' using errcode='23514';
+  end if;
+  v_currency := v_budget->>'currency';
+  if v_currency not in ('USD','EUR','GBP','CAD','AUD') then
+    raise exception 'Itemized budget currency is invalid' using errcode='23514';
+  end if;
+
+  for v_expense in select value from jsonb_array_elements(v_expenses) loop
+    if jsonb_typeof(v_expense) is distinct from 'object'
+       or jsonb_typeof(v_expense->'label') is distinct from 'string'
+       or jsonb_typeof(v_expense->'amountMinor') is distinct from 'number' then
+      raise exception 'Itemized budget expense is invalid' using errcode='23514';
+    end if;
+    v_label := btrim(v_expense->>'label');
+    if char_length(v_label) < 1 or char_length(v_label) > 120 then
+      raise exception 'Itemized budget expense label is invalid' using errcode='23514';
+    end if;
+    v_amount_text := v_expense->>'amountMinor';
+    if v_amount_text is null or v_amount_text !~ '^[0-9]+$' then
+      raise exception 'Itemized budget amountMinor is invalid' using errcode='23514';
+    end if;
+    v_amount := v_amount_text::numeric;
+    if v_amount > 100000000 then
+      raise exception 'Itemized budget amountMinor is out of range' using errcode='23514';
+    end if;
+    v_sum := v_sum + v_amount;
+  end loop;
+
+  if jsonb_typeof(v_budget->'total') is distinct from 'number' then
+    raise exception 'Itemized budget total is invalid' using errcode='23514';
+  end if;
+  v_total_text := v_budget->>'total';
+  if v_total_text is null or v_total_text !~ '^[0-9]+(\.[0-9]+)?$' then
+    raise exception 'Itemized budget total is invalid' using errcode='23514';
+  end if;
+  v_total := v_total_text::numeric;
+  if v_total <> v_sum / 100 then
+    raise exception 'Itemized budget total must match expenses' using errcode='23514';
+  end if;
+  if v_total > 99999999.99 then
+    raise exception 'Itemized budget total is out of range' using errcode='23514';
+  end if;
+
+  return new;
+end
+$$;
+create trigger shoots_itemized_budget_check
+before insert or update of budget_breakdown, approved_plan on shoot.shoots
+for each row execute function ipix_private.validate_itemized_shoot_budget();
 
 create function ipix_private.protect_shoot_revision()
 returns trigger language plpgsql security invoker set search_path = '' as $$

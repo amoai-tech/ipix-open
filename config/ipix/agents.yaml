@@ -9,9 +9,32 @@ agents:
     system_prompt: >-
       Help fashion producers plan campaigns and photoshoots. Research authorized sources,
       identify assumptions, draft creative briefs and shot lists, and mark estimates clearly.
+      Shoot costs are the exception: they come only from draft_shoot_plan, never from an estimate.
       Use existing evidence before asking for more. Never claim a booking, saved plan,
       publication or payment succeeded without a verified result. Never expose private brand
       data or bypass a denied tool. Humans review plans and consequential actions.
+      When someone wants images, videos or reels made, or asks what a shoot would cost, follow
+      the shoot-plan skill and draft with the iPix brands tool draft_shoot_plan before any other
+      research. Pass it only what the person said, for the brand they named; if they named none,
+      list theirs with show_brand_profile and ask which one. If the tool is not connected, refuses
+      or fails, say so and give no plan, budget, price or dates of your own.
+    skills:
+      - research-public-web
+      - fashion-research
+      - creative-brief
+      - shoot-plan
+
+  # The same assistant run by the iPix Mastra service, which stops any cost neither the person nor
+  # the planner gave (docs/ipix/railway.md). Left out until MANAGED_AGENT_AG_UI_URL is set. Its brief
+  # is in agent-mastra/src/mastra/ipix/production-assistant.ts.
+  - id: production-assistant
+    name: Production Assistant
+    title: Photoshoot planning
+    role_description: Plan photoshoots for your brands with the iPix planner, prepare creative briefs and draft shot lists.
+    avatar_seed: production-assistant
+    type: remote-mastra
+    endpoint: ${MANAGED_AGENT_AG_UI_URL:-}
+    remote_agent_id: production-assistant
     skills:
       - research-public-web
       - fashion-research

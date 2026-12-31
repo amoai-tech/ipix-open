@@ -31,7 +31,7 @@ describe("explicit iPix tenant package", () => {
     );
   });
 
-  test("ships only two built-in coworkers and no remote Planner or grants", () => {
+  test("ships two built-in coworkers, and one remote that is off until its address is set", () => {
     const { agents } = read("agents.yaml");
     const { skills } = read("skills.yaml");
     const { channels } = read("channels.yaml");
@@ -47,8 +47,15 @@ describe("explicit iPix tenant package", () => {
     const remote = agents.filter(
       (a: { type: string }) => a.type !== "built-in",
     );
-    expect(remote).toHaveLength(0);
-    expect(agents).toHaveLength(2);
+    // The Production Assistant on the iPix Mastra service. OpenBot leaves out a remote whose
+    // endpoint is blank, so a deployment that sets nothing keeps the two above.
+    expect(
+      remote.map(({ id, endpoint }: { id: string; endpoint: string }) => [
+        id,
+        endpoint,
+      ]),
+    ).toEqual([["production-assistant", `\${MANAGED_AGENT_AG_UI_URL:-}`]]);
+    expect(agents).toHaveLength(3);
     expect(ids.has("ipix-production-planner")).toBe(false);
     expect(
       channels.flatMap(
@@ -64,11 +71,22 @@ describe("explicit iPix tenant package", () => {
     expect(
       readdirSync(join(dir, "agents")).filter((f) => f.endsWith(".yaml")),
     ).toEqual([]);
-    for (const slug of ["creative-brief", "shoot-plan"]) {
-      expect(
-        skills.find((s: { slug: string }) => s.slug === slug).tools,
-      ).toEqual([]);
+    const skill = (slug: string) =>
+      skills.find((s: { slug: string }) => s.slug === slug);
+    // Without these the assistant writes its own budget and form link instead of drafting.
+    expect(skill("shoot-plan").tools).toEqual(["ipix-brands/draft_shoot_plan"]);
+    expect(skill("shoot-plan").instructions).toContain("draft_shoot_plan");
+    expect(skill("shoot-plan").instructions).toContain("Without a sendLink");
+    // The assistant may never open the skill, so the rule against made-up plans is always on.
+    const { system_prompt, skills: held } = agents.find(
+      (a: { id: string }) => a.id === "general-assistant",
+    );
+    // A tool a skill names is offered only when such a skill is chosen, so all of them name the planner.
+    for (const slug of held) {
+      expect(skill(slug).tools, slug).toContain("ipix-brands/draft_shoot_plan");
     }
+    expect(system_prompt).toContain("draft_shoot_plan");
+    expect(system_prompt).toContain("give no plan");
   });
 
   test("default assistants have no authoring grants and knowledge metadata is not OneDrive", () => {

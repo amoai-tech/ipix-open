@@ -1,0 +1,120 @@
+import { expect, test } from "bun:test";
+import { cancelOnce, cancelProviderReader, requireLiveQA } from "./qa-guards";
+import { withTimeout } from "./qa-timeout";
+
+test("live QA requires explicit opt-in and credential", () => {
+  expect(() => requireLiveQA({ NVIDIA_API_KEY: "nvapi-fixture" })).toThrow(
+    "Explicit live QA opt-in required",
+  );
+  expect(() => requireLiveQA({ IPIX_LIVE_QA: "1" })).toThrow(
+    "Approved NVIDIA credential required",
+  );
+  expect(() =>
+    requireLiveQA({ IPIX_LIVE_QA: "1", NVIDIA_API_KEY: "invalid" }),
+  ).toThrow("Approved NVIDIA credential required");
+  expect(
+    requireLiveQA({ IPIX_LIVE_QA: "1", NVIDIA_API_KEY: "nvapi-fixture" }),
+  ).toBe("nvapi-fixture");
+});
+
+test("duplicate cancellation invokes reader once", async () => {
+  let calls = 0;
+  const cancel = cancelOnce(() => {
+    calls++;
+    return Promise.resolve();
+  });
+  await Promise.all([cancel(), cancel()]);
+  expect(calls).toBe(1);
+});
+
+test("failed cancellation remains rejected for every caller", async () => {
+  const cancel = cancelOnce(() => {
+    return Promise.reject(new Error("fixture failure"));
+  });
+  await expect(cancel()).rejects.toThrow("fixture failure");
+  await expect(cancel()).rejects.toThrow("fixture failure");
+});
+
+test("aborted fetch reader closes and loopback peer disconnects before shutdown", async () => {
+  const stop = new AbortController();
+  const upstream = AbortSignal.any([stop.signal]);
+  const disconnected = Promise.withResolvers<boolean>();
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch() {
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array([1]));
+          },
+          cancel() {
+            disconnected.resolve(true);
+          },
+        }),
+      );
+    },
+  });
+  try {
+    const response = await fetch(server.url, { signal: upstream });
+    if (!response.body) throw new Error("Missing fixture body");
+    const reader = response.body.getReader();
+    expect((await reader.read()).done).toBe(false);
+    stop.abort();
+    await cancelProviderReader(reader, upstream, stop.signal);
+    expect(
+      await withTimeout(disconnected.promise, 3000, "Peer still connected"),
+    ).toBe(true);
+  } finally {
+    server.stop(true);
+  }
+});
+test("unrelated abort and unexpected cancellation errors fail closed", async () => {
+  const stop = new AbortController();
+  const upstream = new AbortController();
+  for (const error of [
+    new DOMException("fixture", "AbortError"),
+    new Error("fixture"),
+  ]) {
+    const reader = new ReadableStream<Uint8Array>({
+      cancel() {
+        throw error;
+      },
+    }).getReader();
+    await expect(
+      cancelProviderReader(reader, upstream.signal, stop.signal),
+    ).rejects.toThrow("fixture");
+  }
+});
+
+test("provider failure concurrent with Stop is not a successful cancellation", async () => {
+  const stop = new AbortController();
+  const provider = new AbortController();
+  const upstream = AbortSignal.any([provider.signal, stop.signal]);
+  const providerFailure = new DOMException("provider failed", "AbortError");
+  provider.abort(providerFailure);
+  stop.abort(new DOMException("Stop", "AbortError"));
+  const reader = new ReadableStream<Uint8Array>({
+    cancel() {
+      throw providerFailure;
+    },
+  }).getReader();
+  await expect(
+    cancelProviderReader(reader, upstream, stop.signal),
+  ).rejects.toThrow("provider failed");
+});
+
+test("provider failure before Stop is preserved even when Stop reasons match", async () => {
+  const stop = new AbortController();
+  const upstream = AbortSignal.any([stop.signal]);
+  const providerFailure = new DOMException("provider failed", "AbortError");
+  const reader = new ReadableStream<Uint8Array>({
+    cancel() {
+      throw providerFailure;
+    },
+  }).getReader();
+  stop.abort();
+  await expect(
+    cancelProviderReader(reader, upstream, stop.signal),
+  ).rejects.toThrow("provider failed");
+});

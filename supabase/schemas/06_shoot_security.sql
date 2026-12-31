@@ -31,6 +31,8 @@ revoke all on function ipix_private.protect_shoot_revision() from public,anon,au
 
 revoke all on function ipix_private.protect_saved_shoot() from public,anon,authenticated,service_role;
 
+revoke all on function ipix_private.validate_itemized_shoot_budget() from public,anon,authenticated,service_role;
+
 revoke all on function ipix_private.protect_reference_key() from public,anon,authenticated,service_role;
 
 create function public.stage_shoot_plan_revision(p_brand_id uuid, p_workflow_run_id text, p_plan jsonb, p_staged_by uuid, p_agent_thread_id text default null, p_expires_at timestamptz default null) returns jsonb
@@ -45,6 +47,19 @@ revoke all on function public.stage_shoot_plan_revision(uuid,text,jsonb,uuid,tex
 grant execute on function ipix_private.stage_shoot_plan_revision(uuid,text,jsonb,uuid,text,timestamptz) to service_role;
 
 grant execute on function public.stage_shoot_plan_revision(uuid,text,jsonb,uuid,text,timestamptz) to service_role;
+
+create function public.submit_shoot_plan_proposal(p_payload text, p_signature text) returns jsonb
+language sql volatile security invoker set search_path = '' as $$
+  select ipix_private.submit_shoot_plan_proposal(p_payload, p_signature)
+$$;
+
+revoke all on function ipix_private.submit_shoot_plan_proposal(text,text) from public,anon,authenticated,service_role;
+
+revoke all on function public.submit_shoot_plan_proposal(text,text) from public,anon,authenticated,service_role;
+
+grant execute on function ipix_private.submit_shoot_plan_proposal(text,text) to authenticated;
+
+grant execute on function public.submit_shoot_plan_proposal(text,text) to authenticated;
 
 create function public.decide_shoot_plan_revision(p_approval_id uuid, p_revision integer, p_plan_hash text, p_decision text, p_idempotency_key text, p_note text default null) returns jsonb
 language sql volatile security invoker set search_path = '' as $$

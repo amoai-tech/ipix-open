@@ -1,5 +1,8 @@
 # OpenBot v1.3.0 upgrade: reconciliation report
 
+> Historical v1.3.0 reconciliation evidence, not current upgrade instructions. Use [upstream automation](upstream-automation.md) and [IPI-1560](https://linear.app/amo100/issue/IPI-1560) for the proposed next upgrade.
+
+
 Status: **candidate, not merged, not deployed.** Linear: IPI-1548.
 
 This upgrade brings both halves of OpenBot to v1.3.0 in one change:

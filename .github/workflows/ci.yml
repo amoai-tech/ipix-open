@@ -521,11 +521,18 @@ jobs:
       # port can be answered by another process on a busy machine.
       - name: Servers in tests listen on 127.0.0.1, port 0
         run: bun scripts/test-servers-on-loopback.ts
+      # iPix: a pull request that changes only agent-mastra does not run the suite that holds this
+      # rule, so #143 turned main red with a test timed by the clock.
+      - name: No test is timed by a real clock
+        run: bun scripts/real-clock-bounds.ts
       # No dependency on a pre-release without a reason and a date in prerelease-pins.json, and none
       # past its date. See scripts/check-stable-pins.ts.
       - name: Every pin is a stable release
         run: bun scripts/check-stable-pins.ts
       - run: bun run typecheck
+      # iPix preview is local-only and must not alter the signed release source.
+      - name: iPix onboarding preview types
+        run: bunx --no-install tsc --noEmit -p app/ipix-preview/tsconfig.json
       # Desktop is not a root workspace; its test files still belong to its TypeScript project.
       - run: bun install --frozen-lockfile
         working-directory: desktop
@@ -535,6 +542,10 @@ jobs:
       - run: bun install --frozen-lockfile
         working-directory: services/ipix-planner
       - run: bunx tsc -p services/ipix-planner/tsconfig.json
+      # iPix: the Mastra Bot and its planning rules, from their own lockfile.
+      - run: bun install --frozen-lockfile
+        working-directory: agent-mastra
+      - run: bunx tsc -p agent-mastra/tsconfig.json
       - name: Desktop version tracks the release version
         run: bun desktop/scripts/desktop-version.ts check
       # What each recorded OpenBot Desktop launch hands Compose, read with this tree's
@@ -1448,6 +1459,8 @@ jobs:
         working-directory: agent-mastra
       - run: bun install --frozen-lockfile
         working-directory: services/ipix-planner
+      - run: bun install --frozen-lockfile
+        working-directory: services/ipix-consent
       # Same for the desktop app: root test discovery imports its React tests, whose JSX runtime is
       # pinned by the desktop lockfile rather than the root one.
       - run: bun install --frozen-lockfile
@@ -1574,6 +1587,8 @@ jobs:
         working-directory: agent-mastra
       - run: bun install --frozen-lockfile
         working-directory: services/ipix-planner
+      - run: bun install --frozen-lockfile
+        working-directory: services/ipix-consent
       - run: bun install --frozen-lockfile
         working-directory: desktop
       - uses: $/.github/actions/flaky-tests-quarantine
@@ -2349,7 +2364,9 @@ jobs:
             : "${BASE_SHA:?Missing comparison base SHA}"
           fi
           bash scripts/check-ipix-mastra-pins.sh "$BASE_SHA"
-      - run: docker build -f agent-mastra/Dockerfile -t ipix-mastra:ci-smoke .
+      - run: docker build -f agent-mastra/Dockerfile -t ipix-mastra:native-ci-smoke .
+      - run: bash scripts/ipix-mastra-docker-smoke.sh ipix-mastra:native-ci-smoke --native-runtime
+      - run: docker build --build-arg MASTRA_DEPENDENCIES=ipix-mastra-runtime -f agent-mastra/Dockerfile -t ipix-mastra:ci-smoke .
       - run: bash scripts/ipix-mastra-docker-smoke.sh ipix-mastra:ci-smoke
       - if: failure()
         uses: $/.github/actions/stop-on-failure
@@ -2370,9 +2387,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: $/.github/actions/setup-bun
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
-          version: 3.2.0
+          version: 3.8.0
       - name: Reject remote arguments
         run: |
           if output="$(bash scripts/ipix-supabase-local-smoke.sh --remote 2>&1)"; then

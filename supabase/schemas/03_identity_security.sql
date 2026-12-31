@@ -23,6 +23,23 @@ create policy "Permanent brands" on public.brands as restrictive for all to auth
 using ((select ipix_private.is_permanent_user()) is true)
 with check ((select ipix_private.is_permanent_user()) is true);
 
+-- A token issued to an app (OpenBot sign-in, an MCP client) carries client_id.
+-- Apps may read what their person may read; only the person's own session writes.
+create policy "No app profile edits" on public.profiles as restrictive for update to authenticated
+using ((select auth.jwt()->>'client_id') is null) with check ((select auth.jwt()->>'client_id') is null);
+create policy "No app organization creates" on public.organizations as restrictive for insert to authenticated
+with check ((select auth.jwt()->>'client_id') is null);
+create policy "No app organization edits" on public.organizations as restrictive for update to authenticated
+using ((select auth.jwt()->>'client_id') is null) with check ((select auth.jwt()->>'client_id') is null);
+create policy "No app member edits" on public.org_members as restrictive for update to authenticated
+using ((select auth.jwt()->>'client_id') is null) with check ((select auth.jwt()->>'client_id') is null);
+create policy "No app member removals" on public.org_members as restrictive for delete to authenticated
+using ((select auth.jwt()->>'client_id') is null);
+create policy "No app brand creates" on public.brands as restrictive for insert to authenticated
+with check ((select auth.jwt()->>'client_id') is null);
+create policy "No app brand edits" on public.brands as restrictive for update to authenticated
+using ((select auth.jwt()->>'client_id') is null) with check ((select auth.jwt()->>'client_id') is null);
+
 create policy "Read own profile" on public.profiles for select to authenticated
 using (id = (select auth.uid()));
 create policy "Edit own profile" on public.profiles for update to authenticated

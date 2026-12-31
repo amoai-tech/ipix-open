@@ -269,8 +269,15 @@ export const CI_RULES: Rule[] = [
     output: "ipix_supabase_local",
     checks: ["iPix Supabase local replay"],
     reads: (path) =>
-      matcher("supabase/**", "scripts/ipix-supabase-local-smoke.sh")(path) ||
-      ciInputs(path),
+      matcher(
+        "supabase/**",
+        "scripts/ipix-supabase-local-smoke.sh",
+        "services/ipix-consent/**",
+        // The replay builds the consent image from the repository root.
+        ".dockerignore",
+        // The brand MCP's drafting tool and the consent service run these rules.
+        "agent-mastra/src/mastra/ipix/**",
+      )(path) || ciInputs(path),
   },
   {
     output: "ipix_mastra_docker",
@@ -278,6 +285,8 @@ export const CI_RULES: Rule[] = [
     reads: (path) =>
       matcher(
         "agent-mastra/**",
+        "ipix-mastra-runtime/**",
+        "scripts/prepare-ipix-mastra-qa.sh",
         "shared/listen-port.ts",
         "shared/model-call-policy.ts",
         "shared/model-call-policy.json",

@@ -6,9 +6,10 @@ import sys
 import urllib.error
 import urllib.request
 import uuid
+from datetime import date, timedelta
 from pathlib import Path
 
-BASE = "http://127.0.0.1:56321"
+BASE = "http://127.0.0.1:59321"
 status = json.loads(Path(sys.argv[1]).read_text())
 assert status["API_URL"].rstrip("/") == BASE, "Unexpected API target"
 key = status.get("PUBLISHABLE_KEY") or status.get("ANON_KEY")
@@ -201,14 +202,209 @@ def check_shoot_http(ta, tb, te, fixtures):
     assert shoot_rpc("list_shoot_reference_media", ta, {}) == []
     assert shoot_rpc("save_approved_shoot", ta, aid)["code"] == "UNAUTHENTICATED"
     assert shoot_rpc("decide_shoot_plan_revision", ta, decision(approved, "approved"))["code"] == "UNAUTHENTICATED"
+    # Same revoked session must not read or decide Brand DNA.
+    absent = {"p_brand_id": "00000000-0000-0000-0000-000000000000"}
+    assert shoot_rpc("get_brand_draft_snapshot", ta, absent)["code"] == "UNAUTHENTICATED"
+    assert shoot_rpc("get_approved_brand_intelligence", ta, absent)["code"] == "UNAUTHENTICATED"
+    assert shoot_rpc("approve_brand_intelligence_draft", ta, absent | {"p_expected_draft_hash": "0"*64})["code"] == "UNAUTHENTICATED"
     print(f"PASS: {checks} real shoot HTTP requests; exact approval, cross-tenant/revoked denial, concurrent save, rejection, invalid child rollback and readback.")
 
 
+def brand_args(row):
+    return {"p_brand_id": row["brand_id"]}
+
+
+def decide_args(row):
+    return brand_args(row) | {"p_expected_draft_hash": row["hash"]}
+
+
+def brand_read(row, token):
+    return shoot_rpc("get_approved_brand_intelligence", token, brand_args(row))
+
+
+def brand_snapshot(row, token):
+    return shoot_rpc("get_brand_draft_snapshot", token, brand_args(row))
+
+
+def check_brand_http(ta, tb, te, fixtures):
+    old_a, old_b, current_a, current_b = (
+        fixtures["brand-qa-" + k] for k in ("fashion", "beauty", "jewelry", "home")
+    )
+    source = json.loads((Path(__file__).parent / "fixtures/brand_intelligence.json").read_text())
+    synthetic = {f["fixture_key"]: f for f in source["fixtures"]}
+
+    assert brand_snapshot(current_a, ta)["hash"] == current_a["hash"]
+    assert brand_snapshot(current_b, tb)["hash"] == current_b["hash"]
+    assert brand_snapshot(current_a, ta)["draft"]["name"] == synthetic["jewelry"]["profile"]["name"]
+    assert brand_snapshot(current_b, ta)["code"] == "NOT_FOUND"
+    assert brand_snapshot(current_a, te)["code"] == "NOT_FOUND"
+    assert brand_read(current_a, tb)["code"] == "NOT_FOUND"
+    assert brand_read(current_a, ta)["profile"] is None
+    assert brand_read(current_b, tb)["scores"] == []
+    for name in ("get_brand_draft_snapshot", "get_approved_brand_intelligence"):
+        shoot_rpc(name, None, brand_args(current_a), (401, 403, 404))
+    stage = brand_args(current_a) | {
+        "p_workflow_run_id": "untrusted",
+        "p_profile": synthetic["jewelry"]["profile"],
+        "p_scores": synthetic["jewelry"]["score_rows"],
+        "p_staged_by": str(uuid.uuid4()),
+    }
+    shoot_rpc("stage_brand_intelligence_draft", ta, stage, (401, 403, 404))
+    for table in ("brand_intake_drafts", "brand_profile_approvals", "brand_scores"):
+        rest(table, ta, expected=(401, 403, 404))
+        insert(table, ta, {}, (401, 403, 404))
+    approve = "approve_brand_intelligence_draft"
+    reject = "reject_brand_intelligence_draft"
+    assert shoot_rpc(approve, tb, decide_args(current_a))["code"] == "FORBIDDEN"
+    assert shoot_rpc(approve, te, decide_args(current_a))["code"] == "FORBIDDEN"
+    shoot_rpc(approve, None, decide_args(current_a), (401, 403, 404))
+    assert shoot_rpc(approve, ta, decide_args(old_a))["code"] == "STALE_DRAFT"
+    assert shoot_rpc(reject, tb, decide_args(old_b))["code"] == "STALE_DRAFT"
+    assert shoot_rpc(approve, ta, brand_args(current_a) | {"p_expected_draft_hash": "0"*64})["code"] == "STALE_DRAFT"
+    check_brand_decisions(ta, tb, current_a, current_b, synthetic)
+
+
+def check_brand_decisions(ta, tb, current_a, current_b, synthetic):
+    approve = "approve_brand_intelligence_draft"
+    reject = "reject_brand_intelligence_draft"
+    # Two genuine HTTP decisions race on the same exact revision; only one final record.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: shoot_rpc(approve, ta, decide_args(current_a)), range(2)))
+    assert {r["code"] for r in results} == {"APPROVED", "ALREADY_APPROVED"}
+    assert results[0]["approvalId"] == results[1]["approvalId"]
+    assert shoot_rpc(reject, ta, decide_args(current_a))["code"] == "DECISION_FINALIZED"
+    assert brand_snapshot(current_a, ta)["draft"] is None
+    saved = brand_read(current_a, ta)
+    assert saved["profile"] == synthetic["jewelry"]["profile"]
+    assert saved["hash"] == current_a["hash"] and saved["revision"] == current_a["revision"]
+    assert sorted(saved["scores"], key=lambda r: r["score_type"]) == sorted(
+        synthetic["jewelry"]["score_rows"], key=lambda r: r["score_type"])
+    assert eq("brands",ta,current_a["brand_id"])[0]["ai_profile"] == saved["profile"]
+    assert shoot_rpc(reject, tb, decide_args(current_b))["code"] == "REJECTED"
+    assert shoot_rpc(reject, tb, decide_args(current_b))["code"] == "ALREADY_REJECTED"
+    assert shoot_rpc(approve, tb, decide_args(current_b))["code"] == "DECISION_FINALIZED"
+    assert brand_snapshot(current_b, tb)["draft"] is None
+    assert brand_read(current_b, tb)["profile"] is None and brand_read(current_b, tb)["scores"] == []
+    print(f"PASS: {checks} real Brand DNA HTTP requests; exact hash, tenant isolation, stale revision, concurrent approval, replay, rejection and readback.")
+
+
+if sys.argv[2] == "brand":
+    ta, tb, te, _ = json.loads(state_path.read_text())
+    check_brand_http(ta, tb, te, json.loads(Path(sys.argv[4]).read_text()))
+    sys.exit(0)
+
+
 if sys.argv[2] == "shoot":
-    ta, tb, te = json.loads(state_path.read_text())
-    state_path.unlink()
+    ta, tb, te, _ = json.loads(state_path.read_text())
     fixtures = json.loads(Path(sys.argv[4]).read_text())
     check_shoot_http(ta, tb, te, fixtures)
+    sys.exit(0)
+
+
+def check_booking_http(ta, tb, te, tv, fixture):
+    """Owner B books, editor E approves, V runs another company, A's session is revoked."""
+    day = date.today() + timedelta(days=60)
+
+    def submit(token, key, start=10, **extra):
+        return shoot_rpc("submit_booking_request", token, {
+            "p_resource_id": fixture["studio"], "p_starts_at": f"{day}T{start}:00:00-05:00",
+            "p_ends_at": f"{day}T{start + 2}:00:00-05:00", "p_price_minor": 80000, "p_currency": "USD",
+            "p_price_expires_at": f"{day}T00:00:00Z", "p_idempotency_key": key} | extra)
+
+    def decide(token, row, key="http-yes", decision="approved"):
+        return shoot_rpc("decide_booking_request", token, {
+            "p_request_id": row["requestId"], "p_revision": row["revision"],
+            "p_proposal_hash": row["proposalHash"], "p_decision": decision, "p_idempotency_key": key})
+
+    def read(token, row):
+        return shoot_rpc("get_booking_request", token, {"p_request_id": row["requestId"]})
+
+    # The studio is added the way a person adds it; the same click sent twice at once is one studio.
+    studio = {"p_name": "HTTP QA studio", "p_time_zone": "America/Bogota",
+              "p_hours": [{"weekday": n, "opens": "08:00", "closes": "20:00"} for n in range(1, 8)]}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        added = list(pool.map(lambda token: shoot_rpc("save_booking_space", token, studio), [tb, te]))
+    assert sorted(item.get("code", "added") for item in added) == ["NAME_TAKEN", "added"], added
+    assert added[0]["resourceId"] == added[1]["resourceId"]
+    fixture["studio"] = added[0]["resourceId"]
+    block = {"p_resource_id": fixture["studio"], "p_starts_at": f"{day}T18:00:00-05:00", "p_ends_at": f"{day}T19:00:00-05:00"}
+    # Another company cannot see, change or block it, and may use the same name.
+    assert shoot_rpc("list_booking_spaces", tv, {})["spaces"] == []
+    assert shoot_rpc("save_booking_space", tv, studio | {"p_resource_id": fixture["studio"], "p_expected_revision": 1})["code"] == "NOT_FOUND"
+    assert shoot_rpc("block_booking_space", tv, block)["code"] == "NOT_FOUND"
+    early = shoot_rpc("block_booking_space", tb, block | {"p_starts_at": f"{day}T06:00:00-05:00", "p_ends_at": f"{day}T07:00:00-05:00"})
+    unblock = {"p_resource_id": fixture["studio"], "p_block_id": early["blockId"]}
+    assert shoot_rpc("unblock_booking_space", tv, unblock)["code"] == "NOT_FOUND"
+    # Closures belong to the team: a colleague may reopen what someone else closed.
+    assert shoot_rpc("unblock_booking_space", te, unblock)["ok"]
+    assert shoot_rpc("save_booking_space", tv, studio)["ok"]
+    assert shoot_rpc("save_booking_space", ta, studio)["code"] == shoot_rpc("list_booking_spaces", ta, {})["code"] == "UNAUTHENTICATED"
+    for name, body in [("save_booking_space", studio), ("block_booking_space", block), ("list_booking_spaces", {}),
+                       ("unblock_booking_space", {"p_resource_id": fixture["studio"], "p_block_id": fixture["studio"]})]:
+        shoot_rpc(name, None, body, (401, 403, 404))
+    # Closing the studio while someone approves a booking for it: one of them wins, never both.
+    rival = submit(tb, "http-rival", start=18)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        approving = pool.submit(decide, te, rival, "http-rival-yes")
+        closing = pool.submit(shoot_rpc, "block_booking_space", tb, block)
+        outcome = (approving.result().get("code", "held"), closing.result().get("code", "blocked"))
+    assert outcome in [("held", "ACTIVE_RESERVATION"), ("UNAVAILABLE", "blocked")], outcome
+
+    # The same click sent twice at once is one request.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        twice = list(pool.map(lambda _: submit(tb, "http-one", p_shoot_id=fixture["shoot"]), range(2)))
+    assert twice[0]["requestId"] == twice[1]["requestId"]
+    assert {item["replayed"] for item in twice} == {True, False}
+    first, second = twice[0], submit(te, "http-two", start=11)
+    assert second["ok"]
+
+    # Another company, a revoked session and a signed-out visitor get nowhere.
+    assert submit(tv, "http-foreign")["code"] == "NOT_FOUND"
+    assert submit(tv, "http-foreign", p_shoot_id=fixture["shoot"])["code"] == "NOT_FOUND"
+    assert decide(tv, first)["code"] == read(tv, first)["code"] == "NOT_FOUND"
+    assert submit(ta, "x")["code"] == decide(ta, first)["code"] == read(ta, first)["code"] == "UNAUTHENTICATED"
+    answer = {"p_request_id": first["requestId"], "p_revision": 1, "p_response": "accepted",
+              "p_evidence_ref": "email from the studio", "p_idempotency_key": "http-answer"}
+    assert shoot_rpc("record_booking_response", tv, answer)["code"] == "NOT_FOUND"
+    for name, body in [("submit_booking_request", {"p_resource_id": fixture["studio"], "p_starts_at": f"{day}T10:00:00Z",
+                          "p_ends_at": f"{day}T11:00:00Z", "p_price_minor": 1, "p_currency": "USD",
+                          "p_price_expires_at": f"{day}T00:00:00Z", "p_idempotency_key": "x"}),
+                       ("decide_booking_request", {"p_request_id": first["requestId"], "p_revision": 1,
+                          "p_proposal_hash": first["proposalHash"], "p_decision": "approved", "p_idempotency_key": "x"}),
+                       ("record_booking_response", answer), ("get_booking_request", {"p_request_id": first["requestId"]})]:
+        shoot_rpc(name, None, body, (401, 403, 404))
+    assert shoot_rpc("record_booking_response", tb, answer)["code"] == "NO_ACTIVE_HOLD"
+
+    # Two people approve overlapping requests at once: exactly one gets the studio.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda job: decide(*job), [(te, first), (tb, second)]))
+    assert sorted(r.get("status") or r["code"] for r in results) == ["UNAVAILABLE", "held"], results
+    won, lost = (first, second) if results[0]["ok"] else (second, first)
+    assert read(tb, won)["status"] == "held" and read(te, lost)["status"] == "pending"
+    # Two people approve the same request at once: one decision.
+    third = submit(tb, "http-three", start=15)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda token: decide(token, third, "http-same"), [tb, te]))
+    assert sorted(r.get("status") or r["code"] for r in results) == ["ALREADY_DECIDED", "held"], results
+
+    confirmed = shoot_rpc("record_booking_response", tb, answer | {"p_request_id": won["requestId"]})
+    assert confirmed["status"] == "confirmed"
+    saved = read(te, won)
+    assert saved["status"] == "confirmed" and saved["resourceName"] == "HTTP QA studio"
+    listed, = (row for row in shoot_rpc("list_booking_spaces", te, {})["spaces"] if row["resourceId"] == fixture["studio"])
+    assert listed["hours"] == studio["p_hours"]
+    assert won["requestId"] in [b["requestId"] for b in listed["booked"] if b["status"] == "confirmed"]
+    assert (saved["priceMinor"], saved["currency"], saved["timeZone"]) == (80000, "USD", "America/Bogota")
+    assert saved["proposalHash"] == won["proposalHash"]
+    assert read(tb, first)["shootId"] == fixture["shoot"] and read(tb, second)["shootId"] is None
+    assert decide(tb, won, "http-cancel", "rejected")["status"] == "rejected"
+    assert decide(te, lost, "http-retry")["status"] == "held"
+    print(f"PASS: {checks} real booking HTTP requests; studio added once, closing against approving, one request per click, one winner per slot, tenant/revoked/anonymous denial, confirmation, cancellation and readback.")
+
+
+if sys.argv[2] == "booking":
+    check_booking_http(*json.loads(state_path.read_text()), json.loads(Path(sys.argv[4]).read_text()))
+    state_path.unlink()
     sys.exit(0)
 
 
@@ -267,4 +463,4 @@ for table in ["profiles","organizations","org_members","brands"]:
 print(f"PASS: {checks} real Auth/PostgREST requests; profile, owner bootstrap, roles, tenant isolation, revoked access, protected fields and anonymous denial.")
 
 # Retain only the existing local sessions in private scratch for the next phase.
-state_path.write_text(json.dumps([ta, tb, te]))
+state_path.write_text(json.dumps([ta, tb, te, tv]))

@@ -260,6 +260,9 @@
     "_authed/_app/responsibilities.tsx": {
       "oldAddress": true
     },
+    "_authed/_app/brands.tsx": {
+      "screen": "brands"
+    },
     "_authed/_app/routines.tsx": {
       "screen": "routines"
     },

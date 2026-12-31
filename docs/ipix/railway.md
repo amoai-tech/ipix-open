@@ -21,3 +21,79 @@ Obtain explicit approval before using the existing `ipix-open-staging` service i
 ### Recovery gate
 
 Use Railway native volume backups (https://docs.railway.com/volumes/backups). Record the backup timestamp and retain matching encryption and authentication keys securely in the existing secret store. Restore only to a separate service; remove inherited production integrations and verify isolation before starting a compatible database-only runtime. Check migration history, database integrity and aggregate counts. Reuse `scripts/ipix-native-recovery.sh` for synthetic migration rehearsal; it does not certify a production snapshot. Never restore in place without separate authorization. Record recovery evidence and the potential loss of writes after the backup.
+
+### Native Mastra Bot connection (IPI-1552)
+
+In staging, open Bots, choose New Bot, Bring your own agent, then Mastra. Use the private Mastra base address and keep the Bot private. The Key field sends an Authorization header; its format is `Bearer <approved connection credential>`. The existing managed header remains supported. Never paste a Railway variable reference as the actual Key or expose credentials in screenshots, logs or PRs.
+
+**Security release gate:** Configure a distinct `CONNECTED_BOT_TOKEN` in the private Mastra service and enter `Bearer <CONNECTED_BOT_TOKEN value>` in the encrypted Bot Key field. Never enter `MANAGED_AGENT_TOKEN` there: it remains the managed-header and model-route renewal credential. Missing credentials fail closed on their respective paths; identical configured tokens disable Bearer authentication. Neither credential authorizes customer data access; the Planner identity gate remains mandatory. Keep customer access disabled until IPI-1504 isolation tests pass. Do not enable trusted ingress as a workaround.
+
+Verify missing, malformed, invalid and conflicting headers are rejected, then verify native agent discovery and authenticated streaming using isolated staging data. Reference: https://github.com/CopilotKit/OpenBot/blob/main/docs/agent-frameworks.md#mastra.
+
+Credential incident/rotation procedure (staging only): disable the connected Bot and stop new runs if exposure is suspected; review access and gateway renewal logs without printing secrets. Obtain separate rotation approval, generate a replacement in the approved secret store, update only the affected credential: for the connected token update Mastra and the encrypted Bot Key; for the managed token update Mastra and the OpenBot service reference together. Verify health, new-token acceptance, old-token rejection and gateway renewal before re-enabling the Bot. Revoke affected run passes where supported; otherwise keep access disabled until their verified expiry. Never reuse an exposed token for rollback. Record the incident and verification evidence without secret values. This procedure is documented only; no rotation is authorized or performed.
+
+### Run the Production Assistant on Mastra (IPI-1493)
+
+`config/ipix/agents.yaml` ships a second Production Assistant, `production-assistant`, which runs on the
+Mastra service under the cost rule below. It is left out until both services are configured, in this order:
+
+1. On the Mastra service, set `IPIX_PRODUCTION_ASSISTANT_ENABLED=true`. OpenBot connects a Bot only
+   to a service that lists a single agent, so a request with a Bot's own key is shown the general
+   agent alone. New and already connected Bots keep working.
+2. On OpenBot, set `MANAGED_AGENT_AG_UI_URL` to the Mastra service's private address and redeploy.
+   OpenBot sends `MANAGED_AGENT_TOKEN`, so both services need the same one and no key is typed.
+
+3. As an OpenBot admin, give this Bot the `ipix-brands` tools `draft_shoot_plan` and
+   `show_brand_profile`, as in [openbot-supabase-sign-in.md](openbot-supabase-sign-in.md). Without
+   them it says it can't draft yet.
+
+To go back, clear `MANAGED_AGENT_AG_UI_URL` and redeploy: the Bot is left out again.
+
+- OpenBot gives each person a private copy of `general-assistant`, also named Production Assistant.
+  Changing the package never changes a copy already given out, so those copies still answer outside the
+  cost rule until they are deleted. The new Bot's title is "Photoshoot planning".
+- `OPENBOT_OWN_GENERAL_ASSISTANT=false` stops new copies; everyone then shares one.
+- The chat's model choice does not reach this Bot. It answers on the Mastra service's `BOT_MODEL`.
+
+### The shoot plan form in the chat (IPI-1508)
+
+Each `draft_shoot_plan` answer appears in the chat as a form, below the conversation: change a field and
+press **Update draft**. The chat then says only what changed ("Number of images: 40 → 24"), the planner
+drafts again, and the new draft appears below, with its changes at the top. The draft before it stays
+where it was, marked as replaced and without its buttons. A chat can hold several shoots: each brand
+and shoot title has its own form and its own draft numbers, the chat's second shoot says
+"Shoot 2 draft 1", and a shoot with no title is one of its own. So a change asked for in words, not in the form, opens a second form when the shoot has no title.
+
+- **Check and send for review** opens the review page with this draft filled in. It waits while the form
+  holds a change that is not drafted yet. Sending, approving and saving still happen only there.
+- The Mastra service writes the form and the planner request itself, not the model, so no field is lost
+  or made up on the way. Fields the form does not show are carried along.
+- It is drawn with OpenBot's own components, through the `render_ui` tool every Bot is offered. Where
+  that is off (`OPENBOT_GENERATIVE_UI=false`), the Bot answers in words as before.
+- The cost rule below covers the form too.
+
+### Costs a connected Bot may show (IPI-1493)
+
+The Mastra service reads each answer before OpenBot gets it. An amount of money passes only when the
+person gave it or the latest `draft_shoot_plan` answer worked it out. Otherwise the answer stops there
+and says how to go on; what came before it stays. Cards, charts, files and messages are held to the
+same rule, and it cannot be switched off. Set `IPIX_PLAN_FORM_URL` to the `https://` address of
+`/oauth/plan` so a stopped answer links to the form; without it, the answer names the form only.
+
+- It covers every Bot on this Mastra service, the Production Planner included, and the Production
+  Assistant once it is switched to this service (below). The `general-assistant` one runs on the engine
+  packed inside the OpenBot image: there the rule is only an instruction, and a model can break it.
+- The app must be added to OpenBot as `ipix-brands`. A planner answer from any other name counts for
+  nothing.
+- An answer appears a line at a time, and a card or file once it is whole.
+- Prices found by web research are stopped too, sources or not.
+- A bare number is recognised as money after a cost word ("fee: 1,500") or as a rate ("1500 a day"),
+  from 100 up, or lower as "at 15 per image" or "at 15 each". A time ("at 7 each morning") or a
+  pace ("shoot at 30 per hour") below 100 is not a rate. Spanish cost words and pesos count too, and
+  so does "allow 1500 for the crew". So does a number alone after a label ("Insurance: 200"), unless the label names a quantity ("Shot count:
+  120"). Other wording with no currency, such as "add another 600", can still get through.
+- Some numbers could be read two ways. "Catering: 1300" (a call time or a cost) and "Fee: 2,027" are
+  stopped; write a time as "13:00". A number that starts with 0 ("Crew: 0730") is read as a
+  time and passes, unless a cost word comes before it ("Fee: 0500").
+- One line, one planner answer, or everything the person typed is read up to 200,000 characters. A
+  longer line is stopped, and a cost given beyond that does not count as given.

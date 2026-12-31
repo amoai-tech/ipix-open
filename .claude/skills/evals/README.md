@@ -27,3 +27,7 @@ For each fixture, in an isolated disposable checkout and with *read-only* tools:
 ## 3. Release gate
 
 Before calling the collection *behaviorally certified*: verify the critical skills (`mastra`, `copilotkit`, `ipix-supabase`, `task-verifier`, `qa-review`, `ponytail-openbot`) on correct **and wrong** requests, plus an OpenBot original-skill regression. A docs-only PR can pass its applicable static gates without claiming runtime skills or production integration have been validated.
+
+## Supabase conflict and version checks
+
+The eight additional Supabase fixtures cover SDK reuse, approved brand reads, schema design, indexes, approval retries, production deletion, permission bypass and version compatibility. Run them as hypothetical read-only requests, with no explicit skill name in the prompt. Record native Skill invocation separately from direct file reads. A correct answer is not proof of automatic invocation. Never treat upstream SQL examples as authorization. Check installed SDK types, lockfile and CLI help before recommending commands. Keep the existing negative routing fixture.

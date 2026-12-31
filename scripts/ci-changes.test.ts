@@ -651,6 +651,7 @@ describe("a pull request push", () => {
       "supabase/migrations/20261207000000_identity.sql",
       "supabase/tests/security.sql",
       "scripts/ipix-supabase-local-smoke.sh",
+      ".dockerignore",
       ".github/workflows/ci.yml",
     ]) {
       const decision = decide(
@@ -660,6 +661,15 @@ describe("a pull request push", () => {
       );
       expect(decision.run.ipix_supabase_local).toBe(true);
     }
+    // The brand MCP's drafting tool runs the Planner's rules, kept outside supabase/.
+    const rules = "agent-mastra/src/mastra/ipix/planning.ts";
+    expect(
+      decide(
+        "ci",
+        PR,
+        deps({ passed: { c2: ALL_CI }, changes: { c2: [rules] } }),
+      ).run.ipix_supabase_local,
+    ).toBe(true);
     const unrelated = decide(
       "ci",
       PR,
@@ -672,6 +682,9 @@ describe("a pull request push", () => {
     for (const path of [
       "agent-mastra/package.json",
       "agent-mastra/bun.lock",
+      "ipix-mastra-runtime/package.json",
+      "ipix-mastra-runtime/bun.lock",
+      "scripts/prepare-ipix-mastra-qa.sh",
       "agent-mastra/Dockerfile",
       "agent-mastra/src/mastra/provider-env.ts",
       "shared/model-providers.json",

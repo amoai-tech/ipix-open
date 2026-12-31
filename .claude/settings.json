@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(//**/*.pem)",
+      "Read(//**/*.key)",
+      "Read(//**/*.p8)",
+      "Read(//**/*.p12)",
+      "Read(//**/*.jks)",
+      "Read(//**/*.keystore)",
+      "Read(//**/credentials.json)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.config/op/**)",
+      "Read(//**/.env*)",
+      "Read(//**/egress.env)"
+    ],
+    "disableBypassPermissionsMode": "disable"
+  }
+}
