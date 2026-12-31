@@ -326,7 +326,7 @@ def check_drafting():
     for forged in ({"org_id": str(uuid.uuid4())}, {"brandDnaSummary": "Approved"},
                    {"channels": ["billboard"]}):
         draft(a, "Maaji", True, **forged)
-    assert "Add the currency" in draft(a, "Maaji", True, budgetCeiling=5000)
+    assert "needs its currency, such as 4000 USD" in draft(a, "Maaji", True, budgetCeiling=5000)
     assert draft(a, "Maaji", True, scheduleStartDate="2027-06-02", scheduleEndDate="2027-06-01"
                  ) == "Schedule end date cannot precede start date"
     mixed = draft(a, "Maaji", **budget(480_000, rates={"crewDayRate": 100}))["plan"]["budgetResult"]
