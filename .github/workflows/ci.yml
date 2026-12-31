@@ -1670,6 +1670,8 @@ jobs:
         working-directory: agent-mastra
       - run: bun install --frozen-lockfile
         working-directory: services/ipix-planner
+      - run: bun install --frozen-lockfile
+        working-directory: services/ipix-consent
       # Same for the desktop app: root test discovery imports its React tests, whose JSX runtime is
       # pinned by the desktop lockfile rather than the root one.
       - run: bun install --frozen-lockfile
@@ -1836,6 +1838,8 @@ jobs:
         working-directory: agent-mastra
       - run: bun install --frozen-lockfile
         working-directory: services/ipix-planner
+      - run: bun install --frozen-lockfile
+        working-directory: services/ipix-consent
       - run: bun install --frozen-lockfile
         working-directory: desktop
       - uses: $/.github/actions/flaky-tests-quarantine
