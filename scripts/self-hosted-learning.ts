@@ -1,3 +1,4 @@
+import type { EventEmitter } from "node:events";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
@@ -458,8 +459,9 @@ async function desktopMain() {
   } finally {
     finished = true;
     input.close();
-    process.removeListener("SIGINT", cancel);
-    process.removeListener("SIGTERM", cancel);
+    const signals: EventEmitter = process;
+    signals.removeListener("SIGINT", cancel);
+    signals.removeListener("SIGTERM", cancel);
   }
 }
 

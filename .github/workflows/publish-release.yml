@@ -555,6 +555,9 @@ jobs:
       cross_platform_startup: true
     permissions:
       contents: read
+      # Certified Mastra provenance verification reads the registry and attestations.
+      packages: read
+      attestations: read
       # CI's jobs ask for it, and a called job cannot have more than its caller grants: one that asked
       # for more would stop this call from starting. They use it on a pull request only, to cancel
       # their run at its first failure (.github/actions/stop-on-failure). On this push event `changes`
