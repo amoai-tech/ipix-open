@@ -122,14 +122,14 @@ export async function renderBrandForm(
       return null;
     }
   };
-  const token = currentToken();
+  const initialSession = currentToken();
   const heading = element("h1", "Register your brand");
   root.replaceChildren(heading);
-  const actor = token
-    ? await getActor(token).catch(() => undefined)
+  const actor = initialSession
+    ? await getActor(initialSession).catch(() => undefined)
     : undefined;
   if (!root.contains(heading)) return;
-  if (!token || !actor || currentToken() !== token) {
+  if (!initialSession || !actor || currentToken() !== initialSession) {
     const link = element("a", "Sign in to register your brand");
     link.href = login;
     root.append(link);
@@ -180,6 +180,32 @@ export async function renderBrandForm(
         "Enable browser session storage to safely register your brand.";
     }
   });
+  const sessionIsCurrent = () => {
+    if (!form.isConnected) return false;
+    if (currentToken() === initialSession) return true;
+    status.replaceChildren(registrationLink("Sign in again", login));
+    return false;
+  };
+  const handleRefusal = async (response: Response) => {
+    if (response.status === 401) {
+      status.replaceChildren(registrationLink("Sign in again", login));
+      return true;
+    }
+    if (response.status === 403) {
+      status.textContent = await registrationRefusal(response);
+      return true;
+    }
+    if (response.status === 409) {
+      status.textContent =
+        "Registration conflicts with an existing brand. Check existing brands in iPix.";
+      return true;
+    }
+    if (response.status === 422) {
+      invalid(website, "Enter a public website address for your brand.");
+      return true;
+    }
+    return false;
+  };
   const register = async () => {
     if (busy || submit.disabled) return;
     if (!name.value.trim() || name.value.trim().length > name.maxLength) {
@@ -192,11 +218,7 @@ export async function renderBrandForm(
     website.disabled = true;
     let completed = false;
     try {
-      if (!form.isConnected) return;
-      if (currentToken() !== token) {
-        status.replaceChildren(registrationLink("Sign in again", login));
-        return;
-      }
+      if (!sessionIsCurrent()) return;
       let draft: Draft;
       try {
         draft = save(true);
@@ -205,31 +227,11 @@ export async function renderBrandForm(
           "Enable browser session storage to safely register your brand.";
         return;
       }
-      const response = await submitRegistration(token, draft);
-      if (response.status === 401) {
-        status.replaceChildren(registrationLink("Sign in again", login));
-        return;
-      }
-      if (response.status === 403) {
-        status.textContent = await registrationRefusal(response);
-        return;
-      }
-      if (response.status === 409) {
-        status.textContent =
-          "Registration conflicts with an existing brand. Check existing brands in iPix.";
-        return;
-      }
-      if (response.status === 422) {
-        invalid(website, "Enter a public website address for your brand.");
-        return;
-      }
+      const response = await submitRegistration(initialSession, draft);
+      if (await handleRefusal(response)) return;
       if (!response.ok) throw new Error("Registration refused");
       const result = await response.json();
-      if (!form.isConnected) return;
-      if (currentToken() !== token) {
-        status.replaceChildren(registrationLink("Sign in again", login));
-        return;
-      }
+      if (!sessionIsCurrent()) return;
       if (result.id !== draft.id)
         throw new Error("Unexpected registration result");
       status.textContent = "Brand registered. Return to iPix to continue.";

@@ -1,4 +1,8 @@
-import { createOrResumeBrand, type IntakeCall } from "./brand-intake";
+import {
+  createOrResumeBrand,
+  type IntakeCall,
+  type IntakeRequest,
+} from "./brand-intake";
 import type { ConsentConfig } from "./config";
 
 export const BRAND_INTAKE_PATH = "/oauth/brand-intake";
@@ -18,18 +22,7 @@ function intakeTransport(
   const authEndpoint = new URL("/auth/v1/user", config.url);
   const membershipsEndpoint = new URL("/rest/v1/org_members", config.url);
   const brandsEndpoint = new URL("/rest/v1/brands", config.url);
-  return (operation) => {
-    const options: RequestInit = {
-      method: "GET",
-      headers: {
-        apikey: config.key,
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-        Prefer: "return=minimal",
-      },
-      redirect: "error",
-      signal,
-    };
+  function destinationFor(operation: IntakeRequest) {
     const destination = new URL(
       operation.kind === "auth"
         ? authEndpoint
@@ -53,8 +46,6 @@ function intakeTransport(
         );
         break;
       case "create":
-        options.method = "POST";
-        options.body = JSON.stringify(operation.data);
         break;
       default:
         throw new Error("FORBIDDEN");
@@ -70,7 +61,25 @@ function intakeTransport(
     ) {
       throw new Error("FORBIDDEN");
     }
-    return fetch(destination, options);
+    return destination;
+  }
+  return (operation) => {
+    const options: RequestInit = {
+      method: "GET",
+      headers: {
+        apikey: config.key,
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal",
+      },
+      redirect: "error",
+      signal,
+    };
+    if (operation.kind === "create") {
+      options.method = "POST";
+      options.body = JSON.stringify(operation.data);
+    }
+    return fetch(destinationFor(operation), options);
   };
 }
 

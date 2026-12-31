@@ -623,6 +623,16 @@ def refused(token, why):
     assert "resource_metadata=" in headers.get("WWW-Authenticate", ""), f"{why}: no challenge"
 
 
+def submit(token, expected, data, origin=ORIGIN):
+    headers = {"Content-Type": "application/json", "Origin": origin}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    code, _, raw = http(ORIGIN + "/oauth/brand-intake", headers,
+                        json.dumps(data).encode(), "POST")
+    assert code == expected, f"intake HTTP {code}, expected {expected}"
+    return json.loads(raw)
+
+
 def check_brand_intake():
     """Independent real personal and OAuth sessions, with local-only membership fixtures."""
     owner, ta = company("intake-owner", [])
@@ -634,14 +644,6 @@ def check_brand_intake():
         values (:'org', :'editor', 'editor'), (:'org', :'viewer', 'viewer');""",
         org=org, editor=editor, viewer=viewer)
     app = approve(register(CALLBACK), ta)
-    def submit(token, expected, data, origin=ORIGIN):
-        headers = {"Content-Type": "application/json", "Origin": origin}
-        if token:
-            headers["Authorization"] = "Bearer " + token
-        code, _, raw = http(ORIGIN + "/oauth/brand-intake", headers,
-                            json.dumps(data).encode(), "POST")
-        assert code == expected, f"intake HTTP {code}, expected {expected}"
-        return json.loads(raw)
     brand = {"id": str(uuid.uuid4()), "name": "QA intake", "website": "https://maaji.com.co/"}
     assert submit(ta, 200, brand) == {"id": brand["id"]}
     assert submit(ta, 200, brand) == {"id": brand["id"]}
