@@ -154,17 +154,17 @@ const next = {
   notes: "Bring the coats",
 };
 const said = [
-  "Name (now): Spring lookbook",
-  "Name (new): Winter lookbook",
-  "Budget (now): $2,000",
-  "Budget (new): $5,000",
+  "Name (current): Spring lookbook",
+  "Name (requested): Winter lookbook",
+  "Budget (current): $2,000",
+  "Budget (requested): $5,000",
   "Studio: Studio A",
-  "Shots (now): 12",
-  "Shots (new): 0",
-  "Insured (now): Yes",
-  "Insured (new): No",
-  "Start (now): Date time: 2027-01-05T09:00\nTime zone: America/Toronto",
-  "Start (new): Date time: 2027-01-05T09:00\nTime zone: Europe/London",
+  "Shots (current): 12",
+  "Shots (requested): 0",
+  "Insured (current): Yes",
+  "Insured (requested): No",
+  "Start (current): Date time: 2027-01-05T09:00\nTime zone: America/Toronto",
+  "Start (requested): Date time: 2027-01-05T09:00\nTime zone: Europe/London",
   "Notes: Bring the coats",
 ].sort();
 
@@ -203,9 +203,9 @@ test("a revised request replaces the values, and Deny answers that request alone
     await queryClient.invalidateQueries();
   });
   await waitFor(async () =>
-    expect(rows(await card())).toContain("Budget (new): $7,500"),
+    expect(rows(await card())).toContain("Budget (requested): $7,500"),
   );
-  expect(rows(await card())).not.toContain("Budget (new): $5,000");
+  expect(rows(await card())).not.toContain("Budget (requested): $5,000");
   await answer("Deny");
   expect(decided).toEqual([
     { path: approvalDecisionPath("second"), decision: "deny" },
@@ -230,12 +230,12 @@ const clearCurrent = {
 };
 const clearNext = { studio: "", location: null, tags: [] };
 const clearRows = [
-  "Studio (now): Studio A",
-  "Studio (new): (Empty string)",
-  "Location (now): Medellin",
-  "Location (new): (Null)",
-  "Tags (now): summer",
-  "Tags (new): (Empty list)",
+  "Studio (current): Studio A",
+  "Studio (requested): (Empty string)",
+  "Location (current): Medellin",
+  "Location (requested): (Null)",
+  "Tags (current): summer",
+  "Tags (requested): (Empty list)",
   "Budget: $500",
 ].sort();
 
@@ -251,3 +251,26 @@ test("waiting approvals show explicit empty values but not omitted changes", asy
   await view.findAllByRole("definition");
   expect(rows(view.container).sort()).toEqual(clearRows);
 });
+
+for (const surface of ["conversation", "waiting"] as const) {
+  test(`${surface} distinguishes repeated labels with overlapping values`, async () => {
+    requests = [
+      request("one", "call", { file_id: "A" }, { file_id: "A", fileId: "B" }),
+    ];
+    const view =
+      surface === "conversation"
+        ? draw(<InlineApproval fallback={null} toolCallId="call" />)
+        : draw(<WaitingForYou agentId="assistant" />);
+    const target =
+      surface === "conversation"
+        ? await card()
+        : (await view.findAllByRole("definition"), view.container);
+    expect(rows(target).sort()).toEqual(
+      [
+        "File ID (current): A",
+        "File ID (requested): A",
+        "File ID (requested): B",
+      ].sort(),
+    );
+  });
+}

@@ -54,17 +54,15 @@ carry [the approval fix](#approvals-show-the-old-and-the-new-value). On each upg
 
 ## Approvals show the old and the new value
 
-When a Bot asks to change something, the approval lists what it is now and what it would become:
-**Budget (now)** $2,000 and **Budget (new)** $5,000. A value that stays the same is listed once. The
+The approval distinguishes the described item from the requested arguments, without assuming every action edits the item:
+**Budget (current)** $2,000 and **Budget (requested)** $5,000. A value that stays the same is listed once. The
 card in the conversation and the list on the Bot's page both do this.
 
 OpenBot v1.4.5 shows only the old value ([upstream issue 4410](https://github.com/CopilotKit/OpenBot/issues/4410),
 IPI-1556). On an upgrade, if `app/tests/approval-card-changed-value.test.tsx` passes with the
-release's own two files, remove both lines from the build list and use the release's files. Otherwise
-apply the fix to the new release's copies.
+release's own approval components and shared formatter, remove their overlay entries and the matching shared formatter COPY and verification exception together. Otherwise apply the fix to the new release's copies.
 
-Known limit: clearing a value (sending an empty one) is not listed as a change, because OpenBot leaves
-empty values off the card. Check those in the record itself.
+Explicit null, empty string and empty list are displayed for proposed arguments. Omitted fields are not treated as deletions. Repeated labels with differing value sets distinguish current and requested values, including overlaps. These labels describe the request, not its execution semantics.
 
 ## Brands
 

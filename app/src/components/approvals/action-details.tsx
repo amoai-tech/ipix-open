@@ -87,33 +87,41 @@ export function ActionDetails({
 type Row = { label: string; value: string };
 
 /**
- * The rows of what an action changes: the thing as it is now, then what the action would send. A row
+ * The rows of the described item and the requested arguments, without assuming an update. A row
  * both give with the same value is shown once. Where the value differs both are shown, as "Budget
- * (now)" and "Budget (new)", so nobody allows a change they were not shown (IPI-1556, upstream
+ * (current)" and "Budget (requested)", so nobody allows a change they were not shown (IPI-1556, upstream
  * CopilotKit/OpenBot#4410: the first row of each label was kept, which was always the old value).
  */
 export function changedRows(
   current: readonly Row[],
   proposed: readonly Row[],
 ): Row[] {
+  const differs = (label: string) => {
+    const before = new Set(
+      current.filter((row) => row.label === label).map((row) => row.value),
+    );
+    const after = new Set(
+      proposed.filter((row) => row.label === label).map((row) => row.value),
+    );
+    return (
+      before.size > 0 &&
+      after.size > 0 &&
+      (before.size !== after.size ||
+        [...before].some((value) => !after.has(value)))
+    );
+  };
   return [
-    ...current.map((line) => {
-      const next = proposed.find((other) => other.label === line.label);
-      return next && next.value !== line.value
-        ? { ...line, label: `${line.label} (now)` }
-        : line;
-    }),
-    ...proposed
-      .filter((line) => {
-        const now = current.find((other) => other.label === line.label);
-        return !now || now.value !== line.value;
-      })
-      .map((line) => {
-        const now = current.find((other) => other.label === line.label);
-        return now ? { ...line, label: `${line.label} (new)` } : line;
-      }),
+    ...current.map((line) =>
+      differs(line.label)
+        ? { ...line, label: `${line.label} (current)` }
+        : line,
+    ),
+    ...proposed.map((line) =>
+      differs(line.label)
+        ? { ...line, label: `${line.label} (requested)` }
+        : line,
+    ),
   ].filter(
-    // Two arguments can say the same thing under one label (`file_id` and `fileId`).
     (line, index, all) =>
       all.findIndex(
         (other) => other.label === line.label && other.value === line.value,
