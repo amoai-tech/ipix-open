@@ -16,7 +16,7 @@ Deliver Overview, Brands, Shoots and Production Planner as one Core vertical sli
 
 ## 1A. Shared dashboard architecture (direction set 29 Dec 2026; final approval follows a local proof)
 
-Applies to all 14 plans. Where this conflicts with later sections or a numbered plan, this section wins. Checked against the pinned v1.3.1 release, plus a partial local run of an uncommitted Brands screen (29 Dec 2026). **The proof is not complete:** real brand data and two-company isolation on the screen and in chat are not verified.
+Applies to all 14 plans. Where this conflicts with later sections or a numbered plan, this section wins. Checked against the pinned v1.3.1 release, plus a partial local run of an uncommitted Brands screen (29 Dec 2026). **Evidence update (31 Dec):** Brands is merged in #147 and included in staging; the read tool has live evidence. Two-company signed-in screen acceptance and refresh/sign-out checks remain open. Earlier local findings below are historical, not current blockers unless explicitly retained.
 
 ### Rules
 
@@ -114,7 +114,7 @@ Other references, read on 30 Dec 2026 and not run:
 | [CopilotKit `integrations/mastra`](https://github.com/CopilotKit/CopilotKit/tree/main/examples/integrations/mastra) | Current starter app with its own runtime and page | A version reference for `@ag-ui/mastra` 2.1.1, which iPix already pins | The app shell |
 | [CopilotKit `canvas/mastra-pm`](https://github.com/CopilotKit/CopilotKit/tree/main/examples/canvas/mastra-pm) | Project board that follows the agent's working memory | A pattern for a later production task board | The app. Whether OpenBot draws a connected Bot's shared state is not verified |
 
-### Review, 30 Dec 2026
+### Historical review, 30 Dec 2026
 
 | Finding | Where | Fix |
 | --- | --- | --- |
@@ -147,6 +147,24 @@ Four native screens on the Brands pattern: Bookings, Studios, Calendar (one week
 - **Saving.** The database refuses booking writes from an app sign-in. Do not loosen that. The goal is approval in the same chat ([IPI-1613](https://linear.app/amo100/issue/IPI-1613)), reusing the shoot path. That path is blocked for now: OpenBot's approval record does not say which plan was approved ([IPI-1611](https://linear.app/amo100/issue/IPI-1611)).
 - **Counts** come from the same reads, never sample data.
 
+### Native release reuse — target v1.4.5 (not deployed proof)
+
+References: [v1.3.2 release](https://github.com/CopilotKit/OpenBot/releases/tag/v1.3.2), [v1.4.5 release](https://github.com/CopilotKit/OpenBot/releases/tag/v1.4.5), [human-in-the-loop](https://docs.copilotkit.ai/mastra/human-in-the-loop/index). REFERENCE ONLY until IPI-1592 verifies the signed release, installed APIs and authenticated staging. No new task or runtime is authorized here.
+
+| Native capability | iPix use and benefit | Example / acceptance |
+| --- | --- | --- |
+| Needs You and All Tasks | Reuse review and task navigation; no duplicate approval inbox | Producer opens pending shoot approval; correct conversation and exact revision are shown |
+| Conversations and reconnect | Resume work without a second chat shell | Reopen a draft after refresh; verify state and Stop |
+| UI Components and native forms | Reuse catalog and editable proposals | Edit a shoot budget; validate every field server-side |
+| Routines and prior-run context | Read-only proactive intelligence; avoid repeated work | Weekly campaign brief with source dates; no autonomous publishing |
+| Bot sharing and connector permissions | Reuse native team access and tool grants | Stylist can use the assistant but cannot read another company's assets |
+| Attachments and connected-Bot file exchange | Reuse supported transport; retain Cloudinary for durable authorized media | Review a moodboard; deny foreign files and expired access |
+| Business Intelligence template | Reuse authorized query and visualization pattern | Compare actual shoot costs; show source, units and empty state |
+
+Approval sequencing and review navigation improvements do not prove iPix exact-revision authorization. Keep editing, review, approval and confirmation inside the authenticated conversation; bind actor, tenant, approved revision and idempotency at the server. Reject stale, denied or replayed approvals; read back the durable result. IPI-1611 and IPI-1613 remain gates. CopilotKit frontend human-in-the-loop is not a substitute for a mandatory backend checkpoint; do not introduce a second approval authority.
+
+The v1.4.5 forwarded openbotThreadId/openbotPerson properties exclude Mastra-connected Bots. Neither these properties nor thread IDs authorize business access. Connected-Bot file endpoints use callback/run credentials, not customer identity; enforce separate tenant and media authorization. Verify installed support before use.
+
 ### Implementation sequence
 
 1. Read the `openbot-screen-layout`, `openbot-data-access` and `openbot-copy` skills and the design system. Required for all 14.
@@ -154,7 +172,7 @@ Four native screens on the Brands pattern: Bookings, Studios, Calendar (one week
 3. Reuse native primitives.
 4. Adapt the original designs.
 5. Verify CopilotKit context or shared state, and component rendering.
-6. Add reusable AI components through the native component system (`app/src/components/gallery`, governed in `/admin/components`) only when a chat answer needs one.
+6. Add reusable AI components through the native component system (`app/src/components/gallery`, governed in native Admin (UI Components under Organization in the v1.4.5 target)) only when a chat answer needs one.
 7. Connect existing Mastra tools and workflows.
 8. In the same change as a new screen, add its screen guide entry and its passage in `docs/`. Each new job gets an OpenBot tool, or one of the guide's fixed reasons why not. The guide the server serves is upstream's, so Bots cannot explain an iPix screen until it accepts iPix entries: **open, owner decision**.
 9. Prove Brands locally before repeating the pattern.

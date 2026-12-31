@@ -33,6 +33,8 @@ Core pilot: Overview, Brands, Shoots, Planner and native Settings. MVP and Advan
 
 Native screens can now ship through the reviewed file list ([native screens](../native-screens.md)). Upgrade to OpenBot v1.4.5 ([IPI-1592](https://linear.app/amo100/issue/IPI-1592)) before adding the next one.
 
+For the release-specific native reuse matrix, examples and security gates, see [Native release reuse](../15-dashboards.md#native-release-reuse--target-v145-not-deployed-proof). Permanent business screens remain deterministic; native chat, approvals, tasks and routines are reused rather than duplicated.
+
 ## Shared execution playbook
 
 Read [00 — Delivery and reuse playbook](00-delivery-playbook.md) before implementing any numbered plan. It consolidates roadmap, reusable components, page patterns, agent/context contracts and acceptance gates in one place. The master foundation provides dashboard guidance subordinate to ADR 001 and engineering rules; Linear remains execution authority.
