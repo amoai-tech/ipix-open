@@ -774,6 +774,8 @@ test("half an answer draws no form, and never breaks the reply", async () => {
     { date: "2027-02-30" },
     { startTime: "24:00" },
     { endTime: "24:59" },
+    { startTime: "16:00", endTime: "10:00" },
+    { startTime: "10:00", endTime: "10:00" },
     { startTime: undefined },
     { timeZone: undefined },
     { free: "yes" },
@@ -818,6 +820,19 @@ test("a studio chosen for another day leaves the list of the first day open", as
     ...booked("book_2", saturday, true, "North Loft"),
   ]);
   expect(JSON.stringify(form)).not.toContain("Replaced by the form");
+});
+
+test("a studio name with a line break in it is drafted again unchanged", async () => {
+  for (const studio of ["North\u{2028}Loft", "North\nLoft"]) {
+    const first = [wants, ...booked("book_1", WANTED, true, studio)];
+    const message = user(
+      `Check studio booking 1:\nStudio: ${studio}\nDate: 2027-01-09\nFrom: 10:00\nTo: 16:00`,
+    );
+    expect(await answered([...first, message])).toEqual({
+      toolName: BOOK,
+      input: { ...WANTED, studio, date: "2027-01-09" },
+    });
+  }
 });
 
 test("a booking can end at midnight, and a currency is kept without a price", async () => {

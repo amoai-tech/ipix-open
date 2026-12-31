@@ -54,7 +54,8 @@ function drawable(answer: Json): boolean {
     typeof free === "boolean" &&
     isDay(written(date)) &&
     START.test(written(startTime)) &&
-    END.test(written(endTime))
+    END.test(written(endTime)) &&
+    written(startTime) < written(endTime)
   );
 }
 
@@ -107,8 +108,9 @@ function readBookings(messages: Json[]) {
 
 /** The draft a sent form asks for, or nothing when it is not wholly understood. */
 function requested(text: string): Json | undefined {
+  // `s`: a studio's saved name can hold a line break.
   const sent =
-    /^Check studio booking \d+:\nStudio: (.+)\nDate: (\d{4}-\d\d-\d\d)\nFrom: (\d\d:\d\d)\nTo: (\d\d:\d\d)(?:\nPrice: (\d+(?:\.\d+)?) ([A-Z]{3})|\nCurrency: ([A-Z]{3}))?(?:\nPrice holds until: (\d{4}-\d\d-\d\d))?$/.exec(
+    /^Check studio booking \d+:\nStudio: (.+)\nDate: (\d{4}-\d\d-\d\d)\nFrom: (\d\d:\d\d)\nTo: (\d\d:\d\d)(?:\nPrice: (\d+(?:\.\d+)?) ([A-Z]{3})|\nCurrency: ([A-Z]{3}))?(?:\nPrice holds until: (\d{4}-\d\d-\d\d))?$/s.exec(
       text,
     );
   if (!sent) return undefined;
