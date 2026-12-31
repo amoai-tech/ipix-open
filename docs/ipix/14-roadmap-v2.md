@@ -14,7 +14,7 @@ This page matches the Linear tracker, [IPI-1488](https://linear.app/amo100/issue
 | 2 | [IPI-1556](https://linear.app/amo100/issue/IPI-1556) | Approval card shows exact values | 🔴 In Review | 0% | [#86](https://github.com/amoai-tech/ipix-open/pull/86) | v1.4.5 does not fix it; check row 1's card |
 | 3 | [IPI-1596](https://linear.app/amo100/issue/IPI-1596) | Find and draft a studio booking | 🟡 In Review | 30% | [#170](https://github.com/amoai-tech/ipix-open/pull/170), [#172](https://github.com/amoai-tech/ipix-open/pull/172), [#173](https://github.com/amoai-tech/ipix-open/pull/173), [#174](https://github.com/amoai-tech/ipix-open/pull/174) | Draft works live; confirm one booking |
 | 4 | [IPI-1582](https://linear.app/amo100/issue/IPI-1582) | Reuse native onboarding | 🟡 In Progress | 70% | [#140](https://github.com/amoai-tech/ipix-open/pull/140) | Check on iPhone Safari |
-| 5 | [IPI-1585](https://linear.app/amo100/issue/IPI-1585) | Register a fashion brand securely | 🔴 In Review | 0% | [#158](https://github.com/amoai-tech/ipix-open/pull/158) | Fix failing test; answer review |
+| 5 | [IPI-1585](https://linear.app/amo100/issue/IPI-1585) | Register a fashion brand securely | 🟡 In Review | 70% | [#158](https://github.com/amoai-tech/ipix-open/pull/158) | #158 merged, CI passed; check on staging |
 | 6 | [IPI-1583](https://linear.app/amo100/issue/IPI-1583) | Start brand setup from first task | 🔵 Backlog | 0% | [#157](https://github.com/amoai-tech/ipix-open/pull/157) | Merge after row 5 |
 | 7 | [IPI-1354](https://linear.app/amo100/issue/IPI-1354) | Brands screen | 🟡 In Review | 30% | [#147](https://github.com/amoai-tech/ipix-open/pull/147) | Design approved; two-company check |
 | 8 | [IPI-1388](https://linear.app/amo100/issue/IPI-1388) | Shoot review page (fallback) | 🔵 Backlog | 0% | [#171](https://github.com/amoai-tech/ipix-open/pull/171) | Your decision on row 1 |
@@ -46,7 +46,7 @@ This page matches the Linear tracker, [IPI-1488](https://linear.app/amo100/issue
 | 24 | [IPI-1514](https://linear.app/amo100/issue/IPI-1514) | Safe Mastra updates | 🟡 In Review | 15% | [#27](https://github.com/amoai-tech/ipix-open/pull/27), [#54](https://github.com/amoai-tech/ipix-open/pull/54), [#82](https://github.com/amoai-tech/ipix-open/pull/82) | Confirm what is left |
 | 25 | [IPI-1550](https://linear.app/amo100/issue/IPI-1550) | Mastra 1.91.0 compatibility | 🟡 In Review | 70% | [#90](https://github.com/amoai-tech/ipix-open/pull/90), [#148](https://github.com/amoai-tech/ipix-open/pull/148), [#152](https://github.com/amoai-tech/ipix-open/pull/152), [#154](https://github.com/amoai-tech/ipix-open/pull/154) | #90 merged; check on staging |
 | 26 | [IPI-1579](https://linear.app/amo100/issue/IPI-1579) | Confirm server MCP version | 🔵 Backlog | 0% | — | Check during row 27 |
-| 27 | [IPI-1592](https://linear.app/amo100/issue/IPI-1592) | OpenBot v1.3.1 to v1.4.5 | 🔵 Backlog | 0% | — | Compatible locally, 10 tests to update; after rows 3, 5 |
+| 27 | [IPI-1592](https://linear.app/amo100/issue/IPI-1592) | OpenBot v1.3.1 to v1.4.5 | 🟡 In Progress | 30% | [#179](https://github.com/amoai-tech/ipix-open/pull/179) | Restore rehearsal passes; browser tests, then staging |
 | 28 | [IPI-1590](https://linear.app/amo100/issue/IPI-1590) | File storage for interactive pages | 🔵 Backlog | 0% | — | Deferred; not needed for core screens |
 
 ## 4. Secure shoot pilot
@@ -239,7 +239,7 @@ This page matches the Linear tracker, [IPI-1488](https://linear.app/amo100/issue
 | -- | -- |
 | Shoot approval in chat | OpenBot's approval record does not say which plan was approved, so a leftover approval could save a different plan ([#176](https://github.com/amoai-tech/ipix-open/pull/176)). The review page stays the only safe way to approve until row 1 is decided |
 | Upgrade order | Mastra 1.91.0 merged on 31 Dec (row 25). OpenBot is next (row 27) |
-| OpenBot v1.4.5 | LOCAL trial merge with Mastra 1.91.0: code compiles and 259 of 259 agent tests pass. 10 iPix tests need updating. NOT VERIFIED: signed release, NVIDIA, approvals and restore on staging. Details: [IPI-1592](https://linear.app/amo100/issue/IPI-1592) |
+| OpenBot v1.4.5 | LOCAL and CI: signed release verified, image builds, database upgrade and restore pass on made-up data. NOT VERIFIED: browser tests, sign-in, NVIDIA and approvals on staging. Details: [IPI-1592](https://linear.app/amo100/issue/IPI-1592) |
 | Interactive pages | Deferred. Core screens are native, like Brands |
 | Staging and production | Both use one Supabase project, accepted by the owner until launch |
 | Production gate | All of these must pass before any customer rollout: signed deployed commit, private native Mastra in `agent-mastra/`, two-account sign-in and data separation (RLS), real streaming and Stop, approval of the exact plan revision, retry tied to the same person, save once and read back, restart and recovery, staging acceptance, and explicit release approval |
