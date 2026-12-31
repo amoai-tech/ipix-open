@@ -119,9 +119,9 @@ To go back, clear `MANAGED_AGENT_AG_UI_URL` and redeploy: the Bot is left out ag
   OpenBot v1.4.5 setting that updates copies already given out, so a rule every assistant must follow goes in the iPix tool's
   own description and field text, which every copy reads.
 - Which one answered shows in OpenBot's log: `reread-run` says `bot_kind` `built_in` for a copy and
-  `connected` for this Bot. On staging on 31 Dec 2026 a copy made 8 and 20 model calls for two shoot
-  requests, and its first draft failed both times for want of a currency; this Bot made 5 tool calls for
-  one, with no failed draft.
+  `connected` for this Bot. On staging on 31 Dec 2026 a copy made 7 and 19
+  tool calls for two shoot requests, and its first draft failed both times for want of a currency; this
+  Bot made 5 for one, with no failed draft. The prompts may have differed, so this is a baseline.
 - The chat's model choice does not reach this Bot. It answers on the Mastra service's `BOT_MODEL`.
 
 ### The shoot plan form in the chat (IPI-1508)

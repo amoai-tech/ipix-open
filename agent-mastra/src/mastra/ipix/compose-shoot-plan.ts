@@ -106,8 +106,7 @@ const ComposeShootPlanInputSchema = z
       input.budgetCeiling === undefined || input.currency !== undefined,
     {
       path: ["currency"],
-      message:
-        "A budget ceiling needs its currency, such as 4000 USD. Add the currency and draft again, or ask which one.",
+      message: "A budget ceiling needs its currency, such as 4000 USD.",
     },
   )
   .refine(
