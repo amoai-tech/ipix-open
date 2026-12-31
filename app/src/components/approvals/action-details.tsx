@@ -61,17 +61,9 @@ export function ActionDetails({
 }) {
   const described = actionSummary(item);
   const called = actionSummary(args);
-  const lines = [
-    ...described.where,
-    ...described.title,
-    ...described.rest,
-    ...called.where,
-    ...called.title,
-    ...called.rest,
-  ].filter(
-    // A row the item and the arguments both give (a subject) is shown once, as the app has it.
-    (line, index, all) =>
-      all.findIndex((other) => other.label === line.label) === index,
+  const lines = changedRows(
+    [...described.where, ...described.title, ...described.rest],
+    [...called.where, ...called.title, ...called.rest],
   );
   const message = called.message ?? described.message;
   if (lines.length === 0 && !message) return null;
@@ -92,6 +84,43 @@ export function ActionDetails({
   );
 }
 
+type Row = { label: string; value: string };
+
+/**
+ * The rows of what an action changes: the thing as it is now, then what the action would send. A row
+ * both give with the same value is shown once. Where the value differs both are shown, as "Budget
+ * (now)" and "Budget (new)", so nobody allows a change they were not shown (IPI-1556, upstream
+ * CopilotKit/OpenBot#4410: the first row of each label was kept, which was always the old value).
+ */
+export function changedRows(
+  current: readonly Row[],
+  proposed: readonly Row[],
+): Row[] {
+  return [
+    ...current.map((line) => {
+      const next = proposed.find((other) => other.label === line.label);
+      return next && next.value !== line.value
+        ? { ...line, label: `${line.label} (now)` }
+        : line;
+    }),
+    ...proposed
+      .filter((line) => {
+        const now = current.find((other) => other.label === line.label);
+        return !now || now.value !== line.value;
+      })
+      .map((line) => {
+        const now = current.find((other) => other.label === line.label);
+        return now ? { ...line, label: `${line.label} (new)` } : line;
+      }),
+  ].filter(
+    // Two arguments can say the same thing under one label (`file_id` and `fileId`).
+    (line, index, all) =>
+      all.findIndex(
+        (other) => other.label === line.label && other.value === line.value,
+      ) === index,
+  );
+}
+
 /** Labelled rows of a card's details, a label column beside each value, stacking in a narrow column. */
 export function DetailRows({
   lines,
@@ -102,7 +131,10 @@ export function DetailRows({
   return (
     <dl className="grid gap-1 text-sm">
       {lines.map((line) => (
-        <div className="flex min-w-0 gap-3" key={line.label}>
+        <div
+          className="flex min-w-0 gap-3"
+          key={`${line.label}: ${line.value}`}
+        >
           <dt className="w-24 shrink-0 text-muted-foreground">{line.label}</dt>
           <dd className="min-w-0 flex-1 whitespace-pre-line break-words">
             {line.value}

@@ -107,8 +107,10 @@ what was written after it.
 | Browser tests | See the checks on the pull request | CI runs them now that it is not a draft |
 | Full server start, sign-in, NVIDIA, connected apps, conversations after a restart | NOT VERIFIED | They need a CopilotKit licence and staging |
 
-Known problem: the stale approval card (IPI-1556) is still in v1.4.5. It can show an old value, so
-don't use it as the proof of what was approved. iPix records are approved on their own review page.
+Known problem, fixed by iPix: v1.4.5's approval card showed only the old value of a change (IPI-1556).
+iPix's build replaces two of its files so that both values show; see
+[Native screens](native-screens.md#approvals-show-the-old-and-the-new-value). iPix records are still
+approved on their own review page.
 
 ## Still to do
 

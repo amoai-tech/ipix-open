@@ -1,0 +1,223 @@
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { QueryClientProvider } from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import type { ReactNode } from "react";
+import { InlineApproval } from "@/components/approvals/inline-approval";
+import { WaitingForYou } from "@/components/approvals/waiting";
+import { queryClient } from "@/query-client";
+import { approvalDecisionPath, approvalInboxResponse } from "./approvals-api";
+import { answerBotsList } from "./bots-api";
+import { settleReactWork } from "./settle-react-work";
+
+/*
+ * IPI-1556, upstream CopilotKit/OpenBot#4410: an approval dropped the proposed value when it shared a
+ * label with the item's current value, so a person allowed a change they could not see. Both places
+ * that show one are held to it: the card in the conversation, and the row on the Bot's page.
+ */
+
+const realFetch = globalThis.fetch;
+type Values = Record<string, unknown>;
+let requests: ReturnType<typeof request>[] = [];
+let decided: { path: string; decision: string }[] = [];
+/** Lets the server answer the decisions it was sent. */
+let saved = () => {};
+
+/** A change to one shoot, as the inbox holds it: `item` is the shoot now, `args` what would be sent. */
+function request(id: string, call: string, item: Values, args: Values) {
+  return {
+    id,
+    status: "pending",
+    createdAt: "2026-12-31T09:00:00Z",
+    action: {
+      actorId: "me",
+      botId: "assistant",
+      toolRef: "shoot-desk/update_shoot",
+      effect: "write",
+      scope: "shoot-desk",
+      threadId: "thread",
+      runId: `run-${id}`,
+      toolCallId: call,
+      actionDigest: `digest-${id}`,
+      args,
+      target: {
+        serverId: "shoot-desk",
+        toolName: "update_shoot",
+        effect: "write",
+        item,
+      },
+      policy: { behaviour: "ask", source: "safety", reason: "Asks first." },
+    },
+  };
+}
+
+beforeAll(() => {
+  GlobalRegistrator.register({ url: "http://localhost/" });
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const path = new URL(url, "http://localhost").pathname;
+    const waiting = requests.find(
+      ({ id }) => path === approvalDecisionPath(id),
+    );
+    if (waiting) {
+      const sent =
+        input instanceof Request ? await input.text() : String(init?.body);
+      const { decision } = JSON.parse(sent) as { decision: string };
+      decided.push({ path, decision });
+      await new Promise<void>((resolve) => {
+        saved = resolve;
+      });
+      const answer = {
+        ...waiting,
+        status: decision === "deny" ? "denied" : "approved",
+        decision,
+        decidedAt: "2026-12-31T09:01:00Z",
+      };
+      requests = requests.map((one) => (one === waiting ? answer : one));
+      return Response.json(answer);
+    }
+    return (
+      approvalInboxResponse(path, { requests }) ??
+      answerBotsList(input, init, {
+        visible: [{ id: "assistant", name: "General Assistant" }],
+      }) ??
+      Response.json({ error: "not served" }, { status: 404 })
+    );
+  }) as typeof fetch;
+});
+
+afterEach(() => {
+  cleanup();
+  queryClient.clear();
+  requests = [];
+  decided = [];
+});
+
+afterAll(async () => {
+  await settleReactWork();
+  globalThis.fetch = realFetch;
+  GlobalRegistrator.unregister();
+});
+
+const draw = (node: ReactNode) =>
+  render(
+    <QueryClientProvider client={queryClient}>{node}</QueryClientProvider>,
+  );
+/** The page, read from its body: happy-dom is registered after the imports. */
+const page = () => within(document.body);
+const card = () =>
+  page().findByRole("region", { name: "Waiting for your approval" });
+/** Choose an answer and press its button, then again while the first answer is on its way. */
+async function answer(choice: "Allow once" | "Deny") {
+  const shown = within(await card());
+  fireEvent.click(shown.getByRole("radio", { name: choice }));
+  const press = shown.getByRole<HTMLButtonElement>("button", { name: choice });
+  fireEvent.click(press);
+  await waitFor(() => expect(press.disabled).toBe(true));
+  fireEvent.click(press);
+  saved();
+  await waitFor(() =>
+    expect(requests.map(({ status }) => status)).not.toContain("pending"),
+  );
+  await settleReactWork();
+}
+/** Each row as "label: value", so a value under the wrong label fails. */
+const rows = (within_: HTMLElement) =>
+  within(within_)
+    .getAllByRole("definition")
+    .map(
+      (row) => `${row.previousElementSibling?.textContent}: ${row.textContent}`,
+    );
+
+const now = {
+  name: "Spring lookbook",
+  budget: "$2,000",
+  studio: "Studio A",
+  shots: 12,
+  insured: true,
+  start: { dateTime: "2027-01-05T09:00", timeZone: "America/Toronto" },
+};
+const next = {
+  name: "Winter lookbook",
+  budget: "$5,000",
+  studio: "Studio A",
+  shots: 0,
+  insured: false,
+  start: { dateTime: "2027-01-05T09:00", timeZone: "Europe/London" },
+  notes: "Bring the coats",
+};
+const said = [
+  "Name (now): Spring lookbook",
+  "Name (new): Winter lookbook",
+  "Budget (now): $2,000",
+  "Budget (new): $5,000",
+  "Studio: Studio A",
+  "Shots (now): 12",
+  "Shots (new): 0",
+  "Insured (now): Yes",
+  "Insured (new): No",
+  "Start (now): Date time: 2027-01-05T09:00\nTime zone: America/Toronto",
+  "Start (new): Date time: 2027-01-05T09:00\nTime zone: Europe/London",
+  "Notes: Bring the coats",
+].sort();
+
+test("the card in the conversation shows a changed value as it is and as it would be", async () => {
+  requests = [request("one", "call", now, next)];
+  draw(<InlineApproval fallback={null} toolCallId="call" />);
+  expect(rows(await card()).sort()).toEqual(said);
+});
+
+test("the row on the Bot's page shows the same", async () => {
+  requests = [request("one", "call", now, next)];
+  const view = draw(<WaitingForYou agentId="assistant" />);
+  await view.findAllByRole("definition");
+  expect(rows(view.container).sort()).toEqual(said);
+});
+
+test("two arguments under one label are both shown, and one said twice is shown once", async () => {
+  requests = [
+    request(
+      "one",
+      "call",
+      {},
+      { file_id: "A", fileId: "B", bot_id: "C", botId: "C" },
+    ),
+  ];
+  draw(<InlineApproval fallback={null} toolCallId="call" />);
+  expect(rows(await card())).toEqual(["File ID: A", "File ID: B", "Bot ID: C"]);
+});
+
+test("a revised request replaces the values, and Deny answers that request alone, once", async () => {
+  requests = [request("first", "call", now, next)];
+  draw(<InlineApproval fallback={null} toolCallId="call" />);
+  await card();
+  requests = [request("second", "call", now, { ...next, budget: "$7,500" })];
+  await act(async () => {
+    await queryClient.invalidateQueries();
+  });
+  await waitFor(async () =>
+    expect(rows(await card())).toContain("Budget (new): $7,500"),
+  );
+  expect(rows(await card())).not.toContain("Budget (new): $5,000");
+  await answer("Deny");
+  expect(decided).toEqual([
+    { path: approvalDecisionPath("second"), decision: "deny" },
+  ]);
+});
+
+test("Allow once pressed twice is one answer, for the request that was shown", async () => {
+  requests = [request("one", "call", now, next)];
+  draw(<InlineApproval fallback={null} toolCallId="call" />);
+  await card();
+  await answer("Allow once");
+  expect(decided).toEqual([
+    { path: approvalDecisionPath("one"), decision: "allow_once" },
+  ]);
+});

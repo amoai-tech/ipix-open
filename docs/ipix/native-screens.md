@@ -41,15 +41,30 @@ cd app && APP_PORT=3205 SERVER_PORT=3121 bun run dev --host 127.0.0.1 --port 320
 
 ## Upgrade OpenBot
 
-Three listed files also exist upstream: `lib/navigation.ts`, `routeTree.gen.ts` and
-`routes/-screen-guide.json`. On each upgrade:
+Five listed files also exist upstream: `lib/navigation.ts`, `routeTree.gen.ts`,
+`routes/-screen-guide.json`, and `components/approvals/action-details.tsx` and `waiting.tsx`, which
+carry [the approval fix](#approvals-show-the-old-and-the-new-value). On each upgrade:
 
 1. Take the new release's copy of each and add the iPix lines back: the Brands entry in the sidebar
    and in the screen guide. Regenerate `routeTree.gen.ts` by building the app; never edit it by hand.
-2. Run `bun test --isolate app/tests/app-navigation app/tests/command-menu app/tests/screen-guide-routes app/tests/ipix-brands-screen`
+2. Run `bun test --isolate app/tests/app-navigation app/tests/command-menu app/tests/screen-guide-routes app/tests/ipix-brands-screen app/tests/approval-card-changed-value`
    and `bun run --cwd app typecheck`.
 3. Check `/api/plugins/call` still answers as before: it is what the Brands screen reads through.
 4. Run `scripts/check-ipix-railway-image.sh`, which fails if the built app lacks the Brands screen.
+
+## Approvals show the old and the new value
+
+When a Bot asks to change something, the approval lists what it is now and what it would become:
+**Budget (now)** $2,000 and **Budget (new)** $5,000. A value that stays the same is listed once. The
+card in the conversation and the list on the Bot's page both do this.
+
+OpenBot v1.4.5 shows only the old value ([upstream issue 4410](https://github.com/CopilotKit/OpenBot/issues/4410),
+IPI-1556). On an upgrade, if `app/tests/approval-card-changed-value.test.tsx` passes with the
+release's own two files, remove both lines from the build list and use the release's files. Otherwise
+apply the fix to the new release's copies.
+
+Known limit: clearing a value (sending an empty one) is not listed as a change, because OpenBot leaves
+empty values off the card. Check those in the record itself.
 
 ## Brands
 

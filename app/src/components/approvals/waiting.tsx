@@ -15,7 +15,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Fragment, type ReactNode, useState } from "react";
 import { BotOrb } from "@/components/agents/bot-orb";
-import { ShareItem } from "@/components/approvals/action-details";
+import { changedRows, ShareItem } from "@/components/approvals/action-details";
 import { ShareDetails, shareOf } from "@/components/approvals/share-details";
 import {
   IconDots,
@@ -202,12 +202,9 @@ export function ApprovalDetails({
       </section>
     );
   // What an id names first, as the app described it (who a draft goes to, its subject), then the arguments.
-  const details = [
-    ...approvalDetails(approvalItemOf(action.target)),
-    ...approvalDetails(action.args),
-  ].filter(
-    (detail, index, all) =>
-      all.findIndex((other) => other.label === detail.label) === index,
+  const details = changedRows(
+    approvalDetails(approvalItemOf(action.target)),
+    approvalDetails(action.args),
   );
   if (details.length === 0) return null;
   return (
@@ -219,7 +216,7 @@ export function ApprovalDetails({
       )}
     >
       {details.map((detail) => (
-        <div key={detail.label}>
+        <div key={`${detail.label}: ${detail.value}`}>
           <dt className="font-medium">{detail.label}</dt>
           <dd className="whitespace-pre-wrap break-words text-muted-foreground">
             {detail.value}
