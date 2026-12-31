@@ -187,3 +187,25 @@ test("closed reader with a queued final chunk cannot certify Stop", async () => 
   );
   await activity.observation;
 });
+
+test("reader already rejected by the exact Stop signal remains cancellable", async () => {
+  const { observeActiveReader } = await import("./qa-guards");
+  const stop = new AbortController();
+  const upstream = AbortSignal.any([stop.signal]);
+  const reader = new ReadableStream<Uint8Array>({
+    start(controller) {
+      upstream.addEventListener(
+        "abort",
+        () => controller.error(upstream.reason),
+        { once: true },
+      );
+    },
+  }).getReader();
+  const activity = observeActiveReader(reader, stop.signal);
+  stop.abort(new DOMException("Stop", "AbortError"));
+  expect(upstream.reason).toBe(stop.signal.reason);
+  await activity.beginCancellation();
+  await cancelProviderReader(reader, upstream, stop.signal);
+  await activity.observation;
+  activity.assertActive();
+});

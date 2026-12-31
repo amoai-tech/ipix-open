@@ -21,7 +21,10 @@
     {
       "description": "Group stable compatible managed Mastra packages; review before merge.",
       "matchManagers": ["bun"],
-      "matchFileNames": ["agent-mastra/package.json", "agent-mastra/bun.lock"],
+      "matchFileNames": [
+        "ipix-mastra-runtime/package.json",
+        "ipix-mastra-runtime/bun.lock"
+      ],
       "matchPackageNames": ["mastra", "@mastra/**"],
       "enabled": true,
       "groupName": "Managed Mastra runtime",

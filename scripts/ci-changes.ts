@@ -285,6 +285,8 @@ export const CI_RULES: Rule[] = [
     reads: (path) =>
       matcher(
         "agent-mastra/**",
+        "ipix-mastra-runtime/**",
+        "scripts/prepare-ipix-mastra-qa.sh",
         "shared/listen-port.ts",
         "shared/model-call-policy.ts",
         "shared/model-call-policy.json",
