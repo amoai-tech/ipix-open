@@ -284,7 +284,7 @@ def check_drafting():
     # Told only in the tool's own text, a ceiling came without its currency four times on staging.
     assert "currency USD" in fields["budgetCeiling"]["description"]
     assert "Required whenever budgetCeiling" in fields["currency"]["description"]
-    assert "ask" in fields["channels"]["description"], "a channel nobody named would be guessed"
+    assert "ask them that one question" in fields["channels"]["description"], "a channel nobody named would be guessed"
     miami = {"location": "Miami", "imageCount": 12, "shootDays": 1, "budgetCeiling": 4000}
     assert "currency" in draft(a, "Maaji", True, **miami)
     asked = draft(a, "Maaji", channels=["website"], currency="USD", **miami)["plan"]

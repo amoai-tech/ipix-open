@@ -268,9 +268,9 @@ skills:
 
   - slug: shoot-plan
     title: Photoshoot plan
-    summary: Draft a photoshoot plan for one of your brands with the iPix planner. The only skill a photoshoot request needs.
+    summary: Draft a photoshoot plan for one of your brands with the iPix planner. The only skill needed to draft one.
     instructions: >-
-      Load no other skill for this, and look for no studio or booking tool unless the person asks to
+      Load no other skill before the draft, and look for no studio or booking tool unless the person asks to
       book. Draft the plan with the iPix brands tool draft_shoot_plan, before any other research. When
       they have not said where the images or videos will be used, ask that one question first. Pass a
       budget and its currency together. Pass
