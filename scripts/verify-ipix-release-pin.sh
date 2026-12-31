@@ -122,7 +122,7 @@ if [[ -f "$runtime_pin" ]]; then
       *) continue ;;
     esac
     if [[ ( "$path" != app/src/* && "$path" != shared/tool-name.ts ) || -d "$path" ]] || ! git ls-files --error-unmatch -- ":(literal)$path" >/dev/null 2>&1; then
-      echo "Dockerfile.railway.dockerignore must name single tracked app/src files or shared/tool-name.ts: $path" >&2
+      echo "Dockerfile.railway.dockerignore must name single files tracked under app/src, or shared/tool-name.ts: $path" >&2
       exit 1
     fi
     excludes+=(":(exclude,literal)$path")

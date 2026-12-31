@@ -268,10 +268,8 @@ for (const surface of ["conversation", "waiting"] as const) {
       surface === "conversation"
         ? draw(<InlineApproval fallback={null} toolCallId="call" />)
         : draw(<WaitingForYou agentId="assistant" />);
-    const target =
-      surface === "conversation"
-        ? await card()
-        : (await view.findAllByRole("definition"), view.container);
+    if (surface === "waiting") await view.findAllByRole("definition");
+    const target = surface === "conversation" ? await card() : view.container;
     expect(rows(target).sort()).toEqual(
       [
         "File ID (current): A",
