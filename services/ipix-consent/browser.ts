@@ -290,16 +290,17 @@ function offerSignOut() {
     forgetSignIn();
     // The next person at this browser must not find a half-finished request.
     window.sessionStorage.clear();
+    leave();
     const reload = () => window.location.reload();
     if (token) void client.signOut(token).then(reload, reload);
     else reload();
   });
   rootElement().after(button);
   // Signed out in another tab: what is on the screen was read with that sign-in.
-  const leave = (event: StorageEvent) => {
+  const leave = (event?: StorageEvent) => {
     if (storedSignIn()) return;
     // A sign-in that only ran out keeps the draft for the same person to continue.
-    if (event.oldValue && !ranOut(event.oldValue)) {
+    if (event?.oldValue && !ranOut(event.oldValue)) {
       window.sessionStorage.clear();
     }
     window.removeEventListener("storage", leave);
