@@ -2364,7 +2364,9 @@ jobs:
             : "${BASE_SHA:?Missing comparison base SHA}"
           fi
           bash scripts/check-ipix-mastra-pins.sh "$BASE_SHA"
-      - run: docker build -f agent-mastra/Dockerfile -t ipix-mastra:ci-smoke .
+      - run: docker build -f agent-mastra/Dockerfile -t ipix-mastra:native-ci-smoke .
+      - run: bash scripts/ipix-mastra-docker-smoke.sh ipix-mastra:native-ci-smoke --native-runtime
+      - run: docker build --build-arg MASTRA_DEPENDENCIES=ipix-mastra-runtime -f agent-mastra/Dockerfile -t ipix-mastra:ci-smoke .
       - run: bash scripts/ipix-mastra-docker-smoke.sh ipix-mastra:ci-smoke
       - if: failure()
         uses: $/.github/actions/stop-on-failure
