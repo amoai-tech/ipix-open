@@ -1,0 +1,14 @@
+.claude/skills/copilotkit/SKILL.md
+  h_d6ab5cbf015cfa 3,8,10,12,14-35,39,43,51-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7a649eba1c6955f957059ab08f6313fcbbd32aae",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
