@@ -104,7 +104,11 @@ const ComposeShootPlanInputSchema = z
   .refine(
     (input) =>
       input.budgetCeiling === undefined || input.currency !== undefined,
-    { path: ["currency"], message: "Specify a currency for the ceiling" },
+    {
+      path: ["currency"],
+      message:
+        "A budget ceiling needs its currency, such as 4000 USD. Add the currency and draft again, or ask which one.",
+    },
   )
   .refine(
     ({ scheduleStartDate, scheduleEndDate }) =>
