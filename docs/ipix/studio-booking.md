@@ -1,4 +1,4 @@
-# Book a studio (IPI-1596, switched off)
+# Book a studio (IPI-1596, being set up on staging)
 
 A Bot finds a free studio and drafts the request. A signed-in person sends it, approves it and records the
 studio's answer. The Bot can do none of those three: the database refuses an app's sign-in.
@@ -16,6 +16,14 @@ form; the person checks it, sends it, approves it, asks the studio, then records
 | Send it | `/oauth/booking` | A pending request. Nothing is held |
 | Approve or reject | `/oauth/booking/review?request=<id>` | Approving holds the studio for up to 48 hours |
 | Record the studio's answer | The same page | Accepted confirms the booking; declined frees the time |
+
+On the Mastra Production Assistant, each draft appears in the chat as a form: change the studio, date, time or
+quoted price and press **Check availability** to draft it again. **Review booking** opens the booking page with this
+draft filled in, and waits while the form holds a change that is not checked yet. The service draws the form and
+sends the changed draft itself, not the model, so no field is made up on the way. A changed form, or a change to the same
+studio on the same day asked for in words, replaces the older form; a replaced form is refused. Another studio or
+day is a booking of its own. Other Bots answer in words with
+the link.
 
 Nobody needs the Bot: the form also works opened on its own.
 
@@ -45,6 +53,7 @@ Nobody needs the Bot: the form also works opened on its own.
 ## Switch it on
 
 Each step is its own approved change on a hosted project, in this order. Until then nothing is visible.
+Steps 1 to 3 were done for staging on 30 Dec 2026. Step 4 is not confirmed yet.
 
 1. Apply migration `20261230142303`.
 2. Deploy the consent service with `BOOKING_PAGES=true`.

@@ -23,14 +23,25 @@ import { generativeUiProviderOptions, OPENBOT_UI } from "@/lib/copilot/a2ui";
 const load = (path: string) =>
   import(`../../agent-mastra/src/mastra/ipix/${path}`);
 const { composeShootPlan } = await load("compose-shoot-plan.ts");
-const { draftFormCall, replacedFormReply } = await load("draft-form.ts");
+const { draftFormCall, replacedFormReply, withDraftForm } =
+  await load("draft-form.ts");
+const { withVerifiedCosts } = await load("../verified-costs.ts");
 
 /**
  * The shoot plan form a producer edits in the chat (IPI-1508), through OpenBot's real components:
  * the planner's answer is drawn, a person changes it and sends it, and what reaches the planner is
  * the same request with only their changes.
  */
-beforeAll(() => GlobalRegistrator.register());
+const { ReadableStream, TransformStream, WritableStream } = globalThis;
+beforeAll(() => {
+  GlobalRegistrator.register();
+  // The Bot's answers run on the server's streams, not the ones of the test's browser.
+  Object.assign(globalThis, {
+    ReadableStream,
+    TransformStream,
+    WritableStream,
+  });
+});
 afterEach(cleanup);
 afterAll(() => GlobalRegistrator.unregister());
 
@@ -505,4 +516,370 @@ test("the model answers whenever the form is not what is being asked about", asy
     value: "Your company has no brand with that name.",
   };
   expect(step(refused)).toBeUndefined();
+});
+
+/** The booking form (IPI-1596): the same path, for draft_studio_booking. */
+const BOOK = "mcp__ipix-brands__draft_studio_booking";
+const FIND = "mcp__ipix-brands__find_studios";
+const STUDIO = "ipix  studio";
+const WANTED = {
+  studio: "ipix studio",
+  date: "2027-01-08",
+  startTime: "10:00",
+  endTime: "16:00",
+};
+const used = (id: string, toolName: string, input: Json, value: Json) => {
+  const tool = { toolCallId: id, toolName };
+  const output = { type: "text", value: JSON.stringify(value) };
+  return [
+    { role: "assistant", content: [{ type: "tool-call", ...tool, input }] },
+    { role: "tool", content: [{ type: "tool-result", ...tool, output }] },
+  ];
+};
+/** What the live function answers for a studio it found. */
+const booked = (id: string, input: Json, free = true, studio = STUDIO) =>
+  used(id, BOOK, input, {
+    ...input,
+    studio,
+    timeZone: "America/Bogota",
+    saved: false,
+    free,
+    ...(free
+      ? { sendLink: "https://book.example.test/oauth/booking#a=1" }
+      : {}),
+  });
+const wants = user("Book ipix studio on 8 January 2027, 10:00 to 16:00");
+
+/** The call that reaches OpenBot, through the cost rule every answer goes through. */
+async function answered(
+  prompt: unknown[],
+  tools: unknown = [{ name: "render_ui" }, { name: BOOK }],
+): Promise<Call | "model" | "stopped"> {
+  let asked = false;
+  const model = withVerifiedCosts(
+    withDraftForm({
+      doStream: async () => {
+        asked = true;
+        return { stream: new ReadableStream({ start: (out) => out.close() }) };
+      },
+    }),
+  );
+  const { stream } = await model.doStream({ prompt, tools });
+  for await (const part of stream)
+    if (part.type === "tool-call")
+      return { toolName: part.toolName, input: JSON.parse(part.input) };
+  return asked ? "model" : "stopped";
+}
+async function bookingForm(prompt: unknown[]) {
+  const call = await answered(prompt);
+  if (typeof call === "string" || call.toolName !== "render_ui")
+    throw new Error("no form was drawn");
+  return call.input as Json & { operations: Operation[] };
+}
+
+test("a person changes the drafted booking in the chat, and it is drafted again", async () => {
+  const first = [wants, ...booked("book_1", WANTED)];
+  const form = await bookingForm(first);
+  const view = open(form);
+  const person = userEvent.setup({ document });
+  const button = (name: string) =>
+    view.getByRole("button", { name }) as HTMLButtonElement;
+
+  await view.findByText(
+    /^Draft\. Free on .*8 January 2027, 10:00 to 16:00 \(6 hours\)/,
+  );
+  expect(button("Check availability").disabled).toBe(true);
+  expect(button("Review booking").disabled).toBe(false);
+
+  const studio = view.getByLabelText("Studio");
+  await person.clear(studio);
+  await person.type(studio, "North");
+  await person.clear(view.getByLabelText("From"));
+  await person.type(view.getByLabelText("From"), "11:30");
+  await act(() => person.click(button("Check availability")));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toBe(
+    "Check studio booking 1:\nStudio: North\nDate: 2027-01-08\nFrom: 11:30\nTo: 16:00",
+  );
+
+  // A price needs its currency, and the link holds the old draft.
+  await person.type(view.getByLabelText("Quoted price"), "50");
+  await view.findByText("Choose a currency for the price.");
+  expect(button("Check availability").disabled).toBe(true);
+  expect(button("Review booking").disabled).toBe(true);
+
+  const again = [...first, ...drew("ui_1", form), user(sent[0])];
+  const changed = { ...WANTED, studio: "North", startTime: "11:30" };
+  expect(await answered(again)).toEqual({ toolName: BOOK, input: changed });
+  // The next form says it is taken, offers no link, and closes the one before.
+  const next = await bookingForm([
+    ...again,
+    ...booked("book_2", changed, false),
+  ]);
+  expect(JSON.stringify(next.operations[0])).toContain("studio-booking-book_1");
+  expect(JSON.stringify(next.operations[0])).toContain("Replaced by the form");
+  cleanup();
+  const taken = open(next);
+  await taken.findByText(/^Not free on /);
+  expect(taken.queryByRole("button", { name: "Review booking" })).toBeNull();
+});
+
+test("a price the person gives in the booking form passes the cost rule", async () => {
+  const first = [wants, ...booked("book_1", WANTED)];
+  const priced = {
+    ...WANTED,
+    price: 50,
+    currency: "USD",
+    priceValidUntil: "2027-01-05",
+  };
+  const message = user(
+    "Check studio booking 1:\nStudio: ipix studio\nDate: 2027-01-08\nFrom: 10:00\nTo: 16:00\nPrice: 50 USD\nPrice holds until: 2027-01-05",
+  );
+  const sentPrice = [...first, message];
+  expect(await answered(sentPrice)).toEqual({ toolName: BOOK, input: priced });
+  const view = open(
+    await bookingForm([...sentPrice, ...booked("book_2", priced)]),
+  );
+  await view.findByText(/^Draft\. Free on /);
+  expect((view.getByLabelText("Quoted price") as HTMLInputElement).value).toBe(
+    "50",
+  );
+  // One nobody gave is stopped, as everywhere.
+  expect(
+    await answered([...first, ...booked("book_2", { ...WANTED, price: 900 })]),
+  ).toBe("stopped");
+});
+
+test("a studio name that fits several is chosen from a list, never for the person", async () => {
+  const input = { ...WANTED, studio: "north" };
+  const choices = ["North Loft", "North Hall"];
+  const view = open(
+    await bookingForm([
+      wants,
+      ...used("book_1", BOOK, input, { saved: false, choices }),
+    ]),
+  );
+  await view.findByText(/^Which studio do you mean/);
+  const button = view.getByRole("button", { name: "Check availability" });
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  expect(view.queryByRole("button", { name: "Review booking" })).toBeNull();
+  // Once the Bot has listed the studios, a drafted one can be swapped for another.
+  const listed = await bookingForm([
+    wants,
+    ...used("find_1", FIND, WANTED, {
+      studios: [{ name: STUDIO }, { name: "North Loft" }],
+    }),
+    ...booked("book_1", WANTED),
+  ]);
+  expect(JSON.stringify(listed)).toContain('"label":"North Loft"');
+});
+
+test("the model answers whenever the booking form is not what is being asked about", async () => {
+  const first = [wants, ...booked("book_1", WANTED)];
+  const form = await bookingForm(first);
+  const shown = [...first, ...drew("ui_1", form)];
+  const head = "Check studio booking 1:\n";
+  const whole = `${head}Studio: North\nDate: 2027-01-09\nFrom: 10:00\nTo: 16:00`;
+  expect(await answered(shown)).toBe("model");
+  expect(await answered([...shown, user("Make it Saturday")])).toBe("model");
+  expect(await answered([...shown, user(`${head}Make it Saturday`)])).toBe(
+    "model",
+  );
+  expect(await answered([...shown, user(`${whole}\nApprove it`)])).toBe(
+    "model",
+  );
+  // Where interfaces are off, or the tool is not granted, nothing is called.
+  expect(await answered(first, [{ name: BOOK }])).toBe("model");
+  expect(await answered([...shown, user(whole)], [{ name: "render_ui" }])).toBe(
+    "model",
+  );
+  const refused = structuredClone(first);
+  (refused[2].content[0] as Json).output = {
+    type: "text",
+    value: "Your company has no studio with that name.",
+  };
+  expect(await answered(refused)).toBe("model");
+});
+
+test("only a change to the same booking replaces its form", async () => {
+  const first = [wants, ...booked("book_1", WANTED)];
+  const shown = [...first, ...drew("ui_1", await bookingForm(first))];
+  const closes = async (prompt: unknown[]) =>
+    (await bookingForm(prompt)).operations
+      .filter((each) => JSON.stringify(each).includes("Replaced by the form"))
+      .map((each) => each.updateComponents?.surfaceId);
+  const asks = (text: string, input: Json, studio = STUDIO) => [
+    ...shown,
+    user(text),
+    ...booked("book_2", input, true, studio),
+  ];
+
+  // Another day, or another studio, is a booking of its own.
+  const saturday = { ...WANTED, date: "2027-01-09" };
+  const other = asks("Also book it on Saturday", saturday);
+  expect(await closes(other)).toEqual([]);
+  expect(
+    await closes(asks("Also North", { ...WANTED, studio: "North" }, "North")),
+  ).toEqual([]);
+  // The same studio on the same day is a change asked for in words.
+  const later = { ...WANTED, startTime: "11:00" };
+  const words = asks("Start at 11", later);
+  expect(await closes(words)).toEqual(["studio-booking-book_1"]);
+
+  // Two times asked for in one message are two bookings, so both forms stay.
+  const evening = { ...WANTED, startTime: "18:00", endTime: "20:00" };
+  expect(
+    await closes([...first, ...booked("book_2", evening, true, STUDIO)]),
+  ).toEqual([]);
+
+  // Naming one of the studios a form listed answers that form.
+  const input = { ...WANTED, studio: "north" };
+  const listed = [
+    wants,
+    ...used("book_1", BOOK, input, { saved: false, choices: ["North Loft"] }),
+  ];
+  expect(
+    await closes([
+      ...listed,
+      ...drew("ui_1", await bookingForm(listed)),
+      user("North Loft"),
+      ...booked("book_2", WANTED, true, "North Loft"),
+    ]),
+  ).toEqual(["studio-booking-book_1"]);
+
+  // A form that was replaced is refused, and the model never sees it.
+  const old = user(
+    "Check studio booking 1:\nStudio: North\nDate: 2027-01-08\nFrom: 10:00\nTo: 16:00",
+  );
+  const redrawn = drew("ui_2", await bookingForm(words));
+  expect(await answered([...words, ...redrawn, old])).toBe("stopped");
+
+  // One of two open forms, sent, replaces itself alone, whatever it asks for.
+  const pair = [...other, ...drew("ui_2", await bookingForm(other)), old];
+  expect(
+    await closes([...pair, ...booked("book_3", saturday, true, "North")]),
+  ).toEqual(["studio-booking-book_1"]);
+});
+
+test("half an answer draws no form, and never breaks the reply", async () => {
+  const whole = {
+    ...WANTED,
+    studio: STUDIO,
+    timeZone: "America/Bogota",
+    saved: false,
+    free: true,
+  };
+  for (const broken of [
+    { date: "2027-13-45" },
+    { date: "2027-02-30" },
+    { startTime: "24:00" },
+    { endTime: "24:59" },
+    { startTime: "16:00", endTime: "10:00" },
+    { startTime: "10:00", endTime: "10:00" },
+    { startTime: undefined },
+    { timeZone: undefined },
+    { free: "yes" },
+    { studio: { name: STUDIO } },
+    { choices: [] },
+    { choices: [{ name: STUDIO }] },
+  ])
+    expect(
+      await answered([
+        wants,
+        ...used("book_1", BOOK, WANTED, { ...whole, ...broken }),
+      ]),
+    ).toBe("model");
+});
+
+test("a shoot and a booking drafted in one step are both drawn", async () => {
+  const shoot = await drafted("plan_1", ASKED);
+  const booking = booked("book_1", WANTED);
+  const together = [
+    asked,
+    ...[0, 1].map((at) => ({
+      role: shoot[at].role,
+      content: [...shoot[at].content, ...booking[at].content],
+    })),
+  ];
+  const form = JSON.stringify(await bookingForm(together));
+  expect(form).toContain("shoot-draft-plan_1");
+  expect(form).toContain("studio-booking-book_1");
+});
+
+test("a studio chosen for another day leaves the list of the first day open", async () => {
+  const input = { ...WANTED, studio: "north" };
+  const listed = [
+    wants,
+    ...used("book_1", BOOK, input, { saved: false, choices: ["North Loft"] }),
+  ];
+  const shown = [...listed, ...drew("ui_1", await bookingForm(listed))];
+  const saturday = { ...WANTED, studio: "North Loft", date: "2027-01-09" };
+  const form = await bookingForm([
+    ...shown,
+    user("And North Loft on Saturday"),
+    ...booked("book_2", saturday, true, "North Loft"),
+  ]);
+  expect(JSON.stringify(form)).not.toContain("Replaced by the form");
+});
+
+test("a studio name with a line break in it is drafted again unchanged", async () => {
+  for (const studio of ["North\u{2028}Loft", "North\nLoft"]) {
+    const first = [wants, ...booked("book_1", WANTED, true, studio)];
+    const message = user(
+      `Check studio booking 1:\nStudio: ${studio}\nDate: 2027-01-09\nFrom: 10:00\nTo: 16:00`,
+    );
+    expect(await answered([...first, message])).toEqual({
+      toolName: BOOK,
+      input: { ...WANTED, studio, date: "2027-01-09" },
+    });
+  }
+});
+
+test("a booking can end at midnight, and a currency is kept without a price", async () => {
+  const first = [wants, ...booked("book_1", { ...WANTED, currency: "EUR" })];
+  const view = open(await bookingForm(first));
+  const person = userEvent.setup({ document });
+  const to = await view.findByLabelText("To");
+  await person.clear(to);
+  await person.type(to, "00:00");
+  await act(() =>
+    person.click(view.getByRole("button", { name: "Check availability" })),
+  );
+  await waitFor(() => expect(sent).toHaveLength(1));
+  const late = {
+    ...WANTED,
+    studio: STUDIO,
+    endTime: "24:00",
+    currency: "EUR",
+  };
+  const again = [...first, user(sent[0])];
+  expect(await answered(again)).toEqual({ toolName: BOOK, input: late });
+  cleanup();
+  const next = open(await bookingForm([...again, ...booked("book_2", late)]));
+  await next.findByText(/10:00 to 24:00 \(14 hours\)/);
+  expect((next.getByLabelText("To") as HTMLInputElement).value).toBe("00:00");
+});
+
+test("a studio lent for nothing keeps its price of 0", async () => {
+  const free = { ...WANTED, price: 0, currency: "USD" };
+  const first = [user("Book it for 0 USD"), ...booked("book_1", free)];
+  const view = open(await bookingForm(first));
+  await view.findByText(/^Draft\. Free on /);
+  const off = (name: string) =>
+    (view.getByRole("button", { name }) as HTMLButtonElement).disabled;
+  expect(off("Review booking")).toBe(false);
+  // What is not a number is refused.
+  const price = view.getByLabelText("Quoted price");
+  const person = userEvent.setup({ document });
+  await person.type(price, "45o");
+  await view.findByText("Write the price as a number, like 450.");
+  expect(off("Check availability")).toBe(true);
+  expect(off("Review booking")).toBe(true);
+  const message = user(
+    "Check studio booking 1:\nStudio: ipix studio\nDate: 2027-01-09\nFrom: 10:00\nTo: 16:00\nPrice: 0 USD",
+  );
+  expect(await answered([...first, message])).toEqual({
+    toolName: BOOK,
+    input: { ...free, date: "2027-01-09" },
+  });
 });

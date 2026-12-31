@@ -17,6 +17,7 @@ import {
   textOf,
   typed,
 } from "../verified-costs.ts";
+import { bookingFormCall, replacedBookingReply } from "./booking-form.ts";
 import {
   type Call,
   CHANNELS,
@@ -251,7 +252,22 @@ function textParts(delta: string): Json[] {
   ];
 }
 
-/** `model`, with the draft form's two calls made for it. */
+/** One call for a step that drew both a shoot and a booking. Only drawing can come from both. */
+const both = (shoot?: Call, booking?: Call): Call | undefined =>
+  shoot && booking
+    ? {
+        ...shoot,
+        input: {
+          ...shoot.input,
+          operations: [
+            ...list(shoot.input.operations),
+            ...list(booking.input.operations),
+          ],
+        },
+      }
+    : (shoot ?? booking);
+
+/** `model`, with the two calls of the shoot plan form, and of the booking form, made for it. */
 export function withDraftForm<M>(model: M): M {
   const inner = model as unknown as Json & { doGenerate: Ask; doStream: Ask };
   return {
@@ -261,8 +277,13 @@ export function withDraftForm<M>(model: M): M {
     supportedUrls: inner.supportedUrls,
     doGenerate: (options: Json) => inner.doGenerate(options),
     doStream: async (options: Json) => {
-      const reply = replacedFormReply(options);
-      const call = draftFormCall(options);
+      const reply =
+        replacedFormReply(options) ??
+        replacedBookingReply(messagesIn(options), offeredIn(options));
+      const call = both(
+        draftFormCall(options),
+        bookingFormCall(messagesIn(options), offeredIn(options)),
+      );
       if (!reply && !call) return inner.doStream(options);
       const none = { total: 0 };
       const parts: Json[] = [
