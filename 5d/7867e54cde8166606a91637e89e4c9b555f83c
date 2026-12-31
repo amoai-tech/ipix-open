@@ -1,0 +1,24 @@
+app/tests/ipix-shoot-form.test.tsx
+  s_4095465782b81c::t_37069df78c59c3 777-778
+  s_4095465782b81c::t_f5fe31906dcbf4 825-837
+agent-mastra/src/mastra/ipix/booking-form.ts
+  s_4095465782b81c::t_c2e367552b5b1e 111
+  s_4095465782b81c::t_75096245c0f2e4 113
+  s_4095465782b81c::t_ff2a06ae12cf9b 57-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5d7867e54cde8166606a91637e89e4c9b555f83c",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
