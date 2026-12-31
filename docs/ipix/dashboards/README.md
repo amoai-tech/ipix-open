@@ -21,16 +21,17 @@ Shared foundation: [15-dashboards.md](../15-dashboards.md). Its [shared architec
 
 Core pilot: Overview, Brands, Shoots, Planner and native Settings. MVP and Advanced remain gated. No new dashboard epic or schema changes are authorized; separately justified upgrade tasks follow the foundation.
 
-## Status, 30 Dec 2026
+## Status, 31 Dec 2026
 
 | Dashboard | Built so far |
 | --- | --- |
 | 01 Overview | Page prototype ([#138](https://github.com/amoai-tech/ipix-open/pull/138), draft) |
-| 02 Brands | Page prototype ([#141](https://github.com/amoai-tech/ipix-open/pull/141), draft) and a local, uncommitted native screen |
+| 02 Brands | Native screen, merged ([#147](https://github.com/amoai-tech/ipix-open/pull/147)) and in the staging build; not yet accepted. Replaces the page prototype ([#141](https://github.com/amoai-tech/ipix-open/pull/141)) |
 | 14 Settings | OpenBot's own screens |
 | 03–13 | No dashboard screen |
+| Booking | No screen yet ([plan](../15-dashboards.md#booking-screens-ipi-1597)) |
 
-No iPix dashboard is deployed as a native screen. Native screens are blocked by the release check ([review](../15-dashboards.md#review-30-dec-2026)).
+Native screens can now ship through the reviewed file list ([native screens](../native-screens.md)).
 
 ## Shared execution playbook
 
