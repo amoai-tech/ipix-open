@@ -172,7 +172,7 @@ The v1.4.5 forwarded openbotThreadId/openbotPerson properties exclude Mastra-con
 3. Reuse native primitives.
 4. Adapt the original designs.
 5. Verify CopilotKit context or shared state, and component rendering.
-6. Add reusable AI components through the native component system (`app/src/components/gallery`, governed in native Admin (UI Components under Organization in the v1.4.5 target)) only when a chat answer needs one.
+6. Add reusable AI components through the native component system (`app/src/components/gallery`, governed in `/admin/components`; v1.4.5 keeps that address and lists it as UI components under Organization) only when a chat answer needs one.
 7. Connect existing Mastra tools and workflows.
 8. In the same change as a new screen, add its screen guide entry and its passage in `docs/`. Each new job gets an OpenBot tool, or one of the guide's fixed reasons why not. The guide the server serves is upstream's, so Bots cannot explain an iPix screen until it accepts iPix entries: **open, owner decision**.
 9. Prove Brands locally before repeating the pattern.
