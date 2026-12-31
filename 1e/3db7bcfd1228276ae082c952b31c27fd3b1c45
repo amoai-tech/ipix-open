@@ -1,0 +1,20 @@
+.github/api-budgets.json
+  h_d6ab5cbf015cfa 68,77
+.github/workflows/publish-release.yml
+  h_d6ab5cbf015cfa 482-484
+scripts/api-spend.test.ts
+  h_d6ab5cbf015cfa 237-240
+scripts/verify-ipix-mastra-release.sh
+  h_d6ab5cbf015cfa 28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1e3db7bcfd1228276ae082c952b31c27fd3b1c45",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
