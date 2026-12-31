@@ -11,7 +11,7 @@ This page matches the Linear tracker, [IPI-1488](https://linear.app/amo100/issue
 | Order | Task | Short description | Status | % | PR | Proof / next gate |
 | --: | -- | -- | -- | --: | -- | -- |
 | 1 | [IPI-1611](https://linear.app/amo100/issue/IPI-1611) | Approve and save a shoot in chat | 🔴 In Review | 0% | [#175](https://github.com/amoai-tech/ipix-open/pull/175), [#176](https://github.com/amoai-tech/ipix-open/pull/176), [#177](https://github.com/amoai-tech/ipix-open/pull/177) | Blocked: card could save the wrong plan. Decide: row 8 or wait |
-| 2 | [IPI-1556](https://linear.app/amo100/issue/IPI-1556) | Approval card shows exact values | 🔴 In Review | 0% | [#86](https://github.com/amoai-tech/ipix-open/pull/86) | v1.4.5 does not fix it; check row 1's card |
+| 2 | [IPI-1556](https://linear.app/amo100/issue/IPI-1556) | Approval card shows exact values | 🟡 In Review | 0% | [#181](https://github.com/amoai-tech/ipix-open/pull/181), replaces [#86](https://github.com/amoai-tech/ipix-open/pull/86) | Fix tested on v1.4.5; CI, merge, then staging |
 | 3 | [IPI-1596](https://linear.app/amo100/issue/IPI-1596) | Find and draft a studio booking | 🟡 In Review | 30% | [#170](https://github.com/amoai-tech/ipix-open/pull/170), [#172](https://github.com/amoai-tech/ipix-open/pull/172), [#173](https://github.com/amoai-tech/ipix-open/pull/173), [#174](https://github.com/amoai-tech/ipix-open/pull/174) | Draft works live; confirm one booking |
 | 4 | [IPI-1582](https://linear.app/amo100/issue/IPI-1582) | Reuse native onboarding | 🟡 In Progress | 70% | [#140](https://github.com/amoai-tech/ipix-open/pull/140) | Check on iPhone Safari |
 | 5 | [IPI-1585](https://linear.app/amo100/issue/IPI-1585) | Register a fashion brand securely | 🟡 In Review | 70% | [#158](https://github.com/amoai-tech/ipix-open/pull/158) | #158 merged, CI passed; check on staging |
@@ -44,9 +44,9 @@ This page matches the Linear tracker, [IPI-1488](https://linear.app/amo100/issue
 | Order | Task | Short description | Status | % | PR | Proof / next gate |
 | --: | -- | -- | -- | --: | -- | -- |
 | 24 | [IPI-1514](https://linear.app/amo100/issue/IPI-1514) | Safe Mastra updates | 🟡 In Review | 15% | [#27](https://github.com/amoai-tech/ipix-open/pull/27), [#54](https://github.com/amoai-tech/ipix-open/pull/54), [#82](https://github.com/amoai-tech/ipix-open/pull/82) | Confirm what is left |
-| 25 | [IPI-1550](https://linear.app/amo100/issue/IPI-1550) | Mastra 1.91.0 compatibility | 🟡 In Review | 70% | [#90](https://github.com/amoai-tech/ipix-open/pull/90), [#148](https://github.com/amoai-tech/ipix-open/pull/148), [#152](https://github.com/amoai-tech/ipix-open/pull/152), [#154](https://github.com/amoai-tech/ipix-open/pull/154) | #90 merged; check on staging |
+| 25 | [IPI-1550](https://linear.app/amo100/issue/IPI-1550) | Mastra 1.91.0 compatibility | 🟡 In Review | 70% | [#90](https://github.com/amoai-tech/ipix-open/pull/90), [#148](https://github.com/amoai-tech/ipix-open/pull/148), [#152](https://github.com/amoai-tech/ipix-open/pull/152), [#154](https://github.com/amoai-tech/ipix-open/pull/154), [#180](https://github.com/amoai-tech/ipix-open/pull/180) | #90 and #180 merged; check on staging after row 27 |
 | 26 | [IPI-1579](https://linear.app/amo100/issue/IPI-1579) | Confirm server MCP version | 🔵 Backlog | 0% | — | Check during row 27 |
-| 27 | [IPI-1592](https://linear.app/amo100/issue/IPI-1592) | OpenBot v1.3.1 to v1.4.5 | 🟡 In Progress | 0% | [#179](https://github.com/amoai-tech/ipix-open/pull/179) | Restore rehearsal passes; browser tests, then staging |
+| 27 | [IPI-1592](https://linear.app/amo100/issue/IPI-1592) | OpenBot v1.3.1 to v1.4.5 | 🟡 In Progress | 70% | [#179](https://github.com/amoai-tech/ipix-open/pull/179) | Merged 31 Dec, not deployed; staging next |
 | 28 | [IPI-1590](https://linear.app/amo100/issue/IPI-1590) | File storage for interactive pages | 🔵 Backlog | 0% | — | Deferred; not needed for core screens |
 
 ## 4. Secure shoot pilot
@@ -239,7 +239,7 @@ This page matches the Linear tracker, [IPI-1488](https://linear.app/amo100/issue
 | -- | -- |
 | Shoot approval in chat | OpenBot's approval record does not say which plan was approved, so a leftover approval could save a different plan ([#176](https://github.com/amoai-tech/ipix-open/pull/176)). The review page stays the only safe way to approve until row 1 is decided |
 | Upgrade order | Mastra 1.91.0 merged on 31 Dec (row 25). OpenBot is next (row 27) |
-| OpenBot v1.4.5 | LOCAL and CI: signed release verified, image builds, database upgrade and restore pass on made-up data. NOT VERIFIED: browser tests, sign-in, NVIDIA and approvals on staging. Details: [IPI-1592](https://linear.app/amo100/issue/IPI-1592) |
+| OpenBot v1.4.5 | LOCAL and CI: signed release verified, image builds, browser tests, database upgrade and restore pass on made-up data; merged in #179. NOT VERIFIED: sign-in, NVIDIA and approvals on staging. Details: [IPI-1592](https://linear.app/amo100/issue/IPI-1592) |
 | Interactive pages | Deferred. Core screens are native, like Brands |
 | Staging and production | Both use one Supabase project, accepted by the owner until launch |
 | Production gate | All of these must pass before any customer rollout: signed deployed commit, private native Mastra in `agent-mastra/`, two-account sign-in and data separation (RLS), real streaming and Stop, approval of the exact plan revision, retry tied to the same person, save once and read back, restart and recovery, staging acceptance, and explicit release approval |
@@ -248,7 +248,7 @@ This page matches the Linear tracker, [IPI-1488](https://linear.app/amo100/issue
 
 ## Native OpenBot implementation contract — verified Dec 21
 
-On Dec 21 the latest published upstream was [v1.3.1](https://github.com/CopilotKit/OpenBot/releases/tag/v1.3.1); on Dec 31 it is [v1.4.5](https://github.com/CopilotKit/OpenBot/releases/tag/v1.4.5), the target of row 27. iPix main package.json and .openbot-upstream.json still match v1.3.1 and upstream commit [78ce2d0](https://github.com/CopilotKit/OpenBot/commit/78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5). Source alignment is not deployment proof. Use tag-pinned references below, not main-only features. The following is a cross-reference implementation checklist, not additional scored tasks.
+On Dec 21 the latest published upstream was [v1.3.1](https://github.com/CopilotKit/OpenBot/releases/tag/v1.3.1); on Dec 31 it is [v1.4.5](https://github.com/CopilotKit/OpenBot/releases/tag/v1.4.5), the target of row 27. iPix main has matched v1.4.5, upstream commit [59e0cf7](https://github.com/CopilotKit/OpenBot/commit/59e0cf7ec7142c917612fca52ab592ad85a42227), since #179 merged; staging and production still run older versions. Source alignment is not deployment proof. Use tag-pinned references below, not main-only features. The following is a cross-reference implementation checklist, not additional scored tasks.
 
 | Phase / existing tasks | Native reuse and official reference | iPix destination / action | PASS evidence / stop condition |
 |---|---|---|---|
