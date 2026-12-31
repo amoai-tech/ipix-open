@@ -41,8 +41,8 @@ cd app && APP_PORT=3205 SERVER_PORT=3121 bun run dev --host 127.0.0.1 --port 320
 
 ## Upgrade OpenBot
 
-Five listed files also exist upstream: `lib/navigation.ts`, `routeTree.gen.ts`,
-`routes/-screen-guide.json`, and `components/approvals/action-details.tsx` and `waiting.tsx`, which
+Six listed files also exist upstream: `lib/navigation.ts`, `routeTree.gen.ts`,
+`routes/-screen-guide.json`, `components/approvals/action-details.tsx`, `waiting.tsx`, and `shared/tool-name.ts` (repository root), which
 carry [the approval fix](#approvals-show-the-old-and-the-new-value). On each upgrade:
 
 1. Take the new release's copy of each and add the iPix lines back: the Brands entry in the sidebar
@@ -62,7 +62,7 @@ OpenBot v1.4.5 shows only the old value ([upstream issue 4410](https://github.co
 IPI-1556). On an upgrade, if `app/tests/approval-card-changed-value.test.tsx` passes with the
 release's own approval components and shared formatter, remove their overlay entries and the matching shared formatter COPY and verification exception together. Otherwise apply the fix to the new release's copies.
 
-Explicit null, empty string and empty list are displayed for proposed arguments. Omitted fields are not treated as deletions. Repeated labels with differing value sets distinguish current and requested values, including overlaps. These labels describe the request, not its execution semantics.
+Explicit null, empty string and empty list are displayed as (none) when a matching current field has a visible value. Empty optional arguments without a matching current value are omitted. Omitted fields are not treated as deletions. Repeated labels with differing value sets distinguish current and requested values, including overlaps. These labels describe the request, not its execution semantics.
 
 ## Brands
 

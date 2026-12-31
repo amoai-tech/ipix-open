@@ -228,14 +228,21 @@ const clearCurrent = {
   tags: ["summer"],
   budget: "$500",
 };
-const clearNext = { studio: "", location: null, tags: [] };
+const clearNext = {
+  studio: "",
+  location: null,
+  tags: [],
+  cc: null,
+  bcc: "",
+  recipients: [],
+};
 const clearRows = [
   "Studio (current): Studio A",
-  "Studio (requested): (Empty string)",
+  "Studio (requested): (none)",
   "Location (current): Medellin",
-  "Location (requested): (Null)",
+  "Location (requested): (none)",
   "Tags (current): summer",
-  "Tags (requested): (Empty list)",
+  "Tags (requested): (none)",
   "Budget: $500",
 ].sort();
 

@@ -1527,25 +1527,25 @@ export function shareWords(action: {
  */
 export function approvalDetails(
   args: unknown,
-  includeEmpty = false,
+  current: unknown = undefined,
 ): { label: string; value: string }[] {
   if (!args || typeof args !== "object" || Array.isArray(args)) return [];
   return Object.entries(args).flatMap(([key, value]) => {
     if (internalArg(key) || value === undefined || placeholderArg(key, value))
       return [];
-    const empty = includeEmpty
-      ? value === null
-        ? "(Null)"
-        : value === ""
-          ? "(Empty string)"
-          : Array.isArray(value) && value.length === 0
-            ? "(Empty list)"
-            : undefined
-      : undefined;
-    const text = empty ?? messageTime(key, value) ?? readableValue(value);
-    if (!text) return [];
     const words = keyWords(key);
     const label = words ? upperFirst(words) : key;
+    const explicitEmpty =
+      value === null ||
+      value === "" ||
+      (Array.isArray(value) && value.length === 0);
+    const empty =
+      explicitEmpty &&
+      approvalDetails(current).some((row) => row.label === label)
+        ? "(none)"
+        : undefined;
+    const text = empty ?? messageTime(key, value) ?? readableValue(value);
+    if (!text) return [];
     return [{ label, value: text }];
   });
 }
@@ -1892,7 +1892,7 @@ const TITLE_WORDS = new Set(["subject", "title", "summary", "name"]);
  */
 export function actionSummary(
   args: unknown,
-  includeEmpty = false,
+  current: unknown = undefined,
 ): {
   where: { label: string; value: string }[];
   title: { label: string; value: string }[];
@@ -1906,13 +1906,13 @@ export function actionSummary(
   if (!args || typeof args !== "object" || Array.isArray(args))
     return { where, title, message: undefined, rest };
   for (const [key, value] of Object.entries(args)) {
-    const [line] = approvalDetails({ [key]: value }, includeEmpty);
+    const [line] = approvalDetails({ [key]: value }, current);
     if (!line) continue;
     const words = wordsOf(key);
     // A message's timestamp (`message_ts`) says which message, not what it says.
     const which = words.at(-1) === "ts" || words.at(-1) === "timestamp";
     if (
-      includeEmpty &&
+      current !== undefined &&
       (value === null ||
         value === "" ||
         (Array.isArray(value) && value.length === 0))
