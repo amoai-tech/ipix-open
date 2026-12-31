@@ -650,6 +650,7 @@ export type Result = {
 
 /** One results file: the rows, and the model clients each image carried. */
 export type Results = {
+  mode?: "live" | "replay";
   results: Result[];
   /** By harness, then image tag: package name to version. */
   clients?: Record<string, Record<string, Record<string, string>>>;
@@ -1420,6 +1421,7 @@ async function check(argv: string[]): Promise<number> {
       options.out,
       `${JSON.stringify(
         {
+          mode: options.live ? "live" : "replay",
           results,
           clients,
           ...(options.model ? { narrowed: options.model.source } : {}),
@@ -1452,8 +1454,12 @@ export function providerIdOf(row: {
   provider: string;
   providerId?: string;
 }): LockProvider | undefined {
-  if (row.providerId) return row.providerId as LockProvider;
-  return PROVIDER_IDS_BY_LABEL[row.provider];
+  const label = Object.hasOwn(PROVIDER_IDS_BY_LABEL, row.provider)
+    ? PROVIDER_IDS_BY_LABEL[row.provider]
+    : undefined;
+  if (row.providerId !== undefined && row.providerId !== label)
+    return undefined;
+  return label;
 }
 
 /**
@@ -1534,10 +1540,18 @@ export function buildLock(
   date: string,
   retired: Partial<Record<LockProvider, Record<string, string>>> = {},
 ): ModelLock {
-  const results = runs.flatMap((run) => run.results);
-  const clients = Object.assign({}, ...runs.map((run) => run.clients ?? {}));
+  const eligible = runs.filter(
+    (run) =>
+      run.mode !== "replay" &&
+      run.results.every((row) => providerIdOf(row) !== undefined),
+  );
+  const results = eligible.flatMap((run) => run.results);
+  const clients = Object.assign(
+    {},
+    ...eligible.map((run) => run.clients ?? {}),
+  );
   // A run narrowed with --model leaves the other models as the lock had them.
-  const narrowed = runs.some((run) => run.narrowed !== undefined);
+  const narrowed = eligible.some((run) => run.narrowed !== undefined);
   const engines: Record<string, LockedEngine> = {
     ...(previous?.engines ?? {}),
   };
@@ -1597,7 +1611,11 @@ export function buildLock(
       };
     }
     if (!Object.keys(providers).length) continue;
-    const found = tag ? clients[harness]?.[tag] : undefined;
+    // A measured version alone is not evidence that the client can answer.
+    const found =
+      tag && ran.some((row) => row.status === "pass")
+        ? clients[harness]?.[tag]
+        : undefined;
     /*
      * The Codex client version is read only when a run checks OpenAI (the ChatGPT plan, above),
      * so a run of another provider says nothing about it, and the lock keeps what it said. A
@@ -1872,7 +1890,25 @@ function lockCommand(argv: string[]): number {
           }
         ).retired ?? {})
       : {};
-  const next = buildLock(previous, readResults(files), date, retired);
+  const runs = readResults(files);
+  for (const [index, run] of runs.entries()) {
+    if (run.mode !== "live") {
+      console.error(
+        `Cannot certify from ${files[index]}: explicit live evidence required`,
+      );
+      return 1;
+    }
+    const rejected = run.results.filter(
+      (row) => providerIdOf(row) === undefined,
+    );
+    if (rejected.length) {
+      console.error(
+        `Cannot certify from ${files[index]}: unmapped providers: ${rejected.map((row) => `${row.provider}/${row.providerId ?? "missing"}`).join(", ")}`,
+      );
+      return 1;
+    }
+  }
+  const next = buildLock(previous, runs, date, retired);
   const text = `${JSON.stringify(next, null, 2)}\n`;
   const changed = !existsSync(path) || readFileSync(path, "utf8") !== text;
   if (changed) writeFileSync(path, text);
