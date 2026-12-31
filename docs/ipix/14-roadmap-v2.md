@@ -243,6 +243,7 @@ This page matches the Linear tracker, [IPI-1488](https://linear.app/amo100/issue
 | Interactive pages | Deferred. Core screens are native, like Brands |
 | Staging and production | Both use one Supabase project, accepted by the owner until launch |
 | Production gate | All of these must pass before any customer rollout: signed deployed commit, private native Mastra in `agent-mastra/`, two-account sign-in and data separation (RLS), real streaming and Stop, approval of the exact plan revision, retry tied to the same person, save once and read back, restart and recovery, staging acceptance, and explicit release approval |
+| AI provider and Planner gate | Must pass as well as the production gate: required CI, review and a conflict-free merge; exact model IDs and authorization; native defaults; trusted customer identity and two-brand isolation; a valid structured draft; streaming, Stop and recovery; the exact revision approved once; the exact Railway staging commit; and signed-in browser acceptance. No merge, deployment or paid AI calls without approval. Reuse existing PRs and OpenBot's own provider selection; do not add another gateway |
 | Merging and releases | Each merge, deployment and production change needs the owner's approval |
 
 ## Native OpenBot implementation contract — verified Dec 21
