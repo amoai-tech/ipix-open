@@ -272,3 +272,21 @@ flowchart TD
 ```
 
 **Acceptance evidence required:** redacted actor/session mapping for both login paths; native approval audit correlation to exact revision/hash; approved one saved row, denied zero; direct callback/forgery/revocation/foreign tenant/stale revision denied; concurrency/restart same result; deployed SHA and authenticated browser trace. Current status: catalog and official contracts PASS; actual native click-to-write NOT VERIFIED. No hosted changes or migrations performed.
+
+
+## Implementation reconciliation: PRs #173 and #176
+
+- [#173](https://github.com/amoai-tech/ipix-open/pull/173): REUSE native editable studio form and stale-form protections; no booking authority. External review remains transitional.
+- [#176](https://github.com/amoai-tech/ipix-open/pull/176): BLOCK activation. Reviewed head ae5b95d96122c1af62a26a5e7aef1ae922e526f2. The proposed migration matches actor/tool/time, rewrites JWT client_id and recomposes the plan after approval. These conflict with exact-revision authorization. Its concurrency test permits any of three different requests to win. Require only the approved request to succeed.
+- [OpenBot OTLP contract](https://github.com/amoai-tech/ipix-open/blob/main/docs/configuration.md#opentelemetry-export): export is nonblocking and may drop records after retries. Audit export is not a reliable authorization handoff. Inspect pinned native governed executor for authenticated decider and exact action digest before implementing an adapter. STOP if unavailable.
+- Hosted read-only evidence: `select to_regclass('ipix_private.openbot_approvals'), to_regprocedure('public.save_openbot_approved_shoot(text,text)');` returned two NULL values. Proposed table/RPC absent; no hosted migration applied by this review.
+
+### Correction order
+
+1. Trace native executor and stable issuer/subject identity; no email-only remapping or second login. Verify exact action evidence on harmless tool first.
+2. In `supabase/functions/mcp/draft.ts` stage immutable complete plan before approval; `openbot.ts` accepts only the stored revision and trusted action evidence. Never recompose after approval.
+3. Revise proposed migration and declarative schema together, preserve original JWT and existing public RPC guards. Explicit internal authorized transaction validates actor, membership, revision/hash, expiry and unique operation; consume approval atomically and return canonical persisted result. No time-window content deduplication.
+4. In `supabase/tests/mcp_http.py` add wrong-plan race, direct MCP during pending approval, cross-session, stale revision, revoked identity, dropped/reordered events, identical separately approved shoots and retry/readback tests. Update migration checksums and generated types using repository workflow.
+5. Run isolated smoke and native authenticated browser acceptance before activation. Keep feature off. Only then extend #173 to booking with transactional availability/price recheck.
+
+Local workstation offline: production code corrections and tests NOT RUN. Review comments posted to all three PRs. No migration, merge or deployment authorized.
