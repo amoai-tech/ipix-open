@@ -13,7 +13,9 @@ const pinned = await Bun.file(
 
 // A repository whose certified commit is behind main, with other versions on main since.
 const fixture = mkdtempSync(join(tmpdir(), "ipix-mastra-fixture-"));
-afterAll(() => rmSync(fixture, { recursive: true, force: true }));
+afterAll(() => {
+  rmSync(fixture, { recursive: true, force: true });
+});
 const origin = join(fixture, "origin");
 const git = (cwd: string, ...args: string[]) => {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
