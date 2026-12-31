@@ -6,7 +6,7 @@ Rules: [upstream automation](upstream-automation.md) and [upstream upgrades](../
 | | Before | This branch |
 |---|---|---|
 | OpenBot source | v1.3.1, `78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5` | v1.4.5, `59e0cf7ec7142c917612fca52ab592ad85a42227` |
-| Signed runtime | v1.3.1 | **Still v1.3.1.** Waits for the release signature check |
+| Signed runtime | v1.3.1 | v1.4.5, `ghcr.io/copilotkit/openbot@sha256:8dcf055c81049ac29dbaddb1f640f907561a12a65b438ed2118ca1f708562f9d` |
 | Database | 0323 | 0353, once the v1.4.5 runtime starts |
 | iPix Mastra | 1.91.0 | 1.91.0 |
 
@@ -63,12 +63,18 @@ iPix change. Held: an exact copy in `.github/upstream-held-workflows/`, which Gi
   kept with standard runners. None starts by itself: `release-signing.yml` calls one, and OpenBot's
   tests read them. They need keys iPix does not have.
 
+## Release signature
+
+The manifest, source archive, server image and Mastra image were each verified against OpenBot's
+published signatures, and `scripts/verify-ipix-release-pin.sh` passes. A changed manifest was refused.
+
+`scripts/prepare-ipix-runtime.sh` could not write the five signed files here: it first checks the old
+runtime against the source, which has already moved. Its own steps were run one by one instead. The
+Mastra image's proof came from the image registry, not GitHub's API.
+
 ## Still to do before a merge
 
-1. Verify the v1.4.5 release signature with `scripts/prepare-ipix-runtime.sh`, then commit the five
-   signed runtime files it writes. Until then `iPix release image provenance` and seven tests in
-   `tests/ipix-runtime-pin.test.ts` fail, as they should: the source is v1.4.5 and the runtime is not.
-2. Add v1.3.1 (0323) to the restore rehearsal, `scripts/ipix-native-recovery.sh`, and run it.
-3. Check NVIDIA, sign-in, approvals and the licence on staging.
+1. Add v1.3.1 (0323) to the restore rehearsal, `scripts/ipix-native-recovery.sh`, and run it.
+2. Check NVIDIA, sign-in, approvals and the licence on staging.
 
 Known problem: the stale approval card (IPI-1556) is still in v1.4.5.
