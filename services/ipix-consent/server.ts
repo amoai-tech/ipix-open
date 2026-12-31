@@ -1,10 +1,20 @@
 import { join } from "node:path";
 import { BOOKING_PATH, BOOKING_REVIEW_PATH, STUDIOS_PATH } from "./booking";
-import { consentConfig, shootActions } from "./config";
+import { BRAND_FORM_PATH } from "./brand-form";
+import { BRAND_INTAKE_PATH, brandIntakeHandler } from "./brand-intake-handler";
+import {
+  brandFormOrigin,
+  brandIntakeOrigins,
+  consentConfig,
+  shootActions,
+} from "./config";
 import { PLAN_PATH, REVIEW_PATH } from "./person";
 import { SHOOT_PLANS_PATH, shootPlanHandler } from "./shoot-plans";
 
 const config = consentConfig(process.env);
+const intakeOrigins = brandIntakeOrigins(process.env);
+const formOrigin = brandFormOrigin(process.env);
+const intake = brandIntakeHandler(config, intakeOrigins);
 const actions = shootActions(process.env);
 const sendForReview = shootPlanHandler(config, actions);
 
@@ -63,7 +73,7 @@ const server = Bun.serve({
   // A plan request is small; anything larger is refused before it is read.
   maxRequestBodySize: 256 * 1024,
   fetch(request) {
-    const { pathname } = new URL(request.url);
+    const { pathname, origin } = new URL(request.url);
     if (pathname === "/consent.js") {
       return new Response(script, {
         headers: {
@@ -75,6 +85,8 @@ const server = Bun.serve({
     if (
       pathname === "/oauth/login" ||
       pathname === "/oauth/consent" ||
+      (intakeOrigins.includes(formOrigin ?? origin) &&
+        pathname === BRAND_FORM_PATH) ||
       (actions && [PLAN_PATH, REVIEW_PATH].includes(pathname)) ||
       bookingPages.includes(pathname)
     ) {
@@ -82,6 +94,7 @@ const server = Bun.serve({
         headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
       });
     }
+    if (pathname === BRAND_INTAKE_PATH) return intake(request);
     if (pathname === SHOOT_PLANS_PATH) return sendForReview(request);
     return new Response("Not found", { status: 404 });
   },

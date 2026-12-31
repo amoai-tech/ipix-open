@@ -146,6 +146,22 @@ describe("one sign-in for every tab", () => {
     expect(document.body.textContent).toContain("Your sign-in has ended");
   });
 
+  test("signing out removes brand fields before remote logout completes", async () => {
+    window.localStorage.setItem("ipix-consent-session", jwt(3600));
+    reply = async () => Response.json({ id: "actor" });
+    await open(`${origin}/oauth/register-brand`);
+    expect(document.querySelector("form")).not.toBeNull();
+    window.sessionStorage.setItem("draft", "private");
+    const reload = spyOn(window.location, "reload").mockImplementation(
+      () => {},
+    );
+    button("Sign out").click();
+    expect(document.querySelector("form")).toBeNull();
+    expect(window.sessionStorage.length).toBe(0);
+    await settle();
+    expect(reload).toHaveBeenCalled();
+  });
+
   test("signing out on the review page forgets the sign-in for every tab", async () => {
     window.localStorage.setItem("ipix-consent-session", jwt(3600));
     await newTab(review);
@@ -289,4 +305,13 @@ describe("consent sign-in page with Google", () => {
     expect(button("Continue with Google").disabled).toBe(false);
     expect(submitButton()?.disabled).toBe(false);
   });
+});
+
+test("brand registration route renders using the shared sign-in", async () => {
+  window.localStorage.setItem("ipix-consent-session", "token");
+  reply = async () => Response.json({ id: "brand-owner" });
+  await open(`${origin}/oauth/register-brand`);
+  expect(document.querySelector("#brand-name")).not.toBeNull();
+  expect(document.querySelector("#brand-website")).not.toBeNull();
+  expect(tokenCalls).toBe(1);
 });

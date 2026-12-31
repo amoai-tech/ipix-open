@@ -142,7 +142,7 @@ before changing the Site URL.
 ## Show my brand profile (MCP tool)
 
 `supabase/functions/mcp` is a read-only MCP server. Its one active tool is `show_brand_profile`. A person adds
-its address in **Apps → Add custom MCP**, named **iPix brands**, and presses **Connect**; OpenBot registers itself and every call
+its address in **Connectors → Add custom MCP connector**, named **iPix brands**, and presses **Connect**; OpenBot registers itself and every call
 runs on that person's token. The tool returns their company's brand basics, not
 its profile. Only the drafting tool below, while switched on, returns profile contents: the Brand DNA a
 person approved ([format](brand-intelligence-contract.md)), without its evidence or scores.
@@ -176,7 +176,7 @@ The rule is in both because the assistant does not open the skill in every chat.
 the Production Assistant holds names the tool, because a tool that a skill names is offered only
 when OpenBot picks such a skill for the chat. No skill names `show_brand_profile`, so once granted it is
 always offered. They name it as `ipix-brands/draft_shoot_plan`, which is why the app is named **iPix brands**. The last part of the
-address of its page in Apps (`/connections/ipix-brands`) is the ID; with any other ID the skills'
+address of its page in Connectors (`/connections/ipix-brands`) is the ID; with any other ID the skills'
 declaration has no effect. Check it with a real draft: a connected app or the skill alone does not
 prove the assistant can draft, and a draft does not prove the form accepts the plan.
 
@@ -274,3 +274,9 @@ while sending is switched on. The person signs in, reads the plan and its costs,
   **Save or open the shoot**, which only the person who saved it can use once it is saved.
 - An OpenBot approval card cannot do this: its token carries the app's `client_id`, which these
   functions refuse.
+
+### Brand registration origin configuration
+
+Brand intake is disabled unless `BRAND_INTAKE_ALLOWED_ORIGINS` is configured. Include the consent service public origin (scheme, host and port if applicable), as well as any explicitly authorized app origins. The registration page is served only at an allowed origin; the POST retains its independent origin and personal-session checks.
+
+Behind Railway or another TLS-terminating proxy, set `BRAND_INTAKE_FORM_ORIGIN` to the consent service public HTTPS origin. It must also appear in the allowlist. Do not derive it from forwarded headers. Direct local access can omit this setting.

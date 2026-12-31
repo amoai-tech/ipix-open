@@ -29,6 +29,9 @@ defaults:
     shell: bash
 
 env:
+  # git gives up on a connection silent for 20 s, and tries again (scripts/ci-downloads.test.ts).
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 20
   IMAGE: ghcr.io/amoai-tech/ipix-mastra
 
 jobs:
@@ -51,9 +54,55 @@ jobs:
         env:
           PREFLIGHT_SET_NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY != '' }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 2
+        with: &publish-checkout
           ref: ${{ inputs.ref }}
           persist-credentials: false
+      # A first try cut off mid-fetch can leave a half-made repository, and actions/checkout would
+      # reuse it: without its .git, the folder is emptied and the second try starts clean
+      # (scripts/ci-downloads.test.ts).
+      - name: Clear the first try's checkout
+        if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 1
+        shell: bash
+        env:
+          FIRST_TRY: ${{ github.workspace }}
+        run: &clear-first-try |
+          # A step stopped at its limit leaves its git running: GitHub's runner signals the action, not the
+          # git it started, and that git would check out over the second try. So the first try's git, known
+          # by the folder it works in, is stopped before its .git goes.
+          [ -d "${FIRST_TRY:?}" ] || exit 0
+          folder="$(cd "$FIRST_TRY" && pwd -P)"
+          working_folders() {
+            if [ -d /proc/self ]; then
+              find /proc/[0-9]*/cwd -maxdepth 0 -printf '%h %l\n' 2>/dev/null | sed 's|^/proc/||'
+            else
+              lsof -a -u "$(id -u)" -d cwd -Fpn 2>/dev/null | sed -n 's/^p//p; s/^n//p' | paste -d ' ' - -
+            fi || true
+          }
+          first_git() {
+            working_folders | while read -r pid at; do
+              case "$at/" in "$folder"/*) ;; *) continue ;; esac
+              if ps -o args= -p "$pid" | grep -E '^([^ ]*/)?git(-[^ ]*)?( |$)|^[^ ]*sh [^ ]*/git-[^ ]*( |$)' >/dev/null; then
+                echo "$pid"
+              fi
+            done
+          }
+          for _ in $(seq 200); do
+            left="$(first_git)"
+            if [ -z "$left" ]; then break; fi
+            echo "Stopping the first try's git: $(tr '\n' ' ' <<<"$left")"
+            xargs kill -9 <<<"$left" 2>/dev/null || true
+          done
+          if [ -n "$left" ]; then echo "::error::The first try's git is still running: $left"; exit 1; fi
+          rm -rf "$FIRST_TRY/.git"
+      - name: Check out again, the first try having failed
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 6
+        with: *publish-checkout
       - name: The commit is the one this run was started from, on main
         env:
           REF: ${{ inputs.ref }}
@@ -82,16 +131,14 @@ jobs:
           bun --no-env-file test/qa/verify-nvidia-release.ts "$RUNNER_TEMP/nvidia-qa.log"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build image for pre-publish smoke test
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: $/.github/actions/push-image
         with:
           context: .
           file: agent-mastra/Dockerfile
           build-args: MASTRA_DEPENDENCIES=ipix-mastra-runtime
           platforms: linux/amd64
-          load: true
-          tags: ipix-mastra:release-check
+          outputs: type=docker,name=ipix-mastra:release-check
           cache-from: type=gha,scope=ipix-mastra
-          provenance: false
       - name: Smoke-test before registry push
         run: bash scripts/ipix-mastra-docker-smoke.sh ipix-mastra:release-check
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -99,18 +146,18 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Through push-image, which stops a push ghcr.io stops answering and makes it again.
       - id: push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: $/.github/actions/push-image
         with:
           context: .
           file: agent-mastra/Dockerfile
           build-args: MASTRA_DEPENDENCIES=ipix-mastra-runtime
           platforms: linux/amd64
-          push: true
-          tags: ${{ env.IMAGE }}:sha-${{ inputs.ref }}
+          outputs: type=image,name=${{ env.IMAGE }}:sha-${{ inputs.ref }},push=true
           cache-from: type=gha,scope=ipix-mastra
           cache-to: type=gha,mode=max,ignore-error=true,scope=ipix-mastra
-          provenance: true
+          provenance: mode=max
       - name: The digest is a digest
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
