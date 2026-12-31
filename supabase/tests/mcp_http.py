@@ -633,6 +633,18 @@ def submit(token, expected, data, origin=ORIGIN):
     return json.loads(raw)
 
 
+def check_selected_brand(brand, org, other_org, editor_token, owner_token, other_token):
+    selected = brand | {"id": str(uuid.uuid4()), "organizationId": org}
+    assert submit(editor_token, 200, selected) == {"id": selected["id"]}
+    assert submit(editor_token, 200, selected) == {"id": selected["id"]}
+    selected_path = "/rest/v1/brands?id=eq." + selected["id"]
+    assert api(selected_path, other_token) == []
+    selected_rows = api(selected_path, owner_token)
+    assert len(selected_rows) == 1 and selected_rows[0]["org_id"] == org
+    submit(editor_token, 403, selected | {"organizationId": other_org})
+    return selected
+
+
 def check_brand_intake():
     """Independent real personal and OAuth sessions, with local-only membership fixtures."""
     owner, ta = company("intake-owner", [])
@@ -661,14 +673,7 @@ def check_brand_intake():
     submit(app, 403, denied)
     other_org = api("/rest/v1/org_members?select=org_id", tb)[0]["org_id"]
     submit(ta, 403, denied | {"organizationId": other_org})
-    selected = brand | {"id": str(uuid.uuid4()), "organizationId": org}
-    assert submit(te, 200, selected) == {"id": selected["id"]}
-    assert submit(te, 200, selected) == {"id": selected["id"]}
-    selected_path = "/rest/v1/brands?id=eq." + selected["id"]
-    assert api(selected_path, tb) == []
-    selected_rows = api(selected_path, ta)
-    assert len(selected_rows) == 1 and selected_rows[0]["org_id"] == org
-    submit(te, 403, selected | {"organizationId": other_org})
+    selected = check_selected_brand(brand, org, other_org, te, ta, tb)
     remove_member(editor)
     submit(te, 403, selected)
     submit(te, 403, denied)
