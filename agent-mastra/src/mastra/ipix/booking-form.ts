@@ -31,7 +31,13 @@ const written = (value: unknown) =>
   typeof value === "string" || typeof value === "number" ? String(value) : "";
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
-const CLOCK = /^([01]\d|2[0-4]):[0-5]\d$/;
+const START = /^([01]\d|2[0-3]):[0-5]\d$/;
+const END = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
+/** Whether a day exists: the 30th of February would be read as the 2nd of March. */
+const isDay = (date: string) => {
+  const day = DAY.test(date) ? new Date(date) : undefined;
+  return !!day?.getTime() && day.toISOString().startsWith(date);
+};
 
 /** Whether an answer holds all the form says. A form of half of one could say a studio is free. */
 function drawable(answer: Json): boolean {
@@ -46,9 +52,9 @@ function drawable(answer: Json): boolean {
   return (
     [studio, timeZone].every((each) => typeof each === "string" && each) &&
     typeof free === "boolean" &&
-    DAY.test(written(date)) &&
-    !Number.isNaN(Date.parse(written(date))) &&
-    [startTime, endTime].every((each) => CLOCK.test(written(each)))
+    isDay(written(date)) &&
+    START.test(written(startTime)) &&
+    END.test(written(endTime))
   );
 }
 
@@ -102,17 +108,21 @@ function readBookings(messages: Json[]) {
 /** The draft a sent form asks for, or nothing when it is not wholly understood. */
 function requested(text: string): Json | undefined {
   const sent =
-    /^Check studio booking \d+:\nStudio: (.+)\nDate: (\d{4}-\d\d-\d\d)\nFrom: (\d\d:\d\d)\nTo: (\d\d:\d\d)(?:\nPrice: (\d+(?:\.\d+)?) ([A-Z]{3}))?(?:\nPrice holds until: (\d{4}-\d\d-\d\d))?$/.exec(
+    /^Check studio booking \d+:\nStudio: (.+)\nDate: (\d{4}-\d\d-\d\d)\nFrom: (\d\d:\d\d)\nTo: (\d\d:\d\d)(?:\nPrice: (\d+(?:\.\d+)?) ([A-Z]{3})|\nCurrency: ([A-Z]{3}))?(?:\nPrice holds until: (\d{4}-\d\d-\d\d))?$/.exec(
       text,
     );
   if (!sent) return undefined;
-  const [, studio, date, startTime, endTime, price, currency, until] = sent;
+  const [, studio, date, startTime, endTime, price, paidIn, alone, until] =
+    sent;
+  const currency = paidIn ?? alone;
   return {
     studio,
     date,
     startTime,
-    endTime,
-    ...(price ? { price: Number(price), currency } : {}),
+    // A time input shows the end of the day as 00:00.
+    endTime: endTime === "00:00" ? "24:00" : endTime,
+    ...(price ? { price: Number(price) } : {}),
+    ...(currency ? { currency } : {}),
     ...(until ? { priceValidUntil: until } : {}),
   };
 }
@@ -172,7 +182,8 @@ function draw(booking: Booking, number: number, known: string[]): Json[] {
     studio,
     date: written(asked.date),
     startTime: written(asked.startTime),
-    endTime: written(asked.endTime),
+    // A time input cannot show 24:00.
+    endTime: asked.endTime === "24:00" ? "00:00" : written(asked.endTime),
     price: written(asked.price),
     currency: written(asked.currency),
     priceValidUntil: written(asked.priceValidUntil),
@@ -187,16 +198,17 @@ function draw(booking: Booking, number: number, known: string[]): Json[] {
   const changed = fields
     .map((name) => `'' + ${name} != was_${name}`)
     .join(" || ");
-  const incomplete = `(${["studio", "date", "startTime", "endTime"]
+  const empty = ["studio", "date", "startTime", "endTime"]
     .map((name) => `'' + ${name} == ''`)
-    .join(" || ")} || (${priced} && '' + currency == ''))`;
+    .join(" || ");
+  const unpriced = `(${priced} && '' + currency == '')`;
   const message = [
     "heading",
     "'\nStudio: ' + studio",
     "'\nDate: ' + date",
     "'\nFrom: ' + startTime",
     "'\nTo: ' + endTime",
-    `(${priced} ? '\nPrice: ' + price + ' ' + currency : '')`,
+    `(${priced} ? '\nPrice: ' + price + ' ' + currency : '' + currency == '' ? '' : '\nCurrency: ' + currency)`,
     "('' + priceValidUntil == '' ? '' : '\nPrice holds until: ' + priceValidUntil)",
   ].join(" + ");
   const field = (id: string, label: string, component: string, more = {}) => ({
@@ -264,10 +276,7 @@ function draw(booking: Booking, number: number, known: string[]): Json[] {
     })),
     field("date", "Date", "DateTimeInput", { enableDate: true }),
     field("startTime", "From", "DateTimeInput", { enableTime: true }),
-    // A time input cannot show 24:00, the end of the day.
-    values.endTime === "24:00"
-      ? field("endTime", "To", "TextField")
-      : field("endTime", "To", "DateTimeInput", { enableTime: true }),
+    field("endTime", "To", "DateTimeInput", { enableTime: true }),
     // Not the number variant: OpenBot keeps a number that was cleared as 0, and 0 is a price here.
     field("price", "Quoted price", "TextField", { checks }),
     field("currency", "Currency", "Select", {
@@ -281,7 +290,7 @@ function draw(booking: Booking, number: number, known: string[]): Json[] {
     note(
       "needs",
       calc(
-        `${priced} && '' + currency == '' ? 'Choose a currency for the price.' : 'The price is the one the studio quoted you. You can add it on the next page.'`,
+        `${unpriced} ? 'Choose a currency for the price.' : (${empty}) ? 'A studio, a date and both times are needed.' : 'The price is the one the studio quoted you. You can add it on the next page.'`,
         args,
       ),
     ),
@@ -298,7 +307,7 @@ function draw(booking: Booking, number: number, known: string[]): Json[] {
       ...(link ? {} : { variant: "primary" }),
       submit: true,
       checks,
-      disabled: calc(`!(${changed}) || ${incomplete}`, args),
+      disabled: calc(`!(${changed}) || ${empty} || ${unpriced}`, args),
     },
     // The link holds this draft, so it waits while the form holds something else.
     ...(link
@@ -358,11 +367,13 @@ export function replacedBookingReply(
 
 /**
  * Whether `next` is a change to `booking` asked for in words: the same studio on the same day, or
- * the studio chosen from its list. Another studio or day is a booking of its own, so its form stays.
+ * the studio chosen from its list for that day. Another studio or day is a booking of its own, so
+ * its form stays.
  */
 const changes = (next: Booking, booking: Booking) =>
   Array.isArray(booking.answer.choices)
-    ? booking.answer.choices.includes(next.answer.studio)
+    ? booking.answer.choices.includes(next.answer.studio) &&
+      booking.input.date === next.answer.date
     : booking.answer.studio === next.answer.studio &&
       booking.answer.date === next.answer.date;
 

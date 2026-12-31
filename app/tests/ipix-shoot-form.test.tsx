@@ -726,6 +726,12 @@ test("only a change to the same booking replaces its form", async () => {
   const words = asks("Start at 11", later);
   expect(await closes(words)).toEqual(["studio-booking-book_1"]);
 
+  // Two times asked for in one message are two bookings, so both forms stay.
+  const evening = { ...WANTED, startTime: "18:00", endTime: "20:00" };
+  expect(
+    await closes([...first, ...booked("book_2", evening, true, STUDIO)]),
+  ).toEqual([]);
+
   // Naming one of the studios a form listed answers that form.
   const input = { ...WANTED, studio: "north" };
   const listed = [
@@ -765,6 +771,9 @@ test("half an answer draws no form, and never breaks the reply", async () => {
   };
   for (const broken of [
     { date: "2027-13-45" },
+    { date: "2027-02-30" },
+    { startTime: "24:00" },
+    { endTime: "24:59" },
     { startTime: undefined },
     { timeZone: undefined },
     { free: "yes" },
@@ -793,6 +802,47 @@ test("a shoot and a booking drafted in one step are both drawn", async () => {
   const form = JSON.stringify(await bookingForm(together));
   expect(form).toContain("shoot-draft-plan_1");
   expect(form).toContain("studio-booking-book_1");
+});
+
+test("a studio chosen for another day leaves the list of the first day open", async () => {
+  const input = { ...WANTED, studio: "north" };
+  const listed = [
+    wants,
+    ...used("book_1", BOOK, input, { saved: false, choices: ["North Loft"] }),
+  ];
+  const shown = [...listed, ...drew("ui_1", await bookingForm(listed))];
+  const saturday = { ...WANTED, studio: "North Loft", date: "2027-01-09" };
+  const form = await bookingForm([
+    ...shown,
+    user("And North Loft on Saturday"),
+    ...booked("book_2", saturday, true, "North Loft"),
+  ]);
+  expect(JSON.stringify(form)).not.toContain("Replaced by the form");
+});
+
+test("a booking can end at midnight, and a currency is kept without a price", async () => {
+  const first = [wants, ...booked("book_1", { ...WANTED, currency: "EUR" })];
+  const view = open(await bookingForm(first));
+  const person = userEvent.setup({ document });
+  const to = await view.findByLabelText("To");
+  await person.clear(to);
+  await person.type(to, "00:00");
+  await act(() =>
+    person.click(view.getByRole("button", { name: "Check availability" })),
+  );
+  await waitFor(() => expect(sent).toHaveLength(1));
+  const late = {
+    ...WANTED,
+    studio: STUDIO,
+    endTime: "24:00",
+    currency: "EUR",
+  };
+  const again = [...first, user(sent[0])];
+  expect(await answered(again)).toEqual({ toolName: BOOK, input: late });
+  cleanup();
+  const next = open(await bookingForm([...again, ...booked("book_2", late)]));
+  await next.findByText(/10:00 to 24:00 \(14 hours\)/);
+  expect((next.getByLabelText("To") as HTMLInputElement).value).toBe("00:00");
 });
 
 test("a studio lent for nothing keeps its price of 0", async () => {
