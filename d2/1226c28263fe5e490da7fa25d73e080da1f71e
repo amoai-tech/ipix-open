@@ -1,0 +1,23 @@
+docs/ipix/railway.md
+  s_07626620cfe89d::t_0baec451acd8f2 122-124
+supabase/tests/mcp_http.py
+  s_07626620cfe89d::t_97e5391e30491d 332
+agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
+  s_07626620cfe89d::t_aa791b61f10608 109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d21226c28263fe5e490da7fa25d73e080da1f71e",
+  "prompts": {},
+  "sessions": {
+    "s_07626620cfe89d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2987a595-96c8-4890-81f7-ff156ba2213c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
