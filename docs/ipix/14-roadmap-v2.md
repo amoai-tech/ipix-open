@@ -44,9 +44,9 @@ This page matches the Linear tracker, [IPI-1488](https://linear.app/amo100/issue
 | Order | Task | Short description | Status | % | PR | Proof / next gate |
 | --: | -- | -- | -- | --: | -- | -- |
 | 24 | [IPI-1514](https://linear.app/amo100/issue/IPI-1514) | Safe Mastra updates | 🟡 In Review | 15% | [#27](https://github.com/amoai-tech/ipix-open/pull/27), [#54](https://github.com/amoai-tech/ipix-open/pull/54), [#82](https://github.com/amoai-tech/ipix-open/pull/82) | Confirm what is left |
-| 25 | [IPI-1550](https://linear.app/amo100/issue/IPI-1550) | Mastra 1.91.0 compatibility | 🟡 In Review | 15% | [#90](https://github.com/amoai-tech/ipix-open/pull/90), [#148](https://github.com/amoai-tech/ipix-open/pull/148), [#152](https://github.com/amoai-tech/ipix-open/pull/152), [#154](https://github.com/amoai-tech/ipix-open/pull/154) | Review #90 |
+| 25 | [IPI-1550](https://linear.app/amo100/issue/IPI-1550) | Mastra 1.91.0 compatibility | 🟡 In Review | 70% | [#90](https://github.com/amoai-tech/ipix-open/pull/90), [#148](https://github.com/amoai-tech/ipix-open/pull/148), [#152](https://github.com/amoai-tech/ipix-open/pull/152), [#154](https://github.com/amoai-tech/ipix-open/pull/154) | #90 merged; check on staging |
 | 26 | [IPI-1579](https://linear.app/amo100/issue/IPI-1579) | Confirm server MCP version | 🔵 Backlog | 0% | — | Check during row 27 |
-| 27 | [IPI-1592](https://linear.app/amo100/issue/IPI-1592) | OpenBot v1.3.1 to v1.4.5 | 🔵 Backlog | 0% | — | Compatible locally, 10 tests to update; after rows 3, 5, 25 |
+| 27 | [IPI-1592](https://linear.app/amo100/issue/IPI-1592) | OpenBot v1.3.1 to v1.4.5 | 🔵 Backlog | 0% | — | Compatible locally, 10 tests to update; after rows 3, 5 |
 | 28 | [IPI-1590](https://linear.app/amo100/issue/IPI-1590) | File storage for interactive pages | 🔵 Backlog | 0% | — | Deferred; not needed for core screens |
 
 ## 4. Secure shoot pilot
@@ -238,7 +238,7 @@ This page matches the Linear tracker, [IPI-1488](https://linear.app/amo100/issue
 | Topic | Current position |
 | -- | -- |
 | Shoot approval in chat | OpenBot's approval record does not say which plan was approved, so a leftover approval could save a different plan ([#176](https://github.com/amoai-tech/ipix-open/pull/176)). The review page stays the only safe way to approve until row 1 is decided |
-| Upgrade order | Mastra (row 25), then OpenBot (row 27). One at a time |
+| Upgrade order | Mastra 1.91.0 merged on 31 Dec (row 25). OpenBot is next (row 27) |
 | OpenBot v1.4.5 | LOCAL trial merge with Mastra 1.91.0: code compiles and 259 of 259 agent tests pass. 10 iPix tests need updating. NOT VERIFIED: signed release, NVIDIA, approvals and restore on staging. Details: [IPI-1592](https://linear.app/amo100/issue/IPI-1592) |
 | Interactive pages | Deferred. Core screens are native, like Brands |
 | Staging and production | Both use one Supabase project, accepted by the owner until launch |
