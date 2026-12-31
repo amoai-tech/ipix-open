@@ -1915,10 +1915,7 @@ export function actionSummary(
     const [line] = approvalDetails({ [key]: value }, current);
     if (!line) continue;
     const words = wordsOf(key);
-    // A message's timestamp (`message_ts`) says which message, not what it says.
-    const which = words.at(-1) === "ts" || words.at(-1) === "timestamp";
-    if (!which && words.some((word) => MESSAGE_WORDS.has(word)))
-      messages.push(plainText(line.value));
+    if (writesText(key)) messages.push(plainText(line.value));
     else if (words.some((word) => WHERE_WORDS.has(word))) where.push(line);
     else if (words.some((word) => TITLE_WORDS.has(word))) title.push(line);
     else rest.push(line);
@@ -1929,6 +1926,14 @@ export function actionSummary(
     message: messages.filter(Boolean).join("\n\n") || undefined,
     rest,
   };
+}
+
+/** Whether an argument is the words an action writes: its message, its body, a page's text. */
+export function writesText(key: string): boolean {
+  const words = wordsOf(key);
+  // A message's timestamp (`message_ts`) says which message, not what it says.
+  const which = words.at(-1) === "ts" || words.at(-1) === "timestamp";
+  return !which && words.some((word) => MESSAGE_WORDS.has(word));
 }
 
 /** An HTML body as its words, so a card shows the letter rather than its markup. */

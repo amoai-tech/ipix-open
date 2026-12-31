@@ -2,6 +2,7 @@ import {
   actionSummary,
   approvalDetails,
   approvalItemOf,
+  writesText,
 } from "@openbot/shared/tool-name";
 import { ShareText } from "@/components/approvals/share-details";
 
@@ -66,18 +67,9 @@ export function ActionDetails({
     [...called.where, ...called.title, ...called.rest],
   );
   const message = called.message ?? described.message;
-  // Text the action would replace is shown as it is too, never the new words alone (IPI-1556).
-  const sent = textRows(args, item);
-  const sends = (line: Row) => sent.some((other) => other.label === line.label);
-  const was = textRows(item).filter(sends);
-  const texts = changedRows(was, sent);
-  const replaced = texts.some((line) => !sends(line));
-  // Drawn as words, a new link behind the same words looks like no change: then the text itself.
-  const exact = was.some((before) =>
-    sent.some((after) => before.label === after.label && hides(before, after)),
-  );
-  const lines = replaced && exact ? [...fields, ...texts] : fields;
-  if (lines.length === 0 && !message && !replaced) return null;
+  const texts = replacedTexts(args, item);
+  const lines = texts ? [...fields, ...texts] : fields;
+  if (lines.length === 0 && !message) return null;
   return (
     <div className="space-y-2" data-slot="action-details">
       {lines.length > 0 ? (
@@ -85,14 +77,7 @@ export function ActionDetails({
           <DetailRows lines={lines} />
         </div>
       ) : null}
-      {replaced && exact ? null : replaced ? (
-        texts.map((line) => (
-          <div className="space-y-1" key={`${line.label}: ${line.value}`}>
-            <p className="text-muted-foreground text-xs">{line.label}</p>
-            <ShareText label={line.label} text={wordsIn(line.value)} />
-          </div>
-        ))
-      ) : message ? (
+      {message && !texts ? (
         <ShareText
           label={called.message ? undefined : "Preview"}
           text={message}
@@ -104,35 +89,73 @@ export function ActionDetails({
 
 type Row = { label: string; value: string };
 
-/** The texts an action writes, each by the argument that carries it: what `actionSummary` joins into one. */
-function textRows(args: unknown, item?: Record<string, unknown>): Row[] {
-  if (!args || typeof args !== "object" || Array.isArray(args)) return [];
-  return Object.entries(args).flatMap(([key, value]) => {
-    const [line] = approvalDetails({ [key]: value }, item);
-    const { where, title, rest } = actionSummary({ [key]: value }, item);
-    return line && where.length + title.length + rest.length === 0
-      ? [line]
-      : [];
-  });
+/** The texts a value carries, each by the argument it is under. */
+const textsOf = (value: unknown): Record<string, unknown> =>
+  Object.fromEntries(
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.entries(value).filter(([key]) => writesText(key))
+      : [],
+  );
+
+/**
+ * The texts an action would replace and what would replace them, exactly as they are (IPI-1556): drawn
+ * as words, a new link behind the same words looks like no change. Null where it replaces none. An
+ * app can describe a draft's `text` and take it as `body`; both are then shown, each by its own name.
+ */
+function replacedTexts(
+  args: unknown,
+  item?: Record<string, unknown>,
+): Row[] | null {
+  const texts = textsOf(args);
+  const current = approvalDetails(textsOf(item));
+  const sent = approvalDetails(texts, item);
+  const named = (rows: Row[], label: string) =>
+    rows.some((row) => row.label === label);
+  if (current.some((row) => named(sent, row.label))) {
+    const rows = changedRows(current, sent);
+    return rows.every(
+      ({ label }) => named(current, label) || named(sent, label),
+    )
+      ? null
+      : rows;
+  }
+  // An emptied text has no row of its own unless something under its name would be replaced.
+  const asked =
+    sent.length > 0
+      ? sent
+      : approvalDetails(
+          texts,
+          Object.fromEntries(Object.keys(texts).map((key) => [key, "text"])),
+        ).slice(0, 1);
+  if (
+    current.length === 0 ||
+    asked.length === 0 ||
+    asked.every((row) => current.some((other) => other.value === row.value))
+  )
+    return null;
+  return [
+    ...current.map((row) => ({ ...row, label: `${row.label} (current)` })),
+    ...asked.map((row) => ({ ...row, label: `${row.label} (requested)` })),
+  ];
 }
 
-/** A text as its words, an HTML body without its markup. */
-const wordsIn = (text: string) =>
-  actionSummary({ text }).message ?? "(no text)";
-
-/** Where a text's links and pictures lead, in HTML and in Markdown: what its words do not say. */
-const linksIn = (text: string) =>
-  (
-    text.match(
-      /\b(?:href|src)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)|\]\([^)]*\)|^ {0,3}\[[^\]]+\]:\s*\S+/gim,
-    ) ?? []
-  ).join("\n");
-
-/** Whether two texts differ in something their words, drawn on a card, would not show. */
-const hides = (before: Row, after: Row) =>
-  before.value !== after.value &&
-  (wordsIn(before.value) === wordsIn(after.value) ||
-    linksIn(before.value) !== linksIn(after.value));
+/** Every row of an approval, for a surface that lists it whole: the item's, then the request's. */
+export function approvalRows(
+  args: unknown,
+  item?: Record<string, unknown>,
+): Row[] {
+  const rows = (value: unknown) => approvalDetails(value, item);
+  const texts = replacedTexts(args, item);
+  if (!texts) return changedRows(approvalDetails(item), rows(args));
+  const fields = (value: unknown) =>
+    Object.fromEntries(
+      Object.entries(value ?? {}).filter(([key]) => !writesText(key)),
+    );
+  return [
+    ...changedRows(approvalDetails(fields(item)), rows(fields(args))),
+    ...texts,
+  ];
+}
 
 /**
  * The rows of the described item and the requested arguments, without assuming an update. A row
@@ -140,10 +163,7 @@ const hides = (before: Row, after: Row) =>
  * (current)" and "Budget (requested)", so nobody allows a change they were not shown (IPI-1556, upstream
  * CopilotKit/OpenBot#4410: the first row of each label was kept, which was always the old value).
  */
-export function changedRows(
-  current: readonly Row[],
-  proposed: readonly Row[],
-): Row[] {
+function changedRows(current: readonly Row[], proposed: readonly Row[]): Row[] {
   const differs = (label: string) => {
     const before = new Set(
       current.filter((row) => row.label === label).map((row) => row.value),

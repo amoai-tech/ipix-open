@@ -339,68 +339,77 @@ const texts = (shown: HTMLElement) =>
       (quote) => `${quote.getAttribute("aria-label")}: ${quote.textContent}`,
     );
 
-for (const [what, body, requested] of [
-  ["rewritten", "Meet at 10", "Meet at 10"],
-  ["cleared", "", "(none)"],
-] as const) {
-  test(`conversation shows text as it is and as requested when it is ${what}`, async () => {
-    const shown = await shownOn(
-      "conversation",
-      { body: "Meet at 9" },
-      { body },
-    );
-    expect(texts(shown)).toEqual([
-      "Body (current): Meet at 9",
-      `Body (requested): ${requested}`,
-    ]);
-  });
-  test(`waiting shows text as it is and as requested when it is ${what}`, async () => {
-    const shown = await shownOn("waiting", { body: "Meet at 9" }, { body });
-    expect(rows(shown)).toEqual([
-      "Body (current): Meet at 9",
-      `Body (requested): ${requested}`,
-    ]);
-  });
-}
-
-test("conversation says so when a replaced text is only markup", async () => {
-  expect(
-    texts(
-      await shownOn("conversation", { body: "Meet at 9" }, { body: "<p></p>" }),
-    ),
-  ).toEqual(["Body (current): Meet at 9", "Body (requested): (no text)"]);
-});
-
-for (const surface of ["conversation", "waiting"] as const)
-  for (const [what, markup] of [
-    ["link", (host: string) => `<a href="https://${host}.example">Pay</a>`],
-    ["picture", (host: string) => `<img src="https://${host}.example/1.png">`],
-  ] as const)
-    test(`${surface} shows a ${what} that changed under the same words`, async () => {
-      const body = markup("b");
-      const shown = await shownOn(surface, { body: markup("a") }, { body });
-      expect(rows(shown)).toEqual([
-        `Body (current): ${markup("a")}`,
-        `Body (requested): ${body}`,
-      ]);
-    });
-
+/*
+ * A text the request would replace is shown exactly as it is and as asked for, on both surfaces. Drawn
+ * as words, each of these looked unchanged, empty, or lost the address it leads to.
+ */
 for (const surface of surfaces)
-  for (const [what, before, after] of [
+  for (const [what, before, after, requested = after] of [
+    ["rewritten", "Meet at 9", "Meet at 10"],
+    ["cleared", "Meet at 9", "", "(none)"],
+    ["cut by the server", "Meet at 9", "…"],
+    ["left with only markup", "Meet at 9", "<p></p>"],
+    ["marked up another way", "<p>Meet at 9</p>", "<b>Meet at 9</b>"],
     [
-      "a link and its words",
+      "given another picture",
+      '<img src="https://a.example/1.png">',
+      '<img src="https://b.example/1.png">',
+    ],
+    [
+      "given another link behind the same words",
+      '<a href="https://a.example">Pay</a>',
+      '<a href="https://b.example">Pay</a>',
+    ],
+    [
+      "given another link and other words",
       '<a href="https://a.example">Pay</a>',
       '<a href="https://b.example">Pay now</a>',
     ],
-    ["a Markdown link", "[Pay](https://a.example)", "[Pay](https://b.example)"],
-    ["only the markup", "<p>Meet at 9</p>", "<b>Meet at 9</b>"],
+    [
+      "given another Markdown link",
+      "[Pay](https://a.example)",
+      "[Pay](https://b.example)",
+    ],
+    [
+      "given another address and other words",
+      "Pay <https://a.example>",
+      "Pay now <https://b.example>",
+    ],
+    [
+      "given another Slack link and other words",
+      "<https://a.example|Pay>",
+      "<https://b.example|Pay now>",
+    ],
   ] as const)
-    test(`${surface} shows a change to ${what} in a text`, async () => {
+    test(`${surface} shows both texts exactly when one is ${what}`, async () => {
       const shown = await shownOn(surface, { body: before }, { body: after });
       expect(rows(shown)).toEqual([
         `Body (current): ${before}`,
-        `Body (requested): ${after}`,
+        `Body (requested): ${requested}`,
       ]);
+      // Said once: never the words again below, or the old text as a preview of what is sent.
+      expect(within(shown).queryAllByRole("blockquote")).toEqual([]);
+    });
+
+// The server describes a Gmail draft's words as `text`; the app's own action takes them as `body`.
+for (const surface of surfaces)
+  for (const [what, body, requested] of [
+    ["rewritten", "Meet at 10", "Meet at 10"],
+    ["cleared", "", "(none)"],
+    ["cut by the server", "…", "…"],
+  ] as const)
+    test(`${surface} shows both texts when one is ${what} under another name`, async () => {
+      const item = { subject: "Fitting", text: "Meet at 9" };
+      const shown = await shownOn(surface, item, { draft_id: "r-1", body });
+      expect(rows(shown).sort()).toEqual(
+        [
+          "Subject: Fitting",
+          "Draft ID: r-1",
+          "Text (current): Meet at 9",
+          `Body (requested): ${requested}`,
+        ].sort(),
+      );
+      expect(within(shown).queryAllByRole("blockquote")).toEqual([]);
     });
 
 test("conversation keeps a preview for a request with no text, and only the text sent when nothing differs", async () => {
