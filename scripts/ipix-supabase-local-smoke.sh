@@ -403,7 +403,7 @@ for page in booking booking/review studios; do
 done
 python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem" "supabase_db_$project" brand-intake
 # Everything above ran with the drafting tool off. Serve the same function again with it on.
-printf 'MCP_DRAFT_SHOOT_PLAN=true\nMCP_SHOOT_FORM_URL=http://127.0.0.1:59330/oauth/plan\nMCP_BOOKING_FORM_URL=http://127.0.0.1:59330/oauth/booking\n' >"$scratch/draft.env"
+printf 'MCP_DRAFT_SHOOT_PLAN=true\nMCP_BOOKING_FORM_URL=http://127.0.0.1:59330/oauth/booking\n' >"$scratch/draft.env"
 # The function runs in a container, so it reaches the same service over this run's own network.
 docker_local run -d --name "$project-approvals" --network "$network" -e SUPABASE_URL=http://127.0.0.1:59321 \
   -e SUPABASE_PUBLISHABLE_KEY="$publishable_key" -e CONSENT_REDIRECT_ORIGINS=http://127.0.0.1:3010 \

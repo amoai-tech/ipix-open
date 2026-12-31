@@ -2,9 +2,10 @@
  * The plan draft_shoot_plan answered with, as a form in the chat (IPI-1508).
  *
  * Drawn with OpenBot's own components through `render_ui`, the tool OpenBot offers every Bot. This
- * code writes both calls, not the model: planner answer to form, and a sent form to the next planner
- * request. So no field is dropped, renamed or made up on the way. The form only drafts. Sending,
- * approving and saving stay on the review page, which signs the person in itself.
+ * code writes the calls, not the model: planner answer to form, a sent form to the next planner
+ * request, and "Save this shoot" to save_shoot_plan with the planner's own values (IPI-1611). So no
+ * field is dropped, renamed or made up on the way. The button only asks: OpenBot's approval card is
+ * where the person approves, and iPix saves nothing without it.
  */
 import {
   type Ask,
@@ -25,6 +26,7 @@ import {
   type Draft,
   draw,
   drawnIn,
+  drawSaved,
   field,
   fieldsOf,
   heading,
@@ -35,6 +37,7 @@ import {
   rewritten,
   SHOWN,
   type Shoot,
+  saving,
   type Values,
 } from "./draft-form-view.ts";
 import { fromFieldValues, type PlanFieldName } from "./plan-fields.ts";
@@ -136,9 +139,24 @@ function addDraft(
   shoot.push({ ...added, number: newestOf(shoot).number });
 }
 
+/** The tool that saves what a draft's tool drafted. */
+const saverOf = (name: string) =>
+  name.replace(/draft_shoot_plan$/, "save_shoot_plan");
+
+/** Marks the draft a finished save stored. */
+function markSaved(shoots: Shoot[], id: string, input: Json, answer?: Json) {
+  if (answer?.saved !== true) return;
+  const draft = shoots.flat().findLast(({ answer: { save } }) => {
+    if (!isObject(save)) return false;
+    return Object.entries(save).every(([key, value]) => input[key] === value);
+  });
+  if (draft) draft.savedBy = id;
+}
+
 /** Every shoot drafted in the conversation, and the surfaces drawn in it. */
 function readShoots(messages: Json[]) {
   const calls = new Map<unknown, Planned>();
+  const saves = new Map<unknown, Json>();
   const shoots: Shoot[] = [];
   /** The first line of what the person said last. */
   let heard = "";
@@ -152,6 +170,8 @@ function readShoots(messages: Json[]) {
       if (part.type === "tool-call") {
         const { name, input } = called(part.toolName, part.input);
         if (name === "render_ui") surfaces += JSON.stringify(input);
+        if (name.endsWith("save_shoot_plan") && isObject(input))
+          saves.set(part.toolCallId, input);
         if (PLANNER.test(name) && isObject(input))
           calls.set(part.toolCallId, {
             toolName: String(part.toolName),
@@ -159,6 +179,14 @@ function readShoots(messages: Json[]) {
             input,
           });
       }
+      const saved = saves.get(part.toolCallId);
+      if (part.type === "tool-result" && saved)
+        markSaved(
+          shoots,
+          String(part.toolCallId),
+          saved,
+          plannerAnswer(part.output),
+        );
       const call = calls.get(part.toolCallId);
       if (part.type !== "tool-result" || !call) continue;
       const answer = plannerAnswer(part.output);
@@ -190,14 +218,21 @@ export function replacedFormReply(options: Json): string | undefined {
     return undefined;
   const { shoots, heard } = readShoots(messages);
   if (shoots.some((shoot) => heading(shoot) === heard)) return undefined;
+  const asked = shoots.find((shoot) => saving(shoot) === heard);
+  if (asked)
+    return newestOf(asked).savedBy
+      ? "This plan is already saved, so nothing was saved again."
+      : undefined;
   for (const shoot of shoots)
     for (let draft = 1; draft < shoot.length; draft++)
-      if (heading(shoot.slice(0, draft)) === heard)
+      if (
+        [heading, saving].some((says) => says(shoot.slice(0, draft)) === heard)
+      )
         return `Draft ${draft} was replaced by draft ${shoot.length}, so nothing was changed. Please make the change in the form of draft ${shoot.length}.`;
   return undefined;
 }
 
-/** The call this step makes without asking the model, when it is one of the form's two. */
+/** The call this step makes without asking the model, when it is one of the form's. */
 export function draftFormCall(options: Json): Call | undefined {
   const offered = offeredIn(options);
   if (!offered.has("render_ui")) return undefined;
@@ -212,23 +247,38 @@ export function draftFormCall(options: Json): Call | undefined {
     const operations = shoots
       .filter((shoot) => answered.has(newestOf(shoot).id))
       .flatMap((shoot) => draw(shoot, surfaces));
+    for (const shoot of shoots) {
+      const newest = newestOf(shoot);
+      if (answered.has(newest.savedBy) && drawnIn(surfaces, newest))
+        operations.push(drawSaved(shoot));
+    }
     return operations.length
       ? { toolName: "render_ui", input: { target: "chat", operations } }
       : undefined;
   }
 
-  const shoot = shoots.find((each) => heading(each) === heard);
-  if (last?.role !== "user" || !shoot) return undefined;
-  const draft = newestOf(shoot);
-  const { toolName, name } = draft;
+  if (last?.role !== "user") return undefined;
   const text = typed(textOf(last.content)).trim();
+  const call = (toolName: string, name: string, input: Json) =>
+    offered.has(toolName)
+      ? {
+          toolName,
+          input:
+            toolName === "call_found_tool" ? { name, arguments: input } : input,
+        }
+      : undefined;
+  const toSave = shoots.find((each) => saving(each) === text);
+  if (toSave) {
+    const { toolName, name, answer, savedBy } = newestOf(toSave);
+    return isObject(answer.save) && !savedBy
+      ? call(saverOf(toolName), saverOf(name), answer.save)
+      : undefined;
+  }
+  const shoot = shoots.find((each) => heading(each) === heard);
+  if (!shoot) return undefined;
+  const draft = newestOf(shoot);
   const request = requested(text, draft);
-  if (!request || !offered.has(toolName)) return undefined;
-  return {
-    toolName,
-    input:
-      toolName === "call_found_tool" ? { name, arguments: request } : request,
-  };
+  return request && call(draft.toolName, draft.name, request);
 }
 
 function callParts({ toolName, input }: Call): Json[] {
@@ -251,7 +301,7 @@ function textParts(delta: string): Json[] {
   ];
 }
 
-/** `model`, with the draft form's two calls made for it. */
+/** `model`, with the draft form's calls made for it. */
 export function withDraftForm<M>(model: M): M {
   const inner = model as unknown as Json & { doGenerate: Ask; doStream: Ask };
   return {

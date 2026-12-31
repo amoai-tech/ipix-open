@@ -254,12 +254,9 @@ def check_quantities_and_brand_dna(a, b, profile):
     assert "SYNTHETIC QA" not in json.dumps(answer), "evidence left the database"
     assert draft(a, "Bravo", True) == "Your company has no brand with that name."
 
-    # The link carries what was asked to the form, after "#" so no server logs it.
-    form, _, fields = draft(a, "Maaji", channels=both, imageCount=30)["sendLink"].partition("#")
-    fields = dict(urllib.parse.parse_qsl(fields))
-    assert form == "http://127.0.0.1:59330/oauth/plan"
-    brand = api("/rest/v1/brands?select=id&name=eq.Maaji", a)[0]["id"]
-    assert fields == {"brand": brand, "channels": "\n".join(both), "imageCount": "30"}
+    # The person stays in the chat: a draft never links to another page.
+    linked = json.dumps(draft(a, "Maaji", channels=both, imageCount=30))
+    assert "sendLink" not in linked and "/oauth/" not in linked, linked
 
 
 def check_drafting():
@@ -891,6 +888,31 @@ def check_openbot_approval():
     assert ready["costs"].endswith("Budget ceiling: 5000\nCosts: Crew: 3000\nCosts: Models: 1800.5"), ready
     assert "\nTalent: Two female models\n" in ready["production"] and ready["shoot"].count("Swimsuit") == 10
     assert "Number of images: 30\nNumber of videos: 5" in ready["shoot"]
+    # Priced by the planner alone, from the crew size and studio type the person fills in on the form.
+    miami = {"channels": ["instagram_feed", "instagram_story", "pinterest", "website"], "shootName": "Maaji Miami",
+             "productNames": [f"Swimsuit {n}" for n in range(1, 7)], "scheduleStartDate": "2027-06-01",
+             "scheduleEndDate": "2027-06-01", "location": "Miami", "imageCount": 12, "budgetCeiling": 4000,
+             "currency": "USD"}
+    asked = draft(bot, "Maaji", **miami)
+    assert "save" not in asked and {"crewCount", "studioType"} <= set(asked["plan"]["budgetResult"]["missingInputs"])
+    miami |= {"crewCount": 3, "studioType": "rental"}
+    over = draft(bot, "Maaji", **miami)
+    assert "save" not in over and "by USD 230.00" in over["costs"]["overBudget"], over["costs"]
+    miami["budgetCeiling"] = 4500
+    # What is still missing is said in the form's own words, and giving it is enough to save.
+    given = {"objective": "Launch the summer line", "mediaType": "photo", "lighting": "Natural light",
+             "setBackground": "Beach", "talent": "One model", "crew": "Photographer, stylist, assistant",
+             "studio": "Rental studio", "equipment": "Reflectors"}
+    unfinished = draft(bot, "Maaji", **miami)
+    assert "save" not in unfinished and unfinished["neededToSave"] == [
+        "Objective", "Photo or video", "Lighting", "Background", "Talent", "Crew", "Studio", "Equipment"], unfinished
+    raised = draft(bot, "Maaji", **miami, **given)
+    assert "neededToSave" not in raised
+    assert raised["save"]["total"] == "USD 4,230.00", raised.get("note")
+    allowed(me, raised["save"])
+    estimated = save(bot, raised["save"])
+    assert isinstance(estimated, dict) and estimated["saved"], estimated
+    expected += 1
     refused_for_want_of_approval(bot, ready, "a draft nobody allowed")
     allowed(me, ready)
     edited = priced(300_000, 190_000)["save"]

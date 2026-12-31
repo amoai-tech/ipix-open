@@ -25,9 +25,7 @@ describe("a draft's cost summary", () => {
     expect(summary.lines?.[6]).toBe("Post-production editing: USD 1,500.00");
     expect(summary.total).toBe("USD 5,600.00");
     expect(summary.overBudget).toContain("by USD 600.00");
-    expect(summary.overBudget).toContain(
-      "cannot be sent for review or approved",
-    );
+    expect(summary.overBudget).toContain("cannot be approved or saved");
   });
 
   test("says a day-rate estimate is over budget too", async () => {
@@ -39,7 +37,7 @@ describe("a draft's cost summary", () => {
     });
     const summary = costSummary(estimate, 100)!;
     expect(summary.lines).toBeUndefined();
-    expect(summary.overBudget).toContain("cannot be sent for review");
+    expect(summary.overBudget).toContain("cannot be approved or saved");
   });
 
   test("says nothing about the budget at or under the ceiling", async () => {

@@ -55,7 +55,7 @@ A screen in the OpenBot web app, `/shoots/review?approval=<id>`, added the way
 - It signs the person in to Supabase from the browser, so the database sees **the person**, with no
   app token. Database functions, row security and the exact-revision check do not change.
 - Sending, approving and saving stay the calls the review page makes today. No new write path.
-- The chat form's **Check and send for review** link points at this screen.
+- Nothing in the chat links to this screen: the chat form's **Save this shoot** button asks on OpenBot's card.
 
 ## Risks to settle first
 

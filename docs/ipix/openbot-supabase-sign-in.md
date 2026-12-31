@@ -213,10 +213,9 @@ On a local stack also set `MCP_AUTH_ISSUER` to the public `/auth/v1` address, st
 
 ### Send a shoot plan for review (switched off)
 
-The person sends a plan from `/oauth/plan` on the consent service. When the drafting function has
-`MCP_SHOOT_FORM_URL` set to that address, a draft comes with a `sendLink` that fills the form in. The
-plan travels after `#`, which browsers keep to themselves, and the page then removes it from the
-address. The person checks every field, changes what is wrong and sends it; the page keeps the plan in
+The person sends a plan from `/oauth/plan` on the consent service. The chat never links there (IPI-1611):
+a drafted shoot is changed and saved in the conversation. An older link holds its plan after `#`, which
+browsers keep to themselves, and the page then removes it from the address. The person checks every field, changes what is wrong and sends it; the page keeps the plan in
 that tab until then, through a reload or a new sign-in. The page's own address must be in
 `SHOOT_ACTION_ALLOWED_ORIGINS`.
 
@@ -276,7 +275,7 @@ while sending is switched on. The person signs in, reads the plan and its costs,
 
 ### Save a shoot from the chat, on OpenBot's approval card (switched off)
 
-The person says "save it". OpenBot shows its own card with the plan's values, with **Allow once** and
+The person presses **Save this shoot** on the plan's form, or says "save it". OpenBot shows its own card with the plan's values, with **Allow once** and
 **Deny**. Allow once saves one shoot and the Bot confirms it in the same conversation. There is no
 other page and no second sign-in. IPI-1611.
 
@@ -320,7 +319,7 @@ To switch it on, each a separately approved change:
 4. Deploy the mcp function with `MCP_OPENBOT_APP_ID` (the connector's ID in OpenBot),
    `MCP_OPENBOT_APPROVALS_URL` (`https://<consent service>/internal/openbot-approvals`),
    `MCP_OPENBOT_APPROVALS_KEY` and `MCP_OPENBOT_SIGNING_KEY`. Drafts then carry the exact values to
-   save. Unset `MCP_SHOOT_FORM_URL`, and `IPIX_PLAN_FORM_URL` on Mastra, so none links to another page.
+   save. `MCP_SHOOT_FORM_URL`, and `IPIX_PLAN_FORM_URL` on Mastra, are no longer read: remove them.
 5. In OpenBot, **Refresh tools**, grant `save_shoot_plan` to the Production Assistant and set it to
    **Always ask** for everybody.
 

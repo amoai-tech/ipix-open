@@ -273,11 +273,12 @@ skills:
       Draft the plan with the iPix brands tool draft_shoot_plan, before any other research. Pass
       only what the person said; when they name no brand, list theirs with show_brand_profile and ask
       which one. Answer from the tool's result: show its deliverables, budget, missing inputs and
-      warnings, and give its sendLink unchanged as the link to check and send the plan. The link only opens a form:
-      nothing is sent for review until the person sends it there. Without a sendLink, say the draft
-      cannot be sent for review yet. Do not add costs, totals, links or brand facts the tool did
-      not return, because the person sends this plan for real approval. If the tool is not connected, refuses or fails, say what it answered and give no
-      plan of your own in its place: a made-up plan looks the same as a real one. Do not save,
+      warnings. The person changes and saves the plan in this conversation: never send them to another
+      page or ask them to sign in again. Only when they ask to save or approve it, call save_shoot_plan with
+      exactly the values in the result's save; OpenBot then asks them on its own card. Without save, ask
+      here for what neededToSave lists, and never fill it in yourself. Do not add costs, totals, links or brand facts the tool did
+      not return, because the person approves this plan for real. If the tool is not connected, refuses or fails, say what it answered and give no
+      plan of your own in its place: a made-up plan looks the same as a real one. Do not
       book, pay or publish. A human must review the draft.
       Pass expenses only with amounts the person gave; never make up a cost. When the result has
       costs, show every line and the total as written, and its overBudget text when present. You

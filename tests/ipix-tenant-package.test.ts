@@ -73,10 +73,10 @@ describe("explicit iPix tenant package", () => {
     ).toEqual([]);
     const skill = (slug: string) =>
       skills.find((s: { slug: string }) => s.slug === slug);
-    // Without these the assistant writes its own budget and form link instead of drafting.
+    // Without these the assistant writes its own budget instead of drafting.
     expect(skill("shoot-plan").tools).toEqual(["ipix-brands/draft_shoot_plan"]);
     expect(skill("shoot-plan").instructions).toContain("draft_shoot_plan");
-    expect(skill("shoot-plan").instructions).toContain("Without a sendLink");
+    expect(skill("shoot-plan").instructions).toContain("save_shoot_plan");
     // The assistant may never open the skill, so the rule against made-up plans is always on.
     const { system_prompt, skills: held } = agents.find(
       (a: { id: string }) => a.id === "general-assistant",

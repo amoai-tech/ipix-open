@@ -96,7 +96,6 @@ const serve = !resource
               server,
               supabase,
               userClaims.id,
-              Deno.env.get("MCP_SHOOT_FORM_URL")?.trim() || undefined,
               openbotOn ? saveArguments : undefined,
             );
           }
