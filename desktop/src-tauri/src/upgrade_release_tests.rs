@@ -646,6 +646,10 @@ impl Steps for Installation {
 
     fn lay_out(&mut self) -> Result<(), Problem> {
         self.ran.push("lay_out");
+        // iPix: here, not in each test, so one that comes with an OpenBot release is covered too.
+        if !matches!(self.target, Target::Pinned(_)) {
+            use_upgrade_from_repository(self);
+        }
         match &self.target {
             Target::Release(version) => deployment::fetch(&self.root, version),
             Target::Pinned(pin) => deployment::fetch_pinned(&self.root, pin),
@@ -721,8 +725,6 @@ fn an_installation_on_a_release_upgrades_to_this_tree_with_its_data_and_each_mig
         .expect("the image list for this tree");
 
     let mut installation = Installation::new(stand_in_intelligence());
-
-    use_upgrade_from_repository(&installation);
 
     // The release, laid out, installed and started as a first Install and Start leave it.
     installation.target = Target::Release(from.clone());
@@ -1034,7 +1036,6 @@ fn a_database_that_keeps_crashing_holds_the_update_back_until_repair_rebuilds_it
     let pin = deployment::pin_from(images, &commit).expect("a readable image list");
 
     let mut installation = Installation::new(stand_in_intelligence());
-    use_upgrade_from_repository(&installation);
     installation.target = Target::Release(from.clone());
     installation.lay_out().expect("the release lays out");
     installation.install().expect("the release's images pull");
