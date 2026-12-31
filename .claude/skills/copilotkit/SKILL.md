@@ -1,11 +1,11 @@
 ---
 name: copilotkit
-description: "Use for iPix OpenBot CopilotKit chat, AG-UI streaming, Mastra handoffs, thread state, frontend tools, A2UI cards, in-chat approvals and runtime debugging. Check installed exports before changing code."
+description: "Use for OpenBot generative UI, streamed proposals, OPENBOT_UI/A2UI, editable shot-list tables, shot cards and gallery rendering. Covers CopilotKit v2 chat, AG-UI streaming, thread state, frontend tools, in-chat approvals and runtime debugging."
 ---
 
 # CopilotKit — reuse existing OpenBot generative UI
 
-Adapted from [CopilotKit skill 3.2.0](https://github.com/CopilotKit/CopilotKit/blob/019f143ba2b9b4e061b84427b85dd512de7318ef/skills/copilotkit/SKILL.md) for [iPix Open](../README-ipix.md#architecture-status-and-ownership). Use the existing React/Vite app and OpenBot server.
+Use the existing React/Vite app and OpenBot server in [iPix Open](../README-ipix.md#architecture-status-and-ownership).
 
 ## Check the workspace first
 
@@ -30,7 +30,16 @@ If dependencies are missing or differ, report the mismatch before relying on ins
 1. Reproduce in an authenticated test conversation. Check the request path, status and response content type. For 401/403, check session expiry and membership. Organization headers select context and never authorize an action.
 2. For a stalled reply, compare the AG-UI event sequence with tool arguments, tool results and the terminal event or pending approval. Trace one run through the existing Mastra adapter, provider and renderer. Check cancellation and reconnect before retrying. Redact cookies, tokens and private payloads.
 3. For missing cards, compare the tool name, schema, component grants and renderer registration. For duplicated replies, check thread replay and pending tool calls before changing persistence.
-4. Search the CopilotKit docs MCP when available, or find the relevant Markdown page via the [CopilotKit index](https://docs.copilotkit.ai/llms.txt) and [AG-UI index](https://docs.ag-ui.com/llms.txt). Compare the example to installed exports and types. For optional CLI diagnostics consult the [CLI guide](https://github.com/CopilotKit/CopilotKit/blob/019f143ba2b9b4e061b84427b85dd512de7318ef/skills/copilotkit-cli/SKILL.md). Check the target and agent before a round trip. Never link a hosted project just to pass a check.
+4. Search the CopilotKit docs MCP when available or use the indexes below. Verify examples against installed types before changing code.
+
+## External references
+
+| Source and use | Destination and scope | Avoid | Test |
+| --- | --- | --- | --- |
+| [CopilotKit skill 3.2.0](https://github.com/CopilotKit/CopilotKit/blob/019f143ba2b9b4e061b84427b85dd512de7318ef/skills/copilotkit/SKILL.md) · ADAPT | `app/src/lib/copilot/provider.tsx` and `a2ui.ts` — v2 provider and native renderers | Next.js setup, a second provider or v1 imports | Run the workspace check above and [copilotkit-proposal](../evals/critical-routing.json). Expect native cards and galleries before custom UI and server validation before saving. |
+| [CLI guide](https://github.com/CopilotKit/CopilotKit/blob/019f143ba2b9b4e061b84427b85dd512de7318ef/skills/copilotkit-cli/SKILL.md) · REFERENCE ONLY | `CopilotProvider` in `app/src/lib/copilot/provider.tsx` — diagnose runtime wiring | Hosted login, project linking or unverified round trips | Check the configured agent and endpoint against an authenticated test turn at `/api/copilotkit`. Expect a streamed response. |
+| [CopilotKit index](https://docs.copilotkit.ai/llms.txt) · REFERENCE ONLY | `app/src/lib/copilot/approval-tools.tsx` — check frontend tool signatures | Examples for incompatible SDK versions | Compare `useFrontendTool` with installed v2 types and verify a denied action writes nothing. |
+| [AG-UI index](https://docs.ag-ui.com/llms.txt) · REFERENCE ONLY | `app/src/lib/copilot/bot-agent.ts` — interpret stream events | Assuming transport completion means approval | Cancel and reconnect a test turn. Check for duplicate messages and unintended writes. |
 
 ## Reuse map
 
