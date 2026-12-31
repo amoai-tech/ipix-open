@@ -1,8 +1,8 @@
 {
   "version": "v1.3.1",
   "sourceBaseline": {
-    "version": "v1.3.1",
-    "commit": "78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5"
+    "version": "v1.4.5",
+    "commit": "59e0cf7ec7142c917612fca52ab592ad85a42227"
   },
   "releaseSourceCommit": "78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5",
   "imageBuildCommit": null,
@@ -17,7 +17,7 @@
     "scripts/generate-app-config.ts": "a9a23f6778b91f79c241b0c817d140ac06f78b5f34654a157ae7f2e6a3a9b91d",
     "shared/harnesses.json": "2abcfb9a239ee6425a231115d2ae262f93ebf85d48f125364dd54580e408bc79",
     "shared/harnesses.ts": "f5b3c072428bfee9a248ff99c2fbc738faae38fd241a0c2f929012bd090e6948",
-    "shared/model-lock.json": "be738b6a9c7ddd6ec145b711aaeb742eacb9a5642f33e2a966af8e138add1602"
+    "shared/model-lock.json": "16002cfe0b10e14febc566241a11ea18d9b6f20246e82c588aa912ffebda7864"
   },
   "managedMastraCore": "1.82.0",
   "managedMastraCli": "1.38.0",
