@@ -1,0 +1,14 @@
+Dockerfile.railway.dockerignore
+  h_d6ab5cbf015cfa 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "72b820382e1f1ed934ac52aa0a5901b2aec6a9f5",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
