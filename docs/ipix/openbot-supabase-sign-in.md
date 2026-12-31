@@ -289,12 +289,18 @@ plan in one transaction and keeps the approval's ID, so it counts once.
 
 - Refused: another plan, any changed value, Deny, **Always allow**, **Allow for this conversation**, Auto,
   Skip approvals or a rule, somebody else's answer, an old or finished approval, another company's brand,
-  a viewer, an ended session, a total that is not the plan's, and a plan too long for the card.
+  a viewer, an ended session, a total that is not the plan's, and a plan too long for the card (the draft
+  says which part to shorten).
 - The same values again within ten minutes return the shoot already saved.
 - If the consent service or OpenBot's database cannot be reached, nothing is saved.
 
 **Risks to accept before switching it on**
 
+- The approvals address is on the consent service's public address, guarded by one key. The mcp function
+  runs at Supabase, outside Railway's private network and with
+  [no fixed address](https://supabase.com/docs/guides/troubleshooting/why-supabase-edge-functions-cannot-provide-static-egress-ips-for-whitelisting-3d78b0),
+  so neither a private port nor an address list would let it in. Whoever holds the key can read the values
+  a person is saving at that moment, if they know that person's ID. They cannot approve or save.
 - OpenBot does not promise these tables stay the same. A renamed column stops saving; it cannot allow
   one. On each upgrade, run the setup file again and try one save and one Deny on staging.
 - The mcp function's signing key can save a plan for a person whose OpenBot connection it is serving, so

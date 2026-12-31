@@ -865,6 +865,11 @@ def check_openbot_approval():
     dear = priced(350_000, 200_000)
     assert "save" not in dear and "by USD 500.00" in dear["costs"]["overBudget"], dear["costs"]
     assert "save" not in priced(300_000, 180_050, channels=["shopify"]), "offered a plan that cannot be saved"
+    # Complete and within budget, but longer than the card shows: the Bot is told which part to shorten.
+    for part, changes in (("shoot", {"brief": "Sun. " * 390, "objective": "Sell. " * 60}),
+                          ("production", {"lighting": "Soft. " * 200, "scheduleNotes": "Early. " * 200})):
+        long = priced(300_000, 180_050, **changes)
+        assert "save" not in long and f"too long: {part}. " in long["note"], long.get("note")
     ready = priced(300_000, 180_050)["save"]
     # Text with every value's name beside it: OpenBot's card drops the names inside a group.
     assert ready["total"] == "USD 4,800.50", ready

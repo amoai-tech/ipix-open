@@ -106,7 +106,7 @@ export function registerDraftTool(
     | ((
         request: z.infer<typeof PlanRequestSchema>,
         total: string,
-      ) => object | undefined)
+      ) => object | string)
     | undefined,
 ): void {
   server.registerTool(
@@ -131,26 +131,31 @@ export function registerDraftTool(
         toSave && costs
           ? await planFor(supabase, userId, request, "operator")
           : undefined;
-      const save =
+      // The values to save, or why this plan cannot be saved from the chat.
+      const offer =
         costs &&
         confirmed &&
         "plan" in confirmed &&
         confirmed.plan.status === "complete"
           ? toSave?.(request, costs.total)
           : undefined;
+      const notes = [
+        brandDna
+          ? undefined
+          : "This brand has no approved Brand DNA, so the draft does not follow one. Tell the person.",
+        typeof offer === "string" ? offer : undefined,
+      ].filter(Boolean);
       const result = {
         brand: request.brand,
         saved: false,
         brandDna,
         costs,
-        ...(save && {
-          save,
+        ...(typeof offer === "object" && {
+          save: offer,
           howToSave:
             "Only when the person asks to save or approve this plan: call save_shoot_plan with exactly the values in save. OpenBot then asks them on its own card, in this conversation.",
         }),
-        note: brandDna
-          ? undefined
-          : "This brand has no approved Brand DNA, so the draft does not follow one. Tell the person.",
+        note: notes.length ? notes.join(" ") : undefined,
         // After "#", so the plan stays out of server logs. The person checks it before sending.
         sendLink:
           formUrl &&

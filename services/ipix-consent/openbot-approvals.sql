@@ -22,6 +22,8 @@ grant select (id, owner_user_id, action, status, decision, result, decided_at, c
   on public.approval_requests to ipix_approval_owner;
 grant select (target_type, target_id, event_type, actor_user_id, payload, created_at)
   on public.audit_events to ipix_approval_owner;
+-- No policy for accounts: OpenBot v1.4.5 has no row security on it (all 344 migrations searched). If an
+-- upgrade adds it, nobody is matched and nothing is saved until a policy like the two below is added.
 grant select (user_id, provider_id, account_id) on public.accounts to ipix_approval_owner;
 drop policy if exists ipix_approval_read on public.approval_requests;
 create policy ipix_approval_read on public.approval_requests for select to ipix_approval_owner using (true);

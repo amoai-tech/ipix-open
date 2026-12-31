@@ -1,5 +1,6 @@
 -- The parts of OpenBot v1.4.5's database the approval check reads, as its own migrations make them
--- (server/drizzle 0000, 0048, 0087, 0112, 0118, 0280). Row security is forced there, so it is here.
+-- (server/drizzle 0000, 0048, 0087, 0112, 0118, 0280). Row security is forced there on two of
+-- them, so it is here; accounts has none.
 create role openbot_app nologin;
 create role openbot_system nologin;
 create table public.accounts (

@@ -115,21 +115,25 @@ function valuesOf(request: SaveRequest) {
     : undefined;
 }
 
-/** A draft as save_shoot_plan takes it, or nothing when a card could not show all of it. */
+/** A draft as save_shoot_plan takes it, or why not, for the Bot, when a card could not show all of it. */
 export function saveArguments(
   request: z.infer<typeof PlanRequestSchema>,
   total: string,
-): SaveRequest | undefined {
+): SaveRequest | string {
   const values = toFieldValues(request);
-  const { data } = SaveRequestSchema.safeParse({
+  const { data, error } = SaveRequestSchema.safeParse({
     brand: request.brand,
     ...textOf(values),
     total,
   });
-  const read = data && valuesOf(data);
+  if (error) {
+    const long = [...new Set(error.issues.map(({ path }) => path[0]))];
+    return `This plan cannot be saved from the chat yet: OpenBot's card shows at most 2,000 characters of each part, and this is too long: ${long.join(", ")}. Tell the person, agree what to shorten, then draft it again.`;
+  }
+  const read = valuesOf(data);
   return read && JSON.stringify(toFieldValues(read)) === JSON.stringify(values)
     ? data
-    : undefined;
+    : "This plan cannot be saved from the chat yet: OpenBot's card could not show every value word for word. Tell the person, and draft it again with plain text: no blank lines or extra spaces.";
 }
 
 const ApprovalsSchema = z.object({
