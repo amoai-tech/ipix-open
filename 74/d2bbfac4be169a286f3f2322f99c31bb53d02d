@@ -1,0 +1,48 @@
+agent-mastra/src/mastra/ipix/cost-summary.test.ts
+  h_cb7deec98a388a 28-30,42
+agent-mastra/src/mastra/ipix/cost-summary.ts
+  h_cb7deec98a388a 23
+agent-mastra/src/mastra/ipix/draft-form-view.ts
+  h_cb7deec98a388a 14,271-273,276,278-279,292,306,313,323,358-365,367,369-375
+agent-mastra/src/mastra/ipix/draft-form.ts
+  h_cb7deec98a388a 5-7,195,200,221,223-224,226-231,254
+agent-mastra/src/mastra/ipix/production-assistant.ts
+  h_cb7deec98a388a 15
+agent-mastra/src/mastra/verified-costs.test.ts
+  h_cb7deec98a388a 11,78,352,420,430,439,442-443,448-459,493,538,761,823
+agent-mastra/src/mastra/verified-costs.ts
+  h_cb7deec98a388a 21,298-299,339-346,411-417,443,544
+app/tests/ipix-shoot-form.test.tsx
+  h_cb7deec98a388a 39,66,77,192,203,205,218-219,463
+config/ipix/skills.yaml
+  h_cb7deec98a388a 279-283
+docs/ipix/in-openbot-review-screen.md
+  h_cb7deec98a388a 3-4,10,12-16,41
+docs/ipix/openbot-supabase-sign-in.md
+  h_cb7deec98a388a 216-219,275-276
+docs/ipix/railway.md
+  h_cb7deec98a388a 130,136-138,148-151
+scripts/ipix-supabase-local-smoke.sh
+  h_cb7deec98a388a 62,242,388,396,401
+supabase/functions/mcp/draft.ts
+  h_cb7deec98a388a 15,30,36-44,51-120
+supabase/functions/mcp/index.ts
+  h_cb7deec98a388a 70,89
+supabase/tests/mcp_http.py
+  h_cb7deec98a388a 179,184,192,198,257-262,712-713
+tests/ipix-default-package.test.ts
+  h_cb7deec98a388a 86,89
+tests/ipix-tenant-package.test.ts
+  h_cb7deec98a388a 76,79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "74d2bbfac4be169a286f3f2322f99c31bb53d02d",
+  "prompts": {},
+  "humans": {
+    "h_cb7deec98a388a": {
+      "author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
