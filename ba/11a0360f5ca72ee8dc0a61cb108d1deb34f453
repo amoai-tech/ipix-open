@@ -1,0 +1,41 @@
+docs/ipix/openbot-supabase-sign-in.md
+  s_07626620cfe89d::t_d1565cf6f2e078 314-315
+supabase/functions/mcp/openbot.ts
+  s_07626620cfe89d::t_6f378f14895aa6 200-201
+  s_07626620cfe89d::t_8b748ecfcb4eb1 172
+  s_07626620cfe89d::t_6ad9492b552b2b 17-67,70-99
+  s_07626620cfe89d::t_3b91fa66ded21b 208-210
+  s_07626620cfe89d::t_a87478b1590d79 100
+supabase/tests/mcp_http.py
+  s_07626620cfe89d::t_91757f818bc765 745,747-752,797,839-840,849-852,854,858-859,862-866,869,889
+  s_07626620cfe89d::t_f37d0aaa599fc4 847-848,853,860,867-868,870-875
+  s_07626620cfe89d::t_531e427f8bd8be 855-857,861
+supabase/functions/mcp/draft.ts
+  s_07626620cfe89d::t_181492d788862f 137-139
+  s_07626620cfe89d::t_54d2ab4ba667ea 105-107
+  s_07626620cfe89d::t_3110cfabd10eba 140
+  s_07626620cfe89d::t_a638fdd19fd0e5 125,136,141-143
+  s_07626620cfe89d::t_5b79e96e76a027 127-131
+  s_07626620cfe89d::t_f2e79437480acb 126
+supabase/functions/mcp/index.ts
+  s_07626620cfe89d::t_6af798d6fc4abb 100
+  s_07626620cfe89d::t_e1dcce65b8dcee 16
+services/ipix-consent/openbot-approvals.ts
+  s_07626620cfe89d::t_4923f41e166827 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ba11a0360f5ca72ee8dc0a61cb108d1deb34f453",
+  "prompts": {},
+  "sessions": {
+    "s_07626620cfe89d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2987a595-96c8-4890-81f7-ff156ba2213c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
