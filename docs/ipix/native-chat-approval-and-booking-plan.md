@@ -6,6 +6,18 @@
 
 **Faster approach:** Reuse the current OpenBot account/session, OpenBot approval policy, installed CopilotKit, existing iPix user-scoped Supabase MCP, Mastra specialist Planner, consent proposal endpoint, and five business RPCs. **No new database, MCP server, second Mastra runtime or approval engine.** Start with one safely staged shoot and only then extend to studio/talent bookings.
 
+## Delivery gates (2026-12-31)
+
+| Order | Existing work | Required proof |
+| --- | --- | --- |
+| 1 | [OpenBot upgrade #179](https://github.com/amoai-tech/ipix-open/pull/179) | Open; verify current CI and obtain merge approval. |
+| 2 | [Approval display #181](https://github.com/amoai-tech/ipix-open/pull/181) | Both chat and waiting approvals show old/new values, explicit null/empty string/empty list, zero and false; omitted fields are not deletions. Retarget main after #179 merges and rerun CI. |
+| 3 | [Secure execution IPI-1495](https://linear.app/amo100/issue/IPI-1495) and [shoot approval IPI-1611](https://linear.app/amo100/issue/IPI-1611) | Prove trusted human identity, membership, exact immutable revision and idempotent save using existing boundaries. Denial writes no business record. |
+| 4 | [Studio form #173](https://github.com/amoai-tech/ipix-open/pull/173) and [booking approval IPI-1613](https://linear.app/amo100/issue/IPI-1613) | Reuse the proven shoot boundary; bind studio, dates, price and revision; check availability at execution. |
+| 5 | [Staging](https://ipix-open-staging-staging.up.railway.app/) | Verify deployed artifact, authenticated company A/B isolation, edit/approve/deny/retry and canonical read-back in the same chat. |
+
+[Mastra #90](https://github.com/amoai-tech/ipix-open/pull/90) is merged as of this check; installed and deployed versions and NVIDIA certification remain separate evidence. The historical evidence below is dated December 30. A display fix is not authorization proof. No new infrastructure is proposed.
+
 ## 1. Verified facts versus remaining proof
 
 | Component | Verified from | Current result | STOP / remaining proof |
