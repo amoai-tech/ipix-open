@@ -1,0 +1,18 @@
+.github/workflows/ci.yml
+  h_d6ab5cbf015cfa 2351-2352,2372-2375
+scripts/ipix-mastra-release.test.ts
+  h_d6ab5cbf015cfa 4,10-13,20,22,24,26,51-53,60-61,71,89-90,93-94
+scripts/verify-ipix-mastra-release.sh
+  h_d6ab5cbf015cfa 20-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb427fa77b724fab697c3b8c6ebc8acdd17758cd",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
