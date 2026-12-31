@@ -194,9 +194,6 @@ isOneToOne: false
 "save_booking_space":
 { Args: { "p_expected_revision"?: number,"p_hours": Json,"p_name": string,"p_resource_id"?: string,"p_time_zone": string }; Returns: Json
                            },
-"save_openbot_approved_shoot":
-{ Args: { "p_payload": string,"p_signature": string }; Returns: Json
-                           },
 "stage_brand_intelligence_draft":
 { Args: { "p_brand_id": string,"p_profile": Json,"p_scores": Json,"p_staged_by": string,"p_workflow_run_id": string }; Returns: Json
                            },

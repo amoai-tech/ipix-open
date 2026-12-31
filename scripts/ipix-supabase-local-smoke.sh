@@ -27,7 +27,6 @@ bbb101e0bbfe70389df6f76a004eba0f38576380ee2bc1b93c87c03ec2d9c7b3  20261230073841
 4d13505742e3ccd4d025c3551976577a0e5d756233fb6c8dd09cb21e26f37b4f  20261230125233_booking_api.sql
 c0ad7daf32962e7e5fd76132dc43a29198a34dc4990abd3abbf8b5fffa482318  20261230132545_booking_spaces.sql
 1736a93226481da15afafb582ec1dfc7c75e9902b3641b8953cc61cfc6ebb355  20261230142303_booking_find_spaces.sql
-e680bd932f08da5e80af865407bb88bb341dc7a23de41a9ab6c6742bc942d7f3  20261231190000_openbot_approvals.sql
 CHECKSUMS
 )"
 mapfile -t migrations < <(awk '{print $2}' <<<"$migration_checksums")
@@ -60,7 +59,7 @@ cleanup() {
   trap - EXIT
   if [[ "$cleanup_allowed" == true ]]; then
     # The consent service: only this run's own container and image.
-    docker_local rm -f "$project-consent" "$project-approvals" >/dev/null 2>&1 || true
+    docker_local rm -f "$project-consent" >/dev/null 2>&1 || true
     docker_local image rm "$project-consent" >/dev/null 2>&1 || true
     # Only this unique, preflight-empty disposable project.
     if ! cli stop --project-id "$project" --no-backup >"$scratch/stop.log" 2>&1; then
@@ -240,7 +239,7 @@ local_psql() {
 }
 # Enforce the approved exact inventory, including schema names; never ignore extras.
 expected_tables="$(printf '%s\n' \
-  ipix_private.mcp_oauth_clients ipix_private.openbot_approvals public.brands public.org_members public.organizations public.profiles public.brand_intake_drafts public.brand_profile_approvals public.brand_scores \
+  ipix_private.mcp_oauth_clients public.brands public.org_members public.organizations public.profiles public.brand_intake_drafts public.brand_profile_approvals public.brand_scores \
   shoot.shoot_deliverables shoot.shoot_plan_approvals shoot.shoots \
   shoot.shot_deliverable_links shoot.shot_list shoot.shot_type_references shoot.shot_type_reference_media \
   talent.talent_profiles talent.source_consents \
@@ -386,16 +385,7 @@ consent
 [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:59330/oauth/plan)" == 404 ]]
 [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:59330/oauth/booking)" == 404 ]]
 signing_key="$(openssl rand -hex 32)"
-# A stand-in for OpenBot's own database, with the real setup file run on it (IPI-1611).
-openbot_psql() { docker_local exec -i "supabase_db_$project" psql -h 127.0.0.1 -X -q -U supabase_admin -v ON_ERROR_STOP=1 "$@"; }
-openbot_psql -d postgres -c 'create database openbot'
-openbot_psql -d openbot <"$root/supabase/tests/openbot_fixture.sql"
-# Twice: it has to be safe to run again after an OpenBot upgrade.
-openbot_psql -d openbot <"$root/services/ipix-consent/openbot-approvals.sql"
-openbot_psql -d openbot <"$root/services/ipix-consent/openbot-approvals.sql"
-openbot_psql -d openbot -c "alter role ipix_approval_reader password '$signing_key'"
-openbot_login="postgres://ipix_approval_reader:$signing_key"
-consent -e OPENBOT_APPROVALS_DATABASE_URL="$openbot_login@127.0.0.1:59322/openbot" -e OPENBOT_APPROVALS_KEY="$signing_key" -e BRAND_INTAKE_ALLOWED_ORIGINS=http://127.0.0.1:59330 -e SHOOT_ACTION_ALLOWED_ORIGINS=http://127.0.0.1:59330 -e SHOOT_PLAN_SIGNING_KEY="$signing_key" -e BOOKING_PAGES=true
+consent -e BRAND_INTAKE_ALLOWED_ORIGINS=http://127.0.0.1:59330 -e SHOOT_ACTION_ALLOWED_ORIGINS=http://127.0.0.1:59330 -e SHOOT_PLAN_SIGNING_KEY="$signing_key" -e BOOKING_PAGES=true
 [[ "$(curl -fsS http://127.0.0.1:59330/oauth/review)" == *'/consent.js'* ]]
 [[ "$(curl -fsS http://127.0.0.1:59330/oauth/plan)" == *'/consent.js'* ]]
 for page in booking booking/review studios; do
@@ -403,29 +393,12 @@ for page in booking booking/review studios; do
 done
 python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem" "supabase_db_$project" brand-intake
 # Everything above ran with the drafting tool off. Serve the same function again with it on.
-printf 'MCP_DRAFT_SHOOT_PLAN=true\nMCP_BOOKING_FORM_URL=http://127.0.0.1:59330/oauth/booking\n' >"$scratch/draft.env"
-# The function runs in a container, so it reaches the same service over this run's own network.
-docker_local run -d --name "$project-approvals" --network "$network" -e SUPABASE_URL=http://127.0.0.1:59321 \
-  -e SUPABASE_PUBLISHABLE_KEY="$publishable_key" -e CONSENT_REDIRECT_ORIGINS=http://127.0.0.1:3010 \
-  -e OPENBOT_APPROVALS_DATABASE_URL="$openbot_login@supabase_db_$project:5432/openbot" \
-  -e OPENBOT_APPROVALS_KEY="$signing_key" "$project-consent" >/dev/null
-printf 'MCP_OPENBOT_APP_ID=ipix-brands\nMCP_OPENBOT_APPROVALS_URL=http://%s:4175/internal/openbot-approvals\nMCP_OPENBOT_APPROVALS_KEY=%s\nMCP_OPENBOT_SIGNING_KEY=%s\n' \
-  "$project-approvals" "$signing_key" "$signing_key" >>"$scratch/draft.env"
+printf 'MCP_DRAFT_SHOOT_PLAN=true\nMCP_SHOOT_FORM_URL=http://127.0.0.1:59330/oauth/plan\nMCP_BOOKING_FORM_URL=http://127.0.0.1:59330/oauth/booking\n' >"$scratch/draft.env"
 cli functions serve --network-id "$network" --env-file "$scratch/draft.env" >"$scratch/serve.log" 2>&1 &
 serve_pid=$!
 draft_code=0
 python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem" "supabase_db_$project" "$signing_key" || draft_code=$?
-# The command itself, not the shell around it: left running, it takes the next one's container down.
-pkill -P "$serve_pid" 2>/dev/null || true
+kill "$serve_pid" 2>/dev/null || true
 wait "$serve_pid" 2>/dev/null || true
 [[ "$draft_code" == 0 ]] || { tail -n 20 "$scratch/serve.log" >&2; docker_local logs --tail 20 "$project-consent" >&2; exit 1; }
-# Once more without the approval settings, as it is until saving is switched on.
-sed '/^MCP_OPENBOT_/d' "$scratch/draft.env" >"$scratch/saving-off.env"
-cli functions serve --network-id "$network" --env-file "$scratch/saving-off.env" >"$scratch/serve-off.log" 2>&1 &
-serve_pid=$!
-draft_code=0
-python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem" saving-off || draft_code=$?
-pkill -P "$serve_pid" 2>/dev/null || true
-wait "$serve_pid" 2>/dev/null || true
-[[ "$draft_code" == 0 ]] || { tail -n 20 "$scratch/serve-off.log" >&2; exit 1; }
 echo "PASS: five local services, loopback only, the exact business tables, exact migration ledger, strict declarative parity, lint and generated types."

@@ -11,13 +11,7 @@ type Component = Json & { id: string; component: string };
 export type Call = { toolName: string; input: Json };
 export type Planned = Call & { name: string };
 /** `number` counts the shoots of the conversation, and never changes, whatever a shoot is renamed to. */
-export type Draft = Planned & {
-  id: string;
-  answer: Json;
-  number: number;
-  /** The save call that stored it. */
-  savedBy?: string;
-};
+export type Draft = Planned & { id: string; answer: Json; number: number };
 /** The drafts of one shoot, oldest first. A chat can hold several shoots. */
 export type Shoot = Draft[];
 
@@ -50,15 +44,6 @@ const TABS: [title: string, rows: PlanFieldName[][]][] = [
       ["budgetCeiling", "currency"],
       ["scheduleStartDate", "scheduleEndDate"],
       ["crewCount", "studioType"],
-    ],
-  ],
-  // Without these a plan cannot be saved, so the person must be able to give them here (IPI-1611).
-  [
-    "Production",
-    [
-      ["mediaType", "lighting"],
-      ["setBackground", "crew"],
-      ["studio", "equipment"],
     ],
   ],
 ];
@@ -119,9 +104,6 @@ const placeOf = (shoot: Shoot) => {
  */
 export const heading = (shoot: Shoot) =>
   `Update ${titleOf(newestOf(shoot))}, ${placeOf(shoot)}:`;
-/** What the save button says for the person. It only asks: OpenBot's own card is where they approve. */
-export const saving = (shoot: Shoot) =>
-  `Save ${titleOf(newestOf(shoot))}, ${placeOf(shoot)}.`;
 /** Whether a draft's form is in what was drawn: the cost rule can keep one off the screen. */
 export const drawnIn = (surfaces: string, { id }: Draft) =>
   surfaces.includes(`"${surfaceOf(id)}"`);
@@ -154,11 +136,6 @@ const NEEDED = new Map([
 ]);
 
 function costs(answer: Json): string {
-  const over = isObject(answer.costs) ? answer.costs.overBudget : undefined;
-  return [estimate(answer), over].filter(Boolean).join(" ");
-}
-
-function estimate(answer: Json): string {
   const budget = isObject(answer.plan) ? answer.plan.budgetResult : undefined;
   if (!isObject(budget)) return "Costs: quote required.";
   if (budget.status === "ok" && typeof budget.total === "number")
@@ -291,17 +268,15 @@ const note = (id: string, text: string): Component => ({
   text,
 });
 
-/** Only for a draft the planner says can be saved. It waits while the form holds something else. */
-const saveButton = (shoot: Shoot, disabled: Json): Component[] =>
-  isObject(newestOf(shoot).answer.save)
+/** The link holds this draft, so it waits while the form holds something else. */
+const sendButton = (href: unknown, disabled: Json): Component[] =>
+  typeof href === "string"
     ? [
         {
-          id: "save",
+          id: "send",
           component: "Button",
-          label: "Save this shoot",
-          onClick: {
-            event: { name: "save_shoot_draft", userMessage: saving(shoot) },
-          },
+          label: "Check and send for review",
+          href,
           disabled,
         },
       ]
@@ -314,11 +289,7 @@ function top(shoot: Shoot): Component[] {
   const { changed, unchanged, message } = watched(shoot);
   const difference = before ? changes(fieldsOf(before), fieldsOf(now)) : [];
   const said = difference.length ? `Changed: ${difference.join(". ")}. ` : "";
-  const save = saveButton(shoot, changed);
-  const { neededToSave } = now.answer;
-  const needs = Array.isArray(neededToSave)
-    ? ` To save it, the plan still needs: ${neededToSave.join("; ")}.`
-    : "";
+  const send = sendButton(now.answer.sendLink, changed);
   return [
     {
       id: "root",
@@ -332,14 +303,14 @@ function top(shoot: Shoot): Component[] {
     { id: "title", component: "Title", text: titleOf(now) },
     note(
       "status",
-      `${placeOf(shoot).replace(/^./, (first) => first.toUpperCase())}. ${said}Not saved.${needs}`,
+      `${placeOf(shoot).replace(/^./, (first) => first.toUpperCase())}. ${said}Nothing is sent, approved or saved.`,
     ),
     note("costs", costs(now.answer)),
     {
       id: "actions",
       component: "Row",
       wrap: "wrap",
-      children: ["update", ...save.map(({ id }) => id)],
+      children: ["update", ...send.map(({ id }) => id)],
     },
     {
       id: "update",
@@ -349,7 +320,7 @@ function top(shoot: Shoot): Component[] {
       submit: true,
       disabled: unchanged,
     },
-    ...save,
+    ...send,
   ];
 }
 
@@ -378,36 +349,30 @@ const FORM_FIELDS: Component[] = [
   ]),
 ];
 
-/** Ends a form's use: what became of it, and no buttons. */
-function closed(draft: Draft, text: string): Json {
-  // Its height stays: a form that shrank above the reader left them on an empty screen.
-  const components: Component[] = [
-    note("status", text),
-    { id: "actions", component: "Row", children: [] },
-  ];
-  return {
-    version: "1.0",
-    updateComponents: { surfaceId: surfaceOf(draft.id), components },
-  };
-}
-
-/** The operation that shows a saved draft as saved, so it is not saved twice. */
-export const drawSaved = (shoot: Shoot): Json =>
-  closed(newestOf(shoot), `Draft ${shoot.length}, saved.`);
-
 /** The operations that draw a shoot's newest draft below the conversation, and close the one before. */
 export function draw(shoot: Shoot, surfaces: string): Json[] {
   const surfaceId = surfaceOf(newestOf(shoot).id);
   const values = fieldsOf(newestOf(shoot));
   const has = channelsIn(values);
   const before = shoot.at(-2);
+  // Its height stays: a form that shrank above the reader left them on an empty screen.
+  const closed: Component[] = [
+    note(
+      "status",
+      `Draft ${shoot.length - 1}, replaced by draft ${shoot.length} below.`,
+    ),
+    { id: "actions", component: "Row", children: [] },
+  ];
   return [
-    ...(before && !before.savedBy && drawnIn(surfaces, before)
+    ...(before && drawnIn(surfaces, before)
       ? [
-          closed(
-            before,
-            `Draft ${shoot.length - 1}, replaced by draft ${shoot.length} below.`,
-          ),
+          {
+            version: "1.0",
+            updateComponents: {
+              surfaceId: surfaceOf(before.id),
+              components: closed,
+            },
+          },
         ]
       : []),
     {

@@ -8,7 +8,7 @@ import type { OpenAIProvider } from "@ai-sdk/openai";
 
 const ASK =
   "Plan a shoot for QA test brand A: 30 images and 5 reels, with a budget ceiling of USD 5,000.";
-const WAY_ON = "Tell me those two here";
+const FORM = "https://plan.example.test/oauth/plan";
 const DRAFT = "mcp__ipix-brands__draft_shoot_plan";
 
 type Step = {
@@ -75,6 +75,7 @@ Object.assign(process.env, {
   BOT_MODEL: "gpt-4.1-mini",
   OPENAI_API_KEY: "test",
   OPENAI_BASE_URL: new URL("/v1", provider.url).toString(),
+  IPIX_PLAN_FORM_URL: FORM,
 });
 const { createHonoServer } = await import("@mastra/deployer/server");
 const { mastra } = await import("./index.ts");
@@ -348,7 +349,7 @@ const blocked: [string, string, Message[]?][] = [
 for (const [name, text, messages] of blocked)
   test(`stops the answer: ${name}`, async () => {
     const { wire, said } = await turn({ text }, messages);
-    expect(said).toContain(WAY_ON);
+    expect(said).toContain(FORM);
     // Nothing of the made-up figure anywhere on the wire, where the person's own words are echoed.
     const theirs = JSON.stringify(messages ?? ASK);
     for (const figure of text.match(/\d[\d,.]*\d(?=\D|$)/g) ?? [])
@@ -416,7 +417,7 @@ test("a made-up cost inside a card is not drawn, and a search or a draft still r
   });
   expect(card.calls).toEqual([]);
   expect(card.wire).not.toContain("1,200");
-  expect(card.said).toContain(WAY_ON);
+  expect(card.said).toContain(FORM);
 
   const plain = { name: "askChoice", args: { question: "Which brand?" } };
   expect((await turn({ call: plain })).calls).toEqual(["askChoice"]);
@@ -426,7 +427,7 @@ test("a made-up cost inside a card is not drawn, and a search or a draft still r
   expect((await turn({ call: { name: DRAFT, args: draft } })).calls).toEqual([
     DRAFT,
   ]);
-  // Its expenses would fill the plan in with costs nobody gave.
+  // Its expenses would fill the review form in with costs nobody gave.
   const expenses = [{ label: "Crew", amountMinor: 150_000 }];
   const invented = await turn({
     call: {
@@ -435,19 +436,27 @@ test("a made-up cost inside a card is not drawn, and a search or a draft still r
     },
   });
   expect(invented.calls).toEqual([]);
-  expect(invented.said).toContain(WAY_ON);
+  expect(invented.said).toContain(FORM);
 });
 
-test("a stopped answer keeps the person in the chat, whatever the draft links to (IPI-1611)", async () => {
-  process.env.IPIX_PLAN_FORM_URL = "https://plan.example.test/oauth/plan";
-  const sendLink = "https://plan.example.test/oauth/plan#brand=1";
+test("a stopped answer links to the drafted plan when there is one", async () => {
+  const sendLink = `${FORM}#brand=1&imageCount=30`;
   const { said } = await turn({ text: "That is about $4,000." }, [
     user(ASK),
     ...drafted(UNPRICED, { extra: { sendLink } }),
   ]);
-  delete process.env.IPIX_PLAN_FORM_URL;
-  expect(said).toContain(WAY_ON);
-  expect(said).not.toContain("http");
+  expect(said).toContain(sendLink);
+  for (const other of [
+    "javascript:alert(1)",
+    `https://evil.test/oauth/plan#x`,
+  ]) {
+    const { said } = await turn({ text: "That is about $4,000." }, [
+      user(ASK),
+      ...drafted(UNPRICED, { extra: { sendLink: other } }),
+    ]);
+    expect(said).not.toContain(other);
+    expect(said).toContain(`(${FORM})`);
+  }
 });
 
 test("thinking with a made-up cost is left out, and a call that needed it signed is stopped", async () => {
@@ -481,7 +490,7 @@ test("thinking with a made-up cost is left out, and a call that needed it signed
     for (const answer of [streamed, content as unknown[]]) {
       expect(JSON.stringify(answer)).not.toMatch(/\$1|50 an|signed/);
       expect(answer.includes(call)).toBe(!providerMetadata);
-      if (providerMetadata) expect(JSON.stringify(answer)).toContain(WAY_ON);
+      if (providerMetadata) expect(JSON.stringify(answer)).toContain(FORM);
     }
   }
 });
@@ -526,7 +535,7 @@ test("pesos, Spanish and unlabelled breakdowns are held to the same rule", async
     ...["Equipment rental, 540", "Post-production (30 images): 900"],
     ...["The videographer charges 900", "Your shoot comes in at 4,865"],
     ...["Crew 2000, studio 800", "Crew: 2000", "Seguro: 300"],
-    // Could be a call time or a year: stopped, since a wrong price costs more than one more question.
+    // Could be a call time or a year: stopped, since a wrong price costs more than a trip to the form.
     ...["Catering: 1300", "Fee: 2,027", "Fee: 0500"],
     ...["Photo retouching: 450", "Video crew - 800"],
     ...[
@@ -749,7 +758,7 @@ test("an answer cut off part way, and one that is not streamed, are held to the 
   const body = await response.text();
   expect(response.status, body).toBe(200);
   expect(body).not.toContain("1,500");
-  expect(body).toContain(WAY_ON);
+  expect(body).toContain(FORM);
 });
 
 test("a draft is drawn as a form without asking the model, and holds only given costs (IPI-1508)", async () => {
@@ -811,24 +820,7 @@ test("a draft is drawn as a form without asking the model, and holds only given 
     ["render_ui"],
   );
   expect(invented.calls).toEqual([]);
-  expect(invented.said).toContain(WAY_ON);
-
-  // "Save this shoot" asks for exactly the planner's values, past the cost rule and the model (IPI-1611).
-  const save = {
-    brand: "QA test brand A",
-    shoot: "Channels: website\nNumber of images: 30",
-    costs: "Currency: USD\nBudget ceiling: 5000",
-    total: "USD 4,865.00",
-  };
-  const saver = DRAFT.replace("draft_shoot_plan", "save_shoot_plan");
-  const ready = [
-    user(ASK),
-    ...drafted(PRICED, { input: plan, extra: { save } }),
-    user("Save QA test brand A: new photoshoot, draft 1."),
-  ];
-  const asks = await turn(model, ready, ["render_ui", saver]);
-  expect(asks.calls).toEqual([saver]);
-  expect(asks.args).toEqual([save]);
+  expect(invented.said).toContain(FORM);
 
   // Where OpenBot offers no interfaces, the model answers in words as before.
   expect((await turn(model, priced)).said).toBe("from the model");

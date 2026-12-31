@@ -36,14 +36,7 @@ afterAll(() => GlobalRegistrator.unregister());
 
 const DRAFT = "mcp__ipix-brands__draft_shoot_plan";
 const TOOLS = [{ name: "render_ui" }, { name: DRAFT }];
-const SAVE = DRAFT.replace("draft", "save");
-/** What the iPix app says to save, word for word. */
-const VALUES = {
-  brand: "Maaji",
-  shoot: "Shoot title: Swimwear Campaign\nNumber of images: 40",
-  costs: "Currency: USD\nBudget ceiling: 5000\nCosts: Crew: 4800",
-  total: "USD 4,800.00",
-};
+const REVIEW = "https://plan.example.test/oauth/plan#brand=1&imageCount=40";
 const ASKED = {
   brand: "Maaji",
   shootName: "Swimwear Campaign",
@@ -70,7 +63,7 @@ const asked = user(
 );
 
 /** The planner's real answer to `input`, as OpenBot hands it back. */
-async function drafted(id: string, input: Json, save?: Json) {
+async function drafted(id: string, input: Json) {
   const { brand, ...request } = input;
   const plan = await composeShootPlan(
     request,
@@ -81,7 +74,7 @@ async function drafted(id: string, input: Json, save?: Json) {
     "model",
   );
   const tool = { toolCallId: id, toolName: DRAFT };
-  const value = { brand, saved: false, save, plan };
+  const value = { brand, saved: false, sendLink: REVIEW, plan };
   return [
     { role: "assistant", content: [{ type: "tool-call", ...tool, input }] },
     {
@@ -196,7 +189,7 @@ const EDITED = [
 ].join("\n");
 
 test("a producer changes the drafted plan in the chat, and only their changes are sent", async () => {
-  const first = [asked, ...(await drafted("plan_1", ASKED, VALUES))];
+  const first = [asked, ...(await drafted("plan_1", ASKED))];
   const form = formFor(first);
   const view = open(form);
   const person = userEvent.setup({ document });
@@ -207,9 +200,9 @@ test("a producer changes the drafted plan in the chat, and only their changes ar
   await view.findByText("Maaji: Swimwear Campaign");
   expect(field("Location").value).toBe("Medellín");
   view.getByText(/still needs: crew size, studio type/);
-  // Nothing to update yet, and what would be saved is what the form holds.
+  // Nothing to update yet, and the review link holds what the form does.
   expect(button("Update draft").disabled).toBe(true);
-  expect(button("Save this shoot").disabled).toBe(false);
+  expect(button("Check and send for review").disabled).toBe(false);
 
   await person.clear(field("Location"));
   await person.type(field("Location"), "Cartagena");
@@ -222,112 +215,12 @@ test("a producer changes the drafted plan in the chat, and only their changes ar
   await person.click(field("Pinterest"));
   await person.click(view.getByRole("tab", { name: "Budget and dates" }));
   await person.type(field("Crew size"), "4");
-  // The old draft is what would be saved, so it waits.
-  expect(button("Save this shoot").disabled).toBe(true);
+  // The link still holds the old draft, so it waits.
+  expect(button("Check and send for review").disabled).toBe(true);
   await act(() => person.click(button("Update draft")));
 
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0]).toBe(EDITED);
-});
-
-test("a producer saves the drafted plan without leaving the chat (IPI-1611)", async () => {
-  const tools = [...TOOLS, { name: SAVE }];
-  const first = [asked, ...(await drafted("plan_1", ASKED, VALUES))];
-  const form = formFor(first);
-  expect(JSON.stringify(form)).not.toMatch(/https?:|oauth/);
-  const view = open(form);
-  const person = userEvent.setup({ document });
-  await view.findByText(/^Draft 1\. Not saved\.$/);
-  await act(() =>
-    person.click(view.getByRole("button", { name: "Save this shoot" })),
-  );
-  await waitFor(() => expect(sent).toHaveLength(1));
-  const message = "Save Maaji: Swimwear Campaign, draft 1.";
-  expect(sent).toEqual([message]);
-
-  // Exactly the planner's values are asked for. OpenBot's card then asks the person.
-  const conversation = [...first, ...drew("ui_1", form), user(message)];
-  expect(step(conversation, tools)).toEqual({ toolName: SAVE, input: VALUES });
-  // Not where the save tool is not granted.
-  expect(step(conversation)).toBeUndefined();
-
-  const answered = (value: string) => {
-    const tool = { toolCallId: "save_1", toolName: SAVE };
-    const output = { type: "text", value };
-    return [
-      ...conversation,
-      {
-        role: "assistant",
-        content: [{ type: "tool-call", ...tool, input: VALUES }],
-      },
-      { role: "tool", content: [{ type: "tool-result", ...tool, output }] },
-    ];
-  };
-  // Deny leaves the plan as it was, and it can be saved again.
-  const denied = answered("The person denied this.");
-  expect(step(denied, tools)).toBeUndefined();
-  expect(step([...denied, user(message)], tools)?.toolName).toBe(SAVE);
-
-  const saved = answered(JSON.stringify({ saved: true, shootId: "1" }));
-  const shown = step(saved, tools)?.input as { operations: Operation[] };
-  cleanup();
-  const done = open({ operations: [...form.operations, ...shown.operations] });
-  await done.findByText("Draft 1, saved.");
-  expect(done.queryByRole("button", { name: "Save this shoot" })).toBeNull();
-  const again = { prompt: [...saved, user(message)], tools };
-  expect(draftFormCall(again)).toBeUndefined();
-  expect(replacedFormReply(again)).toContain("already saved");
-});
-
-test("what a plan still needs is said and filled in on the form (IPI-1611)", async () => {
-  const first = [asked, ...(await drafted("plan_1", ASKED))];
-  const output = first[2].content[0] as { output: { value: string } };
-  output.output.value = JSON.stringify({
-    ...JSON.parse(output.output.value),
-    neededToSave: ["Photo or video", "Background", "Crew", "Equipment"],
-  });
-  const view = open(formFor(first));
-  const person = userEvent.setup({ document });
-  await view.findByText(
-    "Draft 1. Not saved. To save it, the plan still needs: Photo or video; Background; Crew; Equipment.",
-  );
-  await person.click(view.getByRole("tab", { name: "Production" }));
-  await person.type(view.getByLabelText("Background"), "Beach");
-  await person.type(view.getByLabelText("Crew"), "Photographer");
-  await person.type(view.getByLabelText("Equipment"), "Reflectors");
-  view.getByLabelText("Photo or video");
-  await act(() =>
-    person.click(view.getByRole("button", { name: "Update draft" })),
-  );
-  await waitFor(() => expect(sent).toHaveLength(1));
-  const media = "\nPhoto or video: empty → Both";
-  expect(step([...first, user(sent[0] + media)])?.input).toEqual({
-    ...ASKED,
-    setBackground: "Beach",
-    crew: "Photographer",
-    equipment: "Reflectors",
-    mediaType: "both",
-  });
-});
-
-test("an incomplete plan has no save button, and a replaced one is not saved", async () => {
-  const tools = [...TOOLS, { name: SAVE }];
-  const first = [asked, ...(await drafted("plan_1", ASKED))];
-  expect(JSON.stringify(formFor(first))).not.toContain("Save this shoot");
-  const next = { ...ASKED, imageCount: 24 };
-  const late = [
-    asked,
-    ...(await drafted("plan_1", ASKED, VALUES)),
-    user(
-      "Update Maaji: Swimwear Campaign, draft 1:\nNumber of images: 40 → 24",
-    ),
-    ...(await drafted("plan_2", next, { ...VALUES, total: "USD 4,000.00" })),
-    user("Save Maaji: Swimwear Campaign, draft 1."),
-  ];
-  expect(step(late, tools)).toBeUndefined();
-  expect(replacedFormReply({ prompt: late, tools })).toContain(
-    "Draft 1 was replaced by draft 2",
-  );
 });
 
 test("a sent form is drafted again, and replaces the form it came from", async () => {
@@ -567,7 +460,7 @@ test("two shoots in one chat each keep their own form", async () => {
   const form = formFor(both);
   // Nothing closes the first form, and the second shoot starts at its own first draft.
   expect(JSON.stringify(form)).not.toContain("shoot-draft-plan_1");
-  expect(JSON.stringify(form)).toContain("Shoot 2 draft 1. Not saved.");
+  expect(JSON.stringify(form)).toContain("Shoot 2 draft 1. Nothing is sent");
 
   // The first form still changes the first shoot, a new title included.
   const changed = { ...ASKED, shootName: "Resort", imageCount: 24 };

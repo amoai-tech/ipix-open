@@ -20,7 +20,7 @@ export function costSummary(
     source: "Draft estimates, not vendor quotes.",
     overBudget:
       ceiling !== undefined && total > ceiling
-        ? `Over the ${money(ceiling)} ceiling by ${money(total - ceiling)}. This plan cannot be approved or saved until the costs are lowered or the person raises the ceiling.`
+        ? `Over the ${money(ceiling)} ceiling by ${money(total - ceiling)}. This plan cannot be sent for review or approved until the costs are lowered or the person raises the ceiling.`
         : undefined,
   };
 }

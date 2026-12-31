@@ -127,18 +127,15 @@ To go back, clear `MANAGED_AGENT_AG_UI_URL` and redeploy: the Bot is left out ag
 ### The shoot plan form in the chat (IPI-1508)
 
 Each `draft_shoot_plan` answer appears in the chat as a form, below the conversation: change a field and
-press **Update draft**. The form also holds how many products and models were asked for. The chat then says only what changed ("Number of images: 40 → 24"), the planner
+press **Update draft**. The chat then says only what changed ("Number of images: 40 → 24"), the planner
 drafts again, and the new draft appears below, with its changes at the top. The draft before it stays
 where it was, marked as replaced and without its buttons. A chat can hold several shoots: each brand
 and shoot title has its own form and its own draft numbers, the chat's second shoot says
 "Shoot 2 draft 1", and a shoot with no title is one of its own. So a change asked for in words, not in the form, opens a second form when the shoot has no title.
 
-- **Save this shoot** appears once the planner says the plan can be saved (IPI-1611). It waits while the
-  form holds a change that is not drafted yet. Until then the form says what the plan still needs, and has
-  a field for each. It only asks: OpenBot then shows its own approval card,
-  and **Allow once** there saves the shoot. The form then says it is saved and loses its buttons. There
-  is no link, other page or second sign-in.
-- The Mastra service writes the form, the planner request and the save request itself, not the model, so no field is lost
+- **Check and send for review** opens the review page with this draft filled in. It waits while the form
+  holds a change that is not drafted yet. Sending, approving and saving still happen only there.
+- The Mastra service writes the form and the planner request itself, not the model, so no field is lost
   or made up on the way. Fields the form does not show are carried along.
 - It is drawn with OpenBot's own components, through the `render_ui` tool every Bot is offered. Where
   that is off (`OPENBOT_GENERATIVE_UI=false`), the Bot answers in words as before.
@@ -148,8 +145,10 @@ and shoot title has its own form and its own draft numbers, the chat's second sh
 
 The Mastra service reads each answer before OpenBot gets it. An amount of money passes only when the
 person gave it or the latest `draft_shoot_plan` answer worked it out. Otherwise the answer stops there
-and asks for what the planner needs, in the chat; what came before it stays. Cards, charts, files and messages are held to the
-same rule, and it cannot be switched off.
+and says how to go on; what came before it stays. Cards, charts, files and messages are held to the
+same rule, and it cannot be switched off. Set `IPIX_PLAN_FORM_URL` to the `https://` address of
+`/oauth/plan` so a stopped answer links to the form; without it, the answer names the form only.
+
 - It covers every Bot on this Mastra service, the Production Planner included, and the Production
   Assistant once it is switched to this service (below). The `general-assistant` one runs on the engine
   packed inside the OpenBot image: there the rule is only an instruction, and a model can break it.

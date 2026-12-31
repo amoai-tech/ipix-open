@@ -18,6 +18,7 @@ type Evidence = {
   costs: Amount[];
   /** What the person has to spend: fine to repeat, never a cost. */
   ceilings: Amount[];
+  form?: string;
 };
 
 /** Characters read of one line, one planner answer, or all a person typed; more is never trusted. */
@@ -294,6 +295,8 @@ function newCeiling(line: string): Amount[] {
 
 function evidenceIn(prompt: unknown): Evidence {
   const evidence: Evidence = { costs: [], ceilings: [] };
+  const formUrl = process.env.IPIX_PLAN_FORM_URL?.trim();
+  if (formUrl?.startsWith("https://")) evidence.form = formUrl;
   const planner = new Set<unknown>();
   let latest: Json | undefined;
   const messages = list(prompt);
@@ -333,6 +336,14 @@ function evidenceIn(prompt: unknown): Evidence {
         latest = plannerAnswer(part.output) ?? {};
     }
   if (!latest) return evidence;
+  // Only ever our own form: this goes into a link the person is told to open.
+  const link = String(latest.sendLink);
+  if (
+    evidence.form &&
+    link.startsWith(`${evidence.form}#`) &&
+    !/[\s()<>]/.test(link)
+  )
+    evidence.form = link;
   const plan = isObject(latest.plan) ? latest.plan : latest;
   const budget = plan.budgetResult;
   if (!isObject(budget) || budget.status !== "ok") return evidence;
@@ -397,9 +408,13 @@ function callBacked(part: Json, evidence: Evidence): boolean {
     : walk(input, "");
 }
 
-/** What the person reads instead. They go on in this conversation, never on another page. */
-const WAY_ON =
-  "I stopped this answer because it had a cost in it that neither you nor the iPix planner gave. The planner needs the crew size and studio type before it can estimate one.\n\nTell me those two here, and the planner works out the cost.";
+function wayOn({ form }: Evidence): string {
+  const stopped =
+    "I stopped this answer because it had a cost in it that neither you nor the iPix planner gave. The planner needs the crew size and studio type before it can estimate one.";
+  return form
+    ? `${stopped}\n\nYou can fill in the plan yourself: [Open the shoot plan form](${form})`
+    : `${stopped}\n\nTell me those two, or open the shoot plan form to fill in the plan yourself.`;
+}
 
 const stopped = (reason: unknown) =>
   isObject(reason) ? { ...reason, unified: "stop" } : "stop";
@@ -425,7 +440,7 @@ function guardStream(evidence: Evidence): TransformStream<Part, Part> {
     for (const id of texts.keys()) out.enqueue({ type: "text-end", id });
     const id = "verified-costs";
     out.enqueue({ type: "text-start", id });
-    out.enqueue({ type: "text-delta", id, delta: WAY_ON });
+    out.enqueue({ type: "text-delta", id, delta: wayOn(evidence) });
     out.enqueue({ type: "text-end", id });
   };
   /** Lets go of each whole line, or of all that is left. */
@@ -526,7 +541,7 @@ function guardAnswer(answer: Json, evidence: Evidence): Json {
     if (clean) content.push(part);
     else if (part.type === "reasoning") unled ||= signed(part);
     else {
-      content.push({ type: "text", text: WAY_ON });
+      content.push({ type: "text", text: wayOn(evidence) });
       const handedOn = content.some(({ type }) => type === "tool-call");
       return {
         ...answer,

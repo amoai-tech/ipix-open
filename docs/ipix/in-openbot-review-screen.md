@@ -1,36 +1,19 @@
 # Review and approve a shoot plan inside OpenBot (design)
 
-IPI-1508. **Not chosen (31 Dec 2026).** OpenBot's own approval card does this without a second sign-in, see
-[Save a shoot from the chat](openbot-supabase-sign-in.md#save-a-shoot-from-the-chat-on-openbots-approval-card-switched-off)
-(IPI-1611). The rest of this page is the earlier design, kept for the reasons it was considered.
+IPI-1508. Design only: nothing here is built. The review page on the consent service stays until the
+tests below pass.
 
 ## Goal
 
 A person reads a proposed shoot plan and approves or rejects it without leaving OpenBot.
 
-## Why not OpenBot's approval card, as first judged
+## Why not OpenBot's approval card
 
-The facts below still hold. The conclusion does not: see **Found since** at the end of this section.
-
-[Approvals](../approvals.md) can make an action ask every time (**Always ask**). The app being called
-is not told that a person answered: it receives the same app token either way. The database refuses
-decisions and saves from an app token (`20261224224545_block_app_token_writes.sql`), and accepting them
-would leave OpenBot's setting as the only thing between a Bot and its own approval.
-
-OpenBot's [activity export](../configuration.md#opentelemetry-export) looked like that way and is not.
-We built it (IPI-1611), a test saved a different plan with a leftover approval, and we removed it.
-Read on 31 Dec 2026 in the server programs of v1.3.1 and v1.4.5, which are the same here:
-
-- OpenBot keeps a fingerprint of the approved action's exact values, but leaves it out of the exported
-  record, which names the person, the Bot and the tool.
-- The call to a custom connector carries only the app's own sign-in token, the tool's name and its
-  arguments: no approval ID, no tool call ID and no fingerprint. So a record cannot be matched to a call.
-- The export is an audit copy. It never holds an action up and can drop records.
-
-**Found since (31 Dec 2026):** OpenBot's own database does hold the exact values, and commits that an
-approval is being used before it calls the app. iPix now asks there, see
-[Save a shoot from the chat](openbot-supabase-sign-in.md#save-a-shoot-from-the-chat-on-openbots-approval-card-switched-off).
-Move to an ID or fingerprint sent with the call as soon as an OpenBot release has one.
+[Approvals](../approvals.md) can make an action ask every time (**Always ask**). We found no
+documented way for the app being called to learn that a person answered: it receives the same app
+token either way. The database refuses decisions and saves from an app token
+(`20261224224545_block_app_token_writes.sql`), and accepting them would leave OpenBot's setting as
+the only thing between a Bot and its own approval.
 
 ## Why the OpenBot sign-in cannot be reused
 
@@ -55,7 +38,7 @@ A screen in the OpenBot web app, `/shoots/review?approval=<id>`, added the way
 - It signs the person in to Supabase from the browser, so the database sees **the person**, with no
   app token. Database functions, row security and the exact-revision check do not change.
 - Sending, approving and saving stay the calls the review page makes today. No new write path.
-- Nothing in the chat links to this screen: the chat form's **Save this shoot** button asks on OpenBot's card.
+- The chat form's **Check and send for review** link points at this screen.
 
 ## Risks to settle first
 
