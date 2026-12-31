@@ -1,0 +1,14 @@
+scripts/ipix-mastra-release.test.ts
+  h_d6ab5cbf015cfa 16-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c403574d22357a431deb3c45ddc0ee78d256da86",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
