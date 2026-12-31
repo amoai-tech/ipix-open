@@ -1,11 +1,13 @@
 import { join } from "node:path";
 import { BOOKING_PATH, BOOKING_REVIEW_PATH, STUDIOS_PATH } from "./booking";
-import { consentConfig, shootActions } from "./config";
+import { consentConfig, frameOrigins, shootActions } from "./config";
+import { framingHeaders } from "./framing";
 import { PLAN_PATH, REVIEW_PATH } from "./person";
 import { SHOOT_PLANS_PATH, shootPlanHandler } from "./shoot-plans";
 
 const config = consentConfig(process.env);
 const actions = shootActions(process.env);
+const framers = frameOrigins(process.env);
 const sendForReview = shootPlanHandler(config, actions);
 
 // Off until the database has the booking functions these pages call.
@@ -52,8 +54,6 @@ const page = `<!doctype html>
 
 const headers = {
   "Cache-Control": "no-store",
-  "Content-Security-Policy": "frame-ancestors 'none'",
-  "X-Frame-Options": "DENY",
   "Referrer-Policy": "no-referrer",
 };
 
@@ -68,6 +68,7 @@ const server = Bun.serve({
       return new Response(script, {
         headers: {
           ...headers,
+          ...framingHeaders(pathname, framers),
           "Content-Type": "text/javascript; charset=utf-8",
         },
       });
@@ -79,7 +80,11 @@ const server = Bun.serve({
       bookingPages.includes(pathname)
     ) {
       return new Response(page, {
-        headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
+        headers: {
+          ...headers,
+          ...framingHeaders(pathname, framers),
+          "Content-Type": "text/html; charset=utf-8",
+        },
       });
     }
     if (pathname === SHOOT_PLANS_PATH) return sendForReview(request);

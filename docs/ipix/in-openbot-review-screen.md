@@ -7,6 +7,9 @@ tests below pass.
 
 A person reads a proposed shoot plan and approves or rejects it without leaving OpenBot.
 
+**Built first:** the existing pages framed inside OpenBot ([how it works](native-screens.md#shoot-plan-and-review)).
+The native screen below is the later step, if the framed pages are not enough.
+
 ## Why not OpenBot's approval card
 
 [Approvals](../approvals.md) can make an action ask every time (**Always ask**). We found no

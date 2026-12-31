@@ -241,6 +241,14 @@ function renderLogin() {
     if (event.persisted) setBusy(null);
   });
 
+  // Google refuses to show its sign-in inside a frame, so there it takes a tab of its own.
+  if (window.top !== window.self) {
+    const own = element("a", "Use Google in a new tab");
+    own.href = window.location.href;
+    own.target = "_blank";
+    root.append(form, own);
+    return;
+  }
   root.append(form, google);
   void finishGoogle(
     error,
