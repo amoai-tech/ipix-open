@@ -86,7 +86,7 @@ Each run opens the old data volume with the new image, migrates twice, and compa
 259 tables before the upgrade, after it and after the restore. It also checks the two migrations that
 move data (0325 and 0353). A run with one changed row fails.
 
-The upgrade adds about 6 MB to the volume on this data (111 MB to 117 MB).
+The upgrade adds about 6 MB to the volume on this data (110 MB to 116 MB).
 
 The old image cannot run on the upgraded database, so going back means restoring the backup and losing
 what was written after it.

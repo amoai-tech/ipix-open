@@ -76,8 +76,9 @@ fingerprint_query() {
       from information_schema.columns c join information_schema.tables using (table_schema, table_name)
       where table_schema = 'public' and table_type = 'BASE TABLE' group by 1) s"
 }
-# Megabytes the whole volume holds, write-ahead log included: what Railway's volume limit counts.
-volume_mb() { local_docker exec "$db" du -sm /var/lib/postgresql | cut -f1; }
+# Megabytes the volume holds, write-ahead log included, without this rehearsal's own backup file:
+# what Railway's volume limit counts.
+volume_mb() { local_docker exec "$db" du -sm --exclude=before.dump /var/lib/postgresql | cut -f1; }
 # Two organizations with people, Bots, a conversation and a pending approval, and the rows the
 # upgrade's two backfills read: a Windows computer, and files a Bot handed over in a shared
 # conversation, one in a private session (marked private by 0353) and one shared (left as it is).
