@@ -281,6 +281,14 @@ def check_drafting():
     fields = tool["inputSchema"]["properties"]
     # Costs are in cents and the ceiling is not; unsaid, $5,000 was sent as 500000.
     assert "not cents" in fields["budgetCeiling"]["description"]
+    # Told only in the tool's own text, a ceiling came without its currency four times on staging.
+    assert "currency USD" in fields["budgetCeiling"]["description"]
+    assert "Required whenever budgetCeiling" in fields["currency"]["description"]
+    assert "ask" in fields["channels"]["description"], "a channel nobody named would be guessed"
+    miami = {"location": "Miami", "imageCount": 12, "shootDays": 1, "budgetCeiling": 4000}
+    assert "currency" in draft(a, "Maaji", True, **miami)
+    asked = draft(a, "Maaji", channels=["website"], currency="USD", **miami)["plan"]
+    assert asked["budgetCeiling"] == 4000 and asked["deliverablesResult"]["totalAssets"] == 12
     assert "clothing" in fields["productCategory"]["enum"]
     assert "full_body" in fields["modelType"]["enum"]
     draft(a, "Maaji", True, productCategory="Swimwear / fashion")
