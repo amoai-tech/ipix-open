@@ -1,0 +1,14 @@
+app/tests/refused-turn-order-browser.test.tsx
+  h_cb7deec98a388a 1288-1291
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ecb215815c90a956ca70ed999ad3245d020e3727",
+  "prompts": {},
+  "humans": {
+    "h_cb7deec98a388a": {
+      "author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
