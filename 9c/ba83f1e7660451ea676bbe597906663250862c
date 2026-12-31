@@ -1,0 +1,20 @@
+app/src/components/approvals/action-details.tsx
+  h_cb7deec98a388a 59,63,72,110,118-124,131-135,160,163,175-194
+app/src/components/approvals/inline-approval.tsx
+  h_cb7deec98a388a 24,290
+app/src/components/approvals/waiting.tsx
+  h_cb7deec98a388a 17-21,208-212
+app/tests/approval-card-changed-value.test.tsx
+  h_cb7deec98a388a 34-41,49,51,58-59,301,303,313-342
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9cba83f1e7660451ea676bbe597906663250862c",
+  "prompts": {},
+  "humans": {
+    "h_cb7deec98a388a": {
+      "author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
