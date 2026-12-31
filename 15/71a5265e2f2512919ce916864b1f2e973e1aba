@@ -1,0 +1,109 @@
+config/ipix/skills.yaml
+  s_07626620cfe89d::t_480d85be7a4443 278-279
+  s_07626620cfe89d::t_b44156ae47c031 280
+  s_07626620cfe89d::t_dd820d98642d71 276-277
+  s_07626620cfe89d::t_cd78205e18ffc1 281
+tests/ipix-tenant-package.test.ts
+  s_07626620cfe89d::t_b9fa9a1b2acefe 79
+  s_07626620cfe89d::t_84d2650179403d 76
+agent-mastra/src/mastra/ipix/production-assistant.ts
+  s_07626620cfe89d::t_0d92fdba9f2d72 15
+agent-mastra/src/mastra/ipix/cost-summary.test.ts
+  s_07626620cfe89d::t_d38d2d60df66d5 28
+  s_07626620cfe89d::t_ad3613e60aef88 40
+tests/ipix-default-package.test.ts
+  s_07626620cfe89d::t_be28d8e3dd024e 89
+  s_07626620cfe89d::t_5f53b7d3871118 86
+agent-mastra/src/mastra/verified-costs.test.ts
+  s_07626620cfe89d::t_eaa5d215ab8509 11,351,419,429,438,441-443,448-450,484,529,752,814-831
+agent-mastra/src/mastra/ipix/draft-form.ts
+  s_07626620cfe89d::t_4f6bbea6bb45c1 173-174
+  s_07626620cfe89d::t_cfe81ddc43a47e 182-189
+  s_07626620cfe89d::t_099f0b222c65b7 159
+  s_07626620cfe89d::t_74f8f3a0dfc007 221-225
+  s_07626620cfe89d::t_79fac7549cb85d 260-276,278,281
+  s_07626620cfe89d::t_d81867f62bc3d3 5-8
+  s_07626620cfe89d::t_a0bbe400621982 235
+  s_07626620cfe89d::t_62d7e782a340bc 29
+  s_07626620cfe89d::t_9d0c8230ced0e7 304
+  s_07626620cfe89d::t_871fa9527a54a8 250-254
+  s_07626620cfe89d::t_e25914eb29c5c0 142-155
+  s_07626620cfe89d::t_e4cd4d672fc331 228-230
+  s_07626620cfe89d::t_b4d04ab617dfab 40
+docs/ipix/railway.md
+  s_07626620cfe89d::t_ef5ee01372aca4 130,133-135
+  s_07626620cfe89d::t_76ad6b5e690cd6 131-132
+  s_07626620cfe89d::t_ccbc0539018007 146
+  s_07626620cfe89d::t_e0a06609ac9b0a 145
+docs/ipix/openbot-supabase-sign-in.md
+  s_07626620cfe89d::t_1be5c1ec721fb7 278
+  s_07626620cfe89d::t_5b9c64d7d38f94 322
+  s_07626620cfe89d::t_40f660d48a25f5 216-218
+scripts/ipix-supabase-local-smoke.sh
+  s_07626620cfe89d::t_e8998f42b55931 406
+app/tests/ipix-shoot-form.test.tsx
+  s_07626620cfe89d::t_1139855e302d3f 39-46
+  s_07626620cfe89d::t_e8dc89d6c9cf73 212
+  s_07626620cfe89d::t_194282fb11127a 84
+  s_07626620cfe89d::t_76a41529424925 210
+  s_07626620cfe89d::t_c7a86d1986faf2 570
+  s_07626620cfe89d::t_fb8f2621da42ac 282-312
+  s_07626620cfe89d::t_d7157a7d60f040 245-246,249,269,277
+  s_07626620cfe89d::t_0d94992cd345b8 73
+  s_07626620cfe89d::t_68cd2b4ce10b79 199
+  s_07626620cfe89d::t_df0f46192f7968 225-226
+  s_07626620cfe89d::t_c53dbc56a4fc9d 233-244,247-248,250-268,270-276,278-281,313-332
+agent-mastra/src/mastra/verified-costs.ts
+  s_07626620cfe89d::t_32b25ce85e61d9 428,529
+  s_07626620cfe89d::t_8476b4c5c77569 400-402
+supabase/tests/mcp_http.py
+  s_07626620cfe89d::t_f1c1b41d76780b 257
+  s_07626620cfe89d::t_a0eb346d5c06d7 258-259
+  s_07626620cfe89d::t_6d277db5f3a65f 901-910
+  s_07626620cfe89d::t_1586a2b43b0cc1 892
+  s_07626620cfe89d::t_5a779a223e5e90 893
+  s_07626620cfe89d::t_8749ff3ab60615 891,894-897
+  s_07626620cfe89d::t_02140f29835806 898-900,911-915
+supabase/functions/mcp/draft.ts
+  s_07626620cfe89d::t_50814be70803d0 160-163
+  s_07626620cfe89d::t_c8c005eead967c 180
+  s_07626620cfe89d::t_eb77db4fddf7a4 150
+  s_07626620cfe89d::t_c4160cc814ff38 15
+  s_07626620cfe89d::t_6813da6b202f5c 99-112
+  s_07626620cfe89d::t_96a8acbce2e49c 135
+  s_07626620cfe89d::t_b92c1086b56d85 146
+  s_07626620cfe89d::t_f0eeb991a830c2 149,151
+agent-mastra/src/mastra/ipix/draft-form-view.ts
+  s_07626620cfe89d::t_060d161549284d 313-316
+  s_07626620cfe89d::t_b7f96183b634a7 289-291,294,296-299
+  s_07626620cfe89d::t_0b7519c9ff67f1 14-20
+  s_07626620cfe89d::t_b6c3f592f8b272 312
+  s_07626620cfe89d::t_c8b771902d8a2d 152-156
+  s_07626620cfe89d::t_5d78110f8cbb32 347
+  s_07626620cfe89d::t_13e93e34d83b43 330
+  s_07626620cfe89d::t_8b4b9378a7a016 50-58
+  s_07626620cfe89d::t_d3ca3a1b4c39df 117-119
+  s_07626620cfe89d::t_30b48a8dbba133 376-392
+  s_07626620cfe89d::t_43eaa7b6b69983 400,402-405
+  s_07626620cfe89d::t_d03f48ea922145 337
+agent-mastra/src/mastra/ipix/cost-summary.ts
+  s_07626620cfe89d::t_06633383d98256 23
+docs/ipix/in-openbot-review-screen.md
+  s_07626620cfe89d::t_598e8aa7160a1c 58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1571a5265e2f2512919ce916864b1f2e973e1aba",
+  "prompts": {},
+  "sessions": {
+    "s_07626620cfe89d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2987a595-96c8-4890-81f7-ff156ba2213c",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
