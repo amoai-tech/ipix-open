@@ -63,6 +63,39 @@ test("the app build consumes the selected tenant theme and clears it when disabl
     await writeFile(join(tenant, "brand.yaml"), brand);
     expect((await run()).code).toBe(0);
     expect(await readFile(output, "utf8")).not.toContain("--primary");
+    expect(
+      await Bun.file(
+        join(root, "app/src/lib/generated/application-config.ts"),
+      ).text(),
+    ).not.toContain('"registrationUrl":');
+    await writeFile(
+      join(tenant, "registration-url.txt"),
+      "https://consent.example.com/oauth/register-brand",
+    );
+    expect((await run()).code).toBe(0);
+    expect(
+      await Bun.file(
+        join(root, "app/src/lib/generated/application-config.ts"),
+      ).text(),
+    ).toContain(
+      '"registrationUrl": "https://consent.example.com/oauth/register-brand"',
+    );
+    for (const invalid of [
+      "http://consent.example.com/oauth/register-brand",
+      "https://user:pass@consent.example.com/oauth/register-brand",
+      "https://consent.example.com/oauth/register-brand?return=evil",
+      "https://consent.example.com/other",
+    ]) {
+      await Bun.write(join(tenant, "registration-url.txt"), invalid);
+      expect((await run()).code).not.toBe(0);
+    }
+    await rm(join(tenant, "registration-url.txt"));
+    expect((await run()).code).toBe(0);
+    expect(
+      await Bun.file(
+        join(root, "app/src/lib/generated/application-config.ts"),
+      ).text(),
+    ).not.toContain('"registrationUrl":');
     const styles = await readFile(
       resolve(import.meta.dir, "../app/src/styles.css"),
       "utf8",

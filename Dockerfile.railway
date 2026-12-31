@@ -14,6 +14,8 @@ RUN test -s bun.lock && bun install --frozen-lockfile
 COPY config/ipix/ config/ipix/
 # iPix's screens: only the files Dockerfile.railway.dockerignore admits are in the build context.
 COPY app/src/ app/src/
+COPY scripts/generate-app-config.ts scripts/generate-app-config.ts
+ARG IPIX_REGISTRATION_URL=""
 ENV TENANT_PACKAGE_DIR=/src/config/ipix
 RUN bun run --filter app build
 

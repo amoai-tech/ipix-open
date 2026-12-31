@@ -54,3 +54,12 @@ flowchart TD
     D --> F["No remote Planner in shipped roster or channel grants"]
     F -.-> G["Future reviewed registration after IPI-1492/1493"]
 ```
+
+### Optional native brand registration
+
+Set the public build argument `IPIX_REGISTRATION_URL` to the consent service's
+HTTPS `/oauth/register-brand` endpoint. Leave it empty to disable the action.
+Configure the consent service to allow the OpenBot root origin as a return
+destination and its own origin for intake. No tokens or company IDs are passed
+in the link. The registration service independently authenticates the person.
+Enable only after the registration backend is deployed. Rebuild to change it.

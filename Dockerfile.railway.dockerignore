@@ -23,3 +23,7 @@
 !app/src/routeTree.gen.ts
 !app/src/routes/-screen-guide.json
 !app/src/routes/_authed/_app/brands.tsx
+
+!config/ipix/registration-url.txt
+!scripts/generate-app-config.ts
+!app/src/components/onboarding/first-task-step.tsx

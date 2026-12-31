@@ -19,6 +19,7 @@ import {
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { appConfig } from "@/lib/generated/application-config";
 import {
   firstTaskSuggestions,
   useFirstTaskHandOff,
@@ -280,19 +281,33 @@ test("Start task finishes onboarding once and hands the picked task's words to h
   expect(view.router.state.location.searchStr).toBe("");
 });
 
-test("what was typed in the box goes the same way", async () => {
-  serveOnboarding("cloud-member");
+test("free-text submission completes onboarding once and preserves the matching run ID", async () => {
+  const server = serveOnboarding("cloud-member");
   const view = openOnboarding("/onboarding?step=task");
   await whoSaid(view);
   const box = await waitFor(() =>
     found(view, '[data-first-task-box] [role="textbox"]'),
   );
   const user = userEvent.setup({ document: box.ownerDocument });
+  const request = "Help me set up Maaji, a swimwear brand";
   await user.click(box);
-  await user.keyboard("Find me a dentist");
+  await user.keyboard(request);
   await user.click(view.getByLabelText("Send message"));
   await home(view);
-  expect(handedTo(view)).toBe("Find me a dentist");
+  expect(server.completions).toBe(1);
+  expect(handedTo(view)).toBe(request);
+  expect(view.router.state.location.searchStr).toBe("");
+  const submitted = () =>
+    server.onboardingEvents
+      .filter(({ body }) => body.step === "task" && body.action === "sent")
+      .map(({ body }) => body.properties as Record<string, unknown>);
+  await waitFor(() => expect(submitted()).toHaveLength(1));
+  const [sent] = submitted();
+  expect(typeof sent?.runId).toBe("string");
+  expect(sent?.runId).toBeTruthy();
+  expect(view.router.state.location.state).toMatchObject({
+    firstTaskRun: { runId: sent?.runId },
+  });
 });
 
 test("a completion that fails says so, and Start task still works", async () => {
@@ -386,4 +401,42 @@ describe("home's hand-off", () => {
     await Bun.sleep(50);
     expect(sent).toEqual([]);
   });
+});
+
+test("registration is optional and uses the configured consent endpoint", async () => {
+  const previous = appConfig.registrationUrl;
+  try {
+    delete appConfig.registrationUrl;
+    serveOnboarding("cloud-member");
+    const standard = openOnboarding("/onboarding?step=task");
+    await card(standard);
+    expect(
+      standard.queryByRole("button", { name: "Register your brand" }),
+    ).toBeNull();
+    standard.unmount();
+    appConfig.registrationUrl =
+      "https://consent.example.com/oauth/register-brand";
+    const ipix = openOnboarding("/onboarding?step=task");
+    const button = await ipix.findByRole("button", {
+      name: "Register your brand",
+    });
+    expect(button).toBeTruthy();
+    expect(await startTask(ipix)).toBeTruthy();
+    const assign = window.location.assign;
+    const followed: string[] = [];
+    window.location.assign = (address) => {
+      followed.push(String(address));
+    };
+    try {
+      fireEvent.click(button);
+      expect(followed).toEqual([
+        "https://consent.example.com/oauth/register-brand?return=http%3A%2F%2Flocalhost%3A3010%2F",
+      ]);
+    } finally {
+      window.location.assign = assign;
+    }
+  } finally {
+    if (previous === undefined) delete appConfig.registrationUrl;
+    else appConfig.registrationUrl = previous;
+  }
 });

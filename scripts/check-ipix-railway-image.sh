@@ -8,7 +8,7 @@ printf 'Source revision: %s\n' "$(git rev-parse HEAD)"
 # which the dockerignore keeps out of the build.
 screens=()
 while IFS= read -r path; do screens+=("$path"); done < <(sed -n 's/^!\(app\/src\/.*\)$/\1/p' Dockerfile.railway.dockerignore)
-reviewed_status="$(git status --porcelain --untracked-files=all --ignored -- config/ipix Dockerfile.railway Dockerfile.railway.dockerignore config/openbot-runtime.json backend-images.env scripts/check-ipix-railway-image.sh ${screens[@]+"${screens[@]}"})"
+reviewed_status="$(git status --porcelain --untracked-files=all --ignored -- config/ipix Dockerfile.railway Dockerfile.railway.dockerignore config/openbot-runtime.json backend-images.env scripts/check-ipix-railway-image.sh scripts/generate-app-config.ts ${screens[@]+"${screens[@]}"})"
 if [[ -n "$reviewed_status" ]]; then
     echo "Build inputs differ from reviewed revision" >&2
     exit 1
@@ -39,7 +39,7 @@ case "${IPIX_LOCAL_BUILD_NETWORK:-default}" in
     host) build_network=host ;;
     *) echo "IPIX_LOCAL_BUILD_NETWORK must be default or host" >&2; exit 2 ;;
 esac
-docker build --network "$build_network" --file Dockerfile.railway --tag "$image" .
+docker build --network "$build_network" --build-arg "IPIX_REGISTRATION_URL=${IPIX_REGISTRATION_URL:-}" --file Dockerfile.railway --tag "$image" .
 test "$(docker image inspect "$image" --format '{{json .Config.Entrypoint}}')" = '["/init"]'
 if [[ -f config/openbot-runtime.json ]]; then
     # The signed vendor image and its branded derivative are distinct proofs.
