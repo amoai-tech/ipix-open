@@ -17,7 +17,7 @@ the only thing between a Bot and its own approval.
 
 OpenBot's [activity export](../configuration.md#opentelemetry-export) looked like that way and is not.
 We built it (IPI-1611), a test saved a different plan with a leftover approval, and we removed it.
-Read in the server programs of v1.3.1 and v1.4.5 (30 Dec 2026), which are the same here:
+Read on 31 Dec 2026 in the server programs of v1.3.1 and v1.4.5, which are the same here:
 
 - OpenBot keeps a fingerprint of the approved action's exact values, but leaves it out of the exported
   record, which names the person, the Bot and the tool.
