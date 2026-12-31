@@ -45,8 +45,9 @@ Six listed files also exist upstream: `lib/navigation.ts`, `routeTree.gen.ts`,
 `routes/-screen-guide.json`, `components/approvals/action-details.tsx`, `waiting.tsx`, and `shared/tool-name.ts` (repository root), which
 carry [the approval fix](#approvals-show-the-old-and-the-new-value). On each upgrade:
 
-1. Take the new release's copy of each and add the iPix lines back: the Brands entry in the sidebar
-   and in the screen guide. Regenerate `routeTree.gen.ts` by building the app; never edit it by hand.
+1. Start with the six files from the new release. Restore the Brands sidebar and screen guide entries.
+   Reapply only the approval changes still needed in `action-details.tsx`, `waiting.tsx` and
+   `shared/tool-name.ts`. Build the app to regenerate `routeTree.gen.ts`.
 2. Run `bun test --isolate app/tests/app-navigation app/tests/command-menu app/tests/screen-guide-routes app/tests/ipix-brands-screen app/tests/approval-card-changed-value`
    and `bun run --cwd app typecheck`.
 3. Check `/api/plugins/call` still answers as before: it is what the Brands screen reads through.
@@ -62,7 +63,7 @@ OpenBot v1.4.5 shows only the old value ([upstream issue 4410](https://github.co
 IPI-1556). On an upgrade, if `app/tests/approval-card-changed-value.test.tsx` passes with the
 release's own approval components and shared formatter, remove their overlay entries and the matching shared formatter COPY and verification exception together. Otherwise apply the fix to the new release's copies.
 
-A request that empties a field shows (none) when the matching current field has a visible value; one whose new value is too deep for a card shows "…". A change to the person's own default ("primary" calendar, "me") is listed too. Replaced message text is shown twice, as Body (current) and Body (requested). Empty optional arguments without a matching current value are omitted. Omitted fields are not treated as deletions. Repeated labels with differing value sets distinguish current and requested values, including overlaps. These labels describe the request, not its execution semantics.
+A request that empties a field shows (none) when the matching current field has a visible value; one whose new value is too deep for a card shows "…". A change to the person's own default ("primary" calendar, "me") is listed too. Replaced message text is shown twice, as Body (current) and Body (requested). Empty or whitespace-only optional arguments without a visible current value are omitted. Omitted fields are not treated as deletions. Repeated labels with differing value sets distinguish current and requested values, including overlaps. These labels describe the request, not its execution semantics.
 
 ## Brands
 

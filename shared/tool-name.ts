@@ -1540,8 +1540,10 @@ export function approvalDetails(
     const replaces = shown.has(label);
     if (placeholderArg(key, value) && !replaces) return [];
     let text = messageTime(key, value) ?? readableValue(value);
-    if (replaces && !text.trim()) text = saysNothing(value) ? "(none)" : CUT;
-    if (!text) return [];
+    if (!text.trim()) {
+      if (!replaces) return [];
+      text = saysNothing(value) ? "(none)" : CUT;
+    }
     return [{ label, value: text }];
   });
 }

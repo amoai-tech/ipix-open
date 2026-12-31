@@ -227,6 +227,7 @@ const clearCurrent = {
   location: "Medellin",
   tags: ["summer"],
   budget: "$500",
+  notes: "Bring coats",
 };
 const clearNext = {
   studio: "",
@@ -235,6 +236,8 @@ const clearNext = {
   cc: null,
   bcc: "",
   recipients: [],
+  optional: "  \t",
+  notes: "  ",
 };
 const clearRows = [
   "Studio (current): Studio A",
@@ -244,6 +247,8 @@ const clearRows = [
   "Tags (current): summer",
   "Tags (requested): (none)",
   "Budget: $500",
+  "Notes (current): Bring coats",
+  "Notes (requested): (none)",
 ].sort();
 
 test("conversation shows explicit empty values but not omitted changes", async () => {
