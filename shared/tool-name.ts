@@ -1527,17 +1527,22 @@ export function shareWords(action: {
  */
 export function approvalDetails(
   args: unknown,
+  includeEmpty = false,
 ): { label: string; value: string }[] {
   if (!args || typeof args !== "object" || Array.isArray(args)) return [];
   return Object.entries(args).flatMap(([key, value]) => {
-    if (
-      internalArg(key) ||
-      value === undefined ||
-      value === null ||
-      placeholderArg(key, value)
-    )
+    if (internalArg(key) || value === undefined || placeholderArg(key, value))
       return [];
-    const text = messageTime(key, value) ?? readableValue(value);
+    const empty = includeEmpty
+      ? value === null
+        ? "(Null)"
+        : value === ""
+          ? "(Empty string)"
+          : Array.isArray(value) && value.length === 0
+            ? "(Empty list)"
+            : undefined
+      : undefined;
+    const text = empty ?? messageTime(key, value) ?? readableValue(value);
     if (!text) return [];
     const words = keyWords(key);
     const label = words ? upperFirst(words) : key;
@@ -1885,7 +1890,10 @@ const TITLE_WORDS = new Set(["subject", "title", "summary", "name"]);
  * so it holds for an app nobody has seen before. A card showed none of this for an email or a Slack
  * post, and raw JSON for a message update (PX-36, PX-44 in the parity runs).
  */
-export function actionSummary(args: unknown): {
+export function actionSummary(
+  args: unknown,
+  includeEmpty = false,
+): {
   where: { label: string; value: string }[];
   title: { label: string; value: string }[];
   message: string | undefined;
@@ -1898,12 +1906,19 @@ export function actionSummary(args: unknown): {
   if (!args || typeof args !== "object" || Array.isArray(args))
     return { where, title, message: undefined, rest };
   for (const [key, value] of Object.entries(args)) {
-    const [line] = approvalDetails({ [key]: value });
+    const [line] = approvalDetails({ [key]: value }, includeEmpty);
     if (!line) continue;
     const words = wordsOf(key);
     // A message's timestamp (`message_ts`) says which message, not what it says.
     const which = words.at(-1) === "ts" || words.at(-1) === "timestamp";
-    if (!which && words.some((word) => MESSAGE_WORDS.has(word)))
+    if (
+      includeEmpty &&
+      (value === null ||
+        value === "" ||
+        (Array.isArray(value) && value.length === 0))
+    )
+      rest.push(line);
+    else if (!which && words.some((word) => MESSAGE_WORDS.has(word)))
       messages.push(plainText(line.value));
     else if (words.some((word) => WHERE_WORDS.has(word))) where.push(line);
     else if (words.some((word) => TITLE_WORDS.has(word))) title.push(line);

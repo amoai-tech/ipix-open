@@ -118,11 +118,11 @@ if [[ -f "$runtime_pin" ]]; then
         echo "Dockerfile.railway.dockerignore must name single files, not a pattern: $path" >&2
         exit 1
         ;;
-      app* | /app* | ./app*) ;;
+      app* | /app* | ./app* | shared/tool-name.ts) ;;
       *) continue ;;
     esac
-    if [[ "$path" != app/src/* || -d "$path" ]] || ! git ls-files --error-unmatch -- ":(literal)$path" >/dev/null 2>&1; then
-      echo "Dockerfile.railway.dockerignore must name single files tracked under app/src: $path" >&2
+    if [[ ( "$path" != app/src/* && "$path" != shared/tool-name.ts ) || -d "$path" ]] || ! git ls-files --error-unmatch -- ":(literal)$path" >/dev/null 2>&1; then
+      echo "Dockerfile.railway.dockerignore must name single tracked app/src files or shared/tool-name.ts: $path" >&2
       exit 1
     fi
     excludes+=(":(exclude,literal)$path")

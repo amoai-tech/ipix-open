@@ -221,3 +221,33 @@ test("Allow once pressed twice is one answer, for the request that was shown", a
     { path: approvalDecisionPath("one"), decision: "allow_once" },
   ]);
 });
+
+const clearCurrent = {
+  studio: "Studio A",
+  location: "Medellin",
+  tags: ["summer"],
+  budget: "$500",
+};
+const clearNext = { studio: "", location: null, tags: [] };
+const clearRows = [
+  "Studio (now): Studio A",
+  "Studio (new): (Empty string)",
+  "Location (now): Medellin",
+  "Location (new): (Null)",
+  "Tags (now): summer",
+  "Tags (new): (Empty list)",
+  "Budget: $500",
+].sort();
+
+test("conversation shows explicit empty values but not omitted changes", async () => {
+  requests = [request("one", "call", clearCurrent, clearNext)];
+  draw(<InlineApproval fallback={null} toolCallId="call" />);
+  expect(rows(await card()).sort()).toEqual(clearRows);
+});
+
+test("waiting approvals show explicit empty values but not omitted changes", async () => {
+  requests = [request("one", "call", clearCurrent, clearNext)];
+  const view = draw(<WaitingForYou agentId="assistant" />);
+  await view.findAllByRole("definition");
+  expect(rows(view.container).sort()).toEqual(clearRows);
+});

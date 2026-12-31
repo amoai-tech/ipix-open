@@ -204,7 +204,7 @@ export function ApprovalDetails({
   // What an id names first, as the app described it (who a draft goes to, its subject), then the arguments.
   const details = changedRows(
     approvalDetails(approvalItemOf(action.target)),
-    approvalDetails(action.args),
+    approvalDetails(action.args, true),
   );
   if (details.length === 0) return null;
   return (

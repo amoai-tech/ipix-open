@@ -24,3 +24,4 @@
 !app/src/routeTree.gen.ts
 !app/src/routes/-screen-guide.json
 !app/src/routes/_authed/_app/brands.tsx
+!shared/tool-name.ts

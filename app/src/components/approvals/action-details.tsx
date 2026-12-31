@@ -60,7 +60,7 @@ export function ActionDetails({
   item?: Record<string, unknown>;
 }) {
   const described = actionSummary(item);
-  const called = actionSummary(args);
+  const called = actionSummary(args, true);
   const lines = changedRows(
     [...described.where, ...described.title, ...described.rest],
     [...called.where, ...called.title, ...called.rest],
