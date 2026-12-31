@@ -149,7 +149,15 @@ test("a granted streamed run reaches the tool after the gate has returned", asyn
     hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
-      const payload = JSON.stringify(await req.json());
+      const body = await req.json();
+      const tool = body.tools?.find(
+        (entry: { function?: { name?: string } }) =>
+          entry.function?.name === "composeShootPlan",
+      )?.function;
+      expect(tool, "composeShootPlan missing from request tools").toBeDefined();
+      expect(tool.strict).toBe(false);
+      expect(tool.parameters.required).toEqual(["channels"]);
+      const payload = JSON.stringify(body);
       expect(payload).toContain("TRUSTED_ROLE_FIXTURE");
       expect(payload).not.toContain("FORGED_ROLE_FIXTURE");
       calls++;
@@ -241,6 +249,162 @@ test("a granted streamed run reaches the tool after the gate has returned", asyn
     await gateway.stop(true);
   }
 });
+
+function plannerFixtureResponse(first: boolean, args: unknown): Response {
+  const delta = first
+    ? {
+        role: "assistant",
+        tool_calls: [
+          {
+            index: 0,
+            id: "call_1",
+            type: "function",
+            function: {
+              name: "composeShootPlan",
+              arguments: JSON.stringify(args),
+            },
+          },
+        ],
+      }
+    : { role: "assistant", content: "Draft only" };
+  const frames = [
+    { delta, finish_reason: null },
+    { delta: {}, finish_reason: first ? "tool_calls" : "stop" },
+  ].map(
+    (choice) =>
+      "data: " +
+      JSON.stringify({
+        id: "f",
+        created: 1,
+        model: "f",
+        object: "chat.completion.chunk",
+        choices: [{ index: 0, ...choice }],
+      }) +
+      "\n\n",
+  );
+  return new Response(`${frames.join("")}data: [DONE]\n\n`, {
+    headers: { "content-type": "text/event-stream" },
+  });
+}
+
+test.each([
+  [
+    "valid",
+    { channels: ["shopify"], budgetCeiling: 5000, currency: "USD" },
+    true,
+  ],
+  ["omitted", { channels: ["shopify"] }, true],
+  ["null", { channels: ["shopify"], budgetCeiling: null }, true],
+  [
+    "negative",
+    { channels: ["shopify"], budgetCeiling: -1, currency: "USD" },
+    false,
+  ],
+  ["missing currency", { channels: ["shopify"], budgetCeiling: 5000 }, false],
+  [
+    "invalid category",
+    { channels: ["shopify"], productCategory: "invalid-category" },
+    false,
+  ],
+  ["missing channels", {}, false],
+  ["empty channels", { channels: [] }, false],
+] as const)(
+  "Planner validates returned tool arguments: %s",
+  async (_name, args, valid) => {
+    let reads = 0;
+    let calls = 0;
+    const gateway = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(req) {
+        const body = await req.json();
+        const tool = body.tools?.find(
+          (entry: { function?: { name?: string } }) =>
+            entry.function?.name === "composeShootPlan",
+        )?.function;
+        expect(
+          tool,
+          "composeShootPlan missing from request tools",
+        ).toBeDefined();
+        expect(tool.strict).toBe(false);
+        expect(tool.parameters.required).toEqual(["channels"]);
+        const payload = JSON.stringify(body);
+        expect(payload).toContain("TRUSTED_ROLE_FIXTURE");
+        expect(payload).not.toContain("FORGED_ROLE_FIXTURE");
+        if (calls > 0 && valid) {
+          const result = body.messages.find(
+            (m: { role: string }) => m.role === "tool",
+          );
+          expect(result).toBeDefined();
+          const draft = JSON.parse(result.content);
+          expect(draft.budgetCeiling).toBe(
+            _name === "valid" ? 5000 : undefined,
+          );
+          if (_name !== "valid") {
+            expect(draft.status).toBe("needs_input");
+            expect(draft.budgetResult.total).toBeUndefined();
+          }
+        }
+        calls++;
+        const first = calls === 1;
+        return plannerFixtureResponse(first, args);
+      },
+    });
+    try {
+      const model = createOpenAI({
+        baseURL: gateway.url.href,
+        apiKey: "fixture",
+      }).chat("fixture");
+      const planner = createProductionPlanner(model, () => ({
+        ...grant,
+        guidance: [
+          {
+            description: "OpenBot standing role",
+            value: "TRUSTED_ROLE_FIXTURE",
+          },
+        ],
+        readers: {
+          loadChannelSpecs: () => {
+            reads++;
+            return Promise.resolve(new Map());
+          },
+          loadTrustedShotReferences: () => Promise.resolve([]),
+        } as unknown as PlannerGrant["readers"],
+      }));
+      const fixture = new Mastra({
+        agents: { [plannerId]: planner.agent },
+        server: { middleware: [planner.gate] },
+      });
+      const app = await createHonoServer(fixture, {
+        tools: {},
+        browserStream: false,
+      });
+      const res = await app.request(`${PLANNER_PATH}/stream`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...JSON.parse(run("thr-1", "res-1")),
+          requestContext: {
+            "ag-ui": {
+              context: [
+                {
+                  description: "OpenBot standing role",
+                  value: "FORGED_ROLE_FIXTURE",
+                },
+              ],
+            },
+          },
+        }),
+      });
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text).not.toContain("Planner grant required");
+      expect(reads > 0).toBe(valid);
+    } finally {
+      await gateway.stop(true);
+    }
+  },
+);
 
 test("discovery and the openbot agent are untouched; other Planner routes stay refused", async () => {
   const { gate } = createProductionPlanner("openai/gpt-4o-mini");
@@ -528,3 +692,156 @@ test("stopping a run mid-draft cancels the read under way and starts no other", 
     await gateway.stop(true);
   }
 });
+
+type CancellationSignal = ReturnType<typeof Promise.withResolvers<undefined>>;
+
+function cancellationGateway({
+  started,
+  stopped,
+  both,
+  finishB,
+  cancelled,
+}: {
+  started: CancellationSignal;
+  stopped: CancellationSignal;
+  both: CancellationSignal;
+  finishB: CancellationSignal;
+  cancelled: Set<string>;
+}) {
+  let arrivals = 0;
+  return Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req) {
+      const payload = JSON.stringify(await req.json());
+      const customer = payload.includes("QUESTION_A") ? "A" : "B";
+      const stop = () => {
+        cancelled.add(customer);
+        if (customer === "A") stopped.resolve();
+      };
+      req.signal.addEventListener("abort", stop, { once: true });
+      const encoder = new TextEncoder();
+      return new Response(
+        new ReadableStream({
+          async start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                'data: {"id":"f","created":1,"model":"fixture","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"Draft"},"finish_reason":null}]}\n\n',
+              ),
+            );
+            if (customer === "A") started.resolve();
+            if (++arrivals === 2) both.resolve();
+            if (customer === "B") {
+              await finishB.promise;
+              controller.enqueue(
+                encoder.encode(
+                  'data: {"id":"f","created":1,"model":"fixture","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":" completed"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+                ),
+              );
+              controller.close();
+            }
+          },
+          cancel: stop,
+        }),
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+  });
+}
+
+async function cancellationAgent(
+  client: import("@mastra/client-js").MastraClient,
+  customer: string,
+) {
+  const { getRemoteAgents } = await import("@ag-ui/mastra");
+  const agents = await getRemoteAgents({
+    mastraClient: client,
+    resourceId: `res-${customer}`,
+  });
+  const agent = new Map(Object.entries(agents)).get(plannerId);
+  if (!agent) throw new Error("Production Planner missing from agent roster");
+  agent.threadId = `thr-${customer}`;
+  agent.messages = [
+    { id: `m-${customer}`, role: "user", content: `QUESTION_${customer}` },
+  ];
+  return agent;
+}
+
+async function cancellationServer(
+  gateway: ReturnType<typeof cancellationGateway>,
+) {
+  const planner = createProductionPlanner(
+    createOpenAI({ baseURL: gateway.url.href, apiKey: "fixture" }).chat(
+      "fixture",
+    ),
+    async (req) => {
+      const body = await req.json();
+      const customer = body.memory.resource === "res-A" ? "A" : "B";
+      return {
+        ...grant,
+        actor: `actor-${customer}`,
+        organization: `org-${customer}`,
+        resource: `res-${customer}`,
+        thread: `thr-${customer}`,
+      };
+    },
+  );
+  const app = await createHonoServer(
+    new Mastra({
+      agents: { [plannerId]: planner.agent },
+      server: { middleware: [planner.gate] },
+    }),
+    { tools: {}, browserStream: false },
+  );
+  return Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (req) => app.fetch(req),
+  });
+}
+
+test("AG-UI Stop closes only the cancelled customer's active model stream", async () => {
+  const { MastraClient } = await import("@mastra/client-js");
+  const started = Promise.withResolvers<undefined>();
+  const stopped = Promise.withResolvers<undefined>();
+  const both = Promise.withResolvers<undefined>();
+  const finishB = Promise.withResolvers<undefined>();
+  const cancelled = new Set<string>();
+  const gateway = cancellationGateway({
+    started,
+    stopped,
+    both,
+    finishB,
+    cancelled,
+  });
+  const server = await cancellationServer(gateway);
+  try {
+    const client = new MastraClient({ baseUrl: server.url.origin, retries: 0 });
+    const [a, b] = await Promise.all([
+      cancellationAgent(client, "A"),
+      cancellationAgent(client, "B"),
+    ]);
+    const runningA = a.runAgent({}).catch((error) => {
+      if (error?.name !== "AbortError") throw error;
+    });
+    const runningB = b.runAgent({});
+    await started.promise;
+    await both.promise;
+    a.abortRun();
+    await stopped.promise;
+    expect([...cancelled]).toEqual(["A"]);
+    finishB.resolve();
+    await Promise.all([runningA, runningB]);
+    expect(
+      b.messages.some(
+        (message) =>
+          message.role === "assistant" &&
+          String(message.content).includes("completed"),
+      ),
+    ).toBe(true);
+    expect(cancelled.has("B")).toBe(false);
+  } finally {
+    finishB.resolve();
+    await Promise.all([server.stop(true), gateway.stop(true)]);
+  }
+}, 5000);

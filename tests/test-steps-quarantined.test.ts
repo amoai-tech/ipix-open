@@ -51,6 +51,8 @@ const RELEASE_GATES = [
   // iPix: the signed runtime upgrade's own gate before its pull request is opened. A test set aside
   // must never let an unverified runtime pin through.
   ".github/workflows/upstream-runtime-upgrade.yml prepare",
+  // Publishing requires both live NVIDIA records; retries would spend the bounded request budget.
+  ".github/workflows/ipix-mastra-image.yml publish",
 ];
 /** Where a job gets its list of the tests set aside: the action, a read, or the list written. */
 const GETS_LIST = (step: Step) =>
