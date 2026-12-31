@@ -623,6 +623,82 @@ def refused(token, why):
     assert "resource_metadata=" in headers.get("WWW-Authenticate", ""), f"{why}: no challenge"
 
 
+def submit(token, expected, data, origin=ORIGIN):
+    headers = {"Content-Type": "application/json", "Origin": origin}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    code, _, raw = http(ORIGIN + "/oauth/brand-intake", headers,
+                        json.dumps(data).encode(), "POST")
+    assert code == expected, f"intake HTTP {code}, expected {expected}"
+    return json.loads(raw)
+
+
+def check_selected_brand(brand, org, other_org, editor_token, owner_token, other_token):
+    selected = brand | {"id": str(uuid.uuid4()), "organizationId": org}
+    assert submit(editor_token, 200, selected) == {"id": selected["id"]}
+    assert submit(editor_token, 200, selected) == {"id": selected["id"]}
+    selected_path = "/rest/v1/brands?id=eq." + selected["id"]
+    assert api(selected_path, other_token) == []
+    selected_rows = api(selected_path, owner_token)
+    assert len(selected_rows) == 1 and selected_rows[0]["org_id"] == org
+    submit(editor_token, 403, selected | {"organizationId": other_org})
+    return selected
+
+
+def check_brand_intake():
+    """Independent real personal and OAuth sessions, with local-only membership fixtures."""
+    owner, ta = company("intake-owner", [])
+    _, tb = company("intake-other", [])
+    editor, te = signup("intake-editor")
+    viewer, tv = signup("intake-viewer")
+    org = api("/rest/v1/org_members?select=org_id", ta)[0]["org_id"]
+    psql("""insert into public.org_members(org_id,user_id,role)
+        values (:'org', :'editor', 'editor'), (:'org', :'viewer', 'viewer');""",
+        org=org, editor=editor, viewer=viewer)
+    app = approve(register(CALLBACK), ta)
+    brand = {"id": str(uuid.uuid4()), "name": "QA intake", "website": "https://maaji.com.co/"}
+    assert submit(ta, 200, brand) == {"id": brand["id"]}
+    assert submit(ta, 200, brand) == {"id": brand["id"]}
+    path = "/rest/v1/brands?id=eq." + brand["id"]
+    rows = api(path, ta)
+    assert len(rows) == 1 and rows[0]["user_id"] == owner
+    assert api(path, tb) == []
+    submit(tb, 409, brand)
+    submit(ta, 409, brand | {"name": "Changed"})
+    editor_brand = brand | {"id": str(uuid.uuid4())}
+    assert submit(te, 200, editor_brand) == {"id": editor_brand["id"]}
+    assert api("/rest/v1/brands?id=eq." + editor_brand["id"], ta)[0]["user_id"] == editor
+    denied = brand | {"id": str(uuid.uuid4())}
+    submit(tv, 403, denied)
+    submit(app, 403, denied)
+    other_org = api("/rest/v1/org_members?select=org_id", tb)[0]["org_id"]
+    submit(ta, 403, denied | {"organizationId": other_org})
+    selected = check_selected_brand(brand, org, other_org, te, ta, tb)
+    remove_member(editor)
+    submit(te, 403, selected)
+    submit(te, 403, denied)
+    submit(None, 401, denied)
+    submit("invalid", 401, denied)
+    submit(ta, 422, denied | {"website": "http://127.0.0.1"})
+    submit(ta, 422, denied | {"org_id": str(uuid.uuid4())})
+    submit(ta, 403, denied, "https://untrusted.example")
+    for token, actor, target_org in ((tv, viewer, org), (te, editor, org),
+                                      (app, owner, org), (ta, owner, other_org)):
+        api("/rest/v1/brands", token, "POST",
+            {"id": denied["id"], "user_id": actor, "org_id": target_org,
+             "name": "Denied direct write", "brand_url": brand["website"]},
+            expected=(401, 403))
+    assert api("/rest/v1/brands?id=eq." + denied["id"], ta) == []
+    assert api("/rest/v1/brands?id=eq." + denied["id"], tb) == []
+    assert api(path, ta) == rows
+    print("PASS: real consent intake owner/editor, viewer/app/removed denial, retry, conflict and isolation")
+
+
+if len(sys.argv) == 5 and sys.argv[4] == "brand-intake":
+    check_brand_intake()
+    raise SystemExit
+
+
 if len(sys.argv) > 3:
     check_drafting()
     check_send_refusals(*check_send_and_save())
