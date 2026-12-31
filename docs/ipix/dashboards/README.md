@@ -31,7 +31,7 @@ Core pilot: Overview, Brands, Shoots, Planner and native Settings. MVP and Advan
 | 03–13 | No dashboard screen |
 | Booking | No screen yet ([plan](../15-dashboards.md#booking-screens-ipi-1597)) |
 
-Native screens can now ship through the reviewed file list ([native screens](../native-screens.md)).
+Native screens can now ship through the reviewed file list ([native screens](../native-screens.md)). Upgrade to OpenBot v1.4.5 ([IPI-1592](https://linear.app/amo100/issue/IPI-1592)) before adding the next one.
 
 ## Shared execution playbook
 
