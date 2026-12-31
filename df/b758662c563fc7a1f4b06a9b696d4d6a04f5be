@@ -1,0 +1,16 @@
+.github/api-budgets.json
+  h_d6ab5cbf015cfa 68-71
+scripts/api-spend.test.ts
+  h_d6ab5cbf015cfa 237-241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfb758662c563fc7a1f4b06a9b696d4d6a04f5be",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
