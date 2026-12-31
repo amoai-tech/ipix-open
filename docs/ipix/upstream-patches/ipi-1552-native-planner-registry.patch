@@ -8270,7 +8270,7 @@ index 0000000000000000000000000000000000000000..6cbc1da70d09b1a597400a5a9db29860
 +  delete process.env.ANTHROPIC_BASE_URL;
 +}
 diff --git a/agent-mastra/src/mastra/reasoning-carry.ts b/agent-mastra/src/mastra/reasoning-carry.ts
-index 1317dd128718a2ff935b2b3f6132a05615356bb9..8ca0bf0b1c1dcdd5fb5485944abc276faea054ff 100644
+index 2a25853defe83ad1a0894b20cb16e46032d054ae..6b07ed5030c988244e72d478bb49169e589e002b 100644
 --- a/agent-mastra/src/mastra/reasoning-carry.ts
 +++ b/agent-mastra/src/mastra/reasoning-carry.ts
 @@ -299,7 +299,7 @@ export function withThinkingBinding<M>(

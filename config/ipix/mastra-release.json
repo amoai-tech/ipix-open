@@ -1,0 +1,7 @@
+{
+  "image": "ghcr.io/amoai-tech/ipix-mastra@sha256:9771e8aa205e46de0d33823cfdc004e9933d4926998b1cb83aa1bad8054d55d0",
+  "sourceCommit": "80a1fe0870fc5ef5bab22df3ba46fdb9a5238c9c",
+  "core": "1.91.0",
+  "cli": "1.44.1",
+  "bun": "1.4.5"
+}
