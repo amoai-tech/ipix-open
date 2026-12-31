@@ -18,9 +18,36 @@ Verify merged-commit CI, backup recovery and staging first. Run `bash scripts/ch
 
 Obtain explicit approval before using the existing `ipix-open-staging` service in the staging environment of the iPix Railway project; stop if approval is absent. Verify its separate volume is mounted at `/var/lib/postgresql`, and verify synthetic accounts and non-production credentials before starting it. Record the reviewed source SHA, vendor digest and release identity. For Git-sourced builds, require the Railway deployment SHA to match the reviewed source SHA; stop release approval if it differs or cannot be verified. For registry-image deployments, verify the recorded source SHA through the checked artifact provenance and the deployed registry digest instead; a Railway Git deployment SHA is not required for an image-sourced service. A source build is not proof of identical image digest. For artifact certification, publish the exact checked derivative to an approved registry without rebuilding it, record its registry manifest digest and source SHA, and deploy that immutable digest. Verify the deployed artifact digest against the checked registry digest (not the vendor base digest or local image ID). If Railway does not expose an artifact digest, record that limitation rather than claim equality; missing or mismatched digest evidence blocks artifact certification and production approval. Registry access and any service source change require separate approval. See https://docs.railway.com/services and https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images. Require staging health, sign-in, persistence and isolation before production approval, including readback of the same synthetic conversation after approved service replacement with the separate volume retained.
 
+### Approvals after OpenBot v1.4.5
+
+OpenBot v1.4 adds **Skip approvals**: a member can let a Bot send, post and change things without a
+card. The team edition has it off until an admin turns it on; the personal edition has it on offer from
+the start ([approvals](../approvals.md#skip-approvals)). On staging and production, open **Admin →
+Approvals** and check that **Let members use Skip approvals** is off.
+
+It cannot approve or save iPix records: the Bot's tools for iPix data only read, and the database
+refuses a Bot's token for every write (`supabase/tests/app_token.sql` and `booking_functions.sql`). It does matter for Gmail, Slack and any other
+connected app.
+
 ### Recovery gate
 
-Use Railway native volume backups (https://docs.railway.com/volumes/backups). Record the backup timestamp and retain matching encryption and authentication keys securely in the existing secret store. Restore only to a separate service; remove inherited production integrations and verify isolation before starting a compatible database-only runtime. Check migration history, database integrity and aggregate counts. Reuse `scripts/ipix-native-recovery.sh` for synthetic migration rehearsal; it does not certify a production snapshot. Never restore in place without separate authorization. Record recovery evidence and the potential loss of writes after the backup.
+Use Railway native volume backups (https://docs.railway.com/volumes/backups). Record the backup timestamp and retain matching encryption and authentication keys securely in the existing secret store. Restore only to a separate service; remove inherited production integrations and verify isolation before starting a compatible database-only runtime. Check migration history, database integrity and aggregate counts. Reuse `scripts/ipix-native-recovery.sh` for synthetic migration rehearsal; CI runs it when the runtime changes. It does not certify a production snapshot. Never restore in place without separate authorization. Record recovery evidence and the potential loss of writes after the backup.
+
+Check these before each upgrade, on staging and on production:
+
+- **Room for a new backup.** Railway keeps 10 manual backups for each volume and refuses the next one.
+  A manual backup also has to be under half the volume's size
+  ([limits](https://docs.railway.com/volumes/backups#volume-backup-limits)). Deleting an old backup
+  cannot be undone and needs the owner's approval.
+- **A schedule.** A service with its own volume starts with none
+  ([schedules](https://docs.railway.com/volumes/backups#backup-schedules)). Turn on daily and weekly:
+  they expire by themselves and do not count toward the 10. A schedule does not replace the backup made
+  just before an upgrade.
+- **Room on the volume.** The rehearsal prints how much the upgrade adds (`SIZE`).
+- **No restored copy left running.** Railway's **Restore into new service** starts the same code with the
+  same variables ([Railway's warning](https://docs.railway.com/volumes/backups#restore-into-a-new-service)).
+  A running copy repeats the original's scheduled work and calls the AI provider with its key. Remove
+  the integrations before its first start, and the copy once the check is recorded.
 
 ### Native Mastra Bot connection (IPI-1552)
 

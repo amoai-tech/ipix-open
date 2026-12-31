@@ -9,9 +9,9 @@ setDefaultTimeout(15_000);
 
 // Use an isolated Git index: no checkout or changes to the developer's files.
 test("the recorded upstream patch reconstructs the entire Mastra subtree", () => {
-  // Subtree of OpenBot v1.3.1 (78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5).
+  // Subtree of OpenBot v1.4.5 (59e0cf7ec7142c917612fca52ab592ad85a42227).
   // A tree hash also works in shallow CI checkouts.
-  const baselineTree = "71e33f4dc44b04a7fc6328a19d4222053f6261f7";
+  const baselineTree = "c6106d03608afa4c7e1f93813eb196d6f75e6840";
   const patch =
     "docs/ipix/upstream-patches/ipi-1552-native-planner-registry.patch";
   const dir = mkdtempSync(join(tmpdir(), "ipix-mastra-patch-"));
