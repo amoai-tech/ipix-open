@@ -37,7 +37,12 @@ const TABS: [title: string, rows: PlanFieldName[][]][] = [
   ["Brief", [["shootName", "location"], ["objective"], ["brief"]]],
   [
     "Images and videos",
-    [["imageCount", "videoCount"], ["talent", "shootType"], ["channels"]],
+    [
+      ["productCount", "modelCount"],
+      ["imageCount", "videoCount"],
+      ["talent", "shootType"],
+      ["channels"],
+    ],
   ],
   [
     "Budget and dates",
