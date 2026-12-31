@@ -9,6 +9,106 @@
 
 **Scope:** Design and implementation gate. This document does not authorize merge, migration, staging writes, production changes or deployment.
 
+## 2026-12-30 addendum — OpenBot v1.4.5 and live iPix reconciliation (read-only investigation)
+
+**Status: investigation completed; no customer-facing activation, database mutation or deployment authorized.** This addendum updates older evidence without overriding the conditional ADR/Plan 20 decision. The older December 25 statuses and proposed endpoint language below are historical. Source inspections were of GitHub `main`, the official upstream v1.4.5 release/documentation, live Railway service metadata and live Supabase read-only catalog queries. No authenticated click-to-save E2E was run.
+
+### What is now deployed or implemented
+
+| Layer | Verified finding | Implication |
+| --- | --- | --- |
+| OpenBot upstream | v1.4.5 exists (release commit `59e0cf7`), but iPix repository `package.json` still declares 1.3.1; staging source configuration points to `eba16459...`. | Do **not** assume a v1.4.5 feature exists in the running iPix installation; upgrade must be separately reviewed/tested and is not the first fix. |
+| Upstream v1.4.5 native approvals | `Always ask` requires **Allow once / Deny**, even with Auto or Skip approvals. The upstream release fixes continuation after multiple approval cards and improves pending-card states. | Reuse native policy for an actual governed OpenBot connector action; it is not proof of Supabase business authorization. |
+| Upstream v1.4.5 connected Mastra | `POST /api/agent-tools/call` with callback token and `openbotRun` can execute allowed tools; an action needing approval is **refused through this direct callback** and the agent must finish its run on the tool call so OpenBot displays the native approval. Signed `openbotRun` proves a run only beside a valid callback token; it does not prove an approved shoot revision. Release notes explicitly say `openbotPerson`/`openbotThreadId` additions exclude Mastra-connected bots. | Test the exact installed `@ag-ui/mastra` handoff and approval continuation. Do not design around `forwardedProps.openbotPerson` for Mastra or use assertion alone as approval evidence. |
+| Native UI | iPix has `useHumanInTheLoop` examples in `app/src/lib/copilot/{skill-tools,bot-tools}.tsx`, and v1.4.5 has an OpenBot UI components admin area. | Reuse installed native UI patterns; `respond()` is UI intent, **never** a first-party authorization credential. Avoid duplicate business approval engine. |
+| iPix Mastra | `agent-mastra/src/mastra/index.ts` connects via native Mastra/AG-UI; `createProductionPlanner` remains default-deny, gated behind `IPIX_PLANNER_ENABLED=true`, and no trusted production planner authorizer was proven. | Keep specialist planner gated. Do not confuse the working general Mastra Bot with certified business planner execution. |
+| iPix MCP | `supabase/functions/mcp/index.ts` now conditionally registers `registerDraftTool` and `registerBookingTools`; earlier claim that only brand tool exists is stale. `mcp` edge function is live (version 9), but the corresponding env flags were not inspected. | Reuse existing user-scoped connector for **reads and proposals only**. No model-invocable decide/save permission. |
+| iPix proposal route | `services/ipix-consent/server.ts` now mounts `shootPlanHandler` at the configured path. `shoot-plans.ts` requires first-party Bearer token, calls Supabase Auth, checks allowed Origin, validates inputs, signs the proposal HMAC and invokes `submit_shoot_plan_proposal`. Live Railway consent service lists `SHOOT_ACTION_ALLOWED_ORIGINS` and `SHOOT_PLAN_SIGNING_KEY`. | The proposed first-party proposal route is **implemented** and configured (variable presence only). Do not duplicate it; verify authenticated browser behavior and actual enabled config safely. |
+| Supabase hosted functions | Live catalog confirms `submit_shoot_plan_proposal`, `decide_shoot_plan_revision`, `save_approved_shoot`, `get_shoot_plan_approval`, and `get_saved_shoot` private/public RPCs, authenticated grants, anon denied. Private submit/decide/save all check `client_id` and current session. No `replace_shoot_plan_proposal` found. | The older document's proposed `submit` migration is **already deployed**. Revision-replacement path still requires design or use of existing revision flow; do not invent a new migration until gap is demonstrated. **Keep** app-token refusal. |
+| Database observations | Read-only join found 6 approved plan records with 6 shoots, 10 rejected with 0 shoots, 4 changes-requested with 0, 6 pending with 0. | Persistence relationship proven for existing review path, **not** same-chat native OpenBot approval. |
+| Railway staging | OpenBot, consent, Mastra, planner, Bucket and Console all online 1/1, latest successful deployments Dec 21–30. OpenBot has native Postgres volume, Mastra has no attached volume. | Infrastructure healthy, **not** proof of native approval flow, durable Mastra recovery or approved image upgrade. |
+
+Official pinned references:
+- https://github.com/CopilotKit/OpenBot/releases/tag/v1.4.5
+- https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/approvals.md
+- https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/agent-frameworks.md
+- https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/plugins/mcp-by-url.md
+- https://supabase.com/docs/guides/auth/oauth-server/token-security
+
+### Decision: smallest safe path, reuse before build
+
+1. **Do not upgrade OpenBot simply to solve Supabase authorization.** v1.4.5 improves native approval/run reliability but does not supply a first-party Supabase session or revision-bound database authorization. Reconcile installed/deployed version first; treat v1.4.5 as a separate compatibility PR.
+2. **Reuse existing first-party browser session if actually available in OpenBot chat.** Verify first-party Supabase access token retrieval and its expiry/revocation, specifically for both Okta-via-Supabase and Google sign-in. Never silently exchange OAuth app tokens for first-party tokens, never impersonate users, and never forward user tokens to Mastra/model.
+3. **Reuse the already-implemented consent proposal endpoint** from a native `useHumanInTheLoop` shoot card. The card may render a draft, but before decision it **must fetch the stored latest revision and hash from Supabase**; AI arguments are not the authoritative approved artifact.
+4. **Prefer a direct human-initiated action for decide/save** using the first-party user token and existing Supabase RPCs (`decide_shoot_plan_revision`, then `save_approved_shoot`, finally `get_saved_shoot`). This works in the chat surface if same-session first-party identity is verified. It remains a human-reviewed native iPix form, not automatically OpenBot's **Allow once/Deny** connector gate. Do not falsely equate these approval mechanisms.
+5. **If the exact native Allow once/Deny card is mandatory**, prove a governed OpenBot connector invocation with a harmless non-write action and `Always ask` first. Inspect whether the genuine approval/execution response securely reaches a restricted business executor. Since generic MCP OAuth tokens carry `client_id`, native connector approval **alone cannot call the existing decide/save RPCs**. Do not add write tools to the current generic MCP or use a service-role bypass.
+6. **Stop if first-party session cannot be established in-chat.** Propose only a narrowly reviewed first-party credential bridge through the existing consent service, or an independently secured native execution adapter that validates authenticated human approval, member status, approval ID, revision/hash, expiry and idempotency. These are alternatives, not automatic work items. A separate login/page/domain fails the desired UX.
+7. **Do not implement `replace_shoot_plan_proposal` until a verified source/DB gap and schema review justify it.** No new database, extra Mastra instance, custom approval engine, service-role app-token bypass, or duplicate proposal endpoint.
+
+### Target journeys
+
+**Native review with first-party user action (recommended first proof):**
+```mermaid
+sequenceDiagram
+  actor U as Signed-in user
+  participant O as OpenBot chat
+  participant M as Mastra planner
+  participant C as Existing consent service
+  participant S as Supabase
+  U->>O: Plan shoot
+  O->>M: Draft only
+  M-->>O: Validated proposal
+  O-->>U: Native editable review card
+  U->>O: Submit for review
+  O->>C: Human click with first-party user token
+  C->>S: Validate and stage signed proposal
+  S-->>O: Approval ID and revision
+  O->>S: Fetch stored revision and hash as user
+  S-->>U: Exact stored plan to review
+  U->>O: Approve or reject exact revision
+  O->>S: Decide as first-party user
+  opt Approved
+    O->>S: Save once as same user
+    O->>S: Read back saved shoot
+  end
+  O-->>U: Verified result in same chat
+```
+
+**If the OpenBot-owned Allow once/Deny gate is required:**
+```mermaid
+flowchart TD
+  A[Native plan in chat] --> B[Request governed OpenBot tool]
+  B --> C{Always ask: Allow once / Deny}
+  C -->|Deny| D[Stop with zero writes]
+  C -->|Allow once| E[OpenBot executes governed call]
+  E --> F{Can trusted server prove human identity and exact action?}
+  F -->|No| X[Fail closed; no business write]
+  F -->|Yes| G[Restricted business execution boundary]
+  G --> H[Verify current Supabase membership, revision/hash, expiry, replay]
+  H --> I[(Supabase business RPC / atomic record)]
+  I --> J[Confirmation in chat]
+```
+
+### Ordered P0 proof/implementation gates (one vertical slice)
+
+| Gate | Smallest action | PASS evidence / STOP condition |
+| --- | --- | --- |
+| G0 Reconcile | Inspect `origin/main`, installed lockfile, Railway deployed digest/SHA and current Linear/PR dependencies; compare source against pinned OpenBot v1.4.5 docs | Never assume upgrade or historical docs reflect runtime. |
+| G1 Identity | Trace actual OpenBot chat session (Supabase/Okta and Google) to verifiable first-party Supabase JWT, with no new login | Current session, app token, anonymous, swapped-account, revoked user and cross-company tests. STOP if first-party session inaccessible. |
+| G2 Draft | Reuse live user-scoped MCP proposals or existing Mastra planner as approved; no duplicate Planner | Valid complete plan, deterministic budget/brand sources, authorized reads, default-deny execution. |
+| G3 Stage | Test existing consent `/oauth/shoot-plans` action from native chat with existing trusted credentials | Valid Origin and user token; HMAC verified by DB; repeat safe. Missing/wrong Origin or app token denied. |
+| G4 Review | Render DB-read stored latest plan, revision/hash and explicit changed values in native card | Changed revision invalidates earlier decision; on missing proof card is not approvable. |
+| G5 Decide/save | Real human click invokes existing first-party RPCs; strict membership/hash/idempotency and readback | One approved shoot saved; reject, app token, direct AI call, wrong company, viewer and stale revision create zero. |
+| G6 Native gate (only if mandatory) | Test OpenBot governed connector `Always ask` and correct AG-UI Mastra handoff, then secure trusted execution | Genuine Allow once/Deny in same chat; signed run assertion not confused with human approval; no bypass through direct callback. |
+| G7 Recovery | Repeat request, lost response, refresh/restart, concurrent approvals and account switch | Same canonical shoot, durable state and no unauthorized writes. |
+| G8 Release | Isolated focused tests, SQL/RLS tests, CI, reviewed PR, approved staging deploy, authenticated browser E2E, signed artifact and logs | No merge/migration/deploy without separately authorized approval; production acceptance distinct. |
+
+**Required source destinations:** `services/ipix-consent/shoot-plans.ts` REUSE stage endpoint; `services/ipix-consent/review.ts` ADAPT *human-only* decide/save logic, not separate review URL; `app/src/lib/copilot/{skill-tools,bot-tools}.tsx` REFERENCE installed HITL API; `app/src/components/approvals/shoot-plan-review.tsx` candidate native component only if absent; `supabase/functions/mcp/{index,booking}.ts` REUSE existing read/draft tools, no write escalation; `agent-mastra/src/mastra/{index,ipix/planner}.ts` REUSE gated private specialist; `supabase/schemas/05_shoot_functions.sql` and migrations REUSE deployed RPCs. Read `docs/api-and-migrations.md` before any API/DB change, `docs/app-guidelines.md` before screen design and `docs/design-system.md` before visual changes.
+
+**No live end-to-end verification yet:** A healthy Railway service, existing six saved approval rows, v1.4.5 release notes, `useHumanInTheLoop` patterns and tool assertions do **not** establish click-to-write authorization. Do not declare this implementation complete until G1–G8 are supported by current authenticated evidence.
+
+---
+
 ## Architecture decision — native first, server enforced
 
 Reuse the existing OpenBot application, native CopilotKit/AG-UI human interaction, Mastra Planner, Supabase approval/save RPCs and Railway services. Do not add another agent, approval engine, MCP server, consent application or database.
