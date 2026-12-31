@@ -229,3 +229,46 @@ Tests to add to existing focused suites (not a new test framework): (1) true fir
 - **For production:** separately approved backup, migration and deployed artifact evidence, full tenant/approval/booking/browser QA on the exact staging SHA and immutable image; do not migrate or deploy merely because this document says how.
 
 **Final acceptance:** User asks → AI prepares a realistic draft → edits/approval in the *same* authenticated OpenBot chat → server verifies **real human + latest exact revision + current membership + one-time execution** → Supabase saves once → confirmation in chat. No external approval link, login, new domain, self-approval, duplicate booking or invented supplier confirmation.
+
+
+## P0 blocker resolution — evidence and decision (2026-12-30)
+
+**Verified evidence, not an implemented fix.** Fresh hosted Supabase read-only catalog query returned anon_execute=false for all public/private submit_shoot_plan_proposal, decide_shoot_plan_revision and save_approved_shoot functions. All three private implementations contain both client_id and has_current_shoot_session guards. Public wrappers delegate to private functions (prior catalog inspection). Reproduce:
+
+```sql
+select n.nspname,p.proname,
+ has_function_privilege('anon',p.oid,'EXECUTE') as anon_execute,
+ position('client_id' in p.prosrc)>0 as app_guard,
+ position('has_current_shoot_session' in p.prosrc)>0 as session_guard
+from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+where p.proname in ('submit_shoot_plan_proposal','decide_shoot_plan_revision','save_approved_shoot','has_current_shoot_session')
+order by 1,2;
+```
+
+**Root cause:** [iPix sign-in design](https://github.com/amoai-tech/ipix-open/blob/main/docs/ipix/openbot-supabase-sign-in.md) explicitly says OpenBot receives an OAuth client token restricted to reads; the consent page keeps its separate first-party access token in its browser origin, without renewal. Local identity mapping was proven Dec 24, not current hosted browser access. [Existing consent client](https://github.com/amoai-tech/ipix-open/blob/main/services/ipix-consent/client.ts) implements password and Google PKCE token acquisition, not a cross-origin first-party session exchange. Do not assume browser storage is shared or copy tokens via URLs/postMessage.
+
+**Official research:** [OpenBot architecture](https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md) documents server-side MCP grants, policy and audit; native browser components can act as the signed-in person through existing server endpoints. [Approvals](https://github.com/CopilotKit/OpenBot/blob/main/docs/approvals.md) describes Allow once/Deny and auditing. [Host token exchange](https://github.com/CopilotKit/OpenBot/blob/main/docs/configuration.md) documents RFC 7523 signed host-person assertions and restricted token endpoint configuration; this is delegated identity, NOT an approval receipt or a Supabase first-party token. Main docs must be reconciled with installed version. [Supabase custom access token hook](https://supabase.com/docs/guides/auth/auth-hooks/custom-access-token-hook) modifies claims at issuance, not per-action human consent. Do not strip client_id or mint a first-party session from a connector token.
+
+### Concrete decision and implementation gates
+
+1. REUSE: trace original sign-in and server-held identity in OpenBot; inspect actual auth handlers, account/session storage and consent client. Prove stable issuer+subject mapping, current first-party session, expiry/revocation, both Google and Okta paths. Record only redacted claim presence and status, never tokens. If the existing first-party session is inaccessible from chat, mark this route BLOCKED rather than add a hidden login or token transfer.
+2. REFERENCE: inspect installed native approval decision handler and governed executor using [pinned agent docs](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/agent-frameworks.md) and [architecture](https://github.com/CopilotKit/OpenBot/blob/main/docs/architecture.md). Trace server-authenticated decider, exact immutable tool arguments, action digest, policy, approval lifecycle and replay. Test harmless Always ask action with Allow once/Deny, Auto/Skip, direct callback refusal and background initiator denial. No write grant yet.
+3. ADAPT only if step 1 succeeds: use existing consent proposal handler and review RPCs from native human UI. If exact native Allow once is required, prove step 2 binds to that same actor and stored revision. A generic HITL response is not sufficient. Preserve first-party RPCs unchanged.
+4. FALLBACK if first-party session unavailable: propose a narrow server-owned execution adapter at the actual governed post-approval boundary, not a model tool or generic MCP endpoint. Require authenticated human decision, immutable action digest bound to canonical approval ID/revision/hash, stable mapped Supabase user, current active membership and account/session validity, expiry and single-use execution key. Use supported native executor handoff first; no direct coupling to OpenBot internal PostgreSQL tables unless supported contract is proven. If necessary, separately review an additive restricted RPC/transaction with least-privilege server-only credentials, explicit actor validation, no generic service-role access, atomic receipt consumption + business save + audit, and unchanged existing client_id guards. This is a design alternative requiring security approval, not an existing capability. If no supported trusted decision/identity boundary exists, STOP.
+5. Verify exact approved revision from database, reject stale edits, deny direct/forged calls, revoked users and cross-tenant actions; concurrent retries return same saved record. Confirm in authenticated staging chat with no external URL or login. Native card approval must be correlated to the actual persisted audit and shoot. No upgrade alone proves this.
+
+```mermaid
+flowchart TD
+ A[Original authenticated OpenBot session] --> B{Existing first-party Supabase session accessible?}
+ B -->|Yes| C[Reuse existing guarded RPCs]
+ B -->|No| D[Inspect governed post-approval executor]
+ D --> E{Trusted actor and exact approval evidence available?}
+ E -->|No| F[Stop and report missing native contract]
+ E -->|Yes| G[Review minimal restricted execution adapter]
+ C --> H[Prove native Allow once binds exact revision]
+ G --> H
+ H --> I[Validate membership revision expiry and replay]
+ I --> J[Save once and read back in chat]
+```
+
+**Acceptance evidence required:** redacted actor/session mapping for both login paths; native approval audit correlation to exact revision/hash; approved one saved row, denied zero; direct callback/forgery/revocation/foreign tenant/stale revision denied; concurrency/restart same result; deployed SHA and authenticated browser trace. Current status: catalog and official contracts PASS; actual native click-to-write NOT VERIFIED. No hosted changes or migrations performed.
