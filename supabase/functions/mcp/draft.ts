@@ -166,6 +166,9 @@ export function registerDraftTool(
           ? undefined
           : "This brand has no approved Brand DNA, so the draft does not follow one. Tell the person.",
         typeof offer === "string" ? offer : undefined,
+        toSave
+          ? undefined
+          : "Saving from the chat is not switched on yet, so this draft cannot be saved. Tell the person.",
       ].filter(Boolean);
       const result = {
         brand: request.brand,

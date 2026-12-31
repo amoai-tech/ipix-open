@@ -319,7 +319,9 @@ To switch it on, each a separately approved change:
 4. Deploy the mcp function with `MCP_OPENBOT_APP_ID` (the connector's ID in OpenBot),
    `MCP_OPENBOT_APPROVALS_URL` (`https://<consent service>/internal/openbot-approvals`),
    `MCP_OPENBOT_APPROVALS_KEY` and `MCP_OPENBOT_SIGNING_KEY`. Drafts then carry the exact values to
-   save. `MCP_SHOOT_FORM_URL`, and `IPIX_PLAN_FORM_URL` on Mastra, are no longer read: remove them.
+   save. Do not deploy this version of the function, or of Mastra, before steps 1 to 3: drafts no longer
+   link to `/oauth/plan`, so until saving is on a draft can only say it cannot be saved.
+   `MCP_SHOOT_FORM_URL`, and `IPIX_PLAN_FORM_URL` on Mastra, are no longer read: remove them.
 5. In OpenBot, **Refresh tools**, grant `save_shoot_plan` to the Production Assistant and set it to
    **Always ask** for everybody.
 

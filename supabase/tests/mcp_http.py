@@ -176,12 +176,12 @@ def draft(token, brand, expect_error=False, **request):
     return result["content"][0]["text"] if expect_error else result["structuredContent"]
 
 
-def tools_once_drafting(token):
+def tools_once_drafting(token, count=5):
     """The function restarts with the tool on."""
     for _ in range(60):
         try:
             code, _, result = mcp(token, "tools/list")
-            if code == 200 and len(result["tools"]) == 5:
+            if code == 200 and len(result["tools"]) == count:
                 return result
         except OSError:
             pass
@@ -1000,6 +1000,21 @@ def check_openbot_approval():
           "ended session and forged calls save none.")
 
 
+def check_saving_off():
+    """Drafting on, saving off: a draft links nowhere, so it has to say why it cannot be saved."""
+    _, person = company("saving-off", ["Maaji"])
+    bot = approve(register(CALLBACK), person)
+    offered = {tool["name"] for tool in tools_once_drafting(bot, 4)["tools"]}
+    assert "save_shoot_plan" not in offered, offered
+    answer = draft(bot, "Maaji")
+    assert "save" not in answer and "neededToSave" not in answer
+    assert "Saving from the chat is not switched on" in answer["note"], answer["note"]
+    print("PASS: with saving switched off, a draft says it cannot be saved.")
+
+
+if sys.argv[3:] == ["saving-off"]:
+    check_saving_off()
+    raise SystemExit
 if len(sys.argv) > 3:
     check_drafting()
     check_send_refusals(*check_send_and_save())

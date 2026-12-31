@@ -415,7 +415,17 @@ cli functions serve --network-id "$network" --env-file "$scratch/draft.env" >"$s
 serve_pid=$!
 draft_code=0
 python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem" "supabase_db_$project" "$signing_key" || draft_code=$?
-kill "$serve_pid" 2>/dev/null || true
+# The command itself, not the shell around it: left running, it takes the next one's container down.
+pkill -P "$serve_pid" 2>/dev/null || true
 wait "$serve_pid" 2>/dev/null || true
 [[ "$draft_code" == 0 ]] || { tail -n 20 "$scratch/serve.log" >&2; docker_local logs --tail 20 "$project-consent" >&2; exit 1; }
+# Once more without the approval settings, as it is until saving is switched on.
+sed '/^MCP_OPENBOT_/d' "$scratch/draft.env" >"$scratch/saving-off.env"
+cli functions serve --network-id "$network" --env-file "$scratch/saving-off.env" >"$scratch/serve-off.log" 2>&1 &
+serve_pid=$!
+draft_code=0
+python3 -I "$root/supabase/tests/mcp_http.py" "$scratch/status.json" "$scratch/supabase/signing_key.pem" saving-off || draft_code=$?
+pkill -P "$serve_pid" 2>/dev/null || true
+wait "$serve_pid" 2>/dev/null || true
+[[ "$draft_code" == 0 ]] || { tail -n 20 "$scratch/serve-off.log" >&2; exit 1; }
 echo "PASS: five local services, loopback only, the exact business tables, exact migration ledger, strict declarative parity, lint and generated types."
