@@ -21,7 +21,7 @@ fi
 if ! git cat-file -e "$source^{commit}" 2>/dev/null; then
   depth=()
   [[ "$(git rev-parse --is-shallow-repository)" != true ]] || depth=(--depth=1)
-  bash scripts/retry.sh git fetch --quiet --no-tags "${depth[@]}" origin "$source" || { echo "Certified source commit $source is not available from origin" >&2; exit 1; }
+  bash scripts/retry.sh git fetch --quiet --no-tags ${depth[@]+"${depth[@]}"} origin "$source" || { echo "Certified source commit $source is not available from origin" >&2; exit 1; }
 fi
 test "$core" = "$(git show "$source:ipix-mastra-runtime/package.json" | jq -er '.dependencies["@mastra/core"]')" || { echo "Mastra Core pin mismatch" >&2; exit 1; }
 test "$cli" = "$(git show "$source:ipix-mastra-runtime/package.json" | jq -er '.dependencies.mastra')" || { echo "Mastra CLI pin mismatch" >&2; exit 1; }

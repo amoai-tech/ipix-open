@@ -151,3 +151,17 @@ test("says the certified commit is missing when origin does not have it", async 
   expect(r.status).not.toBe(0);
   expect(r.stderr).toContain("is not available from origin");
 });
+
+test("reports a missing certified commit in a full clone without an empty-array error", async () => {
+  const clone = mkdtempSync(join(fixture, "full-clone-"));
+  git(clone, "clone", "--quiet", `file://${origin}`, ".");
+  const r = await run(
+    { ...original, sourceCommit: "0".repeat(40) },
+    undefined,
+    "valid",
+    clone,
+  );
+  expect(r.status).not.toBe(0);
+  expect(r.stderr).toContain("is not available from origin");
+  expect(r.stderr).not.toContain("unbound variable");
+});
