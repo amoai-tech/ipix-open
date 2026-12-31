@@ -1,0 +1,14 @@
+supabase/tests/mcp_http.py
+  h_d6ab5cbf015cfa 636-647,676
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "62b6a89e5191b03e80c1095545c5a2fbc5c8fd1c",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
