@@ -1,0 +1,26 @@
+Dockerfile.railway
+  h_d6ab5cbf015cfa 17
+Dockerfile.railway.dockerignore
+  h_d6ab5cbf015cfa 27
+app/src/components/approvals/action-details.tsx
+  h_d6ab5cbf015cfa 63
+app/src/components/approvals/waiting.tsx
+  h_d6ab5cbf015cfa 207
+app/tests/approval-card-changed-value.test.tsx
+  h_d6ab5cbf015cfa 224-253
+scripts/verify-ipix-release-pin.sh
+  h_d6ab5cbf015cfa 121,124-125
+shared/tool-name.ts
+  h_d6ab5cbf015cfa 1530,1534,1536-1545,1893-1896,1909,1914-1921
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "23aba518e18ff7ff3ae91421359c6833e64486f8",
+  "prompts": {},
+  "humans": {
+    "h_d6ab5cbf015cfa": {
+      "author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
