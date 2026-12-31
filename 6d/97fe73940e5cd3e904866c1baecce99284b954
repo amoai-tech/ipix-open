@@ -1,0 +1,100 @@
+scripts/ipix-supabase-local-smoke.sh
+  s_07626620cfe89d::t_68d9a45327d045 30
+  s_07626620cfe89d::t_691bfc8cb10220 63
+  s_07626620cfe89d::t_dabbb4efbad9b6 243
+  s_07626620cfe89d::t_0617beb3035355 389-398
+  s_07626620cfe89d::t_ef24e2308940a7 407-413
+services/ipix-consent/openbot-approvals.ts
+  s_07626620cfe89d::t_e321f2cc7c1fc1 1-52
+  s_07626620cfe89d::t_84e2af720ea679 53-54
+supabase/functions/mcp/openbot.ts
+  s_07626620cfe89d::t_de9281d396bbcd 72
+  s_07626620cfe89d::t_3bd2e457187dd0 107
+  s_07626620cfe89d::t_d755809d1b1b39 140-148
+  s_07626620cfe89d::t_b940ee97671192 171
+  s_07626620cfe89d::t_a6be72ce79ccc8 71
+  s_07626620cfe89d::t_193a5e4d77ce0c 108
+  s_07626620cfe89d::t_664bcf30e96d85 164-166
+  s_07626620cfe89d::t_a40cd56e20ddb4 54
+  s_07626620cfe89d::t_9efc68c4482d03 1-15,40-53,55-70,73-93,115,198-200
+  s_07626620cfe89d::t_61e25b9bf1e90d 99-102
+  s_07626620cfe89d::t_c86f9220a1daf8 137-139,149-150
+  s_07626620cfe89d::t_d5f2a751f10656 117-134
+  s_07626620cfe89d::t_df841d5c3b54fc 17-39
+  s_07626620cfe89d::t_caf40b3037c85b 135
+  s_07626620cfe89d::t_6b5ab288230445 156,158-162
+  s_07626620cfe89d::t_30e7b253585f7d 154,157,174-197
+  s_07626620cfe89d::t_d2e5259099b0fa 16,94-98,103-106,109-114,116,136,151-153,155,163,167-170,172-173,201-204
+docs/ipix/openbot-supabase-sign-in.md
+  s_07626620cfe89d::t_3d8ecbdb997fd0 275-318
+docs/ipix/in-openbot-review-screen.md
+  s_07626620cfe89d::t_c7c1cc407a6bc3 29-32
+  s_07626620cfe89d::t_c78293fb78242c 3-5,13-15
+supabase/tests/openbot_fixture.sql
+  s_07626620cfe89d::t_d97da1789b5083 1-24
+services/ipix-consent/server.ts
+  s_07626620cfe89d::t_d06f6adffc8134 12-15
+  s_07626620cfe89d::t_1ddbf2be61ae25 105
+  s_07626620cfe89d::t_8e0218bfd59c51 25
+  s_07626620cfe89d::t_03a4cc74bdbd66 9
+services/ipix-consent/openbot-approvals.sql
+  s_07626620cfe89d::t_f40370b44e37c3 1-61
+supabase/tests/mcp_http.py
+  s_07626620cfe89d::t_1db94e18ae493c 192,198,700-736,759-789,791-855,858-859,864,870-908
+  s_07626620cfe89d::t_d8f1c12f515b2c 857
+  s_07626620cfe89d::t_237118c8509614 860-863,865-866
+  s_07626620cfe89d::t_557a3cdff00ba4 745-746
+  s_07626620cfe89d::t_33a47edf06a928 790
+  s_07626620cfe89d::t_5fd3b8a3b11910 737-739,742-744
+  s_07626620cfe89d::t_f6ade673970f61 747-749,756-758
+  s_07626620cfe89d::t_6dd2e6b633cb62 856
+  s_07626620cfe89d::t_fcfdace7773595 867-869
+  s_07626620cfe89d::t_400e8b8c41248a 184,740-741,750-755,915
+services/ipix-consent/config.ts
+  s_07626620cfe89d::t_241f49a068921e 43-67
+supabase/functions/mcp/index.ts
+  s_07626620cfe89d::t_b30739f8250344 30-31
+  s_07626620cfe89d::t_f209591cc5c97d 80
+  s_07626620cfe89d::t_e271c9bffb8700 109-115
+  s_07626620cfe89d::t_8891922bfffe9b 27
+  s_07626620cfe89d::t_20aaf72461d3a8 16
+  s_07626620cfe89d::t_1098cb9cf993be 28-29
+  s_07626620cfe89d::t_ef0b99a0082c59 32-34
+  s_07626620cfe89d::t_b9d112ac7af650 106-108
+  s_07626620cfe89d::t_188e1531badd4f 116-117
+  s_4d81871e2da98e::t_05d2602e252cc5 35,105
+supabase/schemas/11_openbot_approvals.sql
+  s_07626620cfe89d::t_f24ae9159f2423 1-117
+  s_07626620cfe89d::t_269ec71c0cae40 118-120
+  s_4d81871e2da98e::t_787d8764e1d8e1 121-131
+supabase/migrations/20261231190000_openbot_approvals.sql
+  s_07626620cfe89d::t_1ceb02e1732433 1-137
+supabase/functions/mcp/draft.ts
+  s_07626620cfe89d::t_53a6591d89f71a 25-98,111,118-139
+supabase/database.types.ts
+  s_07626620cfe89d::t_bb9d509cb74d9e 197-199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6d97fe73940e5cd3e904866c1baecce99284b954",
+  "prompts": {},
+  "sessions": {
+    "s_07626620cfe89d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2987a595-96c8-4890-81f7-ff156ba2213c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    },
+    "s_4d81871e2da98e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a0ded5c-ec47-4890-9ec1-d6a5d248007f",
+        "model": "unknown"
+      },
+      "human_author": "amo-tech-ai <it@socialmediaville.ca>"
+    }
+  }
+}
