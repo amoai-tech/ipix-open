@@ -11,6 +11,7 @@
 !config/ipix/catalog/research-desk.yaml
 !config/ipix/channels.yaml
 !config/ipix/knowledge.yaml
+!config/ipix/mastra-release.json
 !config/ipix/model.yaml
 !config/ipix/skills.yaml
 # iPix's own screen files, and the upstream files iPix changes for them. A line here is reviewed code

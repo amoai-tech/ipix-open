@@ -1,3 +1,4 @@
+import type { EventEmitter } from "node:events";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -97,8 +98,9 @@ async function interactiveSelfHosted(apiUrl: string, existingKey?: string) {
       },
     });
   } finally {
-    process.removeListener("SIGINT", cancel);
-    process.removeListener("SIGTERM", cancel);
+    const signals: EventEmitter = process;
+    signals.removeListener("SIGINT", cancel);
+    signals.removeListener("SIGTERM", cancel);
   }
 }
 

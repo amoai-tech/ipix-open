@@ -298,6 +298,8 @@ export const CI_RULES: Rule[] = [
         "shared/reasoning-tags.json",
         "scripts/ipix-mastra-docker-smoke.sh",
         "scripts/check-ipix-mastra-pins.sh",
+        "scripts/verify-ipix-mastra-release.sh",
+        "config/ipix/mastra-release.json",
         "renovate.json",
         ".dockerignore",
       )(path) || ciInputs(path), // Recheck changes to the CI definition or shared actions.
