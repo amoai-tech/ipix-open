@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import { getRemoteAgents } from "@ag-ui/mastra";
 import { createOpenAI } from "@ai-sdk/openai";
 import { MastraClient } from "@mastra/client-js";
@@ -15,8 +16,19 @@ import {
   observeActiveReader,
   requireLiveQA,
 } from "./qa-guards";
-import { cleanupQA, createRequestBudget, qaFailure } from "./qa-live-control";
+import {
+  cleanupQA,
+  createProviderPacer,
+  createRequestBudget,
+  qaFailure,
+} from "./qa-live-control";
 import { nvidiaQARequest } from "./qa-nvidia";
+import {
+  nvidiaProvider,
+  requiredNvidiaModels,
+  requiredScenarios,
+  validNvidiaEvidence,
+} from "./qa-nvidia-evidence";
 import {
   finalDraftText,
   verifyDraftResult,
@@ -27,15 +39,49 @@ import { createDeadline, withTimeout } from "./qa-timeout";
 // Approved live QA only: IPIX_LIVE_QA=1 bun --no-env-file test/qa/nvidia-live.qa.ts
 // Inject NVIDIA_API_KEY securely; never load a project .env here.
 const key = requireLiveQA(process.env);
-const model = "nvidia/nemotron-3.5-lightning-30b-a3b";
-const endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
+const revision = Bun.spawnSync(["git", "rev-parse", "HEAD"]);
+const clean = Bun.spawnSync(["git", "status", "--porcelain"]);
+assert.equal(revision.exitCode, 0, "QA revision unavailable");
+assert.equal(clean.exitCode, 0, "QA worktree status unavailable");
+assert.equal(
+  clean.stdout.toString().trim(),
+  "",
+  "QA requires a clean worktree",
+);
+const identity = {
+  lockSha256: new Bun.CryptoHasher("sha256")
+    .update(
+      await Bun.file(new URL("../../bun.lock", import.meta.url)).arrayBuffer(),
+    )
+    .digest("hex"),
+  revision: revision.stdout.toString().trim(),
+  core: (
+    await Bun.file(
+      new URL("../../node_modules/@mastra/core/package.json", import.meta.url),
+    ).json()
+  ).version,
+};
+const model = process.env.IPIX_QA_MODEL ?? nvidiaProvider.model;
+assert(
+  requiredNvidiaModels.some((allowed) => allowed === model),
+  "Unsupported QA model",
+);
+const endpoint = nvidiaProvider.endpoint;
 const old = process.env.BOT_KEY;
 process.env.BOT_KEY = "local-qa-fixture";
 let phase = "A";
 let reads = 0,
   references = 0;
 let hold = false;
-const budget = createRequestBudget(15);
+const limit = Number(process.env.IPIX_QA_REQUEST_LIMIT ?? "15");
+assert(
+  Number.isInteger(limit) && limit > 0 && limit <= 15,
+  "Invalid QA request limit",
+);
+const budget = createRequestBudget(limit);
+const pacer = createProviderPacer(Date.now, (ms, signal) =>
+  sleep(ms, undefined, { signal }),
+);
 const readerStarted = Promise.withResolvers<boolean>();
 const readerStopped = Promise.withResolvers<boolean>();
 const modelStarted = Promise.withResolvers<boolean>();
@@ -114,6 +160,8 @@ const gateway = Bun.serve({
       return new Response(null, { status: 403 });
     const body = await req.json();
     assert.equal(body.model, model);
+    const waiting = AbortSignal.any([req.signal, deadline.signal]);
+    await pacer.wait(waiting);
     if (!budget.take()) {
       return new Response("QA request budget exceeded", { status: 429 });
     }
@@ -134,6 +182,7 @@ const gateway = Bun.serve({
       body: JSON.stringify(nvidiaQARequest(body, true)),
       signal: upstream,
     });
+    pacer.observe(response.status, response.headers.get("retry-after"));
     console.log("Provider HTTP", response.status);
     if (phase === "D" && response.ok && response.body) {
       return holdProviderStream(response.body, req.signal, upstream);
@@ -427,7 +476,12 @@ try {
   );
 } catch (error) {
   // Only report fixed assertion messages from this source, never provider details.
-  const message = qaFailure(deadline.signal, budget.exceeded, error);
+  const message = qaFailure(
+    deadline.signal,
+    budget.exceeded,
+    error,
+    pacer.coolingDown,
+  );
   const safeMessages = new Set([
     "QA deadline exceeded",
     "QA request budget exceeded",
@@ -443,6 +497,7 @@ try {
     "Reader not reached",
     "Tool attempted but reader not reached",
     "Reader timeout",
+    "Provider cooldown",
     "Reader abort not observed",
     "Run not settled",
     "Model stream not reached",
@@ -493,4 +548,24 @@ try {
     console.error("FAIL QA cleanup");
     process.exitCode = 1;
   }
+}
+
+// Emit only after every assertion and cleanup succeeded. This is local QA evidence,
+// not an upstream model-lock result or an independently signed attestation.
+if (process.exitCode === undefined || process.exitCode === 0) {
+  const evidence = {
+    provider: nvidiaProvider.id,
+    model,
+    endpoint,
+    ...identity,
+    mode: "live" as const,
+    exitCode: 0,
+    scenarios: requiredScenarios,
+    requests: budget.count,
+  };
+  assert(
+    validNvidiaEvidence(evidence, { ...identity, model }),
+    "Invalid QA evidence",
+  );
+  console.log("NVIDIA_QA_EVIDENCE", JSON.stringify(evidence));
 }
