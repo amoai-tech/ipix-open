@@ -1,8 +1,10 @@
-import { expect, test, setDefaultTimeout } from "bun:test";
-import { readFileSync } from "node:fs";
+import { expect, setDefaultTimeout, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ENDPOINT_PRESETS } from "../shared/ai-providers";
 import {
+  AIMOCK_IMAGE,
   actionableFailures,
   buildMatrix,
   classifyMastra,
@@ -548,4 +550,83 @@ test("a harness that didn't run is always a failure", () => {
     ),
   ];
   expect(actionableFailures(rows).actionable).toHaveLength(1);
+});
+
+test("the replay runs the aimock version its answers were recorded with", () => {
+  const { devDependencies } = JSON.parse(
+    readFileSync(join(ROOT, "package.json"), "utf8"),
+  );
+  expect(AIMOCK_IMAGE).toContain(
+    `:${devDependencies["@copilotkit/aimock"]}@sha256:`,
+  );
+});
+
+/** A replay started against a stand-in `docker` that keeps a log and answers as Docker does. */
+async function replayWith(networkRm: string, whenReady = "") {
+  const directory = mkdtempSync(join(tmpdir(), "model-compat-replay-"));
+  const log = join(directory, "log");
+  writeFileSync(
+    join(directory, "docker"),
+    `#!/bin/sh
+echo "$1 $2" >> "${log}"
+case "$1 $2" in
+  "ps -aq") [ -e "${directory}/removed" ] || echo c1 ;;
+  "rm -f") sleep 1; touch "${directory}/removed" ;;
+  "inspect -f") echo true ;;
+  "network rm") ${networkRm} ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      "-e",
+      `const { startDockerReplay } = await import(${JSON.stringify(join(ROOT, "scripts/model-compat.ts"))});
+{ await using replay = await startDockerReplay(${JSON.stringify(directory)}); ${whenReady} }`,
+    ],
+    {
+      env: { ...process.env, PATH: `${directory}:${process.env.PATH}` },
+      stderr: "pipe",
+    },
+  );
+  const [stderr, code] = await Promise.all([
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  const calls = readFileSync(log, "utf8").trim().split("\n");
+  rmSync(directory, { recursive: true, force: true });
+  return { calls, code, stderr };
+}
+
+test("a replay network that cannot be removed fails the run and is named", async () => {
+  const { code, stderr } = await replayWith(
+    'echo "Error response from daemon: network has active endpoints" >&2; exit 1',
+  );
+  expect(code).not.toBe(0);
+  expect(stderr).toMatch(
+    /Could not remove the replay network model-compat-\S+: .*active endpoints/,
+  );
+});
+
+test("a second Ctrl+C waits for the cleanup the first one started", async () => {
+  const { calls, code } = await replayWith(
+    "exit 0",
+    `process.kill(process.pid, "SIGINT"); await Bun.sleep(300);
+     process.kill(process.pid, "SIGINT"); await new Promise(() => setInterval(() => {}, 1000));`,
+  );
+  expect(code).toBe(130);
+  expect(calls.slice(-3)).toEqual(["ps -aq", "rm -f", "network rm"]);
+});
+
+test("a third Ctrl+C leaves a stuck cleanup and names what is left", async () => {
+  const interrupt =
+    'process.kill(process.pid, "SIGINT"); await Bun.sleep(100);';
+  const { calls, code, stderr } = await replayWith(
+    "exit 0",
+    interrupt.repeat(3),
+  );
+  expect(code).toBe(130);
+  expect(calls).not.toContain("network rm");
+  expect(stderr).toMatch(/Left the replay network model-compat-\S+ behind/);
 });
