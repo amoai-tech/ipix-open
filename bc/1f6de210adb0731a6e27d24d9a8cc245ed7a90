@@ -1,0 +1,16 @@
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.md
+  h_cb7deec98a388a 7
+docs/ipix/upstream-patches/ipi-1552-native-planner-registry.patch
+  h_cb7deec98a388a 3256,3259,3366-3369,3390-3393,3395-3398,7923,7939
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bc1f6de210adb0731a6e27d24d9a8cc245ed7a90",
+  "prompts": {},
+  "humans": {
+    "h_cb7deec98a388a": {
+      "author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
