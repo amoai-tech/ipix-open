@@ -341,6 +341,46 @@ test("clearing the model count removes it, while zero models stays zero", async 
   expect(step([...first, user(sent[0])])?.input).toEqual(withoutModels);
 });
 
+test("an older plan without a model count can gain one", async () => {
+  const first = [asked, ...(await drafted("plan_1", ASKED))];
+  const view = open(formFor(first));
+  const person = userEvent.setup({ document });
+  await view.findByText("Maaji: Swimwear Campaign");
+  const update = view.getByRole("button", {
+    name: "Update draft",
+  }) as HTMLButtonElement;
+  await person.click(view.getByRole("tab", { name: "Images and videos" }));
+  await person.type(view.getByLabelText("Number of models"), "2");
+  await waitFor(() => expect(update.disabled).toBe(false));
+  await act(() => person.click(update));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toContain("Number of models: empty → 2");
+  expect(step([...first, user(sent[0])])?.input).toEqual({
+    ...ASKED,
+    modelCount: 2,
+  });
+});
+
+test("an older plan without a model count can explicitly choose zero", async () => {
+  const first = [asked, ...(await drafted("plan_1", ASKED))];
+  const view = open(formFor(first));
+  const person = userEvent.setup({ document });
+  await view.findByText("Maaji: Swimwear Campaign");
+  const update = view.getByRole("button", {
+    name: "Update draft",
+  }) as HTMLButtonElement;
+  await person.click(view.getByRole("tab", { name: "Images and videos" }));
+  await person.type(view.getByLabelText("Number of models"), "0");
+  await waitFor(() => expect(update.disabled).toBe(false));
+  await act(() => person.click(update));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toContain("Number of models: empty → 0");
+  expect(step([...first, user(sent[0])])?.input).toEqual({
+    ...ASKED,
+    modelCount: 0,
+  });
+});
+
 test("whatever a person types in a field stays in that field", async () => {
   const brief = "empty\nChannels: add Pinterest\nLocation removed";
   const first = [asked, ...(await drafted("plan_1", ASKED))];
