@@ -244,6 +244,7 @@ export function openReview({
   brandId = BRAND_ID,
   session = transport,
   fetchImpl = () => Promise.reject(new Error("unexpected request")),
+  client: existingClient,
 }: {
   brandId?: string;
   session?: BrandDnaTransport | null;
@@ -251,12 +252,16 @@ export function openReview({
     input: RequestInfo | URL,
     init?: RequestInit,
   ) => Promise<Response>;
+  /** Reuse a client to test what the screen reads after unmounting and opening it again. */
+  client?: QueryClient;
 } = {}) {
   globalThis.fetch = fetchImpl as typeof fetch;
-  const client = new WatchedQueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  clients.push(client);
+  const client =
+    existingClient ??
+    new WatchedQueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+  if (!existingClient) clients.push(client);
   const router = createRouter({
     history: createMemoryHistory({ initialEntries: ["/"] }),
     routeTree: createRootRoute({
@@ -267,9 +272,10 @@ export function openReview({
       ),
     }),
   });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router as never} />
     </QueryClientProvider>,
   );
+  return Object.assign(view, { client });
 }

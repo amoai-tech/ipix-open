@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { BRAND_DNA_MESSAGES } from "@/lib/brand-dna/review";
 import {
   APPROVAL_ID,
+  BRAND_ID,
   clearReviewClients,
   fakeService,
   HASH,
@@ -124,6 +125,83 @@ test("an idempotent replay is shown as already decided, not as an error", async 
   expect(await view.findByText("Brand DNA already approved")).toBeTruthy();
   expect(view.getByText(/no second decision was written/)).toBeTruthy();
   expect(view.queryByText("Decision not recorded")).toBeNull();
+});
+
+test("a decision clears the review cache so revisiting reads again instead of showing a stale draft", async () => {
+  const first = snapshot({ name: "First Studio", hash: HASH, revision: 3 });
+  const second = snapshot({
+    name: "Second Studio",
+    hash: HASH_TWO,
+    revision: 4,
+  });
+  let readsOpen = false;
+  const waiting: (() => void)[] = [];
+  let reads = 0;
+  const service = fakeService({
+    snapshots: [first, second],
+    onDecision: () =>
+      Response.json({
+        ok: true,
+        code: "APPROVED",
+        approvalId: APPROVAL_ID,
+        revision: 3,
+        draftHash: HASH,
+      }),
+  });
+  // Hold the next snapshot read open so the revisit is observed before the fresh draft arrives.
+  const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url,
+    );
+    if (
+      (init?.method ?? "GET") === "GET" &&
+      url.pathname === "/oauth/brand-dna" &&
+      reads++ > 0
+    ) {
+      if (!readsOpen)
+        await new Promise<void>((resolve) => {
+          waiting.push(resolve);
+        });
+    }
+    return service.fetchImpl(input, init);
+  };
+  const view = openReview({ fetchImpl });
+  const user = userEvent.setup({ document });
+  await view.findByRole("heading", { name: "First Studio" });
+  expect(view.getByText("AI draft — not approved")).toBeTruthy();
+
+  await user.click(view.getByRole("button", { name: "Approve this revision" }));
+  expect(await view.findByText("Brand DNA approved")).toBeTruthy();
+  expect(view.getByText("Approved Brand DNA")).toBeTruthy();
+  expect(view.queryByText("AI draft — not approved")).toBeNull();
+  // The decided draft is gone from the review cache: the refresh starts with no data, so a revisit
+  // shows the loading state, never the decided draft with its Approve/Reject buttons.
+  expect(
+    view.client.getQueryState(["brand-dna-review", BRAND_ID, SERVICE_ORIGIN])
+      ?.data,
+  ).toBeUndefined();
+
+  const { unmount } = view;
+  unmount();
+  const revisit = openReview({ client: view.client, fetchImpl });
+  expect(await revisit.findByText("Loading the Brand DNA draft…")).toBeTruthy();
+  expect(
+    revisit.queryByRole("button", { name: "Approve this revision" }),
+  ).toBeNull();
+  expect(revisit.queryByText("First Studio")).toBeNull();
+
+  readsOpen = true;
+  for (const resolve of waiting.splice(0)) resolve();
+  expect(
+    await revisit.findByRole("heading", { name: "Second Studio" }),
+  ).toBeTruthy();
+  expect(
+    revisit.getByRole("button", { name: "Approve this revision" }),
+  ).toBeTruthy();
 });
 
 test("a foreign brand reads as not found", async () => {

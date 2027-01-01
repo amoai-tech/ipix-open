@@ -192,6 +192,9 @@ test("approve sends the exact stored revision hash and reports the receipt", asy
 
   await user.click(view.getByRole("button", { name: "Approve this revision" }));
   expect(await view.findByText("Brand DNA approved")).toBeTruthy();
+  // The outcome must not sit beside the pending-draft badge for the revision it just approved.
+  expect(view.getByText("Approved Brand DNA")).toBeTruthy();
+  expect(view.queryByText("AI draft — not approved")).toBeNull();
   expect(
     view.getByText(
       `Revision ${stored.revision} (${HASH}) is now this brand's approved Brand DNA. Approval ID ${APPROVAL_ID}.`,
@@ -233,6 +236,8 @@ test("reject sends the exact hash and writes no approved Brand DNA", async () =>
 
   await user.click(view.getByRole("button", { name: "Reject this revision" }));
   expect(await view.findByText("Brand DNA draft rejected")).toBeTruthy();
+  expect(view.getByText("AI draft — rejected")).toBeTruthy();
+  expect(view.queryByText("AI draft — not approved")).toBeNull();
   expect(
     view.getByText(
       /Nothing was approved or changed in this brand's approved Brand DNA/,

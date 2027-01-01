@@ -44,6 +44,9 @@ type ShownSnapshot = {
   revision: number;
 };
 
+/** What the snapshot on screen is: still awaiting a decision, or the decided revision in an outcome. */
+type DraftState = "pending" | "approved" | "rejected";
+
 type Transport = {
   serviceOrigin: string;
   getToken: () => string | null;
@@ -289,15 +292,22 @@ function MissingClaims({ missing }: { missing: BrandDnaMissingClaim[] }) {
   );
 }
 
-function DraftSummary(props: ShownSnapshot) {
+function DraftSummary(props: ShownSnapshot & { state?: DraftState }) {
   const missing = props.draft.missingClaims ?? [];
+  const state = props.state ?? "pending";
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-xl font-semibold wrap-anywhere">
           {props.draft.name}
         </h2>
-        <Badge variant="warning">AI draft — not approved</Badge>
+        {state === "approved" ? (
+          <Badge variant="success">Approved Brand DNA</Badge>
+        ) : state === "rejected" ? (
+          <Badge variant="outline">AI draft — rejected</Badge>
+        ) : (
+          <Badge variant="warning">AI draft — not approved</Badge>
+        )}
       </div>
       <DraftMeta {...props} />
       {missing.length > 0 ? <MissingClaims missing={missing} /> : null}
@@ -373,7 +383,7 @@ function ScoresSection({ draft }: { draft: BrandDnaProfile }) {
   );
 }
 
-function DraftDetails(props: ShownSnapshot) {
+function DraftDetails(props: ShownSnapshot & { state?: DraftState }) {
   return (
     <>
       <DraftSummary {...props} />
@@ -428,7 +438,12 @@ function OutcomeView({
         <AlertTitle>{copy.title}</AlertTitle>
         <AlertDescription>{copy.description}</AlertDescription>
       </Alert>
-      {snapshot ? <DraftDetails {...snapshot} /> : null}
+      {snapshot ? (
+        <DraftDetails
+          {...snapshot}
+          state={copy.approved ? "approved" : "rejected"}
+        />
+      ) : null}
       <div className="flex flex-wrap gap-2">
         <Button onClick={onCheckAgain} variant="outline">
           Check for a newer draft
@@ -563,13 +578,17 @@ function DecisionCard({
   );
 }
 
+function reviewQueryKey(brandId: string, serviceOrigin: string | null) {
+  return ["brand-dna-review", brandId, serviceOrigin] as const;
+}
+
 function useBrandDnaSnapshot(
   transport: Transport | null,
   brandId: string,
   validBrand: boolean,
 ) {
   return useQuery({
-    queryKey: ["brand-dna-review", brandId, transport?.serviceOrigin ?? null],
+    queryKey: reviewQueryKey(brandId, transport?.serviceOrigin ?? null),
     queryFn: () => {
       if (!transport) throw new BrandDnaRefusal("INVALID_SERVICE_ORIGIN", 404);
       return createBrandDnaReviewClient(transport).readSnapshot(brandId);
@@ -614,6 +633,9 @@ function useBrandDnaDecision(
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<"approved" | "rejected" | null>(null);
   const [outcome, setOutcome] = useState<DecisionOutcome | null>(null);
+  const [decidedSnapshot, setDecidedSnapshot] = useState<ShownSnapshot | null>(
+    null,
+  );
   const [actionError, setActionError] = useState<FailureLike | null>(null);
 
   async function decide(decision: "approved" | "rejected") {
@@ -628,6 +650,13 @@ function useBrandDnaDecision(
         decision,
       );
       setOutcome(result);
+      setDecidedSnapshot(snapshot);
+      // The decided draft must not stay in the review cache: revisiting the screen must read the
+      // database's current snapshot, never render the decided draft with its Approve/Reject buttons
+      // while that read is in flight.
+      queryClient.removeQueries({
+        queryKey: reviewQueryKey(brandId, transport.serviceOrigin),
+      });
       void queryClient.invalidateQueries({ queryKey: brandKeys.all });
     } catch (error) {
       const refusal = refusalFrom(error);
@@ -642,11 +671,12 @@ function useBrandDnaDecision(
 
   function checkAgain() {
     setOutcome(null);
+    setDecidedSnapshot(null);
     setActionError(null);
     void refetch();
   }
 
-  return { busy, outcome, actionError, decide, checkAgain };
+  return { busy, outcome, decidedSnapshot, actionError, decide, checkAgain };
 }
 
 function ReadyView({
@@ -696,7 +726,7 @@ function ReviewStatus({
       <OutcomeView
         onCheckAgain={decision.checkAgain}
         outcome={decision.outcome}
-        snapshot={shown}
+        snapshot={decision.decidedSnapshot}
       />
     );
   }
