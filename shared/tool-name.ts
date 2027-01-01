@@ -1549,10 +1549,12 @@ export function approvalDetails(
 }
 
 /** Whether a value is empty all the way down, not one whose content a card cannot show. */
-function saysNothing(value: unknown): boolean {
+function saysNothing(value: unknown, depth = 0): boolean {
   if (typeof value === "string") return !value.trim();
+  // A value too deep to read is not proof of emptiness; `readableValue` already cuts it as "…".
+  if (depth > 6) return false;
   if (value && typeof value === "object")
-    return Object.values(value).every(saysNothing);
+    return Object.values(value).every((entry) => saysNothing(entry, depth + 1));
   return value === null || value === undefined;
 }
 
@@ -1931,8 +1933,15 @@ export function actionSummary(
 /** Whether an argument is the words an action writes: its message, its body, a page's text. */
 export function writesText(key: string): boolean {
   const words = wordsOf(key);
-  // A message's timestamp (`message_ts`) says which message, not what it says.
-  const which = words.at(-1) === "ts" || words.at(-1) === "timestamp";
+  // A message's timestamp (`message_ts`) or id (`message_id`) says which message, not what it says.
+  const which = [
+    "ts",
+    "timestamp",
+    "id",
+    "ids",
+    "identifier",
+    "identifiers",
+  ].includes(words.at(-1) ?? "");
   return !which && words.some((word) => MESSAGE_WORDS.has(word));
 }
 

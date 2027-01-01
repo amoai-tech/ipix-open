@@ -62,7 +62,7 @@ export function ActionDetails({
   item?: Record<string, unknown>;
   replacesItemText?: boolean;
 }) {
-  const described = actionSummary(item);
+  const described = actionSummary(item, args);
   const called = actionSummary(args, item);
   const fields = changedRows(
     [...described.where, ...described.title, ...described.rest],
@@ -114,6 +114,10 @@ function replacedTexts(
   const sent = approvalDetails(texts, item);
   const named = (rows: Row[], label: string) =>
     rows.some((row) => row.label === label);
+  // A different label can still name the same text (a Gmail draft's `text` and an update's
+  // `body`), and the same label can name the message a reply answers. Only an action that
+  // overwrites the item may present its text as "current" and the request as "requested".
+  if (!replacesItemText) return null;
   if (current.some((row) => named(sent, row.label))) {
     // Compare only the current rows whose label the request actually carries. An item can carry
     // other text-bearing fields (a draft's HTML or a Slack message's blocks) that the request does
@@ -128,11 +132,6 @@ function replacedTexts(
       ? null
       : rows;
   }
-  // A different label can still name the same text (a Gmail draft's `text` and an update's
-  // `body`), but only for an action that overwrites the item. A reply carries the original message
-  // as its item and the new reply as its body; showing those as "current" and "requested" would
-  // make the person think the original message is being replaced.
-  if (!replacesItemText) return null;
   // An emptied text has no row of its own unless something under its name would be replaced.
   const asked =
     sent.length > 0
@@ -144,7 +143,11 @@ function replacedTexts(
   if (
     current.length === 0 ||
     asked.length === 0 ||
-    asked.every((row) => current.some((other) => other.value === row.value))
+    asked.every((row) =>
+      current.some(
+        (other) => other.label === row.label && other.value === row.value,
+      ),
+    )
   )
     return null;
   return [
@@ -161,13 +164,33 @@ export function approvalRows(
 ): Row[] {
   const rows = (value: unknown) => approvalDetails(value, item);
   const texts = replacedTexts(args, item, replacesItemText);
-  if (!texts) return changedRows(approvalDetails(item), rows(args));
+  if (!texts) {
+    // An update still compares every value, including ones that are not text. An action that does
+    // not overwrite its item sends the request's values: the item's rows are context for what the
+    // request names, so they stay where the request does not carry that label. A reply's same-named
+    // text is the new reply, not a change to the message it answers.
+    if (replacesItemText)
+      return changedRows(approvalDetails(item, args), rows(args));
+    const asked = rows(args);
+    const askedLabels = new Set(asked.map((row) => row.label));
+    return [
+      ...approvalDetails(item, args).filter(
+        (row) => !askedLabels.has(row.label),
+      ),
+      ...asked,
+    ];
+  }
   const fields = (value: unknown) =>
     Object.fromEntries(
       Object.entries(value ?? {}).filter(([key]) => !writesText(key)),
     );
+  const currentFields = fields(item);
+  const proposedFields = fields(args);
   return [
-    ...changedRows(approvalDetails(fields(item)), rows(fields(args))),
+    ...changedRows(
+      approvalDetails(currentFields, proposedFields),
+      approvalDetails(proposedFields, currentFields),
+    ),
     ...texts,
   ];
 }
@@ -175,7 +198,8 @@ export function approvalRows(
 /**
  * Whether the action overwrites the thing the server describes as its item, rather than acting on
  * it without replacing it (a reply acts on the message it answers). The item and the request may
- * name one text differently; only an update-like tool can mean the item's text is being replaced.
+ * name one text differently. Common update, reply, create, read and delete names decide it; an
+ * unrecognised action is treated as replacing its item so the current text is never silently lost.
  */
 export function replacesItemText(action?: {
   toolRef?: unknown;
@@ -186,11 +210,82 @@ export function replacesItemText(action?: {
     target && typeof target === "object" && "toolName" in target
       ? (target as { toolName?: unknown }).toolName
       : undefined;
-  const name = [action?.toolRef, targetName]
+  const words = [action?.toolRef, targetName]
     .filter((value): value is string => typeof value === "string")
-    .join(" ");
-  return /(^|[/_\s-])(update|edit|patch|replace|revise)([/_\s-]|$)/i.test(name);
+    .flatMap((value) =>
+      value
+        .replace(/[_-]+/g, " ")
+        .replace(/([a-z\d])([A-Z])/g, "$1 $2")
+        .replace(/([A-Z]+)(?![A-Z]s(?![a-z]))([A-Z][a-z])/g, "$1 $2")
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean),
+    );
+  if (words.length === 0) return false;
+  if (words.some((word) => REPLACES_ITEM_WORDS.has(word))) return true;
+  if (words.some((word) => DOES_NOT_REPLACE_ITEM_WORDS.has(word))) return false;
+  // An action we do not recognise is treated as replacing its item: showing both values is safer
+  // than hiding the old one. Common reply, create, read and delete names above keep their meaning.
+  return true;
 }
+
+const REPLACES_ITEM_WORDS = new Set([
+  "update",
+  "edit",
+  "patch",
+  "replace",
+  "revise",
+  "modify",
+  "overwrite",
+  "upsert",
+  "set",
+  "change",
+  "amend",
+  "rewrite",
+  "correct",
+  "alter",
+]);
+
+const DOES_NOT_REPLACE_ITEM_WORDS = new Set([
+  "send",
+  "reply",
+  "post",
+  "create",
+  "add",
+  "append",
+  "prepend",
+  "insert",
+  "publish",
+  "share",
+  "comment",
+  "invite",
+  "schedule",
+  "compose",
+  "draft",
+  "new",
+  "make",
+  "delete",
+  "remove",
+  "archive",
+  "discard",
+  "cancel",
+  "get",
+  "list",
+  "search",
+  "find",
+  "read",
+  "fetch",
+  "query",
+  "lookup",
+  "view",
+  "show",
+  "describe",
+  "check",
+  "count",
+  "download",
+  "export",
+  "preview",
+]);
 
 /**
  * The rows of the described item and the requested arguments, without assuming an update. A row

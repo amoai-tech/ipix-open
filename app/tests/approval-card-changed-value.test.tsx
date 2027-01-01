@@ -29,6 +29,14 @@ let requests: ReturnType<typeof request>[] = [];
 let decided: { path: string; decision: string }[] = [];
 /** Lets the server answer the decisions it was sent. */
 let saved = () => {};
+/** Resolves once the mocked decision request is waiting for the test to let it finish. */
+let waiting = Promise.resolve();
+let markWaiting = () => {};
+const resetWaiting = () => {
+  waiting = new Promise<void>((resolve) => {
+    markWaiting = resolve;
+  });
+};
 
 /** A change to one shoot, as the inbox holds it: `item` is the shoot now, `args` what would be sent. */
 function request(
@@ -70,24 +78,25 @@ beforeAll(() => {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     const path = new URL(url, "http://localhost").pathname;
-    const waiting = requests.find(
+    const pendingRequest = requests.find(
       ({ id }) => path === approvalDecisionPath(id),
     );
-    if (waiting) {
+    if (pendingRequest) {
       const sent =
         input instanceof Request ? await input.text() : String(init?.body);
       const { decision } = JSON.parse(sent) as { decision: string };
       decided.push({ path, decision });
       await new Promise<void>((resolve) => {
         saved = resolve;
+        markWaiting();
       });
       const answer = {
-        ...waiting,
+        ...pendingRequest,
         status: decision === "deny" ? "denied" : "approved",
         decision,
         decidedAt: "2026-12-31T09:01:00Z",
       };
-      requests = requests.map((one) => (one === waiting ? answer : one));
+      requests = requests.map((one) => (one === pendingRequest ? answer : one));
       return Response.json(answer);
     }
     return (
@@ -123,11 +132,13 @@ const card = () =>
   page().findByRole("region", { name: "Waiting for your approval" });
 /** Choose an answer and press its button, then again while the first answer is on its way. */
 async function answer(choice: "Allow once" | "Deny") {
+  resetWaiting();
   const shown = within(await card());
   fireEvent.click(shown.getByRole("radio", { name: choice }));
   const press = shown.getByRole<HTMLButtonElement>("button", { name: choice });
   fireEvent.click(press);
   await waitFor(() => expect(press.disabled).toBe(true));
+  await waiting;
   fireEvent.click(press);
   saved();
   await waitFor(() =>
@@ -328,6 +339,57 @@ for (const surface of surfaces)
   });
 
 for (const surface of surfaces)
+  test(`${surface} does not show a same-name reply as replacing the message it answers`, async () => {
+    const shown = await shownOn(
+      surface,
+      { text: "Original message" },
+      { channel: "#studio", text: "Thanks" },
+      "composio-slack/SLACK_SEND_MESSAGE",
+    );
+    expect(
+      rows(shown).filter((row) => /^Text \((current|requested)\):/.test(row)),
+    ).toEqual([]);
+    if (surface === "conversation")
+      expect(texts(shown)).toEqual(["What it would send: Thanks"]);
+    else
+      expect(rows(shown).sort()).toEqual(
+        ["Channel: #studio", "Text: Thanks"].sort(),
+      );
+  });
+
+const replacementTools = [
+  "composio-gmail/GMAIL_DRAFTS_MODIFY",
+  "composio-gmail/updateDraft",
+  "composio-acme/ACME_SYNC",
+] as const;
+for (const surface of surfaces)
+  for (const toolRef of replacementTools)
+    test(`${surface} shows old and new for a replacing action named ${toolRef}`, async () => {
+      const shown = await shownOn(
+        surface,
+        { text: "Original" },
+        { body: "Updated" },
+        toolRef,
+      );
+      expect(rows(shown).sort()).toEqual([
+        "Body (requested): Updated",
+        "Text (current): Original",
+      ]);
+    });
+
+for (const surface of surfaces)
+  test(`${surface} shows changed text even when its value matches another current field`, async () => {
+    const shown = await shownOn(
+      surface,
+      { text: "Old", comment: "Same" },
+      { body: "Same" },
+    );
+    expect(rows(shown)).toEqual(
+      expect.arrayContaining(["Text (current): Old", "Body (requested): Same"]),
+    );
+  });
+
+for (const surface of surfaces)
   test(`${surface} omits an unrelated text field the request does not carry`, async () => {
     const shown = await shownOn(
       surface,
@@ -353,6 +415,25 @@ for (const surface of surfaces)
         "Calendar ID (requested): primary",
         "Owner ID (current): u2",
         "Owner ID (requested): me",
+        "Extra (current): Note: Paris",
+        "Extra (requested): (none)",
+      ].sort(),
+    );
+  });
+
+for (const surface of surfaces)
+  test(`${surface} keeps a current default value that would be replaced`, async () => {
+    const shown = await shownOn(
+      surface,
+      { calendar_id: "primary", owner_id: "me", extra: { note: "Paris" } },
+      { calendar_id: "work", owner_id: "u2", extra: {}, user_id: "me" },
+    );
+    expect(rows(shown).sort()).toEqual(
+      [
+        "Calendar ID (current): primary",
+        "Calendar ID (requested): work",
+        "Owner ID (current): me",
+        "Owner ID (requested): u2",
         "Extra (current): Note: Paris",
         "Extra (requested): (none)",
       ].sort(),

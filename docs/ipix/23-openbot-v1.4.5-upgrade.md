@@ -108,7 +108,7 @@ what was written after it.
 | Full server start, sign-in, NVIDIA, connected apps, conversations after a restart | NOT VERIFIED | They need a CopilotKit licence and staging |
 
 Known problem, fixed by iPix: v1.4.5's approval card showed only the old value of a change (IPI-1556).
-iPix's build overlays both approval components and the shared formatter so that current and requested values, including explicit empty arguments, show; see
+iPix's build overlays the approval components and the shared formatter so that current and requested values, including explicit empty arguments, show; see
 [Native screens](native-screens.md#approvals-show-the-old-and-the-new-value). iPix records are still
 approved on their own review page.
 

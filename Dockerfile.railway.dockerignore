@@ -18,6 +18,7 @@
 # that ships: the build copies it over the release's source, and scripts/verify-ipix-release-pin.sh
 # exempts it from matching the release. One file to a line.
 !app/src/components/approvals/action-details.tsx
+!app/src/components/approvals/inline-approval.tsx
 !app/src/components/approvals/waiting.tsx
 !app/src/components/brands/brands-screen.tsx
 !app/src/lib/brands/queries.ts
