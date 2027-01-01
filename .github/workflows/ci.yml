@@ -2795,6 +2795,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      packages: read
+      attestations: read
       # To cancel this run at its first failure (.github/actions/stop-on-failure).
       actions: write
     steps:
@@ -2829,6 +2831,13 @@ jobs:
             : "${BASE_SHA:?Missing comparison base SHA}"
           fi
           bash scripts/check-ipix-mastra-pins.sh "$BASE_SHA"
+      - name: Verify certified iPix Mastra release provenance before deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          bash scripts/verify-ipix-mastra-release.sh
       - run: docker build -f agent-mastra/Dockerfile -t ipix-mastra:native-ci-smoke .
       - run: bash scripts/ipix-mastra-docker-smoke.sh ipix-mastra:native-ci-smoke --native-runtime
       - run: docker build --build-arg MASTRA_DEPENDENCIES=ipix-mastra-runtime -f agent-mastra/Dockerfile -t ipix-mastra:ci-smoke .

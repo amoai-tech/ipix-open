@@ -49,6 +49,42 @@ Check these before each upgrade, on staging and on production:
   A running copy repeats the original's scheduled work and calls the AI provider with its key. Remove
   the integrations before its first start, and the copy once the check is recorded.
 
+### Certified private iPix Mastra image (IPI-1550)
+
+The independently published specialist Mastra image is pinned in
+`config/ipix/mastra-release.json` (image digest, exact publishing source SHA,
+Core, CLI and Bun). This **does not change** `config/openbot-runtime.json`,
+which keeps the separate signed upstream OpenBot-managed image. The iPix
+pin records the exact reviewed image; it is not a Railway configuration update.
+
+Before promoting the **existing staging Mastra service** image, run:
+
+```bash
+bash scripts/verify-ipix-mastra-release.sh
+```
+
+Once a Railway image reference is available, compare that exact candidate or
+deployed value, not a value copied from the pin:
+
+```bash
+bash scripts/verify-ipix-mastra-release.sh --deployed-image "$RAILWAY_IMAGE"
+```
+
+The script verifies GitHub keyless provenance for the exact image digest,
+GitHub publishing workflow, source commit on main and frozen runtime versions.
+It rejects missing or incorrect evidence. The upstream OpenBot manifest
+and image verification remain independent and unchanged.
+
+**Before deployment:** confirm the separately approved fresh backup and
+recovery/rollback requirements above. Record the existing Railway image digest
+and explicitly target staging, never the CLI's linked production service.
+**After deployment:** obtain the actual image reference from Railway and run
+the comparison again. Verify private network, authenticated streaming,
+cancellation, memory, tenant isolation and logs separately. Re-pinning alone
+does not change running services or prove live identity and authorization.
+Image rollback cannot reverse database migrations; check Planner compatibility
+and database history before any rollback.
+
 ### Native Mastra Bot connection (IPI-1552)
 
 In staging, open Bots, choose New Bot, Bring your own agent, then Mastra. Use the private Mastra base address and keep the Bot private. The Key field sends an Authorization header; its format is `Bearer <approved connection credential>`. The existing managed header remains supported. Never paste a Railway variable reference as the actual Key or expose credentials in screenshots, logs or PRs.
