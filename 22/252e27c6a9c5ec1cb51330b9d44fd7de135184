@@ -1,0 +1,36 @@
+agent-mastra/src/mastra/ipix/compose-shoot-plan.test.ts
+  h_cb7deec98a388a 9,1487-1505,1508-1518,1523-1534
+agent-mastra/src/mastra/ipix/draft-form-view.ts
+  h_cb7deec98a388a 214-217,219-221
+agent-mastra/src/mastra/ipix/plan-schema.ts
+  h_cb7deec98a388a 152-153
+app/tests/ipix-consent-plan.test.ts
+  h_cb7deec98a388a 40-41,147-159
+app/tests/ipix-consent-review.test.ts
+  h_cb7deec98a388a 191-203
+app/tests/ipix-shoot-form.test.tsx
+  h_cb7deec98a388a 299-320
+services/ipix-consent/plan-form.ts
+  h_cb7deec98a388a 176-177
+services/ipix-consent/review.ts
+  h_cb7deec98a388a 63-65
+services/ipix-planner/src/compose-shoot-plan.test.ts
+  h_cb7deec98a388a 1106-1137
+services/ipix-planner/src/compose-shoot-plan.ts
+  h_cb7deec98a388a 80-81,381-385,421-422,480-481
+services/ipix-planner/src/plan-schema.ts
+  h_cb7deec98a388a 152-153
+supabase/functions/mcp/draft.ts
+  h_cb7deec98a388a 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "22252e27c6a9c5ec1cb51330b9d44fd7de135184",
+  "prompts": {},
+  "humans": {
+    "h_cb7deec98a388a": {
+      "author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
