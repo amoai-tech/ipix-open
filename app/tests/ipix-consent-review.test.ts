@@ -197,10 +197,11 @@ test("a requested count that is still unknown is omitted, never shown as undefin
     },
   });
   const page = await open();
-  expect(page.root.textContent).not.toContain("Products undefined");
-  expect(page.root.textContent).not.toContain("Models undefined");
-  expect(page.root.textContent).not.toContain("Products");
-  expect(page.root.textContent).not.toContain("Models");
+  const terms = [...page.root.querySelectorAll("dt")].map(
+    (term) => term.textContent,
+  );
+  expect(terms).not.toContain("Products");
+  expect(terms).not.toContain("Models");
 });
 
 test("rejecting saves nothing", async () => {

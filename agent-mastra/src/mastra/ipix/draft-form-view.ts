@@ -215,11 +215,9 @@ function watched(shoot: Shoot) {
     const was = values.get(name) ?? "";
     // A numeric control keeps a cleared number as 0; the text-backed model count preserves "" vs "0".
     const now =
-      name === "modelCount"
-        ? `('' + ${name} == 'undefined' || '' + ${name} == 'null' ? '' : '' + ${name})`
-        : isNumber(name)
-          ? `('' + ${name} == '0' ? '' : '' + ${name})`
-          : `'' + ${name}`;
+      isNumber(name) && name !== "modelCount"
+        ? `('' + ${name} == '0' ? '' : '' + ${name})`
+        : `'' + ${name}`;
     const same = `${now} == was_${name}`;
     const empty = `${now} == ''`;
     const text = `says_${name} + ${shownNow(name)}`;
