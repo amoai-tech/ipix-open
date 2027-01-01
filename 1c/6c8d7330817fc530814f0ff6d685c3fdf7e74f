@@ -1,0 +1,36 @@
+app/src/components/brands/brand-dna-review.tsx
+  h_cb7deec98a388a 17,21-22,29,44-63,74,76-77,81,83-90,102-103,110-113,115-118,121-149,151-152,155,160-163,166-232,234-235,239,242,244-249,253,255-297,299-302,304-309,311-329,331-366,400-556,566,568-571,575-613,616,620-621,623,625,629,632-633,642,645-646,648-671,673-679,681-696,700-706,710-713,716-728,730-748,750
+app/src/lib/brand-dna/review.ts
+  h_cb7deec98a388a 160-200,210-216,308-311
+app/tests/ipix-brand-dna-review-decisions.test.tsx
+  h_cb7deec98a388a 1-199
+app/tests/ipix-brand-dna-review.fixture.tsx
+  h_cb7deec98a388a 1-274
+app/tests/ipix-brand-dna-review.test.tsx
+  h_cb7deec98a388a 3,6-18,29,36,38-43,45-48,51-68,70-75,77-84,89,105-108,120-121,130-154,156,162,170,189,196-198,200,230,273
+docs/ipix/brand-intelligence-contract.md
+  h_cb7deec98a388a 160,165
+docs/ipix/native-screens.md
+  h_cb7deec98a388a 83
+docs/ipix/openbot-supabase-sign-in.md
+  h_cb7deec98a388a 309-311
+services/ipix-consent/brand-dna-decisions.test.ts
+  h_cb7deec98a388a 1-342
+services/ipix-consent/brand-dna.test-fixtures.ts
+  h_cb7deec98a388a 1-465
+services/ipix-consent/brand-dna.test.ts
+  h_cb7deec98a388a 7-18,42,81-87,106-113,121,127,141,147,150-166,204,210,212,246
+services/ipix-consent/brand-dna.ts
+  h_cb7deec98a388a 23-32,125,132-161,163-164,166-175,177-189,204-228,230-231,242-244
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1c6c8d7330817fc530814f0ff6d685c3fdf7e74f",
+  "prompts": {},
+  "humans": {
+    "h_cb7deec98a388a": {
+      "author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
