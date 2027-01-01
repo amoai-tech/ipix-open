@@ -1,0 +1,18 @@
+agent-mastra/src/mastra/ipix/draft-form-view.ts
+  h_cb7deec98a388a 204-205,215-222
+app/tests/ipix-consent-review.test.ts
+  h_cb7deec98a388a 202-203
+app/tests/ipix-shoot-form.test.tsx
+  h_cb7deec98a388a 321-342
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "22802dd4c4b32519d2fc2266a851abc2a5d57ed6",
+  "prompts": {},
+  "humans": {
+    "h_cb7deec98a388a": {
+      "author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
