@@ -1,0 +1,25 @@
+app/src/components/approvals/action-details.tsx
+  s_4095465782b81c::t_2ddd74bc7a589c 65,117-120,146-150,167-182,187-188,190-193,201-202,213,215-229,232-289
+app/tests/approval-card-changed-value.test.tsx
+  s_4095465782b81c::t_c5e6846e17ae76 32-39,81,84,91,94,99,135,141,341-391,424-442
+app/tests/approval-edit-summary.test.ts
+  s_4095465782b81c::t_2d3d076459d110 148-171
+shared/tool-name.ts
+  s_4095465782b81c::t_ea8421e031dd56 1552,1554-1555,1557,1936-1944
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fd21075f813d20e13bc0ad38433a9d1b286fd7fd",
+  "prompts": {},
+  "sessions": {
+    "s_4095465782b81c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f03c015-3a1d-4ce1-a52e-704b63f80d5f",
+        "model": "unknown"
+      },
+      "human_author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
