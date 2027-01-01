@@ -8,6 +8,8 @@
 
 ## Decision (2026-12-31): how the exact approval is proved
 
+> **2027-01-01 status: this decision is historical and is not the current release plan.** The owner rejected the direct OpenBot database read and the client-identity bypass. [PR #176](https://github.com/amoai-tech/ipix-open/pull/176) is now a **security rollback** (restoring the first-party review path) and stays draft/blocked. It must not be merged or described as a native approval feature. See the 2027-01-01 addendum below for the current supported options and the owner decision required before any auth-boundary change.
+
 This replaces every STOP below that waits for proof of the exact approved action. Other gates stay.
 
 OpenBot v1.4.5 sends no approval ID with a connector call, but its own database holds the exact values and marks an approval as in use before the call. The owner approved that iPix reads this, read-only. [PR #176](https://github.com/amoai-tech/ipix-open/pull/176) saves a shoot only when the values match. It does not use the activity export.
@@ -15,6 +17,49 @@ OpenBot v1.4.5 sends no approval ID with a connector call, but its own database 
 - **PASS (LOCAL):** another plan, changed values, Deny, old, used or somebody else's approvals save nothing. OpenBot's side was a stand-in database.
 - **NOT VERIFIED:** a real card, sign-in and staging.
 - **Limit:** OpenBot does not promise these tables stay the same. Recheck at each upgrade.
+
+## 2027-01-01 addendum — current identity options and the one-login question
+
+**Current state.** The repository runtime pin is OpenBot **v1.4.5** (`config/openbot-runtime.json`: source `59e0cf7…`, image `ghcr.io/copilotkit/openbot@sha256:8dcf055c…`). That only proves the pin; the Railway staging deployment of this artifact is **NOT VERIFIED**. The production database keeps the first-party guards: `decide_shoot_plan_revision` / `save_approved_shoot` reject `client_id` tokens and require a current `auth.sessions` session. No auth boundary was changed by this review.
+
+**What upstream v1.4.5 actually supports**, from the pinned [configuration docs](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/configuration.md):
+
+| Capability | What it gives | What it does not give |
+| --- | --- | --- |
+| Embedded sign-in (`OPENBOT_EMBED_*`) | A host app that already signs people in can open OpenBot for them without a second prompt: short-lived host-signed session JWT, issuer/JWKS/audience allowlist. | It is an OpenBot session, not a Supabase first-party session. It only works when OpenBot is embedded in that host. |
+| Host-token MCP-as-person (`OPENBOT_EMBED_HOST_TOKEN_KEY`) | OpenBot signs a 60-second assertion to the host's token endpoint and sends the returned Bearer to the MCP server. | The token is per-person/organisation, cached and **not bound to an approval, tool call or plan**. It is not automatically a Supabase first-party token. |
+| Entra app-token exchange | An app with an Entra token can call OpenBot as that person. | Still an OpenBot session; not a Supabase first-party session, and staging currently uses Supabase OIDC. |
+| Approval hooks/receipts | — | None documented in v1.4.5. `listApprovals` returns masked/truncated args; no approval digest; generic app OAuth clients cannot call first-party RPCs. `openbotRun` is a run assertion, not approval evidence. |
+
+**The one-login question is a deployment/identity architecture choice, not a native card change.** With the current standalone OpenBot, the person has an OpenBot session and the consent service has a separate first-party Supabase session; there is no supported token exchange between them. A one-login experience becomes possible only by changing who hosts/signs in:
+
+### Options (choose one before implementation)
+
+| Option | One-login UX? | Required changes | Security value / limit |
+| --- | --- | --- | --- |
+| **A — Upstream signed approval receipt (preferred long-term)** | Yes, current login stays | OpenBot upstream adds a signed, exact-action approval receipt (approval ID, actor, tool call, canonical args hash, decision, audience, expiry) or an approval-bound executor; iPix verifies and saves. | Target server can verify **both identity and exact human approval**. No iPix auth bypass. Not available in v1.4.5; needs upstream work. |
+| **B — iPix-hosted embedded OpenBot + host token bridge** | Yes, if the host owns the Supabase login | Embed OpenBot in an iPix host (e.g. consent service), configure `OPENBOT_EMBED_*`; host token endpoint returns a short-lived **first-party Supabase** access token for the mapped user; MCP auth policy accepts first-party tokens on the iPix route; native HITL card reads the staged revision. | One login is achievable, but it is a real auth-boundary and session-custody change. The target still relies on OpenBot's server-side gate unless option A also exists; no per-approval receipt. Requires owner approval and a PoC. |
+| **C — Secure server-validated identity integration (interim)** | No, unless the host session is shared/embedded | Keep the existing first-party consent gateway/review page, or a native card that redirects to the existing first-party sign-in; reuse existing RPCs and exact-revision checks. | Smallest safe path; no auth-boundary change. Extra first-party sign-in if OpenBot is standalone; not a one-login in-chat save. |
+
+**Exact security verification criteria (all options):**
+
+- **Exact approved revision:** plan is staged immutably before approval; the native card reads the stored revision/hash from the database, not model arguments; approval and save bind approval ID + revision + plan hash + actor; stale/superseded revisions and changed values fail closed.
+- **Authenticated user:** verified first-party Supabase session for decide/save; current membership/role re-checked; no `client_id` stripping, service-role key, shared secret, private OpenBot DB read or browser-supplied actor/org/run.
+- **Replay/resistance:** one execution per approval/revision/idempotency key; duplicate, concurrent, old, somebody else's and replayed approvals create at most one canonical shoot; intentional identical separately approved shoots still work.
+- **Rejection:** reject writes no shoot; rejection, approval and stale/foreign/expired cases are audited and read back.
+- **One-login UX:** no second credential prompt only if option B (or A) is implemented; otherwise the extra first-party sign-in is explicit and not misrepresented.
+- **Isolation:** tenant/company A vs B denial, viewer cannot decide, revoked/expired sessions denied, no cross-company data in errors.
+- **Token custody (option B):** host stores only encrypted, per-subject session/refresh material; short-lived access tokens; audience limited to the iPix MCP route; no tokens in URLs, localStorage, model context or logs; rotation/revocation tests.
+- **Evidence:** local exact-revision and replay tests, real local Supabase/MCP integration, authenticated staging browser journey with two companies, deployed SHA/digest and readback. No live claim from local/mock tests.
+
+**Recommendation for the owner's decision:**
+
+1. **If target-verifiable approval is required:** pursue **option A** upstream; do not hand-build a second approval engine in iPix.
+2. **If a one-login native journey is required now and an auth-boundary change is approved:** choose **option B** and run a small approved PoC (host embed + host token bridge + MCP policy + native card reading stored revision); keep option C as fallback.
+3. **If no auth-boundary change is approved:** keep **option C**; native decide/save stays blocked, and the native card must not claim one-login or write authority.
+4. **PR #176 stays draft/blocked.** Do not merge it as a native approval feature; any security-regression test stays enforced.
+
+**Status:** architecture recommendation and criteria only; no auth boundary, MCP policy, token custody, staging or production change was made. The PoC is pending owner approval.
 
 ## Delivery gates (2026-12-31)
 
