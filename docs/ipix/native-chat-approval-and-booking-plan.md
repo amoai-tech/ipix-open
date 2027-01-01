@@ -47,6 +47,8 @@
 
 A CopilotKit/native business review card can provide the in-chat experience without waiting for an upstream receipt **if it uses genuine first-party identity and direct human authorization**. The exact OpenBot Allow once/Deny card is an additional acceptance gate **only if the product requires that specific control**. Native `respond()`/HITL output, `openbotRun`, an OpenBot session and an MCP OAuth token are not business authorization. Never equate “Always allow” or an AI decision with approval.
 
+**Tool-approval best practice (verified 1 Jan 2027):** OpenBot's approvals are tool governance: Always ask/admin-closed actions offer Allow once/Deny only, while Always allow/Auto/Skip can bypass; none of them are Supabase identity or business-record authorization. Mastra's current HITL docs explicitly warn that `requireApproval`/`requireToolApproval` is **not access control** — direct `execute()`, HTTP tool routes, Studio and Mastra's built-in MCP server can bypass it. Neither layer may authorize the business save; only the trusted human-action backend + Supabase RPC guards may.
+
 ## 4. Identity architecture and PoC proposal (P0 blocker)
 
 **Current facts:** the OpenBot session and the consent service's first-party Supabase session are separate credential surfaces. Existing approval/save RPCs reject `client_id` app tokens and require a current `auth.sessions` session. OpenBot v1.4.5 documents embedded sign-in (`OPENBOT_EMBED_*`) and host-token MCP-as-person (`OPENBOT_EMBED_HOST_TOKEN_KEY`), but no signed approval receipt/hook; host-token assertions are per-person/org, cached, and not approval-bound. Entra exchange yields an OpenBot session, not a Supabase first-party session. **No auth boundary, token custody or MCP policy changed.**
@@ -120,7 +122,7 @@ Use the **pinned v1.4.5 source** for compatibility and `main` only for researchi
 | Order | Official source | What to verify before implementation |
 | --- | --- | --- |
 | 1 | [Architecture](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/architecture.md) | React UI, Hono API, PostgreSQL, AG-UI, MCP and security boundaries; where each iPix component belongs |
-| 2 | [Approvals](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/approvals.md) | Manual/Auto, Skip, Always ask, Allow once/Deny, connector rules and audit; which actions cannot bypass |
+| 2 | [Approvals](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/approvals.md) | Manual/Auto, Skip, Always ask, Allow once/Deny, connector rules and audit. “Always ask”/admin-closed actions offer only Allow once/Deny; “Always allow”/Auto/Skip can bypass. This is tool governance, **not** Supabase identity/business authorization. |
 | 3 | [Configuration / authentication L1179–1218](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/configuration.md#L1179-L1218) | Embedded sign-in constraints (host page, Better Auth requirements, refused combinations with `OPENBOT_SINGLE_USER`/`OPENBOT_ORGANIZATION_AUTH_URL`/`OPENBOT_ORGANIZATION_AUTHORITY=ops`), host-token exchange, OAuth/session handling; how the actual customer is authenticated |
 | 4 | [Agent frameworks](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/agent-frameworks.md) | Connected Mastra agents, AG-UI streaming and governed tool execution; Mastra cannot bypass approval policy |
 | 5 | [Native agent-mastra source (v1.4.5)](https://github.com/CopilotKit/OpenBot/tree/v1.4.5/agent-mastra) | Existing registration/streaming architecture; compare with pinned version before copying |
@@ -129,6 +131,15 @@ Use the **pinned v1.4.5 source** for compatibility and `main` only for researchi
 | 8 | [Upstream upgrades](https://github.com/CopilotKit/OpenBot/blob/main/docs/upstream-upgrades.md) | Keep vendor integration separate from deployment; no unnecessary version changes (research/main reference) |
 
 Additional official sources: [OpenBot repository](https://github.com/CopilotKit/OpenBot), [releases](https://github.com/CopilotKit/OpenBot/releases), [Mastra agents in OpenBot](https://open.bot/guides/mastra-agents-openbot). The v1.4.5 approvals doc is the primary reference for native approval behavior; the v1.4.5 source wins over `main` when they differ.
+
+**Link verification (1 Jan 2027):** every OpenBot v1.4.5 doc and official CopilotKit/Mastra/Supabase page in this section returned HTTP 200 except `https://mastra.ai/docs/agents/agent-approvals` (404); it is replaced by the current [Mastra agent human-in-the-loop](https://mastra.ai/docs/agents/human-in-the-loop) page. Best-practice findings that changed this plan:
+
+- **Mastra approval is not access control.** The current Mastra HITL page warns that `requireApproval`/`requireToolApproval` gates agent tool calls only; direct `execute()`, HTTP tool routes, Studio and Mastra’s built-in MCP server can run tools without it. It must never be the business authorization for a Supabase write.
+- **CopilotKit hook choice:** `useHumanInTheLoop` pauses the agent on a client-side tool call for approve/edit/input; `useInterrupt` is for an agent-initiated pause resumed with user input; `useFrontendTool` exposes a browser-side tool; `useRenderTool` renders a tool call. Use the narrowest hook; `respond()` is UI intent, not authorization.
+- **Supabase scopes do not restrict database access.** The official token-security page states that OAuth scopes control OIDC data only; RLS policies must enforce database/table/API access. Existing RPC guards using `client_id`/current session remain required.
+- **Supabase sessions:** access JWTs are short-lived (typically 5–60 min); refresh tokens are single-use; a session carries `session_id`; configure expiry/revocation. A valid token is not proof of a current human decision.
+- **OpenBot approvals:** Always ask/admin-closed actions offer Allow once/Deny only; Always allow/Auto/Skip can bypass; approvals govern tools, not business records. `openbotRun` is run-scoped and membership-limited, not approval evidence.
+- **OpenBot embedded sign-in:** host page/config constraints in L1179–1218 (see §11); host-token requires host-app sign-in. This is a real host-shell/config gate.
 
 ### iPix — mandatory project references
 
@@ -151,8 +162,8 @@ Additional official sources: [OpenBot repository](https://github.com/CopilotKit/
 | [Which hook?](https://docs.copilotkit.ai/mastra/concepts/which-hook) | Compare `useRenderTool`, `useFrontendTool`, `useHumanInTheLoop`, `useInterrupt` before choosing |
 | [Tool-based human review](https://docs.copilotkit.ai/mastra/human-in-the-loop/tool-based) | `useHumanInTheLoop` + `respond()` pattern; response is UI intent, **not** business authorization |
 | [CopilotKit Mastra integration](https://docs.copilotkit.ai/mastra) and [examples](https://github.com/CopilotKit/CopilotKit/tree/main/examples/integrations/mastra) | Reuse existing AG-UI connection/streaming; no new runtime |
-| [Mastra suspend/resume](https://mastra.ai/docs/workflows/suspend-and-resume) | Only when durable workflow checkpoints are needed; avoid duplicate approval gates |
-| [Mastra agent approvals](https://mastra.ai/docs/agents/agent-approvals) | Compare with OpenBot governance; do not create a second approval engine |
+| [Mastra suspend/resume](https://mastra.ai/docs/workflows/suspend-and-resume) | Only when durable workflow checkpoints are needed; snapshots require storage and are resume artifacts, not approval records; avoid duplicate approval gates |
+| [Mastra agent human-in-the-loop](https://mastra.ai/docs/agents/human-in-the-loop) | `requireApproval`/`requireToolApproval` + `approveToolCall`/`declineToolCall`; **not access control** — direct execution/HTTP/Studio/MCP can bypass; never use as business authorization; no second approval engine |
 | [Supabase OAuth token security](https://supabase.com/docs/guides/auth/oauth-server/token-security) | Preserve `client_id` distinctions and verified identity |
 | [Supabase sessions](https://supabase.com/docs/guides/auth/sessions) | Prove valid first-party sessions, expiry and revocation |
 | [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) and [functions](https://supabase.com/docs/guides/database/functions) | Company membership/permissions on every write; reuse existing RPCs |
@@ -165,7 +176,7 @@ These links are the source to inspect/adapt before writing new code. They are `R
 
 | Exact source | Use |
 | --- | --- |
-| [`draft-form.ts` L189–216](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/agent-mastra/src/mastra/ipix/draft-form.ts#L189-L216) | **REUSE:** existing shoot form generation and `render_ui` calls; extend rather than create another planner |
+| [`draft-form.ts` L186–231](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/agent-mastra/src/mastra/ipix/draft-form.ts#L186-L231) | **REUSE:** existing shoot form generation and `render_ui` calls; `draftFormCall` L200–231 is the form builder (`render_ui` at L216), `replacedFormReply` L186–198 guards replaced forms. The earlier review's L189–216 starts mid-function; use the full range. Extend rather than create another planner. |
 | [`native-ui-guidance.ts`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/shared/native-ui-guidance.ts) | **REUSE:** native A2UI component guidance; supported catalog and `target: "chat"` |
 | [`a2ui-guidance.ts`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/app/src/lib/copilot/a2ui-guidance.ts) | **REFERENCE:** how OpenBot supplies UI instructions to connected agents |
 | [`chat-messages.ts` L138](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/app/src/components/channels/chat-messages.ts#L138) | **REFERENCE:** how native UI tool messages enter the conversation |
@@ -189,8 +200,8 @@ Chat for short forms and explicit decisions; native canvas for detailed plan/bud
 
 | Exact source | Requirement |
 | --- | --- |
-| [`20261224224545_block_app_token_writes.sql` L3–36](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/supabase/migrations/20261224224545_block_app_token_writes.sql#L3-L36) | `decide_shoot_plan_revision` requires first-party session, rejects `client_id`, approval ID, revision, exact plan hash, idempotency key and human decision. **Do not remove this protection.** |
-| [`20261230125233_booking_api.sql` L89–125](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/supabase/migrations/20261230125233_booking_api.sql#L89-L125) | `begin_booking_command` already enforces session, app-token rejection, org membership, owner/editor role, request hash, advisory lock and idempotency. Reuse; do not build another booking backend. |
+| [`20261224224545_block_app_token_writes.sql` L3–41](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/supabase/migrations/20261224224545_block_app_token_writes.sql#L3-L41) | `decide_shoot_plan_revision` requires first-party session (L22), rejects `client_id` (L26), approval/revision/hash/idempotency (L29–36) and a valid human decision (L38–40). **Do not remove this protection.** |
+| [`20261230125233_booking_api.sql` L89–131](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/supabase/migrations/20261230125233_booking_api.sql#L89-L131) | `begin_booking_command` enforces session (L102), app-token rejection (L105), org membership/owner-editor role (L112–119), request hash/idempotency/replay (L122–130). Reuse; do not build another booking backend. |
 
 ### External routes and link configuration
 
@@ -237,6 +248,10 @@ Chat for short forms and explicit decisions; native canvas for detailed plan/bud
 
 **Decision:** direction remains approved (reviewer score 92/100); **corrected Option B PoC requires owner approval**, native forms/read-only work proceeds, native business writes remain **BLOCKED**, staging **NOT VERIFIED**, production not approved. No auth, DB, merge or deploy change was made.
 
+**Web/link verification (1 Jan 2027):** official pages were fetched from the pinned v1.4.5 GitHub docs and live CopilotKit/Mastra/Supabase sites. Results: OpenBot v1.4.5 architecture/approvals/configuration/agent-frameworks, native agent-mastra, development/deployment/upstream-upgrades, `open.bot` Mastra guide, CopilotKit which-hook/HITL/tool-rendering, Mastra suspend-resume/HITL, and Supabase token-security/sessions/RLS/functions all returned HTTP 200. `mastra.ai/docs/agents/agent-approvals` returned **404** and was replaced with `mastra.ai/docs/agents/human-in-the-loop`. Verified best practices: CopilotKit `useHumanInTheLoop` for an agent-initiated tool pause, `useInterrupt` for agent interrupts, `useFrontendTool` for browser-side tools, `useRenderTool` for rendering; Mastra HITL has `requireApproval`/`requireToolApproval` + `approveToolCall`/`declineToolCall` but is not access control; Supabase OAuth scopes do not restrict DB access — RLS/`client_id` policies must; sessions use short-lived JWTs and single-use refresh tokens; OpenBot approvals are tool governance, not business authorization. No implementation or deployment effect.
+
+**Exact line-reference corrections from this verification:** the deep review's `draft-form.ts` L189–216 starts inside `replacedFormReply`; the form builder is `draftFormCall` L200–231 (`render_ui` at L216), with `replacedFormReply` L186–198. The shoot migration's human-decision check ends at L40 (use L3–41, not L3–36). The booking migration's idempotency/replay block ends at L130 (use L89–131, not L89–125). These corrections are reflected in §9.
+
 ## Appendix A — Historical and rejected approaches (do not execute)
 
 - **Rejected #176 direct-read/OTLP path.** The December 30 approach that read OpenBot's internal PostgreSQL approval tables (or trusted OTLP/`openbotRun` as approval evidence) and rewrote JWT `client_id` was rejected. It was reproduced locally with an unapproved different plan saved (SECURITY REGRESSION), and the migration is not applied. **#176 is now a security rollback draft and stays blocked**; do not merge it as a native approval feature, do not apply `20261230183000_openbot_approvals.sql`, do not enable `MCP_OPENBOT_*`, and do not strip `client_id`. The old “Decision (2026-12-31)” and “correction order” text is preserved in [approval-and-save.md](approval-and-save.md) and git history only; it is not an instruction.
@@ -248,6 +263,6 @@ Chat for short forms and explicit decisions; native canvas for detailed plan/bud
 
 - OpenBot v1.4.5 [approvals](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/approvals.md), [configuration](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/configuration.md) (embedded sign-in, host-token MCP-as-person), [agent frameworks](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/agent-frameworks.md) (governed tool handoff, `openbotRun`).
 - CopilotKit [human-in-the-loop](https://docs.copilotkit.ai/mastra/human-in-the-loop/index), [tool rendering](https://docs.copilotkit.ai/mastra/generative-ui/tool-rendering), [AG-UI](https://docs.ag-ui.com/).
-- Mastra [workflows](https://mastra.ai/docs/workflows/overview), [human-in-the-loop](https://mastra.ai/docs/workflows/human-in-the-loop), [memory](https://mastra.ai/docs/memory/overview).
+- Mastra [workflows](https://mastra.ai/docs/workflows/overview), [workflows human-in-the-loop](https://mastra.ai/docs/workflows/human-in-the-loop), [agents human-in-the-loop](https://mastra.ai/docs/agents/human-in-the-loop), [memory](https://mastra.ai/docs/memory/overview).
 - Supabase [sessions](https://supabase.com/docs/guides/auth/sessions), [OAuth token security](https://supabase.com/docs/guides/auth/oauth-server/token-security), [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security).
 - Source symbols in §6 and the six-page matrix in §2 were checked against `origin/main` `770c16ed7`; staging/live behavior remains **NOT VERIFIED**.
