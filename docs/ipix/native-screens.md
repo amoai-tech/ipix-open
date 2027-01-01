@@ -41,15 +41,30 @@ cd app && APP_PORT=3205 SERVER_PORT=3121 bun run dev --host 127.0.0.1 --port 320
 
 ## Upgrade OpenBot
 
-Three listed files also exist upstream: `lib/navigation.ts`, `routeTree.gen.ts` and
-`routes/-screen-guide.json`. On each upgrade:
+Seven listed files also exist upstream: `lib/navigation.ts`, `routeTree.gen.ts`,
+`routes/-screen-guide.json`, `components/approvals/action-details.tsx`, `inline-approval.tsx`,
+`waiting.tsx`, and `shared/tool-name.ts` (repository root), which
+carry [the approval fix](#approvals-show-the-old-and-the-new-value). On each upgrade:
 
-1. Take the new release's copy of each and add the iPix lines back: the Brands entry in the sidebar
-   and in the screen guide. Regenerate `routeTree.gen.ts` by building the app; never edit it by hand.
-2. Run `bun test --isolate app/tests/app-navigation app/tests/command-menu app/tests/screen-guide-routes app/tests/ipix-brands-screen`
+1. Start with the seven files from the new release. Restore the Brands sidebar and screen guide entries.
+   Reapply only the approval changes still needed in `action-details.tsx`, `inline-approval.tsx`,
+   `waiting.tsx` and `shared/tool-name.ts`. Build the app to regenerate `routeTree.gen.ts`.
+2. Run `bun test --isolate app/tests/app-navigation app/tests/command-menu app/tests/screen-guide-routes app/tests/ipix-brands-screen app/tests/approval-card-changed-value`
    and `bun run --cwd app typecheck`.
 3. Check `/api/plugins/call` still answers as before: it is what the Brands screen reads through.
 4. Run `scripts/check-ipix-railway-image.sh`, which fails if the built app lacks the Brands screen.
+
+## Approvals show the old and the new value
+
+The approval distinguishes the described item from the requested arguments, without assuming every action edits the item:
+**Budget (current)** $2,000 and **Budget (requested)** $5,000. A value that stays the same is listed once. The
+card in the conversation and the list on the Bot's page both do this.
+
+OpenBot v1.4.5 shows only the old value ([upstream issue 4410](https://github.com/CopilotKit/OpenBot/issues/4410),
+IPI-1556). On an upgrade, if `app/tests/approval-card-changed-value.test.tsx` passes with the
+release's own approval components and shared formatter, remove their overlay entries and the matching shared formatter COPY and verification exception together. Otherwise apply the fix to the new release's copies.
+
+A request that empties a field shows (none) when the matching current field has a visible value; one whose new value is too deep for a card shows "…". A change to the person's own default ("primary" calendar, "me") is listed too. Replaced message text is shown twice, as Body (current) and Body (requested), exactly as written, markup and link addresses included. Where the app names the two differently, each keeps its own name: Text (current) and Body (requested). A reply's original message is not a replaced value, even when both messages are called `text`; its new text remains the card's plain-words preview. Empty or whitespace-only optional arguments without a visible current value are omitted. Omitted fields are not treated as deletions. Repeated labels with differing value sets distinguish current and requested values, including overlaps. These labels describe the request, not its execution semantics.
 
 ## Brands
 

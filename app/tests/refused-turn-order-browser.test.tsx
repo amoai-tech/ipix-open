@@ -1285,6 +1285,10 @@ describe.skipIf(!asked)("refused turns, then turns that ran", () => {
             const aroundThem = async () => {
               await log.evaluate((element) => {
                 element.scrollTop = 0;
+                // A page that opened at the top already has scrollTop 0, so setting it again emits
+                // no scroll event and the older page would never be requested. A person reaching
+                // the top still produces one; make that gesture explicit here.
+                element.dispatchEvent(new Event("scroll", { bubbles: true }));
               });
               const order = await drawn();
               const first = order.indexOf("refusal");

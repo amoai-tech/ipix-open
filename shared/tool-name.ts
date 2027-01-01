@@ -1527,22 +1527,35 @@ export function shareWords(action: {
  */
 export function approvalDetails(
   args: unknown,
+  current: unknown = undefined,
 ): { label: string; value: string }[] {
   if (!args || typeof args !== "object" || Array.isArray(args)) return [];
+  const shown = new Set(approvalDetails(current).map((row) => row.label));
   return Object.entries(args).flatMap(([key, value]) => {
-    if (
-      internalArg(key) ||
-      value === undefined ||
-      value === null ||
-      placeholderArg(key, value)
-    )
-      return [];
-    const text = messageTime(key, value) ?? readableValue(value);
-    if (!text) return [];
+    if (internalArg(key) || value === undefined) return [];
     const words = keyWords(key);
     const label = words ? upperFirst(words) : key;
+    // Where the thing being changed shows a value under this name, nothing that would replace it is
+    // left out: not the person's own default, and not a value with no words (IPI-1556).
+    const replaces = shown.has(label);
+    if (placeholderArg(key, value) && !replaces) return [];
+    let text = messageTime(key, value) ?? readableValue(value);
+    if (!text.trim()) {
+      if (!replaces) return [];
+      text = saysNothing(value) ? "(none)" : CUT;
+    }
     return [{ label, value: text }];
   });
+}
+
+/** Whether a value is empty all the way down, not one whose content a card cannot show. */
+function saysNothing(value: unknown, depth = 0): boolean {
+  if (typeof value === "string") return !value.trim();
+  // A value too deep to read is not proof of emptiness; `readableValue` already cuts it as "…".
+  if (depth > 6) return false;
+  if (value && typeof value === "object")
+    return Object.values(value).every((entry) => saysNothing(entry, depth + 1));
+  return value === null || value === undefined;
 }
 
 /** An argument's name in words, initialisms in capitals: `sheetId` as "sheet ID". */
@@ -1885,7 +1898,10 @@ const TITLE_WORDS = new Set(["subject", "title", "summary", "name"]);
  * so it holds for an app nobody has seen before. A card showed none of this for an email or a Slack
  * post, and raw JSON for a message update (PX-36, PX-44 in the parity runs).
  */
-export function actionSummary(args: unknown): {
+export function actionSummary(
+  args: unknown,
+  current: unknown = undefined,
+): {
   where: { label: string; value: string }[];
   title: { label: string; value: string }[];
   message: string | undefined;
@@ -1898,13 +1914,10 @@ export function actionSummary(args: unknown): {
   if (!args || typeof args !== "object" || Array.isArray(args))
     return { where, title, message: undefined, rest };
   for (const [key, value] of Object.entries(args)) {
-    const [line] = approvalDetails({ [key]: value });
+    const [line] = approvalDetails({ [key]: value }, current);
     if (!line) continue;
     const words = wordsOf(key);
-    // A message's timestamp (`message_ts`) says which message, not what it says.
-    const which = words.at(-1) === "ts" || words.at(-1) === "timestamp";
-    if (!which && words.some((word) => MESSAGE_WORDS.has(word)))
-      messages.push(plainText(line.value));
+    if (writesText(key)) messages.push(plainText(line.value));
     else if (words.some((word) => WHERE_WORDS.has(word))) where.push(line);
     else if (words.some((word) => TITLE_WORDS.has(word))) title.push(line);
     else rest.push(line);
@@ -1915,6 +1928,21 @@ export function actionSummary(args: unknown): {
     message: messages.filter(Boolean).join("\n\n") || undefined,
     rest,
   };
+}
+
+/** Whether an argument is the words an action writes: its message, its body, a page's text. */
+export function writesText(key: string): boolean {
+  const words = wordsOf(key);
+  // A message's timestamp (`message_ts`) or id (`message_id`) says which message, not what it says.
+  const which = [
+    "ts",
+    "timestamp",
+    "id",
+    "ids",
+    "identifier",
+    "identifiers",
+  ].includes(words.at(-1) ?? "");
+  return !which && words.some((word) => MESSAGE_WORDS.has(word));
 }
 
 /** An HTML body as its words, so a card shows the letter rather than its markup. */

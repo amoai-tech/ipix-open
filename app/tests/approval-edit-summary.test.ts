@@ -145,3 +145,27 @@ test("a message's structure still reads as its words", () => {
     }).message,
   ).toBe("Thanks\nPipeline update – week 49");
 });
+
+test("a message id is an id, not the message text", () => {
+  const args = { message_id: "m-1", messageId: "m-2", text: "Hello" };
+  expect(actionSummary(args)).toMatchObject({
+    message: "Hello",
+    rest: [
+      { label: "Message ID", value: "m-1" },
+      { label: "Message ID", value: "m-2" },
+    ],
+  });
+  expect(approvalDetails(args)).toEqual([
+    { label: "Message ID", value: "m-1" },
+    { label: "Message ID", value: "m-2" },
+    { label: "Text", value: "Hello" },
+  ]);
+});
+
+test("a value too deep to read is cut, not called empty", () => {
+  let deep: unknown = [];
+  for (let depth = 0; depth < 2000; depth += 1) deep = [deep];
+  expect(approvalDetails({ plan: deep }, { plan: "Old" })).toEqual([
+    { label: "Plan", value: "…" },
+  ]);
+});

@@ -1430,7 +1430,7 @@ describe.concurrent.skipIf(!asked)("importing a ChatGPT export", () => {
         await heading(page, "From Claude Code");
         await page
           .getByText(
-            /^OpenBot Desktop kept Claude Code in step on Dec\s8 at \d{1,2}:\d{2}\s?[AP]M\.$/,
+            /^OpenBot Desktop kept Claude Code in step on Dec\s8(?:,\s\d{4})? at \d{1,2}:\d{2}\s?[AP]M\.$/,
           )
           .waitFor();
         const html = await page.content();

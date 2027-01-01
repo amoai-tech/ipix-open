@@ -6,7 +6,6 @@ import {
 } from "@openbot/shared/approval-choices";
 import { offeredChoices, standingOf } from "@openbot/shared/standing-rule";
 import {
-  approvalDetails,
   approvalItemOf,
   approvalPhrase,
   approvalWords,
@@ -15,7 +14,11 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Fragment, type ReactNode, useState } from "react";
 import { BotOrb } from "@/components/agents/bot-orb";
-import { ShareItem } from "@/components/approvals/action-details";
+import {
+  approvalRows,
+  replacesItemText,
+  ShareItem,
+} from "@/components/approvals/action-details";
 import { ShareDetails, shareOf } from "@/components/approvals/share-details";
 import {
   IconDots,
@@ -202,12 +205,10 @@ export function ApprovalDetails({
       </section>
     );
   // What an id names first, as the app described it (who a draft goes to, its subject), then the arguments.
-  const details = [
-    ...approvalDetails(approvalItemOf(action.target)),
-    ...approvalDetails(action.args),
-  ].filter(
-    (detail, index, all) =>
-      all.findIndex((other) => other.label === detail.label) === index,
+  const details = approvalRows(
+    action.args,
+    approvalItemOf(action.target),
+    replacesItemText(action),
   );
   if (details.length === 0) return null;
   return (
@@ -219,7 +220,7 @@ export function ApprovalDetails({
       )}
     >
       {details.map((detail) => (
-        <div key={detail.label}>
+        <div key={`${detail.label}: ${detail.value}`}>
           <dt className="font-medium">{detail.label}</dt>
           <dd className="whitespace-pre-wrap break-words text-muted-foreground">
             {detail.value}
