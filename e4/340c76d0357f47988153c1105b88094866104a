@@ -1,0 +1,22 @@
+agent-mastra/src/mastra/ipix/campaign-research.test.ts
+  h_cb7deec98a388a 236,261,263-294
+agent-mastra/src/mastra/ipix/campaign-research.ts
+  h_cb7deec98a388a 126-150,152-224,226-244,247-257,310,362-364,374-377,379-382,400-413,415-419,428-434,436-448,450,452-457,462-465,474-500
+docs/ipix/campaign-research-desk.md
+  h_cb7deec98a388a 180-181
+tests/ipix-campaign-research.test.ts
+  h_cb7deec98a388a 118,152-159
+tests/ipix-tenant-package.test.ts
+  h_cb7deec98a388a 75-85,100-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e4340c76d0357f47988153c1105b88094866104a",
+  "prompts": {},
+  "humans": {
+    "h_cb7deec98a388a": {
+      "author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
