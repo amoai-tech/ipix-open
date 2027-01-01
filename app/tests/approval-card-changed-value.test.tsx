@@ -336,6 +336,10 @@ for (const surface of surfaces)
     ).toEqual([]);
     if (surface === "conversation")
       expect(texts(shown)).toEqual(["What it would send: Thanks"]);
+    else
+      expect(rows(shown).sort()).toEqual(
+        ["Body: Thanks", "Thread ID: thread-1"].sort(),
+      );
   });
 
 for (const surface of surfaces)

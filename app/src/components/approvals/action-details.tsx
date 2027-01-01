@@ -173,9 +173,15 @@ export function approvalRows(
       return changedRows(approvalDetails(item, args), rows(args));
     const asked = rows(args);
     const askedLabels = new Set(asked.map((row) => row.label));
+    // When the request carries words of its own, the item's words are the message it answers or
+    // quotes, not part of what would be sent. Drop them on both named and differently-named texts.
+    const askedTextLabels =
+      Object.keys(textsOf(args)).length > 0
+        ? new Set(approvalDetails(textsOf(item)).map((row) => row.label))
+        : new Set<string>();
     return [
       ...approvalDetails(item, args).filter(
-        (row) => !askedLabels.has(row.label),
+        (row) => !askedLabels.has(row.label) && !askedTextLabels.has(row.label),
       ),
       ...asked,
     ];
