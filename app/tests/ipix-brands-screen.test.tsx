@@ -239,3 +239,31 @@ test("a reply that lands after a company switch brings nothing back", async () =
     setCurrentOrganization(undefined);
   }
 });
+
+test("a draft-ready brand with an id opens Brand DNA review", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const view = open({
+    brands: [{ id, name: "Maaji", intake_status: "draft_ready" }],
+  });
+  const user = userEvent.setup({ document });
+  await user.click(await view.findByRole("button", { name: "View Maaji" }));
+  const review = view.getByRole("button", { name: "Review Brand DNA" });
+  expect(review.getAttribute("href")).toBe(`/brands/${id}/review`);
+});
+
+test("a brand without an id or without a draft does not offer Brand DNA review", async () => {
+  for (const brand of [
+    { name: "Maaji", intake_status: "draft_ready" },
+    {
+      id: "11111111-1111-4111-8111-111111111111",
+      name: "Maaji",
+      intake_status: "ready",
+    },
+  ]) {
+    const view = open({ brands: [brand] });
+    const user = userEvent.setup({ document });
+    await user.click(await view.findByRole("button", { name: "View Maaji" }));
+    expect(view.queryByRole("button", { name: "Review Brand DNA" })).toBeNull();
+    cleanup();
+  }
+});

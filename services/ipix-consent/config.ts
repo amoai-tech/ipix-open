@@ -71,6 +71,18 @@ export function brandIntakeOrigins(
     : [];
 }
 
+/** Brand DNA review is independently disabled until explicitly configured. */
+export function brandDnaOrigins(
+  env: Record<string, string | undefined>,
+): string[] {
+  const value = env.BRAND_DNA_ALLOWED_ORIGINS?.trim();
+  return value
+    ? value
+        .split(",")
+        .map((origin) => originOf("BRAND_DNA_ALLOWED_ORIGINS", origin.trim()))
+    : [];
+}
+
 /** Use a trusted deployment origin behind TLS-terminating proxies, never forwarded headers. */
 export function brandFormOrigin(
   env: Record<string, string | undefined>,

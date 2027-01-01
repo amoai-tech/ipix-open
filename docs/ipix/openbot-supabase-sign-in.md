@@ -143,9 +143,10 @@ before changing the Site URL.
 
 `supabase/functions/mcp` is a read-only MCP server. Its one active tool is `show_brand_profile`. A person adds
 its address in **Connectors → Add custom MCP connector**, named **iPix brands**, and presses **Connect**; OpenBot registers itself and every call
-runs on that person's token. The tool returns their company's brand basics, not
-its profile. Only the drafting tool below, while switched on, returns profile contents: the Brand DNA a
-person approved ([format](brand-intelligence-contract.md)), without its evidence or scores.
+runs on that person's token. The tool returns their company's brand basics — including the brand `id`
+so the native review screen can open one brand — not its profile. Only the drafting tool below, while
+switched on, returns profile contents: the Brand DNA a person approved
+([format](brand-intelligence-contract.md)), without its evidence or scores.
 
 It stays closed until all of these are set, each one a separately approved change on a hosted project:
 
@@ -274,6 +275,39 @@ while sending is switched on. The person signs in, reads the plan and its costs,
   **Save or open the shoot**, which only the person who saved it can use once it is saved.
 - An OpenBot approval card cannot do this: its token carries the app's `client_id`, which these
   functions refuse.
+
+### Review and approve Brand DNA drafts (switched off)
+
+The consent service has a narrow first-party review/decision gateway for Brand DNA drafts, and the
+native Brands screen has a review page. Both are off or blocked until configured; nothing is
+approved or rejected by default.
+
+- `GET /oauth/brand-dna?brand=<brandId>` reads the latest undecided draft through
+  `get_brand_draft_snapshot`.
+- `POST /oauth/brand-dna/decision` with `{ brandId, expectedDraftHash, decision }` calls
+  `approve_brand_intelligence_draft` or `reject_brand_intelligence_draft` as the signed-in person.
+- Both routes answer 404 until `BRAND_DNA_ALLOWED_ORIGINS` lists exact allowed origins. They require
+  that exact `Origin` and `Authorization: Bearer <first-party Supabase access token>`. Tokens carrying
+  `client_id` are refused, as are requests with an actor, organization or workflow run in the body.
+  The service verifies the token with Supabase Auth and forwards the same user token to the existing
+  RPCs using only the publishable key; it holds no service-role key and cannot stage or edit a draft.
+- The database still decides the session, owner/editor role, exact 64-hex hash, latest revision,
+  missing-claims completeness and idempotency. `STALE_DRAFT`, `INCOMPLETE_DRAFT` and
+  `DECISION_FINALIZED` answer 409; a foreign brand reads as `NOT_FOUND`; a viewer may read but not
+  decide. Replaying the same decision answers 200 with `ALREADY_APPROVED` / `ALREADY_REJECTED` and
+  the original receipt. Rejection records the decision and writes no approved profile or score rows.
+- The native screen is `/brands/<brandId>/review`, opened from a `draft_ready` brand on Brands when
+  the MCP tool returns its `id`. It shows the exact stored revision and hash, claims with citations,
+  scores and any recorded confidence, and missing required claims. It offers **Approve this revision**
+  and **Reject this revision** only; editing and generation need a trusted staging path this slice
+  does not add.
+- **Blocked:** the screen needs a first-party session and consent-service origin transport. None is
+  configured: no in-browser Supabase sign-in, Supabase URL/publishable key, consent origin in the app
+  config or release pin, or direct browser RPC was added. Without the bridge the screen says
+  "Secure first-party session bridge not configured" and sends nothing. Wiring it needs a separate
+  architecture approval; do not treat the route as usable on staging yet.
+- Local evidence only: `services/ipix-consent/brand-dna.test.ts` and
+  `app/tests/ipix-brand-dna-review.test.tsx`. Staging and production remain NOT VERIFIED.
 
 ### Brand registration origin configuration
 

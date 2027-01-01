@@ -670,6 +670,12 @@ export const ALLOWED: Allowed[] = [
   ),
   // Third parties.
   {
+    file: "app/src/lib/brand-dna/review.ts",
+    what: "fetch()",
+    rule: "third-party",
+    why: "the consent service's trusted first-party Brand DNA review/decision gateway, reached only through an injected session transport and never OpenBot's server",
+  },
+  {
     file: "app/src/lib/voice/websocket.ts",
     what: "new WebSocket()",
     rule: "third-party",

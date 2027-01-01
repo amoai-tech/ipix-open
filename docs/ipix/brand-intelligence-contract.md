@@ -46,6 +46,51 @@ Never accept `p_staged_by` from the browser, a prompt, an AI message or a model 
 
 A valid customer JWT alone does not prove a human clicked Approve. The native OpenBot approval record is the human-action evidence. Mastra must never hold a customer JWT or call the approval RPC. If stronger proof is required, add a separate approval-receipt/nonce task; do not weaken this boundary in the database PR.
 
+### Trusted first-party review and decision path (IPI-1587)
+
+A native review screen and a narrow first-party server path now sit in front of the existing RPCs
+without changing the authorization boundary. The database still owns every check; the server path is
+transport and origin control, not a second approval engine.
+
+- `services/ipix-consent/brand-dna.ts` serves two routes on the consent service:
+  - `GET /oauth/brand-dna?brand=<uuid>` -> `get_brand_draft_snapshot(p_brand_id)`.
+  - `POST /oauth/brand-dna/decision` with `{ brandId, expectedDraftHash, decision }` ->
+    `approve_brand_intelligence_draft` or `reject_brand_intelligence_draft`, forwarding the exact
+    `brandId` and 64-hex hash.
+- Both routes are off (404) until `BRAND_DNA_ALLOWED_ORIGINS` lists exact origins. They require an
+  exact allowed `Origin` (CORS preflight only for that origin, no credentials), and
+  `Authorization: Bearer <first-party Supabase access token>`. Tokens carrying `client_id` are
+  refused. The service verifies the token with Supabase Auth and forwards that same user token to
+  the RPCs; it uses only `SUPABASE_PUBLISHABLE_KEY`, holds no service-role key, calls no staging RPC
+  and never accepts an actor, organization, workflow run or alias hash from the request body.
+- Membership, current-session, exact-hash, latest-revision and completeness decisions remain the
+  database RPCs' (`supabase/schemas/10_brand_intelligence_functions.sql`). The gateway passes
+  refusals through: `STALE_DRAFT`, `INCOMPLETE_DRAFT` and `DECISION_FINALIZED` answer 409; a
+  foreign brand or no membership reads as `NOT_FOUND`; a viewer may read but not decide
+  (`FORBIDDEN`). Same-decision replay stays idempotent: `ALREADY_APPROVED` / `ALREADY_REJECTED`
+  answer 200 with the original receipt. An older approved revision can replay as `ALREADY_APPROVED`
+  while a newer draft is pending, so a client compares the returned revision and hash with the
+  revision it requested.
+- Rejection calls only `reject_brand_intelligence_draft`; it writes an approval record with
+  `decision = rejected` and leaves `brands.ai_profile` and `brand_scores` unchanged. Approval is
+  the only path that writes approved Brand DNA.
+- The native screen is `app/src/routes/_authed/_app/brands_.$brandId.review.tsx` with
+  `app/src/components/brands/brand-dna-review.tsx` and the typed client in
+  `app/src/lib/brand-dna/review.ts`. It shows the exact stored revision and hash, claims with
+  citations, scores, confidence only when recorded in the stored payload (the contract has no
+  dedicated confidence field; otherwise it says "Confidence: not recorded in this revision"), and
+  explicit `missingClaims`. It does not offer editing or generation and never labels a draft as
+  approved. `show_brand_profile` now also returns each brand's `id` so Brands can link to the
+  review; the app treats `id` as optional for older deployed functions.
+- **Blocked, not faked:** the native screen's first-party session and consent-origin transport is
+  injected through `BrandDnaTransportContext`, and no bridge is configured yet. Without it the
+  screen renders "Secure first-party session bridge not configured" and sends no request. No
+  in-browser Supabase sign-in, Supabase URL/publishable key, consent origin in the app config or
+  release pin, or direct browser RPC call was added; the app still cannot decide Brand DNA in a
+  hosted deployment until a separately approved bridge exists. Generation and editing remain
+  missing: they need a trusted staging boundary that derives `p_staged_by` from a verified session
+  and turns edits into a new immutable revision; this slice does not add one.
+
 ## Explicit missing claims
 
 Research often cannot find a tagline, category or target audience. The contract allows an explicit missing claim at **staging**; it does not allow approval of an incomplete draft.
@@ -87,8 +132,8 @@ The timestamps already order them; the release coordinator must apply the media 
 
 ## OpenBot and Mastra integration
 
-1. OpenBot/native UI reads the draft snapshot and shows the exact claims, missing claims, scores and evidence.
-2. A genuine human decision calls `approve` or `reject` with the exact `draft_hash`.
+1. OpenBot/native UI reads the draft snapshot and shows the exact claims, missing claims, scores and evidence. In this slice the native screen reads only through the trusted first-party gateway, and only when a session bridge is configured; otherwise it says the bridge is not configured.
+2. A genuine human decision calls `approve` or `reject` with the exact `draft_hash`, through the first-party gateway above (or directly from a first-party consent page today).
 2a. After a decision retry, call `get_approved_brand_intelligence` and compare the returned `revision` and `hash` with the requested draft before treating the retry as current. An older approved revision can return `ALREADY_APPROVED` while a newer revision is current.
 3. OpenBot may stage new research only through a trusted server that derives `p_staged_by` from the verified session.
 4. Mastra may research and propose a draft, but it must not:
@@ -109,3 +154,18 @@ Pre-restart readback is covered by this PR's local smoke. Post-restart readback 
 - Foreign actor, wrong organization, stale hash and opposite decision are denied.
 - `service_role` cannot approve/reject; `authenticated` cannot stage; direct table DML is denied.
 - Hosted migration only after the media release, with backup, dry-run and a separate authorization.
+
+### IPI-1587 local evidence and gaps
+
+- `services/ipix-consent/brand-dna.test.ts` covers the gateway's exact-origin/CORS checks, app-token
+  refusal, foreign/viewer decisions, stale and incomplete refusals, idempotent replay, rejection
+  without an approved write and that browser body fields cannot choose an actor, organization or
+  run. Its fake upstream answers the documented RPC contract; the real database behavior is covered
+  by `supabase/tests/identity_http.py` and `supabase/tests/brand_intelligence_fixture.sql`.
+- `app/tests/ipix-brand-dna-review.test.tsx` covers the native screen against the typed client:
+  bridge-not-configured, exact revision/claims/citations/confidence, missing claims, approve,
+  reject, stale reload, incomplete refusal, replay, foreign/viewer and no-session states. The
+  `Brands` link is covered in `app/tests/ipix-brands-screen.test.tsx`.
+- NOT VERIFIED: hosted or staging runtime, the first-party session bridge, browser rendering of the
+  screen with a real session, generation and editing. No hosted migration, deployment or release is
+  claimed.

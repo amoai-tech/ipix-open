@@ -1,6 +1,7 @@
 import { useAgentContext } from "@copilotkit/react-core/v2";
 import { formatDate } from "@openbot/shared/time-text";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { type Dispatch, useState } from "react";
 import { ConversationApprovals } from "@/components/approvals/inline-approval";
 import { ChannelChat } from "@/components/channels/channel-chat";
@@ -129,6 +130,8 @@ function BrandCard({ brand, onOpen }: { brand: Brand; onOpen: () => void }) {
 }
 
 function BrandDetail({ brand, onBack }: { brand: Brand; onBack: () => void }) {
+  const reviewBrandId =
+    brand.id && brand.intake_status === "draft_ready" ? brand.id : null;
   return (
     <section aria-label={brand.name} className="flex flex-col gap-4">
       <Button className="self-start" onClick={onBack} size="sm" variant="ghost">
@@ -141,6 +144,21 @@ function BrandDetail({ brand, onBack }: { brand: Brand; onBack: () => void }) {
         <h2 className="text-xl font-semibold">{brand.name}</h2>
         <Badge variant="secondary">{statusOf(brand)}</Badge>
       </div>
+      {reviewBrandId ? (
+        <Button
+          className="self-start"
+          render={(props) => (
+            <Link
+              {...props}
+              params={{ brandId: reviewBrandId }}
+              to="/brands/$brandId/review"
+            />
+          )}
+          variant="outline"
+        >
+          Review Brand DNA
+        </Button>
+      ) : null}
       <Card>
         <CardContent className="p-4">
           <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">

@@ -61,3 +61,25 @@ yours has it, the screen says so.
 
 The Bots' built-in screen guide comes from the upstream server, so a Bot cannot yet explain this
 screen.
+
+## Brand DNA review
+
+`/brands/<brandId>/review` opens from a brand on **Brands** whose status is **Draft to review** and
+whose `show_brand_profile` answer includes the brand `id`. It shows the exact stored Brand DNA draft:
+revision and full draft hash, each claim with its citations, scores with their evidence, confidence
+only where the stored payload carries one (the database contract has no dedicated confidence field,
+so otherwise it says "Confidence: not recorded in this revision"), and explicit missing required
+claims. **Approve this revision** and **Reject this revision** send that exact hash to the consent
+service's trusted first-party path; the database owns the session, role, exact-hash, latest-revision,
+completeness and idempotency checks. A draft is never shown as approved, and rejecting changes no
+approved Brand DNA. Editing and generating new revisions need a trusted staging workflow that is not
+part of this screen, so no editable fields or save action are drawn.
+
+The first-party session and consent-service origin are injected through
+`BrandDnaTransportContext` (`app/src/lib/brand-dna/review.ts`). No bridge is configured yet, so in
+production the screen renders "Secure first-party session bridge not configured" and sends nothing.
+Do not add in-browser Supabase sign-in, Supabase URL/publishable key or consent origin to the app
+config or release pin, or call Supabase RPCs from the browser; the bridge needs its own approval.
+Local tests: `bun test app/tests/ipix-brand-dna-review.test.tsx app/tests/ipix-brands-screen.test.tsx`.
+The route is listed in `-screen-guide.json` as a page of `brands`; the upstream server guide does not
+have an entry for it yet.

@@ -45,7 +45,7 @@ export function registerBrandTool(
       const { data, error, count } = await supabase
         .from("brands")
         .select(
-          "name,brand_url,instagram_handle,intake_status,approved_profile_at,approved_profile_version",
+          "id,name,brand_url,instagram_handle,intake_status,approved_profile_at,approved_profile_version",
           { count: "exact" },
         )
         .eq("org_id", company.id)
