@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -11,6 +11,7 @@ import {
   type BrandDnaTransport,
   BrandDnaTransportContext,
 } from "@/lib/brand-dna/review";
+import { WatchedQueryClient } from "./watched-query-client";
 
 export const BRAND_ID = "11111111-1111-4111-8111-111111111111";
 export const HASH = "a".repeat(64);
@@ -252,7 +253,7 @@ export function openReview({
   ) => Promise<Response>;
 } = {}) {
   globalThis.fetch = fetchImpl as typeof fetch;
-  const client = new QueryClient({
+  const client = new WatchedQueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   clients.push(client);
