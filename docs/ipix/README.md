@@ -40,6 +40,7 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 | [brand-intelligence-contract](brand-intelligence-contract.md) | Brand Intelligence data contract; local candidate, not deployed |
 | [21-langgraph-completion-plan](21-langgraph-completion-plan.md) | Proposed LangGraph plan, pending owner approval |
 | [18-mastra-master-plan](18-mastra-master-plan.md) | Supporting reference; use completion plan for execution |
+| [16-nvidia-nemotron-plan](16-nvidia-nemotron-plan.md) | NVIDIA Nemotron model plan for the Planner; proposed ([PR #63](https://github.com/amoai-tech/ipix-open/pull/63)) |
 
 ### 40 — Database
 
