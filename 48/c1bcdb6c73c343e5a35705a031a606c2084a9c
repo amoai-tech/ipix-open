@@ -1,0 +1,26 @@
+agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
+  h_cb7deec98a388a 121-124,145-148,150-153
+agent-mastra/src/mastra/ipix/production-assistant.ts
+  h_cb7deec98a388a 13
+config/ipix/agents.yaml
+  h_cb7deec98a388a 17-19
+config/ipix/skills.yaml
+  h_cb7deec98a388a 271,273-276
+docs/ipix/railway.md
+  h_cb7deec98a388a 118-124
+supabase/functions/mcp/draft.ts
+  h_cb7deec98a388a 36
+supabase/tests/mcp_http.py
+  h_cb7deec98a388a 284-295,332
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "48c1bcdb6c73c343e5a35705a031a606c2084a9c",
+  "prompts": {},
+  "humans": {
+    "h_cb7deec98a388a": {
+      "author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
