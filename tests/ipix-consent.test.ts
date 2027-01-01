@@ -4,7 +4,11 @@ import type {
   OAuthClient,
 } from "../services/ipix-consent/client";
 import { createAuthClient } from "../services/ipix-consent/client";
-import { consentConfig, shootActions } from "../services/ipix-consent/config";
+import {
+  brandDnaOrigins,
+  consentConfig,
+  shootActions,
+} from "../services/ipix-consent/config";
 import {
   type ConsentState,
   OAuthConsentController,
@@ -60,6 +64,20 @@ test("sending plans for review is off until exact addresses are allowed", () => 
         SHOOT_ACTION_ALLOWED_ORIGINS: value,
         SHOOT_PLAN_SIGNING_KEY: key,
       }),
+    ).toThrow();
+  }
+});
+
+test("Brand DNA review is off until exact addresses are allowed", () => {
+  const origin = "https://openbot.example.test";
+  expect(brandDnaOrigins({})).toEqual([]);
+  expect(brandDnaOrigins({ BRAND_DNA_ALLOWED_ORIGINS: " " })).toEqual([]);
+  expect(brandDnaOrigins({ BRAND_DNA_ALLOWED_ORIGINS: origin })).toEqual([
+    origin,
+  ]);
+  for (const value of ["*", "http://openbot.example.test", "https://a.test,"]) {
+    expect(() =>
+      brandDnaOrigins({ BRAND_DNA_ALLOWED_ORIGINS: value }),
     ).toThrow();
   }
 });

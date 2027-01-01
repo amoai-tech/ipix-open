@@ -6,6 +6,9 @@ import { agentPluginsQueryOptions } from "@/lib/plugins/queries";
 
 // The tool leaves an empty field out, so a missing one is read as not set.
 const brand = z.object({
+  // Sent by show_brand_profile once the function includes it; older deployments omit it, so a
+  // brand without an id simply cannot open its Brand DNA review yet.
+  id: z.guid().optional(),
   name: z.string().min(1),
   intake_status: z.string(),
   brand_url: z.string().nullable().default(null),

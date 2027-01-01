@@ -40,3 +40,16 @@ Names only; never put credential values here. Use the original templates for aut
 
 - `EXPO_PUBLIC_SERVER_URL`
 - `EXPO_PUBLIC_EAS_PROJECT_ID`
+
+## Consent service (`services/ipix-consent`)
+
+Not in the root templates; set on that service. Names only.
+
+- `SUPABASE_URL`
+- `SUPABASE_PUBLISHABLE_KEY`
+- `CONSENT_REDIRECT_ORIGINS`
+- `BRAND_INTAKE_ALLOWED_ORIGINS`
+- `BRAND_INTAKE_FORM_ORIGIN`
+- `SHOOT_ACTION_ALLOWED_ORIGINS`
+- `SHOOT_PLAN_SIGNING_KEY`
+- `BRAND_DNA_ALLOWED_ORIGINS` — exact origins allowed to use the Brand DNA review/decision gateway; unset answers 404

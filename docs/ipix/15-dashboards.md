@@ -122,7 +122,7 @@ Other references, read on 30 Dec 2026 and not run:
 | The local Brands screen read through a carrier Page, and did not check each brand | Local, uncommitted files, not in this repository: `app/src/lib/brands/queries.ts` and `app/src/routes/_authed/_app/brands.tsx` | Fixed locally, 30 Dec 2026: it calls `/api/plugins/call` with the person's Bot that has the app (if several do, the lowest Bot ID, so list order never changes which rules and audit record apply), and checks the answer. Not yet tried in a running OpenBot |
 | One brand without a name crashes the page (reproduced) | `app/ipix-pages/brands.tsx` `readBrands` (#141); same check in `overview.tsx` (#138) | Check each brand before accepting the answer |
 | In one shared test process all five Brands page tests fail; alone or isolated, 10 pass | #141 tests; CI runs files isolated | Load React after the DOM exists in the earlier file |
-| The tool sends no brand ID and at most 50 brands | `supabase/functions/mcp/tool.ts` | Add an ID and paging when a screen needs them |
+| The tool sends no brand ID and at most 50 brands | `supabase/functions/mcp/tool.ts` | Add an ID and paging when a screen needs them. IPI-1587 added `id`; paging is still absent |
 | Codacy asks for changes | #138 (3), #141 (5) | Fix or record as false positives |
 | Apps signed in through Supabase cannot write (checked on the database), but their token reads everything the person can | Row-level security; `20261224224545_block_app_token_writes.sql` | Consider narrowing reads by `client_id` ([Supabase token security](https://supabase.com/docs/guides/auth/oauth-server/token-security)); a migration, needs approval |
 
@@ -158,13 +158,20 @@ References: [OpenBot v1.3.1 source](https://github.com/CopilotKit/OpenBot/tree/v
 | Step | Today |
 | --- | --- |
 | Open Brands, select Maaji | Native screen built locally (uncommitted); not yet with real data. Dashboard task: [IPI-1354](https://linear.app/amo100/issue/IPI-1354) |
-| View Brand DNA | Missing: `show_brand_profile` returns no DNA content, scores or images |
+| View Brand DNA | Draft review reads the stored draft through the consent service's trusted first-party gateway (IPI-1587). Approved profile contents are still not returned by `show_brand_profile`. |
 | Ask the assistant to analyze | Chat exists; no brand research tool |
 | Interactive answer | Native generated UI catalog exists; not proven with iPix data |
-| Review a proposed change and approve | Missing: no Brand DNA write tool. Use native approvals when it exists |
-| Persist and refresh | Missing, follows the step above |
+| Review a proposed change and approve | IPI-1587 adds the native screen `/brands/<brandId>/review` and the consent-service decision gateway, using the existing exact-hash RPCs. The screen's first-party session bridge is **not configured**, so it renders that state and cannot decide in a hosted deployment. Generation and editing remain missing. |
+| Persist and refresh | Approval/rejection persistence goes through the existing RPCs; native readback depends on the bridge above. Local tests only; hosted verification is pending. |
 
 The Production Planner is off and refuses runs without an authorizer; it drafts only. A connected Mastra Bot on the deployed system is not verified.
+
+**Brand DNA review slice (IPI-1587, local only):** the service routes, authorization checks, replay and
+no-approved-write behavior are documented in
+[brand-intelligence-contract](brand-intelligence-contract.md#trusted-first-party-review-and-decision-path-ipi-1587)
+and the native screen in [native screens](native-screens.md#brand-dna-review). The route is listed in
+`app/src/routes/-screen-guide.json` as a page of `brands`; the upstream server guide has no entry yet.
+No hosted migration, deploy or live proof is claimed.
 
 ### Design to reuse
 

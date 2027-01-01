@@ -17,9 +17,12 @@
 # iPix's own screen files, and the upstream files iPix changes for them. A line here is reviewed code
 # that ships: the build copies it over the release's source, and scripts/verify-ipix-release-pin.sh
 # exempts it from matching the release. One file to a line.
+!app/src/components/brands/brand-dna-review.tsx
 !app/src/components/brands/brands-screen.tsx
+!app/src/lib/brand-dna/review.ts
 !app/src/lib/brands/queries.ts
 !app/src/lib/navigation.ts
 !app/src/routeTree.gen.ts
 !app/src/routes/-screen-guide.json
 !app/src/routes/_authed/_app/brands.tsx
+!app/src/routes/_authed/_app/brands_.$brandId.review.tsx

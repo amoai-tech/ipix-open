@@ -1,8 +1,14 @@
 import { join } from "node:path";
 import { BOOKING_PATH, BOOKING_REVIEW_PATH, STUDIOS_PATH } from "./booking";
+import {
+  BRAND_DNA_DECISION_PATH,
+  BRAND_DNA_PATH,
+  brandDnaHandler,
+} from "./brand-dna";
 import { BRAND_FORM_PATH } from "./brand-form";
 import { BRAND_INTAKE_PATH, brandIntakeHandler } from "./brand-intake-handler";
 import {
+  brandDnaOrigins,
   brandFormOrigin,
   brandIntakeOrigins,
   consentConfig,
@@ -12,8 +18,10 @@ import { PLAN_PATH, REVIEW_PATH } from "./person";
 import { SHOOT_PLANS_PATH, shootPlanHandler } from "./shoot-plans";
 
 const config = consentConfig(process.env);
+const dnaOrigins = brandDnaOrigins(process.env);
 const intakeOrigins = brandIntakeOrigins(process.env);
 const formOrigin = brandFormOrigin(process.env);
+const brandDna = brandDnaHandler(config, dnaOrigins);
 const intake = brandIntakeHandler(config, intakeOrigins);
 const actions = shootActions(process.env);
 const sendForReview = shootPlanHandler(config, actions);
@@ -95,6 +103,9 @@ const server = Bun.serve({
       });
     }
     if (pathname === BRAND_INTAKE_PATH) return intake(request);
+    if (pathname === BRAND_DNA_PATH || pathname === BRAND_DNA_DECISION_PATH) {
+      return brandDna(request);
+    }
     if (pathname === SHOOT_PLANS_PATH) return sendForReview(request);
     return new Response("Not found", { status: 404 });
   },

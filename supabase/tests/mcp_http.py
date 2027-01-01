@@ -751,7 +751,7 @@ assert set(first["structuredContent"]) <= {"brands", "note"}
 assert json.loads(first["content"][0]["text"]) == first["structuredContent"]
 assert [row["name"] for row in first["structuredContent"]["brands"]] == ["Alpha", "Majji"]
 assert set(first["structuredContent"]["brands"][0]) == {
-    "name", "brand_url", "instagram_handle", "intake_status", "approved_profile_at",
+    "id", "name", "brand_url", "instagram_handle", "intake_status", "approved_profile_at",
     "approved_profile_version"}
 assert [row["name"] for row in brands(b)["structuredContent"]["brands"]] == ["Bravo"]
 none = brands(lone)

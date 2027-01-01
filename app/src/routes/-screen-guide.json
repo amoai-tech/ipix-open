@@ -267,6 +267,10 @@
     "_authed/_app/brands.tsx": {
       "screen": "brands"
     },
+    "_authed/_app/brands_.$brandId.review.tsx": {
+      "partOf": "brands",
+      "why": "One brand's Brand DNA draft review, opened from the brand on Brands."
+    },
     "_authed/_app/routines.tsx": {
       "screen": "routines"
     },

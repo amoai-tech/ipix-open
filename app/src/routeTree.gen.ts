@@ -179,6 +179,7 @@ import { Route as AuthedAppBotsAgentIdSharingRouteImport } from './routes/_authe
 import { Route as AuthedAppBotsAgentIdSkillsRouteImport } from './routes/_authed/_app/bots.$agentId.skills'
 import { Route as AuthedAppBotsTemplatesIndexRouteImport } from './routes/_authed/_app/bots.templates.index'
 import { Route as AuthedAppBotsTemplatesTemplateIdRouteImport } from './routes/_authed/_app/bots.templates.$templateId'
+import { Route as AuthedAppBrandsBrandIdReviewRouteImport } from './routes/_authed/_app/brands_.$brandId.review'
 import { Route as AuthedAppChiefOfStaffSettingsIndexRouteImport } from './routes/_authed/_app/chief-of-staff.settings.index'
 import { Route as AuthedAppChiefOfStaffSettingsActivityRouteImport } from './routes/_authed/_app/chief-of-staff.settings.activity'
 import { Route as AuthedAppChiefOfStaffSettingsAppsRouteImport } from './routes/_authed/_app/chief-of-staff.settings.apps'
@@ -1134,6 +1135,12 @@ const AuthedAppBotsTemplatesTemplateIdRoute =
     path: '/bots/templates/$templateId',
     getParentRoute: () => AuthedAppRoute,
   } as any)
+const AuthedAppBrandsBrandIdReviewRoute =
+  AuthedAppBrandsBrandIdReviewRouteImport.update({
+    id: '/brands_/$brandId/review',
+    path: '/brands/$brandId/review',
+    getParentRoute: () => AuthedAppRoute,
+  } as any)
 const AuthedAppChiefOfStaffSettingsIndexRoute =
   AuthedAppChiefOfStaffSettingsIndexRouteImport.update({
     id: '/chief-of-staff/settings/',
@@ -1498,6 +1505,7 @@ export interface FileRoutesByFullPath {
   '/bots/$agentId/sharing': typeof AuthedAppBotsAgentIdSharingRoute
   '/bots/$agentId/skills': typeof AuthedAppBotsAgentIdSkillsRoute
   '/bots/templates/$templateId': typeof AuthedAppBotsTemplatesTemplateIdRoute
+  '/brands/$brandId/review': typeof AuthedAppBrandsBrandIdReviewRoute
   '/chief-of-staff/settings/activity': typeof AuthedAppChiefOfStaffSettingsActivityRoute
   '/chief-of-staff/settings/apps': typeof AuthedAppChiefOfStaffSettingsAppsRoute
   '/chief-of-staff/settings/instructions': typeof AuthedAppChiefOfStaffSettingsInstructionsRoute
@@ -1696,6 +1704,7 @@ export interface FileRoutesByTo {
   '/bots/$agentId/sharing': typeof AuthedAppBotsAgentIdSharingRoute
   '/bots/$agentId/skills': typeof AuthedAppBotsAgentIdSkillsRoute
   '/bots/templates/$templateId': typeof AuthedAppBotsTemplatesTemplateIdRoute
+  '/brands/$brandId/review': typeof AuthedAppBrandsBrandIdReviewRoute
   '/chief-of-staff/settings/activity': typeof AuthedAppChiefOfStaffSettingsActivityRoute
   '/chief-of-staff/settings/apps': typeof AuthedAppChiefOfStaffSettingsAppsRoute
   '/chief-of-staff/settings/instructions': typeof AuthedAppChiefOfStaffSettingsInstructionsRoute
@@ -1902,6 +1911,7 @@ export interface FileRoutesById {
   '/_authed/_app/bots/$agentId/sharing': typeof AuthedAppBotsAgentIdSharingRoute
   '/_authed/_app/bots/$agentId/skills': typeof AuthedAppBotsAgentIdSkillsRoute
   '/_authed/_app/bots/templates/$templateId': typeof AuthedAppBotsTemplatesTemplateIdRoute
+  '/_authed/_app/brands_/$brandId/review': typeof AuthedAppBrandsBrandIdReviewRoute
   '/_authed/_app/chief-of-staff/settings/activity': typeof AuthedAppChiefOfStaffSettingsActivityRoute
   '/_authed/_app/chief-of-staff/settings/apps': typeof AuthedAppChiefOfStaffSettingsAppsRoute
   '/_authed/_app/chief-of-staff/settings/instructions': typeof AuthedAppChiefOfStaffSettingsInstructionsRoute
@@ -2106,6 +2116,7 @@ export interface FileRouteTypes {
     | '/bots/$agentId/sharing'
     | '/bots/$agentId/skills'
     | '/bots/templates/$templateId'
+    | '/brands/$brandId/review'
     | '/chief-of-staff/settings/activity'
     | '/chief-of-staff/settings/apps'
     | '/chief-of-staff/settings/instructions'
@@ -2304,6 +2315,7 @@ export interface FileRouteTypes {
     | '/bots/$agentId/sharing'
     | '/bots/$agentId/skills'
     | '/bots/templates/$templateId'
+    | '/brands/$brandId/review'
     | '/chief-of-staff/settings/activity'
     | '/chief-of-staff/settings/apps'
     | '/chief-of-staff/settings/instructions'
@@ -2509,6 +2521,7 @@ export interface FileRouteTypes {
     | '/_authed/_app/bots/$agentId/sharing'
     | '/_authed/_app/bots/$agentId/skills'
     | '/_authed/_app/bots/templates/$templateId'
+    | '/_authed/_app/brands_/$brandId/review'
     | '/_authed/_app/chief-of-staff/settings/activity'
     | '/_authed/_app/chief-of-staff/settings/apps'
     | '/_authed/_app/chief-of-staff/settings/instructions'
@@ -3750,6 +3763,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedAppBotsTemplatesTemplateIdRouteImport
       parentRoute: typeof AuthedAppRoute
     }
+    '/_authed/_app/brands_/$brandId/review': {
+      id: '/_authed/_app/brands_/$brandId/review'
+      path: '/brands/$brandId/review'
+      fullPath: '/brands/$brandId/review'
+      preLoaderRoute: typeof AuthedAppBrandsBrandIdReviewRouteImport
+      parentRoute: typeof AuthedAppRoute
+    }
     '/_authed/_app/chief-of-staff/settings/': {
       id: '/_authed/_app/chief-of-staff/settings/'
       path: '/chief-of-staff/settings'
@@ -4320,6 +4340,7 @@ interface AuthedAppRouteChildren {
   AuthedAppBotsAgentIdSharingRoute: typeof AuthedAppBotsAgentIdSharingRoute
   AuthedAppBotsAgentIdSkillsRoute: typeof AuthedAppBotsAgentIdSkillsRoute
   AuthedAppBotsTemplatesTemplateIdRoute: typeof AuthedAppBotsTemplatesTemplateIdRoute
+  AuthedAppBrandsBrandIdReviewRoute: typeof AuthedAppBrandsBrandIdReviewRoute
   AuthedAppChiefOfStaffSettingsActivityRoute: typeof AuthedAppChiefOfStaffSettingsActivityRoute
   AuthedAppChiefOfStaffSettingsAppsRoute: typeof AuthedAppChiefOfStaffSettingsAppsRoute
   AuthedAppChiefOfStaffSettingsInstructionsRoute: typeof AuthedAppChiefOfStaffSettingsInstructionsRoute
@@ -4410,6 +4431,7 @@ const AuthedAppRouteChildren: AuthedAppRouteChildren = {
   AuthedAppBotsAgentIdSharingRoute: AuthedAppBotsAgentIdSharingRoute,
   AuthedAppBotsAgentIdSkillsRoute: AuthedAppBotsAgentIdSkillsRoute,
   AuthedAppBotsTemplatesTemplateIdRoute: AuthedAppBotsTemplatesTemplateIdRoute,
+  AuthedAppBrandsBrandIdReviewRoute: AuthedAppBrandsBrandIdReviewRoute,
   AuthedAppChiefOfStaffSettingsActivityRoute:
     AuthedAppChiefOfStaffSettingsActivityRoute,
   AuthedAppChiefOfStaffSettingsAppsRoute:
