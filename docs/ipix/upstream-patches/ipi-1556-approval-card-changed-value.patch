@@ -1,0 +1,43 @@
+diff --git a/app/src/components/approvals/action-details.tsx b/app/src/components/approvals/action-details.tsx
+index 5e6cdcad7..866766e9f 100644
+--- a/app/src/components/approvals/action-details.tsx
++++ b/app/src/components/approvals/action-details.tsx
+@@ -61,18 +61,27 @@ export function ActionDetails({
+ }) {
+   const described = actionSummary(item);
+   const called = actionSummary(args);
++  const current = [...described.where, ...described.title, ...described.rest];
++  const proposed = [...called.where, ...called.title, ...called.rest];
+   const lines = [
+-    ...described.where,
+-    ...described.title,
+-    ...described.rest,
+-    ...called.where,
+-    ...called.title,
+-    ...called.rest,
+-  ].filter(
+-    // A row the item and the arguments both give (a subject) is shown once, as the app has it.
+-    (line, index, all) =>
+-      all.findIndex((other) => other.label === line.label) === index,
+-  );
++    // A row both give with the same value is shown once. With a different value both are shown,
++    // so the person sees what changes (IPI-1556, upstream CopilotKit/OpenBot#4410).
++    ...current.map((line) => {
++      const next = proposed.find((other) => other.label === line.label);
++      return next && next.value !== line.value
++        ? { ...line, label: `${line.label} (now)` }
++        : line;
++    }),
++    ...proposed
++      .filter((line) => {
++        const now = current.find((other) => other.label === line.label);
++        return !now || now.value !== line.value;
++      })
++      .map((line) => {
++        const now = current.find((other) => other.label === line.label);
++        return now ? { ...line, label: `${line.label} (new)` } : line;
++      }),
++  ];
+   const message = called.message ?? described.message;
+   if (lines.length === 0 && !message) return null;
+   return (
