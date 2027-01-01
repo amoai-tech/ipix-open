@@ -157,12 +157,12 @@ Pre-restart readback is covered by this PR's local smoke. Post-restart readback 
 
 ### IPI-1587 local evidence and gaps
 
-- `services/ipix-consent/brand-dna.test.ts` covers the gateway's exact-origin/CORS checks, app-token
+- `services/ipix-consent/brand-dna.test.ts` and `brand-dna-decisions.test.ts` cover the gateway's exact-origin/CORS checks, app-token
   refusal, foreign/viewer decisions, stale and incomplete refusals, idempotent replay, rejection
   without an approved write and that browser body fields cannot choose an actor, organization or
   run. Its fake upstream answers the documented RPC contract; the real database behavior is covered
   by `supabase/tests/identity_http.py` and `supabase/tests/brand_intelligence_fixture.sql`.
-- `app/tests/ipix-brand-dna-review.test.tsx` covers the native screen against the typed client:
+- `app/tests/ipix-brand-dna-review.test.tsx` and `ipix-brand-dna-review-decisions.test.tsx` cover the native screen against the typed client:
   bridge-not-configured, exact revision/claims/citations/confidence, missing claims, approve,
   reject, stale reload, incomplete refusal, replay, foreign/viewer and no-session states. The
   `Brands` link is covered in `app/tests/ipix-brands-screen.test.tsx`.

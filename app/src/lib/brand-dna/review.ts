@@ -157,11 +157,47 @@ const decisionAnswer = z.object({
   draftHash: z.string().regex(draftHashPattern),
 });
 
-export type BrandDnaEvidence = z.infer<typeof evidenceSchema>;
-export type BrandDnaClaim = z.infer<typeof claimSchema>;
-export type BrandDnaMissingClaim = z.infer<typeof missingClaimSchema>;
-export type BrandDnaScoreRow = z.infer<typeof scoreRowSchema>;
-export type BrandDnaProfile = z.infer<typeof profileSchema>;
+export type BrandDnaEvidence = {
+  sourceUrl: string;
+  quote: string;
+  confidence?: unknown;
+};
+export type BrandDnaClaim = {
+  value: string;
+  evidence: BrandDnaEvidence[];
+  confidence?: unknown;
+};
+export type BrandDnaMissingClaim = {
+  claim: "tagline" | "category" | "targetAudience";
+  reason: string;
+};
+export type BrandDnaScoreRow = {
+  score_type: string;
+  score: number;
+  score_version: number;
+  source: string;
+  details: { evidence: BrandDnaEvidence[]; confidence?: unknown };
+};
+export type BrandDnaProfile = {
+  schemaVersion: 2;
+  name: string;
+  sourceUrl: string;
+  tagline?: BrandDnaClaim;
+  category?: BrandDnaClaim;
+  targetAudience?: BrandDnaClaim;
+  overview?: BrandDnaClaim;
+  brandVoice?: BrandDnaClaim;
+  mission?: BrandDnaClaim;
+  vision?: BrandDnaClaim;
+  uvp?: BrandDnaClaim;
+  positioning?: BrandDnaClaim;
+  brandPersonality?: BrandDnaClaim;
+  visualIdentity: { mood: string; colors: string[] };
+  scores: Record<string, number>;
+  missingClaims?: BrandDnaMissingClaim[];
+  _draft_scores: BrandDnaScoreRow[];
+  _workflow_run_id?: string;
+};
 
 export type BrandDnaSnapshot =
   | { draft: null; hash: null; revision: null }
@@ -171,7 +207,13 @@ export type BrandDnaSnapshot =
       revision: number;
     };
 
-export type BrandDnaDecision = z.infer<typeof decisionAnswer>;
+export type BrandDnaDecision = {
+  ok: true;
+  code: "APPROVED" | "REJECTED" | "ALREADY_APPROVED" | "ALREADY_REJECTED";
+  approvalId: string;
+  revision: number;
+  draftHash: string;
+};
 
 export type BrandDnaDecisionInput = {
   brandId: string;
@@ -236,6 +278,13 @@ export type BrandDnaReviewClient = {
   decide: (input: BrandDnaDecisionInput) => Promise<BrandDnaDecision>;
 };
 
+function defaultFetch(input: RequestInfo | URL, init?: RequestInit) {
+  // `input` is the service origin validated by originOf() plus a fixed path built by request(),
+  // never a caller-chosen host, scheme or URL.
+  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf
+  return fetch(input, init);
+}
+
 /**
  * A typed client for the consent service's trusted review/decision path. It uses only the injected
  * transport: no Supabase URL/key, no direct RPC, no app token. `fetchImpl` is injectable so tests can
@@ -246,7 +295,7 @@ export function createBrandDnaReviewClient(
   fetchImpl: (
     input: RequestInfo | URL,
     init?: RequestInit,
-  ) => Promise<Response> = (input, init) => fetch(input, init),
+  ) => Promise<Response> = defaultFetch,
 ): BrandDnaReviewClient {
   const serviceOrigin = originOf(transport.serviceOrigin);
 
@@ -263,6 +312,10 @@ export function createBrandDnaReviewClient(
     if (!token) throw new BrandDnaRefusal("UNAUTHENTICATED", 401);
     let response: Response;
     try {
+      // serviceOrigin was validated to an exact https (or loopback http) origin by originOf(), and
+      // every path is a fixed constant (the brand id only fills an encoded query value). No
+      // caller-supplied host, scheme or URL reaches the transport.
+      // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf
       response = await fetchImpl(`${serviceOrigin}${path}`, {
         ...init,
         headers: {

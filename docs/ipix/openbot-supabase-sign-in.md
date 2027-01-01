@@ -306,8 +306,9 @@ approved or rejected by default.
   config or release pin, or direct browser RPC was added. Without the bridge the screen says
   "Secure first-party session bridge not configured" and sends nothing. Wiring it needs a separate
   architecture approval; do not treat the route as usable on staging yet.
-- Local evidence only: `services/ipix-consent/brand-dna.test.ts` and
-  `app/tests/ipix-brand-dna-review.test.tsx`. Staging and production remain NOT VERIFIED.
+- Local evidence only: `services/ipix-consent/brand-dna.test.ts`,
+  `brand-dna-decisions.test.ts`, `app/tests/ipix-brand-dna-review.test.tsx` and
+  `ipix-brand-dna-review-decisions.test.tsx`. Staging and production remain NOT VERIFIED.
 
 ### Brand registration origin configuration
 

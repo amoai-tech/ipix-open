@@ -80,6 +80,6 @@ The first-party session and consent-service origin are injected through
 production the screen renders "Secure first-party session bridge not configured" and sends nothing.
 Do not add in-browser Supabase sign-in, Supabase URL/publishable key or consent origin to the app
 config or release pin, or call Supabase RPCs from the browser; the bridge needs its own approval.
-Local tests: `bun test app/tests/ipix-brand-dna-review.test.tsx app/tests/ipix-brands-screen.test.tsx`.
+Local tests: `bun test app/tests/ipix-brand-dna-review.test.tsx app/tests/ipix-brand-dna-review-decisions.test.tsx app/tests/ipix-brands-screen.test.tsx`.
 The route is listed in `-screen-guide.json` as a page of `brands`; the upstream server guide does not
 have an entry for it yet.

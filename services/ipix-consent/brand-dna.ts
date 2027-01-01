@@ -20,16 +20,16 @@ const decisionBody = z.strictObject({
   decision: z.enum(["approved", "rejected"]),
 });
 
-const STATUS: Record<string, number> = {
-  UNAUTHENTICATED: 401,
-  FORBIDDEN: 403,
-  NOT_FOUND: 404,
-  INVALID_INPUT: 422,
-  INVALID_DRAFT: 409,
-  STALE_DRAFT: 409,
-  INCOMPLETE_DRAFT: 409,
-  DECISION_FINALIZED: 409,
-};
+const STATUS = new Map<string, number>([
+  ["UNAUTHENTICATED", 401],
+  ["FORBIDDEN", 403],
+  ["NOT_FOUND", 404],
+  ["INVALID_INPUT", 422],
+  ["INVALID_DRAFT", 409],
+  ["STALE_DRAFT", 409],
+  ["INCOMPLETE_DRAFT", 409],
+  ["DECISION_FINALIZED", 409],
+]);
 
 class Refused extends Error {
   readonly status: number;
@@ -122,11 +122,91 @@ export function brandDnaHandler(config: ConsentConfig, origins: string[]) {
     if (result.ok === true) return result;
     if (result.ok === false) {
       const code = typeof result.code === "string" ? result.code : "";
-      const status = STATUS[code];
+      const status = STATUS.get(code);
       if (!status) throw new Error(`Unexpected RPC code ${code}`);
       throw new Refused(status, result);
     }
     throw new Error("Unexpected RPC answer");
+  }
+
+  async function handleDecision(
+    request: Request,
+    token: string,
+    signal: AbortSignal,
+    headers: Headers,
+  ) {
+    const parsed = decisionBody.safeParse(
+      await request.json().catch(() => null),
+    );
+    if (!parsed.success) {
+      return Response.json(
+        {
+          code: "INVALID_INPUT",
+          problems: parsed.error.issues.map((issue) =>
+            [issue.path.join("."), issue.message].filter(Boolean).join(": "),
+          ),
+        },
+        { status: 422, headers },
+      );
+    }
+    await authUser(token, signal);
+    const rpcName =
+      parsed.data.decision === "approved"
+        ? "approve_brand_intelligence_draft"
+        : "reject_brand_intelligence_draft";
+    // Only the brand, exact hash and decision cross the boundary. The actor is auth.uid() in the
+    // database, never a body field.
+    const answer = await rpc(rpcName, token, signal, {
+      p_brand_id: parsed.data.brandId,
+      p_expected_draft_hash: parsed.data.expectedDraftHash,
+    });
+    return Response.json(answer, { headers });
+  }
+
+  async function handleSnapshot(
+    request: Request,
+    token: string,
+    signal: AbortSignal,
+    headers: Headers,
+  ) {
+    const brand = new URL(request.url).searchParams.get("brand");
+    const parsed = brandId.safeParse(brand);
+    if (!parsed.success) {
+      return Response.json({ code: "INVALID_INPUT" }, { status: 422, headers });
+    }
+    await authUser(token, signal);
+    // The database derives the actor from auth.uid() and returns the latest undecided revision.
+    const answer = await rpc("get_brand_draft_snapshot", token, signal, {
+      p_brand_id: parsed.data,
+    });
+    return Response.json(answer, { headers });
+  }
+
+  function methodRefusal(
+    request: Request,
+    decisionRoute: boolean,
+    headers: Headers,
+  ) {
+    if (request.method === "OPTIONS") {
+      headers.set(
+        "Access-Control-Allow-Methods",
+        decisionRoute ? "POST" : "GET",
+      );
+      headers.set(
+        "Access-Control-Allow-Headers",
+        "authorization, content-type",
+      );
+      return new Response(null, { status: 204, headers });
+    }
+    const method = decisionRoute ? "POST" : "GET";
+    if (request.method !== method) {
+      headers.set("Allow", method);
+      return Response.json(
+        { code: "METHOD_NOT_ALLOWED" },
+        { status: 405, headers },
+      );
+    }
+    return null;
   }
 
   return async (request: Request): Promise<Response> => {
@@ -147,22 +227,8 @@ export function brandDnaHandler(config: ConsentConfig, origins: string[]) {
     if (!decisionRoute && pathname !== BRAND_DNA_PATH) {
       return new Response("Not found", { status: 404 });
     }
-    if (request.method === "OPTIONS") {
-      headers.set(
-        "Access-Control-Allow-Methods",
-        decisionRoute ? "POST" : "GET",
-      );
-      headers.set(
-        "Access-Control-Allow-Headers",
-        "authorization, content-type",
-      );
-      return new Response(null, { status: 204, headers });
-    }
-    const method = decisionRoute ? "POST" : "GET";
-    if (request.method !== method) {
-      headers.set("Allow", method);
-      return refuse(405, { code: "METHOD_NOT_ALLOWED" });
-    }
+    const early = methodRefusal(request, decisionRoute, headers);
+    if (early) return early;
 
     const token = /^Bearer (\S+)$/i.exec(
       request.headers.get("authorization") ?? "",
@@ -173,41 +239,9 @@ export function brandDnaHandler(config: ConsentConfig, origins: string[]) {
 
     const signal = AbortSignal.timeout(8_000);
     try {
-      if (decisionRoute) {
-        const parsed = decisionBody.safeParse(
-          await request.json().catch(() => null),
-        );
-        if (!parsed.success) {
-          return refuse(422, {
-            code: "INVALID_INPUT",
-            problems: parsed.error.issues.map((issue) =>
-              [issue.path.join("."), issue.message].filter(Boolean).join(": "),
-            ),
-          });
-        }
-        await authUser(token, signal);
-        const rpcName =
-          parsed.data.decision === "approved"
-            ? "approve_brand_intelligence_draft"
-            : "reject_brand_intelligence_draft";
-        // Only the brand, exact hash and decision cross the boundary. The actor is auth.uid() in
-        // the database, never a body field.
-        const answer = await rpc(rpcName, token, signal, {
-          p_brand_id: parsed.data.brandId,
-          p_expected_draft_hash: parsed.data.expectedDraftHash,
-        });
-        return Response.json(answer, { headers });
-      }
-
-      const brand = new URL(request.url).searchParams.get("brand");
-      const parsed = brandId.safeParse(brand);
-      if (!parsed.success) return refuse(422, { code: "INVALID_INPUT" });
-      await authUser(token, signal);
-      // The database derives the actor from auth.uid() and returns the latest undecided revision.
-      const answer = await rpc("get_brand_draft_snapshot", token, signal, {
-        p_brand_id: parsed.data,
-      });
-      return Response.json(answer, { headers });
+      return await (decisionRoute
+        ? handleDecision(request, token, signal, headers)
+        : handleSnapshot(request, token, signal, headers));
     } catch (error) {
       if (error instanceof Refused) {
         return refuse(error.status, error.body);
