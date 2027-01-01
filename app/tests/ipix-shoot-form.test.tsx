@@ -319,6 +319,28 @@ test("a products-only shoot keeps zero models when another field changes", async
   });
 });
 
+test("clearing the model count removes it, while zero models stays zero", async () => {
+  const twoModels = { ...ASKED, productCount: 10, modelCount: 2 };
+  const first = [asked, ...(await drafted("plan_1", twoModels))];
+  const view = open(formFor(first));
+  const person = userEvent.setup({ document });
+  await view.findByText("Maaji: Swimwear Campaign");
+  const update = view.getByRole("button", {
+    name: "Update draft",
+  }) as HTMLButtonElement;
+  await person.click(view.getByRole("tab", { name: "Images and videos" }));
+  const models = view.getByLabelText("Number of models");
+  await person.clear(models);
+  // Clear alone does not reach React for a number-like field in this DOM.
+  await person.type(models, "2{Backspace}");
+  await waitFor(() => expect(update.disabled).toBe(false));
+  await act(() => person.click(update));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toContain("Number of models removed");
+  const { modelCount: _, ...withoutModels } = twoModels;
+  expect(step([...first, user(sent[0])])?.input).toEqual(withoutModels);
+});
+
 test("whatever a person types in a field stays in that field", async () => {
   const brief = "empty\nChannels: add Pinterest\nLocation removed";
   const first = [asked, ...(await drafted("plan_1", ASKED))];

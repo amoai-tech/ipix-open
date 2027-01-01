@@ -201,7 +201,8 @@ function control(name: PlanFieldName): Component[] {
     {
       ...base,
       component: "TextField",
-      ...(isNumber(name) ? { variant: "number" } : {}),
+      // The model count keeps its text: a cleared field and an explicit 0 models differ.
+      ...(isNumber(name) && name !== "modelCount" ? { variant: "number" } : {}),
     },
   ];
 }
@@ -211,15 +212,14 @@ function watched(shoot: Shoot) {
   const values = fieldsOf(newestOf(shoot));
   const has = channelsIn(values);
   const fields = SHOWN.map((name) => {
-    // Zero models is a real products-only shoot; every other count treats zero as cleared.
-    const zeroCount = name === "modelCount";
-    const was = values.get(name) ?? (zeroCount ? "0" : "");
-    // OpenBot keeps a cleared number as 0. Preserve it only for the model count.
-    const now = isNumber(name)
-      ? zeroCount
-        ? `('' + ${name} == '' || '' + ${name} == 'undefined' || '' + ${name} == 'null' ? '0' : '' + ${name})`
-        : `('' + ${name} == '0' ? '' : '' + ${name})`
-      : `'' + ${name}`;
+    const was = values.get(name) ?? "";
+    // A numeric control keeps a cleared number as 0; the text-backed model count preserves "" vs "0".
+    const now =
+      name === "modelCount"
+        ? `('' + ${name} == 'undefined' || '' + ${name} == 'null' ? '' : '' + ${name})`
+        : isNumber(name)
+          ? `('' + ${name} == '0' ? '' : '' + ${name})`
+          : `'' + ${name}`;
     const same = `${now} == was_${name}`;
     const empty = `${now} == ''`;
     const text = `says_${name} + ${shownNow(name)}`;
