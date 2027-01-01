@@ -40,6 +40,7 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 | [brand-intelligence-contract](brand-intelligence-contract.md) | Brand Intelligence data contract; local candidate, not deployed |
 | [21-langgraph-completion-plan](21-langgraph-completion-plan.md) | Proposed LangGraph plan, pending owner approval |
 | [18-mastra-master-plan](18-mastra-master-plan.md) | Supporting reference; use completion plan for execution |
+| [campaign-research-desk](campaign-research-desk.md) | Campaign Research Desk (IPI-1602/1614): native Deep Research adaptation, brief contract and Planner handoff; local status |
 
 ### 40 — Database
 

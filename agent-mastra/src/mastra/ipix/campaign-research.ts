@@ -1,0 +1,409 @@
+import { z } from "zod";
+import type { ComposeShootPlanInput } from "./compose-shoot-plan.ts";
+import { ComposeShootPlanInputSchema } from "./compose-shoot-plan.ts";
+import { MAX_RISKS, MAX_TAGS, MAX_TEXT_LENGTH } from "./planning-types.ts";
+
+/**
+ * The structured campaign research brief, and its handoff to the existing Planner.
+ *
+ * IPI-1602 / IPI-1614: the Campaign Research Desk in OpenBot researches public fashion and
+ * swimwear campaigns. This file is the contract between that brief and the existing Mastra
+ * production Planner: the same `campaignContext` and `brief` fields `composeShootPlan` and the
+ * `draft_shoot_plan` tool already accept. No second Planner, no new table, no research framework.
+ *
+ * The skill `campaign-research` in `config/ipix/skills.yaml` holds the same field names and the
+ * same handoff mapping for the Bot. `tests/ipix-campaign-research.test.ts` pins the two together
+ * so the instructions and this contract cannot drift apart silently.
+ */
+
+/** The shot-type taxonomy IPI-1614 asks the brief to compare. */
+export const CAMPAIGN_SHOT_TYPES = [
+  "hero",
+  "editorial",
+  "lifestyle",
+  "ecommerce",
+  "detail",
+  "movement",
+  "group",
+  "flat_lay",
+  "ugc",
+  "cinematic",
+] as const;
+export const CampaignShotTypeSchema = z.enum(CAMPAIGN_SHOT_TYPES);
+export type CampaignShotType = (typeof CAMPAIGN_SHOT_TYPES)[number];
+
+export const CAMPAIGN_CONFIDENCE = ["High", "Medium", "Low"] as const;
+export const CampaignConfidenceSchema = z.enum(CAMPAIGN_CONFIDENCE);
+export type CampaignConfidence = (typeof CAMPAIGN_CONFIDENCE)[number];
+
+const ShortText = (max: number) => z.string().trim().min(1).max(max);
+const WebUrl = z
+  .string()
+  .trim()
+  .url()
+  .max(MAX_TEXT_LENGTH)
+  .refine((value) => /^https?:\/\//i.test(value), {
+    message: "Use an http(s) URL",
+  });
+const GapSchema = ShortText(300);
+const GapListSchema = z.array(GapSchema).max(20).default([]);
+
+/** One public page actually read, with its retrieval evidence. */
+export const CampaignSourceSchema = z
+  .object({
+    url: WebUrl,
+    title: ShortText(200),
+    published: ShortText(80).optional(),
+    retrieved: z.iso.date(),
+    evidence: ShortText(500),
+  })
+  .strict();
+export type CampaignSource = z.infer<typeof CampaignSourceSchema>;
+
+/**
+ * A source-linked image reference. `url` is the direct image address exactly as it appeared in a
+ * page that was read, never constructed or guessed. `visualEvidence` keeps text-only inference
+ * distinct from an image actually inspected, so an unviewed image is never described as seen.
+ */
+export const CampaignImageReferenceSchema = z
+  .object({
+    url: WebUrl,
+    pageUrl: WebUrl,
+    caption: ShortText(240).optional(),
+    visualEvidence: z
+      .enum(["image-url-only", "source-described", "inspected"])
+      .default("image-url-only"),
+  })
+  .strict();
+export type CampaignImageReference = z.infer<
+  typeof CampaignImageReferenceSchema
+>;
+
+export const CampaignReferenceSchema = z
+  .object({
+    brand: ShortText(120),
+    campaign: ShortText(200),
+    season: ShortText(80).optional(),
+    released: ShortText(80).optional(),
+    sourceUrls: z.array(WebUrl).min(1).max(10),
+    imageReferences: z.array(CampaignImageReferenceSchema).max(10).default([]),
+    shotTypes: z.array(CampaignShotTypeSchema).max(10).default([]),
+    shotTypesBasis: z.enum(["source-described", "suggested"]).optional(),
+    confidence: CampaignConfidenceSchema,
+    gaps: GapListSchema,
+  })
+  .strict();
+export type CampaignReference = z.infer<typeof CampaignReferenceSchema>;
+
+/** A proposed creative direction, always a recommendation rather than an observed fact. */
+export const CreativeRecommendationSchema = z
+  .object({
+    name: ShortText(120),
+    shotTypes: z.array(CampaignShotTypeSchema).min(1).max(10),
+    rationale: ShortText(600),
+    channelFit: z.array(ShortText(40)).max(12).default([]),
+    sourceUrls: z.array(WebUrl).min(1).max(10),
+  })
+  .strict();
+export type CreativeRecommendation = z.infer<
+  typeof CreativeRecommendationSchema
+>;
+
+export const CampaignResearchBriefSchema = z
+  .object({
+    question: ShortText(500),
+    asOf: z.iso.date(),
+    category: z.enum(["swimwear", "fashion", "other"]),
+    answer: ShortText(600),
+    confidence: CampaignConfidenceSchema,
+    confidenceReason: ShortText(400),
+    sources: z.array(CampaignSourceSchema).min(1).max(40),
+    campaigns: z.array(CampaignReferenceSchema).min(1).max(10),
+    recommendations: z.array(CreativeRecommendationSchema).min(1).max(3),
+    gaps: GapListSchema,
+  })
+  .strict()
+  .superRefine((brief, context) => {
+    const sourceUrls = new Set<string>();
+    for (const [index, source] of brief.sources.entries()) {
+      if (sourceUrls.has(source.url)) {
+        context.addIssue({
+          code: "custom",
+          path: ["sources", index, "url"],
+          message: "Each page is listed once in sources",
+        });
+      }
+      sourceUrls.add(source.url);
+    }
+    const campaignKeys = new Set<string>();
+    for (const [index, campaign] of brief.campaigns.entries()) {
+      const key = `${campaign.brand}\u0000${campaign.campaign}`;
+      if (campaignKeys.has(key)) {
+        context.addIssue({
+          code: "custom",
+          path: ["campaigns", index],
+          message: "Each campaign is listed once",
+        });
+      }
+      campaignKeys.add(key);
+      for (const [sourceIndex, url] of campaign.sourceUrls.entries()) {
+        if (!sourceUrls.has(url)) {
+          context.addIssue({
+            code: "custom",
+            path: ["campaigns", index, "sourceUrls", sourceIndex],
+            message: `Campaign source ${url} is not in sources`,
+          });
+        }
+      }
+      if (new Set(campaign.sourceUrls).size !== campaign.sourceUrls.length) {
+        context.addIssue({
+          code: "custom",
+          path: ["campaigns", index, "sourceUrls"],
+          message: "A campaign's sourceUrls name each page once",
+        });
+      }
+      for (const [imageIndex, image] of campaign.imageReferences.entries()) {
+        if (!campaign.sourceUrls.includes(image.pageUrl)) {
+          context.addIssue({
+            code: "custom",
+            path: [
+              "campaigns",
+              index,
+              "imageReferences",
+              imageIndex,
+              "pageUrl",
+            ],
+            message:
+              "An image reference must point at one of its campaign's sources",
+          });
+        }
+      }
+      if (campaign.shotTypes.length > 0 && !campaign.shotTypesBasis) {
+        context.addIssue({
+          code: "custom",
+          path: ["campaigns", index, "shotTypesBasis"],
+          message:
+            "Say whether the shot types are source-described or suggested",
+        });
+      }
+      if (campaign.shotTypes.length === 0 && campaign.shotTypesBasis) {
+        context.addIssue({
+          code: "custom",
+          path: ["campaigns", index, "shotTypesBasis"],
+          message: "shotTypesBasis needs at least one shot type",
+        });
+      }
+    }
+    for (const [index, recommendation] of brief.recommendations.entries()) {
+      for (const [sourceIndex, url] of recommendation.sourceUrls.entries()) {
+        if (!sourceUrls.has(url)) {
+          context.addIssue({
+            code: "custom",
+            path: ["recommendations", index, "sourceUrls", sourceIndex],
+            message: `Recommendation source ${url} is not in sources`,
+          });
+        }
+      }
+    }
+  });
+export type CampaignResearchBrief = z.infer<typeof CampaignResearchBriefSchema>;
+
+export const CampaignSelectionSchema = z
+  .object({
+    brands: z.array(ShortText(120)).min(1).max(10),
+    recommendation: ShortText(120),
+  })
+  .strict();
+export type CampaignSelection = z.infer<typeof CampaignSelectionSchema>;
+
+/** The Planner fields a person gave; the research fills brief, campaignContext and keywords. */
+export type CampaignPlanInput = Omit<
+  ComposeShootPlanInput,
+  | "brief"
+  | "campaignContext"
+  | "styleKeywords"
+  | "productCategory"
+  | "risks"
+  | "mediaType"
+> & {
+  mediaType?: ComposeShootPlanInput["mediaType"];
+  risks?: ComposeShootPlanInput["risks"];
+  productCategory?: ComposeShootPlanInput["productCategory"];
+};
+
+export class CampaignHandoffError extends Error {
+  override name = "CampaignHandoffError";
+}
+
+function visualEvidenceText(
+  evidence: CampaignImageReference["visualEvidence"],
+): string {
+  switch (evidence) {
+    case "image-url-only":
+      return "direct URL observed in the source, not visually inspected";
+    case "source-described":
+      return "described by the source, not visually inspected";
+    case "inspected":
+      return "inspected with an image-viewing tool";
+  }
+}
+
+const unique = (values: readonly string[]) => [
+  ...new Set(values.map((value) => value.trim()).filter(Boolean)),
+];
+
+function renderCampaignContext(
+  brief: CampaignResearchBrief,
+  campaigns: readonly CampaignReference[],
+  gaps: readonly string[],
+): string {
+  const sources = new Map(brief.sources.map((source) => [source.url, source]));
+  const lines = [
+    `Campaign research brief, as of ${brief.asOf}. Public-page research, not verified performance; public references are inspiration, not licensed assets. Confidence: ${brief.confidence} - ${brief.confidenceReason}`,
+    "Selected campaigns:",
+  ];
+  for (const campaign of campaigns) {
+    const primary = sources.get(campaign.sourceUrls[0]);
+    if (!primary) {
+      throw new CampaignHandoffError(
+        `Selected campaign ${campaign.brand} has no source in the brief`,
+      );
+    }
+    const extra =
+      campaign.sourceUrls.length > 1
+        ? ` (+${campaign.sourceUrls.length - 1} more source${campaign.sourceUrls.length > 2 ? "s" : ""} in the report)`
+        : "";
+    const season = campaign.season ?? "season unknown";
+    const released = campaign.released
+      ? `released ${campaign.released}`
+      : "release date unknown";
+    const image =
+      campaign.imageReferences.length > 0
+        ? `Image: ${campaign.imageReferences[0].url} (${visualEvidenceText(campaign.imageReferences[0].visualEvidence)})`
+        : "Image: none found";
+    const campaignGaps =
+      campaign.gaps.length > 0 ? ` Gaps: ${campaign.gaps.join("; ")}` : "";
+    lines.push(
+      `- ${campaign.brand} - ${campaign.campaign} (${season}; ${released}). Source: ${primary.url} (retrieved ${primary.retrieved})${extra}. Evidence: ${primary.evidence} Confidence: ${campaign.confidence}. ${image}.${campaignGaps}`,
+    );
+  }
+  if (gaps.length > 0) lines.push(`Gaps: ${gaps.join("; ")}`);
+  return lines.join("\n");
+}
+
+function renderCampaignBrief(recommendation: CreativeRecommendation): string {
+  const lines = [
+    `Creative direction: ${recommendation.name}. Proposal from this research, not an observed fact. ${recommendation.rationale}`,
+    `Shot types: ${recommendation.shotTypes.join(", ")}.`,
+  ];
+  if (recommendation.channelFit.length > 0) {
+    lines.push(`Channel fit: ${recommendation.channelFit.join(", ")}.`);
+  }
+  lines.push(`Evidence: ${recommendation.sourceUrls.join(", ")}`);
+  return lines.join("\n");
+}
+
+function overTextLimit(field: string, value: string): never | void {
+  if (value.length > MAX_TEXT_LENGTH) {
+    throw new CampaignHandoffError(
+      `${field} is ${value.length} characters; the Planner accepts at most ${MAX_TEXT_LENGTH}. Select fewer campaigns or shorten the evidence; do not drop one silently.`,
+    );
+  }
+}
+
+function mediaTypeFor(
+  plan: CampaignPlanInput,
+): ComposeShootPlanInput["mediaType"] | undefined {
+  if (plan.mediaType) return plan.mediaType;
+  const images = plan.imageCount !== undefined && plan.imageCount > 0;
+  const videos = plan.videoCount !== undefined && plan.videoCount > 0;
+  if (images && videos) return "both";
+  if (images) return "photo";
+  if (videos) return "video";
+  return undefined;
+}
+
+/**
+ * Maps a structured campaign research brief and the person's selected direction into the request
+ * the existing Planner accepts. It adds no plan facts of its own: it fills only the fields the
+ * research owns (`brief`, `campaignContext`, `styleKeywords`) and derives `mediaType`, `risks` and
+ * `productCategory` from what the person or the research already supplied. The result is parsed
+ * against `ComposeShootPlanInputSchema`, so an over-long or contradictory handoff fails here rather
+ * than reaching the Planner silently.
+ */
+export function campaignResearchToPlanInput(input: {
+  brief: unknown;
+  selection: unknown;
+  plan: CampaignPlanInput;
+}): ComposeShootPlanInput {
+  const brief = CampaignResearchBriefSchema.parse(input.brief);
+  const selection = CampaignSelectionSchema.parse(input.selection);
+  if (!input.plan || typeof input.plan !== "object") {
+    throw new CampaignHandoffError("A Planner request is required");
+  }
+
+  const selectedBrands = unique(selection.brands);
+  const unknownBrand = selectedBrands.find(
+    (brand) => !brief.campaigns.some((campaign) => campaign.brand === brand),
+  );
+  if (unknownBrand) {
+    throw new CampaignHandoffError(
+      `The brief has no campaign for brand "${unknownBrand}". Available brands: ${unique(brief.campaigns.map((campaign) => campaign.brand)).join(", ")}.`,
+    );
+  }
+  const campaigns = brief.campaigns.filter((campaign) =>
+    selectedBrands.includes(campaign.brand),
+  );
+  const recommendation = brief.recommendations.find(
+    (each) => each.name === selection.recommendation,
+  );
+  if (!recommendation) {
+    throw new CampaignHandoffError(
+      `The brief has no recommendation "${selection.recommendation}". Available: ${brief.recommendations.map((each) => each.name).join(", ")}.`,
+    );
+  }
+
+  const gaps = unique([
+    ...brief.gaps,
+    ...campaigns.flatMap((campaign) => campaign.gaps),
+  ]);
+  const campaignContext = renderCampaignContext(brief, campaigns, gaps);
+  overTextLimit("campaignContext", campaignContext);
+  const briefText = renderCampaignBrief(recommendation);
+  overTextLimit("brief", briefText);
+
+  const styleKeywords = unique(recommendation.shotTypes).slice(0, MAX_TAGS);
+  const risks = unique([...(input.plan.risks ?? []), ...gaps]).slice(
+    0,
+    MAX_RISKS,
+  );
+  const mediaType = mediaTypeFor(input.plan);
+  const productCategory =
+    input.plan.productCategory ??
+    (brief.category === "other" ? undefined : "clothing");
+
+  const candidate = {
+    ...input.plan,
+    brief: briefText,
+    campaignContext,
+    styleKeywords,
+    ...(mediaType ? { mediaType } : {}),
+    ...(productCategory ? { productCategory } : {}),
+    ...(risks.length > 0 ? { risks } : {}),
+  };
+  const parsed = ComposeShootPlanInputSchema.safeParse(candidate);
+  if (!parsed.success) {
+    throw new CampaignHandoffError(
+      `The Planner rejected the handoff: ${parsed.error.issues.map((issue) => `${issue.path.join(".") || "request"}: ${issue.message}`).join("; ")}`,
+    );
+  }
+  return parsed.data;
+}
+
+// Kept here so the contract test can read the same tag bounds the Planner enforces.
+export const CAMPAIGN_HANDOFF_LIMITS = Object.freeze({
+  brief: MAX_TEXT_LENGTH,
+  campaignContext: MAX_TEXT_LENGTH,
+  styleKeywords: MAX_TAGS,
+  risks: MAX_RISKS,
+});

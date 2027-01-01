@@ -169,13 +169,15 @@ before the security gates of IPI-1493 pass and the owner approves.
 
 After switching it on, an OpenBot admin opens the app's page, presses **Refresh tools** and grants
 `draft_shoot_plan` and `show_brand_profile`, which lists the person's brands when they name none, to
-the Production Assistants. Grant the planner to no other Bot: the rule below is only in the
-Production Assistant's instructions. Until then the assistant cannot draft: its
-own instructions and the Photoshoot plan skill have it say so rather than write a plan of its own.
-The rule is in both because the assistant does not open the skill in every chat. Every skill
-the Production Assistant holds names the tool, because a tool that a skill names is offered only
-when OpenBot picks such a skill for the chat. No skill names `show_brand_profile`, so once granted it is
-always offered. They name it as `ipix-brands/draft_shoot_plan`, which is why the app is named **iPix brands**. The last part of the
+the Production Assistants and to the Campaign Research Desk (`research-desk`). Grant the planner to
+no other Bot: the cost rules are in the Production Assistants' instructions and in the Campaign
+Research Desk's instructions and `campaign-research` skill. Until then the assistant or desk cannot
+draft: its own instructions and skills have it say so rather than write a plan of its own. The rule
+is in both the instructions and the skill because the assistant does not open the skill in every
+chat. Every skill the Production
+Assistant holds names the tool, and all three Campaign Research Desk skills name it, because a tool
+that a skill names is offered only when OpenBot picks such a skill for the chat. No skill names
+`show_brand_profile`, so once granted it is always offered. They name it as `ipix-brands/draft_shoot_plan`, which is why the app is named **iPix brands**. The last part of the
 address of its page in Connectors (`/connections/ipix-brands`) is the ID; with any other ID the skills'
 declaration has no effect. Check it with a real draft: a connected app or the skill alone does not
 prove the assistant can draft, and a draft does not prove the form accepts the plan.
