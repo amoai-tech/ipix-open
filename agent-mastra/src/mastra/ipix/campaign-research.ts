@@ -234,7 +234,16 @@ function checkRecommendations(
   sourceUrls: ReadonlySet<string>,
   context: BriefContext,
 ): void {
+  const names = new Set<string>();
   for (const [index, recommendation] of brief.recommendations.entries()) {
+    if (names.has(recommendation.name)) {
+      addBriefIssue(
+        context,
+        ["recommendations", index, "name"],
+        "Each recommendation has a unique name",
+      );
+    }
+    names.add(recommendation.name);
     for (const [sourceIndex, url] of recommendation.sourceUrls.entries()) {
       if (!sourceUrls.has(url)) {
         addBriefIssue(
@@ -256,9 +265,20 @@ function validateCampaignBrief(
   checkRecommendations(brief, sourceUrls, context);
 }
 
+/** One campaign a person selected. Selecting by brand alone is ambiguous when a brand ran several. */
+export const CampaignSelectionEntrySchema = z
+  .object({
+    brand: ShortText(120),
+    campaign: ShortText(200),
+  })
+  .strict();
+export type CampaignSelectionEntry = z.infer<
+  typeof CampaignSelectionEntrySchema
+>;
+
 export const CampaignSelectionSchema = z
   .object({
-    brands: z.array(ShortText(120)).min(1).max(10),
+    campaigns: z.array(CampaignSelectionEntrySchema).min(1).max(10),
     recommendation: ShortText(120),
   })
   .strict();
@@ -273,6 +293,8 @@ export type CampaignPlanInput = Omit<
   | "productCategory"
   | "risks"
   | "mediaType"
+  | "productRefs"
+  | "brandDnaSummary"
 > & {
   mediaType?: ComposeShootPlanInput["mediaType"];
   risks?: ComposeShootPlanInput["risks"];
@@ -294,6 +316,20 @@ function visualEvidenceText(
     case "inspected":
       return "inspected with an image-viewing tool";
   }
+}
+
+function imageEvidence(
+  image: CampaignImageReference | undefined,
+  primaryUrl: string,
+): string {
+  if (!image) return "Image: none found";
+  const details = [visualEvidenceText(image.visualEvidence)];
+  // When the picture is from the campaign's primary source, that URL is already on the line; when
+  // it comes from another source, keep the page and caption so the image stays traceable.
+  if (image.pageUrl !== primaryUrl)
+    details.push(`source page ${image.pageUrl}`);
+  if (image.caption) details.push(`caption: ${image.caption}`);
+  return `Image: ${image.url} (${details.join("; ")})`;
 }
 
 const unique = (values: readonly string[]) => [
@@ -325,10 +361,7 @@ function renderCampaignContext(
     const released = campaign.released
       ? `released ${campaign.released}`
       : "release date unknown";
-    const image =
-      campaign.imageReferences.length > 0
-        ? `Image: ${campaign.imageReferences[0].url} (${visualEvidenceText(campaign.imageReferences[0].visualEvidence)})`
-        : "Image: none found";
+    const image = imageEvidence(campaign.imageReferences[0], primary.url);
     const campaignGaps =
       campaign.gaps.length > 0 ? ` Gaps: ${campaign.gaps.join("; ")}` : "";
     lines.push(
@@ -380,15 +413,26 @@ function selectCampaignResearch(
   brief: CampaignResearchBrief,
   selection: CampaignSelection,
 ): CampaignSelectionResult {
-  const selectedBrands = unique(selection.brands);
-  const unknownBrand = selectedBrands.find(
-    (brand) => !brief.campaigns.some((campaign) => campaign.brand === brand),
+  const keyOf = (brand: string, campaign: string) =>
+    `${brand}\u0000${campaign}`;
+  const selectedKeys = new Set(
+    selection.campaigns.map((each) => keyOf(each.brand, each.campaign)),
   );
-  if (unknownBrand) {
+  const unknown = selection.campaigns.find(
+    (each) =>
+      !brief.campaigns.some(
+        (campaign) =>
+          campaign.brand === each.brand && campaign.campaign === each.campaign,
+      ),
+  );
+  if (unknown) {
     throw new CampaignHandoffError(
-      `The brief has no campaign for brand "${unknownBrand}". Available brands: ${unique(brief.campaigns.map((campaign) => campaign.brand)).join(", ")}.`,
+      `The brief has no campaign "${unknown.brand} - ${unknown.campaign}". Available: ${brief.campaigns.map((campaign) => `${campaign.brand} - ${campaign.campaign}`).join("; ")}.`,
     );
   }
+  const campaigns = brief.campaigns.filter((campaign) =>
+    selectedKeys.has(keyOf(campaign.brand, campaign.campaign)),
+  );
   const recommendation = brief.recommendations.find(
     (each) => each.name === selection.recommendation,
   );
@@ -397,12 +441,29 @@ function selectCampaignResearch(
       `The brief has no recommendation "${selection.recommendation}". Available: ${brief.recommendations.map((each) => each.name).join(", ")}.`,
     );
   }
-  return {
-    campaigns: brief.campaigns.filter((campaign) =>
-      selectedBrands.includes(campaign.brand),
-    ),
-    recommendation,
-  };
+  // A recommendation may only send evidence the selected campaigns actually contain; otherwise
+  // selecting one campaign would leak another campaign's sources into the Planner's brief.
+  const selectedSources = new Set(
+    campaigns.flatMap((campaign) => campaign.sourceUrls),
+  );
+  const outside = unique(
+    recommendation.sourceUrls.filter((url) => !selectedSources.has(url)),
+  );
+  if (outside.length > 0) {
+    const unselectedOwners = brief.campaigns
+      .filter(
+        (campaign) =>
+          !selectedKeys.has(keyOf(campaign.brand, campaign.campaign)),
+      )
+      .filter((campaign) =>
+        campaign.sourceUrls.some((url) => outside.includes(url)),
+      )
+      .map((campaign) => `${campaign.brand} - ${campaign.campaign}`);
+    throw new CampaignHandoffError(
+      `Recommendation "${recommendation.name}" cites ${outside.join(", ")}, which ${unselectedOwners.length > 0 ? `belong to unselected campaigns (${unselectedOwners.join("; ")})` : "are not sources of the selected campaigns"}. Select those campaigns too or choose another direction; evidence outside the selection is not sent to the Planner.`,
+    );
+  }
+  return { campaigns, recommendation };
 }
 
 type ResearchPlanFields = {
@@ -437,7 +498,22 @@ function handoffRisks(
   plan: CampaignPlanInput,
   gaps: readonly string[],
 ): string[] {
-  return unique([...(plan.risks ?? []), ...gaps]).slice(0, MAX_RISKS);
+  const research = unique(gaps);
+  if (research.length > MAX_RISKS) {
+    throw new CampaignHandoffError(
+      `Research gaps are ${research.length}; the Planner accepts at most ${MAX_RISKS} risks. Ask a narrower question or shorten the gaps; do not drop one silently.`,
+    );
+  }
+  // Keep every research gap, then fill the remaining room with person-supplied risks.
+  return unique([...research, ...(plan.risks ?? [])]).slice(0, MAX_RISKS);
+}
+
+/** productRefs and brandDnaSummary are tool-owned and read from trusted data, never from a caller. */
+function stripToolOwnedFields(plan: CampaignPlanInput): CampaignPlanInput {
+  const personPlan = { ...plan } as Record<string, unknown>;
+  delete personPlan.productRefs;
+  delete personPlan.brandDnaSummary;
+  return personPlan as CampaignPlanInput;
 }
 
 function handoffRequest(
@@ -445,13 +521,14 @@ function handoffRequest(
   brief: CampaignResearchBrief,
   research: ResearchPlanFields,
 ): unknown {
-  const mediaType = mediaTypeFor(plan);
+  const personPlan = stripToolOwnedFields(plan);
+  const mediaType = mediaTypeFor(personPlan);
   const productCategory =
-    plan.productCategory ??
+    personPlan.productCategory ??
     (brief.category === "other" ? undefined : "clothing");
-  const risks = handoffRisks(plan, research.gaps);
+  const risks = handoffRisks(personPlan, research.gaps);
   return {
-    ...plan,
+    ...personPlan,
     brief: research.briefText,
     campaignContext: research.campaignContext,
     styleKeywords: research.styleKeywords,

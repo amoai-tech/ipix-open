@@ -300,7 +300,7 @@ skills:
       - question, asOf (YYYY-MM-DD, the date you retrieved the sources), category (swimwear | fashion | other), answer (one or two sentences), confidence (High | Medium | Low), confidenceReason.
       - sources: every page you read - url, title, published (as the source gives it; omit if unknown), retrieved (YYYY-MM-DD), evidence (what the page says, never your inference).
       - campaigns: brand, campaign, season (omit if unknown), released (omit if unknown), sourceUrls (each must be in sources), imageReferences ({url, pageUrl, caption?, visualEvidence: "image-url-only" | "source-described" | "inspected"}), shotTypes, shotTypesBasis ("source-described" | "suggested"), confidence, gaps.
-      - recommendations: up to three creative directions - name, shotTypes, rationale, channelFit, sourceUrls (each in sources). A recommendation is a proposal, never an observed fact.
+      - recommendations: up to three creative directions - name, shotTypes, rationale, channelFit, sourceUrls (each in sources, and within the selected campaigns). A recommendation is a proposal, never an observed fact.
       - gaps: everything you could not verify, globally and per campaign (inaccessible pages, missing dates or credits, image or rights gaps, no performance data).
 
       Shot-type taxonomy (shotTypes values): hero, editorial, lifestyle, ecommerce, detail, movement, group, flat_lay, ugc, cinematic (shown to people as flat lay and UGC). Compare all ten in the Table: for each type, which campaigns show it (or "no evidence found"), the evidence and source link, and channel fit. Mark a type "source-described" only where the source says it; otherwise "suggested". Never invent performance, spend, engagement, rankings, credits or rights.

@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { z } from "zod";
 import {
+  CAMPAIGN_HANDOFF_LIMITS,
   CampaignHandoffError,
   type CampaignPlanInput,
+  type CampaignResearchBrief,
   CampaignResearchBriefSchema,
   campaignResearchToPlanInput,
 } from "./campaign-research";
@@ -186,7 +188,11 @@ const brief = {
 };
 
 const selection = {
-  brands: ["Coral & Salt", "Tide House", "Marlow Swim"],
+  campaigns: [
+    { brand: "Coral & Salt", campaign: "Summer 26" },
+    { brand: "Tide House", campaign: "Campaign 28" },
+    { brand: "Marlow Swim", campaign: "Summer 26" },
+  ],
   recommendation: "Sunlit movement",
 };
 
@@ -409,23 +415,23 @@ test("a brief without read sources, retrieval dates or campaign-linked images is
 });
 
 test("selection and size errors fail loudly instead of dropping or truncating research", () => {
-  const unknownBrand = () =>
+  const unknownCampaign = () =>
     campaignResearchToPlanInput({
       brief,
       selection: {
-        brands: ["Brand That Is Not In The Brief"],
+        campaigns: [{ brand: "Brand That Is Not In The Brief", campaign: "X" }],
         recommendation: "Sunlit movement",
       },
       plan,
     });
-  expect(unknownBrand).toThrow(CampaignHandoffError);
-  expect(unknownBrand).toThrow("no campaign for brand");
+  expect(unknownCampaign).toThrow(CampaignHandoffError);
+  expect(unknownCampaign).toThrow("no campaign");
 
   const unknownDirection = () =>
     campaignResearchToPlanInput({
       brief,
       selection: {
-        brands: ["Coral & Salt"],
+        campaigns: [{ brand: "Coral & Salt", campaign: "Summer 26" }],
         recommendation: "Direction Not Researched",
       },
       plan,
@@ -441,7 +447,10 @@ test("selection and size errors fail loudly instead of dropping or truncating re
     campaignResearchToPlanInput({
       brief: longBrief,
       selection: {
-        brands: longBrief.campaigns.map((campaign) => campaign.brand),
+        campaigns: longBrief.campaigns.map((campaign) => ({
+          brand: campaign.brand,
+          campaign: campaign.campaign,
+        })),
         recommendation: "Sunlit movement",
       },
       plan,
@@ -457,4 +466,183 @@ test("selection and size errors fail loudly instead of dropping or truncating re
       plan: { ...plan, channels: [] },
     }),
   ).toThrow();
+});
+
+test("a selection takes one campaign of a multi-campaign brand, not every campaign of the brand", () => {
+  const multi = structuredClone(brief) as unknown as CampaignResearchBrief;
+  multi.sources.push({
+    url: "https://coralandsalt.example/spring-26",
+    title: "Coral & Salt Spring 26 campaign",
+    published: "2025-11-10",
+    retrieved: "2026-12-31",
+    evidence: "Official page describes a spring studio campaign.",
+  });
+  multi.campaigns.push({
+    brand: "Coral & Salt",
+    campaign: "Spring 26",
+    season: "Spring 2026",
+    released: "2025-11-10",
+    sourceUrls: ["https://coralandsalt.example/spring-26"],
+    imageReferences: [],
+    shotTypes: ["editorial"],
+    shotTypesBasis: "source-described",
+    confidence: "Medium",
+    gaps: ["Spring image evidence not available."],
+  });
+  const mapped = campaignResearchToPlanInput({
+    brief: multi,
+    selection: {
+      campaigns: [{ brand: "Coral & Salt", campaign: "Summer 26" }],
+      recommendation: "Sunlit movement",
+    },
+    plan,
+  });
+  expect(mapped.campaignContext).toContain("Coral & Salt - Summer 26");
+  expect(mapped.campaignContext).not.toContain("Coral & Salt - Spring 26");
+  expect(mapped.campaignContext).not.toContain("spring-26");
+});
+
+test("a direction citing an unselected campaign is refused instead of sending its evidence", () => {
+  const unselected = () =>
+    campaignResearchToPlanInput({
+      brief,
+      selection: {
+        campaigns: [{ brand: "Coral & Salt", campaign: "Summer 26" }],
+        recommendation: "Coastal editorial",
+      },
+      plan,
+    });
+  expect(unselected).toThrow(CampaignHandoffError);
+  expect(unselected).toThrow("Marlow Swim - Summer 26");
+  expect(unselected).toThrow("evidence outside the selection");
+});
+
+test("a brief with duplicate recommendation names is refused, so a direction resolves to one proposal", () => {
+  const duplicate = structuredClone(brief);
+  duplicate.recommendations[1].name = duplicate.recommendations[0].name;
+  const parsed = CampaignResearchBriefSchema.safeParse(duplicate);
+  expect(parsed.success).toBe(false);
+  if (!parsed.success) {
+    expect(parsed.error.issues.map((issue) => issue.message)).toContain(
+      "Each recommendation has a unique name",
+    );
+  }
+});
+
+test("research gaps keep their place in risks when person-supplied risks fill the cap", () => {
+  const personRisks = Array.from(
+    { length: CAMPAIGN_HANDOFF_LIMITS.risks + 5 },
+    (_, index) => `Person risk ${index + 1}`,
+  );
+  const mapped = campaignResearchToPlanInput({
+    brief,
+    selection,
+    plan: { ...plan, risks: personRisks },
+  });
+  expect(mapped.risks).toHaveLength(CAMPAIGN_HANDOFF_LIMITS.risks);
+  const selected = brief.campaigns.filter((campaign) =>
+    selection.campaigns.some(
+      (each) =>
+        each.brand === campaign.brand && each.campaign === campaign.campaign,
+    ),
+  );
+  for (const gap of [
+    ...brief.gaps,
+    ...selected.flatMap((campaign) => campaign.gaps),
+  ]) {
+    expect(mapped.risks).toContain(gap);
+  }
+  // The remaining room goes to person-supplied risks.
+  expect(mapped.risks).toContain("Person risk 1");
+});
+
+test("more research gaps than the Planner's risk cap is refused rather than truncated", () => {
+  const compact = {
+    question: "Q",
+    asOf: "2026-12-31",
+    category: "fashion",
+    answer: "A",
+    confidence: "Low",
+    confidenceReason: "R",
+    sources: [1, 2, 3].map((n) => ({
+      url: `https://a.example/${n}`,
+      title: `T${n}`,
+      retrieved: "2026-12-31",
+      evidence: `E${n}`,
+    })),
+    campaigns: [1, 2, 3].map((n) => ({
+      brand: `B${n}`,
+      campaign: `C${n}`,
+      sourceUrls: [`https://a.example/${n}`],
+      imageReferences: [],
+      shotTypes: ["hero"],
+      shotTypesBasis: "source-described",
+      confidence: "Low",
+      gaps: Array.from({ length: 20 }, (_, index) => `g${n}-${index}`),
+    })),
+    recommendations: [
+      {
+        name: "Direction",
+        shotTypes: ["hero"],
+        rationale: "Rationale",
+        channelFit: [],
+        sourceUrls: ["https://a.example/1"],
+      },
+    ],
+    gaps: [],
+  };
+  const run = () =>
+    campaignResearchToPlanInput({
+      brief: compact,
+      selection: {
+        campaigns: [
+          { brand: "B1", campaign: "C1" },
+          { brand: "B2", campaign: "C2" },
+          { brand: "B3", campaign: "C3" },
+        ],
+        recommendation: "Direction",
+      },
+      plan,
+    });
+  expect(run).toThrow(CampaignHandoffError);
+  expect(run).toThrow("Research gaps are 60");
+});
+
+test("tool-owned productRefs and brandDnaSummary cannot reach the strict draft_shoot_plan request", () => {
+  const tainted = {
+    ...plan,
+    productRefs: [{ productId: "p", name: "Made-up product" }],
+    brandDnaSummary: "Untrusted summary",
+  };
+  const mapped = campaignResearchToPlanInput({
+    brief,
+    selection,
+    plan: tainted,
+  });
+  expect("productRefs" in mapped).toBe(false);
+  expect("brandDnaSummary" in mapped).toBe(false);
+  expect(
+    DraftRequestSchema.safeParse({ brand: "Coral & Salt", ...mapped }).success,
+  ).toBe(true);
+});
+
+test("campaign context keeps the image source page and caption when it is not the primary source", () => {
+  const multi = structuredClone(brief) as unknown as CampaignResearchBrief;
+  const coral = multi.campaigns[0];
+  coral.imageReferences[0].pageUrl = coral.sourceUrls[1];
+  const mapped = campaignResearchToPlanInput({
+    brief: multi,
+    selection: {
+      campaigns: [{ brand: "Coral & Salt", campaign: "Summer 26" }],
+      recommendation: "Sunlit movement",
+    },
+    plan,
+  });
+  expect(mapped.campaignContext).toContain(
+    "https://cdn.coralandsalt.example/img/summer-26-hero.jpg",
+  );
+  expect(mapped.campaignContext).toContain(
+    "source page https://fashionweekly.example/coral-salt-summer-26",
+  );
+  expect(mapped.campaignContext).toContain("caption: Campaign hero image");
 });

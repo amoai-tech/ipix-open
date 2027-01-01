@@ -93,21 +93,28 @@ Brief fields: `question`, `asOf`, `category`, `answer`, `confidence` (`High|Medi
 `caption?`, `visualEvidence`), `shotTypes`, `shotTypesBasis`, `confidence`, `gaps`),
 `recommendations` (`name`, `shotTypes`, `rationale`, `channelFit`, `sourceUrls`) and `gaps`.
 
+A selection names campaigns as `brand` + `campaign` pairs plus a direction, so a brand that ran
+several campaigns does not drag all of them into the handoff; only the selected campaigns are sent.
+
 Validation refuses a campaign without a source it actually read, a source without a retrieval date,
 an image reference whose `pageUrl` is not one of its campaign's sources, a recommendation citing an
-unread source, an unknown shot type, or a selection naming a campaign or direction absent from the
-brief. The mapping throws rather than silently dropping a selected campaign or truncating text:
-`campaignContext` and `brief` are capped by the Planner's existing `MAX_TEXT_LENGTH` (2,000
-characters), and the Desk is told to keep what fits and ask which campaigns to keep if they do not.
+unread source or a source outside the selected campaigns, duplicate recommendation names, an unknown
+shot type, or a selection naming a campaign or direction absent from the brief. The mapping throws
+rather than silently dropping a selected campaign or truncating text: `campaignContext` and `brief`
+are capped by the Planner's existing `MAX_TEXT_LENGTH` (2,000 characters), and the Desk is told to
+keep what fits and ask which campaigns to keep if they do not. Research gaps are kept in `risks`
+ahead of person-supplied risks; if the gaps alone exceed the Planner's `MAX_RISKS` (50), the mapping
+refuses instead of truncating them. Tool-owned `productRefs` and `brandDnaSummary` are never taken
+from a caller; the `draft_shoot_plan` request schema owns them.
 
 The mapping fills only the fields the research owns and derives nothing from nothing:
 
 | Planner field | Source |
 | --- | --- |
-| `campaignContext` | Selected campaigns: brand, campaign, season/release (or unknown), primary source URL + retrieval date, evidence, image status, confidence, gaps; brief confidence and gaps; prefixed as public research, not verified performance. |
-| `brief` | Selected direction name, labelled a proposal, rationale, shot types, channel fit and evidence URLs. |
+| `campaignContext` | Selected campaigns: brand, campaign, season/release (or unknown), primary source URL + retrieval date, evidence, image URL + evidence label (plus source page and caption when the image comes from another campaign source), confidence, gaps; brief confidence and gaps; prefixed as public research, not verified performance. |
+| `brief` | Selected direction name, labelled a proposal, rationale, shot types, channel fit and evidence URLs (all within the selected campaigns). |
 | `styleKeywords` | The selected recommendation's shot types. |
-| `risks` | Research gaps plus any person-supplied risks. |
+| `risks` | Research gaps first (all kept; refused if they alone exceed the Planner's 50-risk cap), then any person-supplied risks with the remaining room. |
 | `mediaType` | Derived from person-supplied image/video counts (`both`, `photo`, `video`) when not stated. |
 | `productCategory` | `clothing` for swimwear or fashion. |
 | everything else | Only what the person gave (`channels`, counts, budget + currency, objective, crew, studio, rates/expenses, etc.); nothing invented. |
