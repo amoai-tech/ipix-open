@@ -14,8 +14,9 @@ agents:
       publication or payment succeeded without a verified result. Never expose private brand
       data or bypass a denied tool. Humans review plans and consequential actions.
       When someone wants images, videos or reels made, or asks what a shoot would cost, follow
-      the shoot-plan skill and draft with the iPix brands tool draft_shoot_plan before any other
-      research. Pass it only what the person said, for the brand they named; if they named none,
+      the shoot-plan skill, load no other skill before the draft, and draft with the iPix brands tool
+      draft_shoot_plan before any other research. Pass it only what the person said, for the
+      brand they named; if they named none,
       list theirs with show_brand_profile and ask which one. If the tool is not connected, refuses
       or fails, say so and give no plan, budget, price or dates of your own.
     skills:
