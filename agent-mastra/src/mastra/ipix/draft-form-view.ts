@@ -23,15 +23,21 @@ const FIELDS = new Map(
 );
 export const field = (name: PlanFieldName) => FIELDS.get(name) as PlanField;
 export const isLong = (name: PlanFieldName) => field(name).kind === "long";
+/** OpenBot keeps a cleared number as 0, so a field where 0 is an answer is a text field instead. */
 const isNumber = (name: PlanFieldName) =>
-  ["count", "money"].includes(field(name).kind);
+  ["count", "money"].includes(field(name).kind) && field(name).min !== 0;
 
 /** Each tab's rows, one or two fields wide. */
 const TABS: [title: string, rows: PlanFieldName[][]][] = [
   ["Brief", [["shootName", "location"], ["objective"], ["brief"]]],
   [
     "Images and videos",
-    [["imageCount", "videoCount"], ["talent", "shootType"], ["channels"]],
+    [
+      ["productCount", "modelCount"],
+      ["imageCount", "videoCount"],
+      ["talent", "shootType"],
+      ["channels"],
+    ],
   ],
   [
     "Budget and dates",
@@ -207,7 +213,7 @@ function watched(shoot: Shoot) {
   const has = channelsIn(values);
   const fields = SHOWN.map((name) => {
     const was = values.get(name) ?? "";
-    // OpenBot keeps a cleared number as 0, which no field here takes.
+    // A cleared number is 0, which no number field here takes.
     const now = isNumber(name)
       ? `('' + ${name} == '0' ? '' : '' + ${name})`
       : `'' + ${name}`;

@@ -10,9 +10,11 @@ import {
 import {
   AssumptionSchema,
   MAX_CHANNELS_INPUT,
+  MAX_MODEL_COUNT,
   MAX_PLAN_ASSUMPTIONS,
   MAX_PLAN_MISSING_INPUTS,
   MAX_PLAN_WARNINGS,
+  MAX_PRODUCT_COUNT,
   MAX_RESULT_TEXT_LENGTH,
   MAX_RISKS,
   MAX_SHORT_TEXT_LENGTH,
@@ -149,6 +151,12 @@ export const ShootPlanSchema = z
     lighting: planField(planTextSchema),
     setBackground: planField(planTextSchema),
     talent: planField(planTextSchema),
+    productCount: planField(
+      z.number().int().min(1).max(MAX_PRODUCT_COUNT),
+    ).optional(),
+    modelCount: planField(
+      z.number().int().min(0).max(MAX_MODEL_COUNT),
+    ).optional(),
     crew: planField(planTextSchema),
     studio: planField(planTextSchema),
     equipment: planField(planTextSchema),

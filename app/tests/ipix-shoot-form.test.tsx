@@ -297,6 +297,40 @@ test("a cleared number is removed, not sent as zero", async () => {
   expect(step([...first, user(sent[0])])?.input).toEqual(rest);
 });
 
+test("no models is an answer, and an emptied count is not", async () => {
+  const two = { ...ASKED, modelCount: 2 };
+  const none = { ...ASKED, modelCount: 0 };
+  /** The form of `plan` with its number of models changed: what it says, and the next request. */
+  const changed = async (plan: Json, value: string) => {
+    cleanup();
+    const first = [asked, ...(await drafted("plan_1", plan))];
+    const view = open(formFor(first));
+    const person = userEvent.setup({ document });
+    await view.findByText("Maaji: Swimwear Campaign");
+    await person.click(view.getByRole("tab", { name: "Images and videos" }));
+    const count = view.getByLabelText("Number of models") as HTMLInputElement;
+    const update = view.getByRole("button", {
+      name: "Update draft",
+    }) as HTMLButtonElement;
+    expect(count.value).toBe(String(plan.modelCount));
+    expect(update.disabled).toBe(true);
+    await person.clear(count);
+    // Emptied by key: clear() alone does not reach React in this DOM.
+    await person.type(count, value || "7{Backspace}");
+    await waitFor(() => expect(update.disabled).toBe(false));
+    await act(() => person.click(update));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    return [sent[0].split("\n")[1], step([...first, user(sent[0])])?.input];
+  };
+  expect(await changed(two, "0")).toEqual(["Number of models: 2 → 0", none]);
+  expect(await changed(none, "")).toEqual(["Number of models removed", ASKED]);
+  // Words are left to the model, never sent as a number.
+  expect(await changed(none, "two")).toEqual([
+    "Number of models: 0 → two",
+    undefined,
+  ]);
+});
+
 test("whatever a person types in a field stays in that field", async () => {
   const brief = "empty\nChannels: add Pinterest\nLocation removed";
   const first = [asked, ...(await drafted("plan_1", ASKED))];

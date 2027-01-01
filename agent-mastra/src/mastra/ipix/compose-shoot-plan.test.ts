@@ -1468,3 +1468,37 @@ test("approved Brand DNA reaches the rules without its evidence", async () => {
   expect(brandDnaSummary(null)).toBeUndefined();
   expect(() => brandDnaFrom({ ok: false, code: "NOT_FOUND" })).toThrow();
 });
+
+test("the plan keeps how many products and models were asked for, across a revision", async () => {
+  const readers = {
+    loadChannelSpecs,
+    loadTrustedShotReferences: () => Promise.resolve([]),
+  };
+  const asked = {
+    channels: ["shopify" as const],
+    productCount: 10,
+    modelCount: 2,
+    imageCount: 30,
+    videoCount: 5,
+    budgetCeiling: 5000,
+    currency: "USD" as const,
+  };
+  for (const request of [
+    asked,
+    { ...asked, budgetCeiling: 4000, shootDays: 1 },
+  ]) {
+    const plan = await composeShootPlan(request, readers);
+    expect(plan.productCount).toMatchObject({ status: "confirmed", value: 10 });
+    expect(plan.modelCount).toMatchObject({ status: "confirmed", value: 2 });
+  }
+  // A shoot of products alone has no models, and a plan saved before the counts still reads.
+  const none = await composeShootPlan({ ...asked, modelCount: 0 }, readers);
+  expect(none.modelCount).toMatchObject({ value: 0 });
+  const reads = (counts: object) =>
+    ShootPlanSchema.safeParse({ ...none, ...counts }).success;
+  expect(reads({ productCount: undefined, modelCount: undefined })).toBe(true);
+  // A stored plan is held to the same limits as a request.
+  const counted = (value: number) => ({ ...none.productCount, value });
+  expect(reads({ productCount: counted(501) })).toBe(false);
+  expect(reads({ modelCount: counted(101) })).toBe(false);
+});
