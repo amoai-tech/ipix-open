@@ -28,6 +28,8 @@ import {
   CurrencySchema,
   MAX_CHANNELS_INPUT,
   MAX_CREW_COUNT,
+  MAX_MODEL_COUNT,
+  MAX_PRODUCT_COUNT,
   MAX_PRODUCT_NAMES,
   MAX_RISKS,
   MAX_SHOOT_DAYS,
@@ -82,14 +84,14 @@ const ComposeShootPlanInputSchema = z
       .number()
       .int()
       .min(1)
-      .max(500)
+      .max(MAX_PRODUCT_COUNT)
       .optional()
       .describe("How many different products or looks are photographed"),
     modelCount: z
       .number()
       .int()
       .min(0)
-      .max(100)
+      .max(MAX_MODEL_COUNT)
       .optional()
       .describe("How many models appear: 0 for products alone"),
     crewCount: z.number().int().min(1).max(MAX_CREW_COUNT).optional(),

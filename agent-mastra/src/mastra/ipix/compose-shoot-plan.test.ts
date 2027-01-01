@@ -1494,6 +1494,11 @@ test("the plan keeps how many products and models were asked for, across a revis
   // A shoot of products alone has no models, and a plan saved before the counts still reads.
   const none = await composeShootPlan({ ...asked, modelCount: 0 }, readers);
   expect(none.modelCount).toMatchObject({ value: 0 });
-  const { productCount: _, modelCount: __, ...before } = none;
-  expect(ShootPlanSchema.safeParse(before).success).toBe(true);
+  const reads = (counts: object) =>
+    ShootPlanSchema.safeParse({ ...none, ...counts }).success;
+  expect(reads({ productCount: undefined, modelCount: undefined })).toBe(true);
+  // A stored plan is held to the same limits as a request.
+  const counted = (value: number) => ({ ...none.productCount, value });
+  expect(reads({ productCount: counted(501) })).toBe(false);
+  expect(reads({ modelCount: counted(101) })).toBe(false);
 });

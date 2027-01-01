@@ -133,6 +133,8 @@ where it was, marked as replaced and without its buttons. A chat can hold severa
 and shoot title has its own form and its own draft numbers, the chat's second shoot says
 "Shoot 2 draft 1", and a shoot with no title is one of its own. So a change asked for in words, not in the form, opens a second form when the shoot has no title.
 
+- **Number of products** and **Number of models** are in "Images and videos". Enter 0 models for a shoot of
+  products alone; leave the field empty when it is not decided.
 - **Check and send for review** opens the review page with this draft filled in. It waits while the form
   holds a change that is not drafted yet. Sending, approving and saving still happen only there.
 - The Mastra service writes the form and the planner request itself, not the model, so no field is lost

@@ -11,6 +11,8 @@ export type PlanField = {
   label: string;
   kind: "text" | "long" | "count" | "money" | "date" | "lines" | "choice";
   hint?: string;
+  /** The smallest count allowed, where that is not 1. */
+  min?: 0;
   choices?: Choices;
   /** Several may be chosen. */
   many?: true;
@@ -67,7 +69,7 @@ export const PLAN_FIELDS = {
   imageCount: { label: "Number of images", kind: "count" },
   videoCount: { label: "Number of videos", kind: "count" },
   productCount: { label: "Number of products", kind: "count" },
-  modelCount: { label: "Number of models", kind: "count" },
+  modelCount: { label: "Number of models", kind: "count", min: 0 },
   mediaType: {
     label: "Photo or video",
     kind: "choice",

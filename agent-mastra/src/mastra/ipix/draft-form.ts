@@ -92,6 +92,8 @@ function requested(text: string, last: Draft): Json | undefined {
   // A text said to have changed has to follow.
   if (texts.some((name) => !sent.has(name))) return undefined;
   const { request } = fromFieldValues(Object.fromEntries(sent));
+  // A count typed in words is the model's to read.
+  if (Object.values(request).some(Number.isNaN)) return undefined;
   const cleared: string[] = [...sent.keys()].filter(
     (name) => !(name in request),
   );

@@ -124,6 +124,18 @@ test("the form offers exactly what the planning rules accept", () => {
   });
 });
 
+test("a shoot with no models can be sent, and one with no images cannot", async () => {
+  service(ok);
+  const page = await open();
+  for (const [name, accepted] of [
+    ["modelCount", true],
+    ["imageCount", false],
+  ] as const) {
+    page.type(name, "0");
+    expect(page.field(name).checkValidity()).toBe(accepted);
+  }
+});
+
 test("an assistant is held to the shot library's words", () => {
   const { shape } = AssistantPlanInputSchema;
   for (const name of ["productCategory", "modelType"]) {

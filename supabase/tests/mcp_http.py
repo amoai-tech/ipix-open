@@ -286,10 +286,11 @@ def check_drafting():
     # Told only in the tool's own text, a ceiling came without its currency four times on staging.
     assert "currency USD" in fields["budgetCeiling"]["description"]
     assert "Required whenever budgetCeiling" in fields["currency"]["description"]
-    assert "ask them that one question" in fields["channels"]["description"], "a channel nobody named would be guessed"
+    channels = fields["channels"]["description"]
+    assert "ask them that one question" in channels and "never guess" in channels, "a channel would be guessed"
     miami = {"location": "Miami", "imageCount": 12, "shootDays": 1, "budgetCeiling": 4000}
     miami |= {"channels": ["website"], "currency": "USD"}
-    for images in (12, 8):  # A change is a new draft that keeps what the person said before.
+    for images in (12, 8):  # The tool keeps what it is given; sending it again is the assistant's part.
         asked = draft(a, "Maaji", **{**miami, "imageCount": images})["plan"]
         assert asked["budgetCeiling"] == 4000, "the ceiling was lost"
         assert asked["deliverablesResult"]["totalAssets"] == images
