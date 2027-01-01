@@ -1494,6 +1494,8 @@ test("the plan keeps how many products and models were asked for, across a revis
   // A shoot of products alone has no models, and a plan saved before the counts still reads.
   const none = await composeShootPlan({ ...asked, modelCount: 0 }, readers);
   expect(none.modelCount).toMatchObject({ value: 0 });
-  const { productCount: _, modelCount: __, ...before } = none;
+  const before: Partial<typeof none> = { ...none };
+  delete before.productCount;
+  delete before.modelCount;
   expect(ShootPlanSchema.safeParse(before).success).toBe(true);
 });
