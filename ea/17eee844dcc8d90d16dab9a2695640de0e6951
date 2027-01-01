@@ -1,0 +1,16 @@
+docs/ipix/approval-and-save.md
+  h_cb7deec98a388a 3-4,354
+docs/ipix/native-chat-approval-and-booking-plan.md
+  h_cb7deec98a388a 11-12,21-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ea17eee844dcc8d90d16dab9a2695640de0e6951",
+  "prompts": {},
+  "humans": {
+    "h_cb7deec98a388a": {
+      "author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
