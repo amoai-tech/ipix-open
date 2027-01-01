@@ -1,0 +1,60 @@
+Dockerfile.railway.dockerignore
+  h_cb7deec98a388a 20,22,28
+api/client-boundary.allow.ts
+  h_cb7deec98a388a 672-677
+app/src/components/brands/brand-dna-review.tsx
+  h_cb7deec98a388a 1-571
+app/src/components/brands/brands-screen.tsx
+  h_cb7deec98a388a 4,133-134,147-161
+app/src/lib/brand-dna/review.ts
+  h_cb7deec98a388a 1-338
+app/src/lib/brands/queries.ts
+  h_cb7deec98a388a 9-11
+app/src/routeTree.gen.ts
+  h_cb7deec98a388a 182,1138-1143,1508,1707,1914,2119,2318,2524,3766-3772,4343,4434
+app/src/routes/-screen-guide.json
+  h_cb7deec98a388a 270-273
+app/src/routes/_authed/_app/brands_.$brandId.review.tsx
+  h_cb7deec98a388a 1-15
+app/tests/ipix-brand-dna-review.test.tsx
+  h_cb7deec98a388a 1-671
+app/tests/ipix-brands-screen.test.tsx
+  h_cb7deec98a388a 242-269
+biome.json
+  h_cb7deec98a388a 261
+docs/ipix/15-dashboards.md
+  h_cb7deec98a388a 125,161,164-165,169-175
+docs/ipix/brand-intelligence-contract.md
+  h_cb7deec98a388a 49-93,135-136,157-171
+docs/ipix/environment-variable-reference.md
+  h_cb7deec98a388a 43-55
+docs/ipix/native-screens.md
+  h_cb7deec98a388a 64-85
+docs/ipix/openbot-supabase-sign-in.md
+  h_cb7deec98a388a 146-149,279-311
+services/ipix-consent/brand-dna.test.ts
+  h_cb7deec98a388a 1-922
+services/ipix-consent/brand-dna.ts
+  h_cb7deec98a388a 1-222
+services/ipix-consent/config.ts
+  h_cb7deec98a388a 74-85
+services/ipix-consent/server.ts
+  h_cb7deec98a388a 3-7,11,21,24,106-108
+supabase/functions/mcp/tool.ts
+  h_cb7deec98a388a 48
+supabase/tests/mcp_http.py
+  h_cb7deec98a388a 742
+tests/ipix-consent.test.ts
+  h_cb7deec98a388a 7-11,71-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5b286138e2c211b537aa30651a8db98f8805a2b7",
+  "prompts": {},
+  "humans": {
+    "h_cb7deec98a388a": {
+      "author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
