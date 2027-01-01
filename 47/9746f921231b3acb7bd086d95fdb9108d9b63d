@@ -1,0 +1,44 @@
+Dockerfile.railway.dockerignore
+  h_cb7deec98a388a 7
+agent-mastra/src/mastra/ipix/campaign-research.test.ts
+  h_cb7deec98a388a 1-459
+agent-mastra/src/mastra/ipix/campaign-research.ts
+  h_cb7deec98a388a 1-409
+config/ipix/README.md
+  h_cb7deec98a388a 39-48,63
+config/ipix/agents/README.md
+  h_cb7deec98a388a 7-12
+config/ipix/agents/research-desk.yaml
+  h_cb7deec98a388a 1-3,5-6,8-9,13-37,39-41
+config/ipix/catalog/README.md
+  h_cb7deec98a388a 6-9
+config/ipix/channels.yaml
+  h_cb7deec98a388a 12-16
+config/ipix/skills.yaml
+  h_cb7deec98a388a 289-353
+docs/ipix/README.md
+  h_cb7deec98a388a 43
+docs/ipix/campaign-research-desk.md
+  h_cb7deec98a388a 1-202
+docs/ipix/openbot-supabase-sign-in.md
+  h_cb7deec98a388a 172-180
+scripts/check-ipix-railway-image.sh
+  h_cb7deec98a388a 105
+tests/ipix-campaign-research.test.ts
+  h_cb7deec98a388a 1-256
+tests/ipix-default-package.test.ts
+  h_cb7deec98a388a 22-31,54,56,60-61,64,67-72,84,91,97-101,104,120,188-191
+tests/ipix-tenant-package.test.ts
+  h_cb7deec98a388a 12-21,44,46,50-51,54,57-62,74,81,87-91,94,120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "479746f921231b3acb7bd086d95fdb9108d9b63d",
+  "prompts": {},
+  "humans": {
+    "h_cb7deec98a388a": {
+      "author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
