@@ -445,6 +445,38 @@ for (const surface of surfaces)
   });
 
 for (const surface of surfaces)
+  test(`${surface} shows changed non-text values the same way for a sending action`, async () => {
+    const shown = await shownOn(
+      surface,
+      { subject: "Old" },
+      { draft_id: "r-1", subject: "New" },
+      "composio-gmail/GMAIL_SEND_DRAFT",
+    );
+    expect(rows(shown).sort()).toEqual(
+      [
+        "Draft ID: r-1",
+        "Subject (current): Old",
+        "Subject (requested): New",
+      ].sort(),
+    );
+  });
+
+for (const surface of surfaces)
+  test(`${surface} does not call the same text under another name a change`, async () => {
+    const shown = await shownOn(
+      surface,
+      { text: "Meet at 9" },
+      { body: "Meet at 9" },
+    );
+    if (surface === "conversation")
+      expect(texts(shown)).toEqual(["What it would send: Meet at 9"]);
+    else
+      expect(
+        rows(shown).filter((row) => /\(current\)|\(requested\)/.test(row)),
+      ).toEqual([]);
+  });
+
+for (const surface of surfaces)
   test(`${surface} shows a value the server cut as "…", not as "(none)"`, async () => {
     // "…" is what the server puts in place of a value too deep for a card.
     const shown = await shownOn(surface, { plan: "Paris" }, { plan: "…" });

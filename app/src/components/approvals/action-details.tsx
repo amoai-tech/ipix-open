@@ -114,6 +114,27 @@ function replacedTexts(
   const sent = approvalDetails(texts, item);
   const named = (rows: Row[], label: string) =>
     rows.some((row) => row.label === label);
+  // Text fields under different names can carry the same words: a draft's `text` and an
+  // update's `body`. HTML, Markdown and comments are different representations, so a value matching
+  // one of them does not prove the body itself is unchanged.
+  const familyOf = (label: string): string => {
+    const words = label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim()
+      .split(" ");
+    if (words.includes("html")) return "html";
+    if (words.includes("markdown") || words.includes("blocks"))
+      return "markdown";
+    if (words.includes("comment")) return "comment";
+    if (
+      words.some((word) =>
+        ["text", "body", "message", "content"].includes(word),
+      )
+    )
+      return "body";
+    return label.toLowerCase();
+  };
   // A different label can still name the same text (a Gmail draft's `text` and an update's
   // `body`), and the same label can name the message a reply answers. Only an action that
   // overwrites the item may present its text as "current" and the request as "requested".
@@ -145,7 +166,9 @@ function replacedTexts(
     asked.length === 0 ||
     asked.every((row) =>
       current.some(
-        (other) => other.label === row.label && other.value === row.value,
+        (other) =>
+          familyOf(other.label) === familyOf(row.label) &&
+          other.value === row.value,
       ),
     )
   )
@@ -163,33 +186,34 @@ export function approvalRows(
   replacesItemText = false,
 ): Row[] {
   const rows = (value: unknown) => approvalDetails(value, item);
-  const texts = replacedTexts(args, item, replacesItemText);
-  if (!texts) {
-    // An update still compares every value, including ones that are not text. An action that does
-    // not overwrite its item sends the request's values: the item's rows are context for what the
-    // request names, so they stay where the request does not carry that label. A reply's same-named
-    // text is the new reply, not a change to the message it answers.
-    if (replacesItemText)
-      return changedRows(approvalDetails(item, args), rows(args));
-    const asked = rows(args);
-    const askedLabels = new Set(asked.map((row) => row.label));
-    // When the request carries words of its own, the item's words are the message it answers or
-    // quotes, not part of what would be sent. Drop them on both named and differently-named texts.
-    const askedTextLabels =
-      Object.keys(textsOf(args)).length > 0
-        ? new Set(approvalDetails(textsOf(item)).map((row) => row.label))
-        : new Set<string>();
-    return [
-      ...approvalDetails(item, args).filter(
-        (row) => !askedLabels.has(row.label) && !askedTextLabels.has(row.label),
-      ),
-      ...asked,
-    ];
-  }
   const fields = (value: unknown) =>
     Object.fromEntries(
       Object.entries(value ?? {}).filter(([key]) => !writesText(key)),
     );
+  const texts = replacedTexts(args, item, replacesItemText);
+  if (!texts) {
+    // An update still compares every value, including ones that are not text. An action that does
+    // not overwrite its item compares the same non-text values as the conversation card; its text
+    // rows are the request's words, and the item's words remain only when the request has none
+    // (a send card's preview). A reply's same-named text is the new reply, not a change to the
+    // message it answers.
+    if (replacesItemText)
+      return changedRows(approvalDetails(item, args), rows(args));
+    const itemFields = fields(item);
+    const argFields = fields(args);
+    const itemTexts = textsOf(item);
+    const argTexts = textsOf(args);
+    return [
+      ...changedRows(
+        approvalDetails(itemFields, argFields),
+        approvalDetails(argFields, itemFields),
+      ),
+      ...(Object.keys(argTexts).length > 0
+        ? []
+        : approvalDetails(itemTexts, argTexts)),
+      ...approvalDetails(argTexts, itemTexts),
+    ];
+  }
   const currentFields = fields(item);
   const proposedFields = fields(args);
   return [
