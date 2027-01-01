@@ -49,6 +49,42 @@ Check these before each upgrade, on staging and on production:
   A running copy repeats the original's scheduled work and calls the AI provider with its key. Remove
   the integrations before its first start, and the copy once the check is recorded.
 
+### Certified private iPix Mastra image (IPI-1550)
+
+The independently published specialist Mastra image is pinned in
+`config/ipix/mastra-release.json` (image digest, exact publishing source SHA,
+Core, CLI and Bun). This **does not change** `config/openbot-runtime.json`,
+which keeps the separate signed upstream OpenBot-managed image. The iPix
+pin records the exact reviewed image; it is not a Railway configuration update.
+
+Before promoting the **existing staging Mastra service** image, run:
+
+```bash
+bash scripts/verify-ipix-mastra-release.sh
+```
+
+Once a Railway image reference is available, compare that exact candidate or
+deployed value, not a value copied from the pin:
+
+```bash
+bash scripts/verify-ipix-mastra-release.sh --deployed-image "$RAILWAY_IMAGE"
+```
+
+The script verifies GitHub keyless provenance for the exact image digest,
+GitHub publishing workflow, source commit on main and frozen runtime versions.
+It rejects missing or incorrect evidence. The upstream OpenBot manifest
+and image verification remain independent and unchanged.
+
+**Before deployment:** confirm the separately approved fresh backup and
+recovery/rollback requirements above. Record the existing Railway image digest
+and explicitly target staging, never the CLI's linked production service.
+**After deployment:** obtain the actual image reference from Railway and run
+the comparison again. Verify private network, authenticated streaming,
+cancellation, memory, tenant isolation and logs separately. Re-pinning alone
+does not change running services or prove live identity and authorization.
+Image rollback cannot reverse database migrations; check Planner compatibility
+and database history before any rollback.
+
 ### Native Mastra Bot connection (IPI-1552)
 
 In staging, open Bots, choose New Bot, Bring your own agent, then Mastra. Use the private Mastra base address and keep the Bot private. The Key field sends an Authorization header; its format is `Bearer <approved connection credential>`. The existing managed header remains supported. Never paste a Railway variable reference as the actual Key or expose credentials in screenshots, logs or PRs.
@@ -79,7 +115,13 @@ To go back, clear `MANAGED_AGENT_AG_UI_URL` and redeploy: the Bot is left out ag
 - OpenBot gives each person a private copy of `general-assistant`, also named Production Assistant.
   Changing the package never changes a copy already given out, so those copies still answer outside the
   cost rule until they are deleted. The new Bot's title is "Photoshoot planning".
-- `OPENBOT_OWN_GENERAL_ASSISTANT=false` stops new copies; everyone then shares one.
+- `OPENBOT_OWN_GENERAL_ASSISTANT=false` stops new copies but takes nobody's own away. We found no
+  OpenBot v1.4.5 setting that updates copies already given out, so a rule every assistant must follow goes in the iPix tool's
+  own description and field text, which every copy reads.
+- Which one answered shows in OpenBot's log: `reread-run` says `bot_kind` `built_in` for a copy and
+  `connected` for this Bot. On staging on 31 Dec 2026 a copy made 7 and 19
+  tool calls for two shoot requests, and its first draft failed both times for want of a currency; this
+  Bot made 5 for one, with no failed draft. The prompts may have differed, so this is a baseline.
 - The chat's model choice does not reach this Bot. It answers on the Mastra service's `BOT_MODEL`.
 
 ### The shoot plan form in the chat (IPI-1508)
