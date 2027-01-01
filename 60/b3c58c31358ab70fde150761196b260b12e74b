@@ -1,0 +1,16 @@
+app/tests/approval-card-changed-value.test.tsx
+  h_cb7deec98a388a 17-26
+app/tests/approval-card-fixtures.ts
+  h_cb7deec98a388a 1-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "60b3c58c31358ab70fde150761196b260b12e74b",
+  "prompts": {},
+  "humans": {
+    "h_cb7deec98a388a": {
+      "author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
