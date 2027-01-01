@@ -1,20 +1,254 @@
-# iPix Open — Roadmap V2 and progress tracker
+# iPix Open: roadmap and progress tracker
 
-> The current tracker is "Master progress tracker — 2026-12-21" below (IPI-1488); the December 15 sections are historical. For product direction use the [implementation roadmap](02-openbot-implementation-roadmap.md). Linear remains the task authority.
+This page matches the Linear tracker, [IPI-1488](https://linear.app/amo100/issue/IPI-1488), as of 31 Dec 2026. Linear is the authority and may be newer. Product direction is in the [implementation roadmap](02-openbot-implementation-roadmap.md). Trackers from before 31 Dec are in [roadmap history](14-roadmap-v2-history.md).
 
+**Updated 31 Dec 2026.** 🔴 failing or blocked · 🟡 in progress or proof missing · 🔵 not started · ⚪ closed, replaced. **%** = built 30, tested 25, merged 15, deployed 15, proven live 15; open PRs score 0.
 
-Snapshot: 2026-12-15. Master delivery epic: [IPI-1488](https://linear.app/amo100/issue/IPI-1488). Linear remains the task authority. No new issues.
+**Current steps:** finish rows 1 to 8 → sign off 9 to 23 → upgrade OpenBot 24 to 28 → certify the pilot 29 to 40 → onboarding 41 to 46 → booking 47 to 53.
 
+## 1. Finish work in flight
 
-## Master progress tracker — 2026-12-21
+| Order | Task | Short description | Status | % | PR | Proof / next gate |
+| --: | -- | -- | -- | --: | -- | -- |
+| 1 | [IPI-1611](https://linear.app/amo100/issue/IPI-1611) | Approve and save a shoot in chat | 🔴 In Review | 0% | [#175](https://github.com/amoai-tech/ipix-open/pull/175), [#176](https://github.com/amoai-tech/ipix-open/pull/176), [#177](https://github.com/amoai-tech/ipix-open/pull/177) | Blocked: card could save the wrong plan. Decide: row 8 or wait |
+| 2 | [IPI-1556](https://linear.app/amo100/issue/IPI-1556) | Approval card shows exact values | 🟡 In Review | 0% | [#181](https://github.com/amoai-tech/ipix-open/pull/181), replaces [#86](https://github.com/amoai-tech/ipix-open/pull/86) | Fix tested on v1.4.5; CI, merge, then staging |
+| 3 | [IPI-1596](https://linear.app/amo100/issue/IPI-1596) | Find and draft a studio booking | 🟡 In Review | 30% | [#170](https://github.com/amoai-tech/ipix-open/pull/170), [#172](https://github.com/amoai-tech/ipix-open/pull/172), [#173](https://github.com/amoai-tech/ipix-open/pull/173), [#174](https://github.com/amoai-tech/ipix-open/pull/174) | Draft works live; confirm one booking |
+| 4 | [IPI-1582](https://linear.app/amo100/issue/IPI-1582) | Reuse native onboarding | 🟡 In Progress | 70% | [#140](https://github.com/amoai-tech/ipix-open/pull/140) | Check on iPhone Safari |
+| 5 | [IPI-1585](https://linear.app/amo100/issue/IPI-1585) | Register a fashion brand securely | 🟡 In Review | 70% | [#158](https://github.com/amoai-tech/ipix-open/pull/158) | #158 merged, CI passed; check on staging |
+| 6 | [IPI-1583](https://linear.app/amo100/issue/IPI-1583) | Start brand setup from first task | 🔵 Backlog | 0% | [#157](https://github.com/amoai-tech/ipix-open/pull/157) | Merge after row 5 |
+| 7 | [IPI-1354](https://linear.app/amo100/issue/IPI-1354) | Brands screen | 🟡 In Review | 30% | [#147](https://github.com/amoai-tech/ipix-open/pull/147) | Design approved; two-company check |
+| 8 | [IPI-1388](https://linear.app/amo100/issue/IPI-1388) | Shoot review page (fallback) | 🔵 Backlog | 0% | [#171](https://github.com/amoai-tech/ipix-open/pull/171) | Your decision on row 1 |
 
-**Maintenance rule (mandatory):** Keep every task, including completed, blocked, deferred, historical and parent tasks, in the same Markdown table format below. Add new tasks in dependency order; never silently delete rows or replace tables with prose. Preserve links, evidence and previous decisions. Linear is authoritative; reconcile GitHub, CI and Railway before changing evidence or percentages. Parent/coordination rows are not averaged with delivery tasks. Core pilot first; independent safe work may run in parallel.
+## 2. Foundation
 
-🟢 Completed = applicable criteria proven; 🟡 In progress/review or Done awaiting evidence; 🔴 Blocked/failed = documented failure or dependency; 🔵 Not started/planned; ⚪ status not verified. Linear status is shown separately in the same cell. Percent = evidence credit (implementation 30, tests/CI 25, review/merge 15, deployment 15, live acceptance 15); missing proof earns zero, not a failure. Most rows retain historical merge-only credit (15%); refreshed rows explicitly identify additional evidence; planning merges do not certify implementation. N/V = not scored for parent, coordination and explicitly historical release rows; historical release delivery remains visible but is excluded from current pilot scoring. Historical merges are recorded as evidence, not live acceptance. Selected GitHub CI evidence refreshed Dec 21; no fresh runtime certification. CI-only tasks can be complete at 70% when deployment and live product acceptance are not applicable; do not infer production readiness from this score.
+| Order | Task | Short description | Status | % | PR | Proof / next gate |
+| --: | -- | -- | -- | --: | -- | -- |
+| 9 | [IPI-1489](https://linear.app/amo100/issue/IPI-1489) | OpenBot-first architecture | 🟡 In Review | 15% | [#3](https://github.com/amoai-tech/ipix-open/pull/3), [#30](https://github.com/amoai-tech/ipix-open/pull/30), [#50](https://github.com/amoai-tech/ipix-open/pull/50), [#83](https://github.com/amoai-tech/ipix-open/pull/83) | Your sign-off |
+| 10 | [IPI-1490](https://linear.app/amo100/issue/IPI-1490) | Signed OpenBot runtime | 🟡 In Review | 15% | [#68](https://github.com/amoai-tech/ipix-open/pull/68) | Match deployed version to release |
+| 11 | [IPI-1491](https://linear.app/amo100/issue/IPI-1491) | iPix fashion package | 🟡 In Review | 70% | [#5](https://github.com/amoai-tech/ipix-open/pull/5), [#14](https://github.com/amoai-tech/ipix-open/pull/14), [#84](https://github.com/amoai-tech/ipix-open/pull/84) | Confirm on running server |
+| 12 | [IPI-1542](https://linear.app/amo100/issue/IPI-1542) | Railway connections | 🟡 In Review | 15% | [#56](https://github.com/amoai-tech/ipix-open/pull/56) | Confirm staging database target |
+| 13 | [IPI-1504](https://linear.app/amo100/issue/IPI-1504) | Sign in once with Supabase | 🟡 In Review | 30% | [#107](https://github.com/amoai-tech/ipix-open/pull/107), [#110](https://github.com/amoai-tech/ipix-open/pull/110), [#123](https://github.com/amoai-tech/ipix-open/pull/123), [#124](https://github.com/amoai-tech/ipix-open/pull/124), [#129](https://github.com/amoai-tech/ipix-open/pull/129) | Live on staging; accept |
+| 14 | [IPI-1492](https://linear.app/amo100/issue/IPI-1492) | Customers see only their own data | 🟡 In Review | 15% | [#15](https://github.com/amoai-tech/ipix-open/pull/15), [#105](https://github.com/amoai-tech/ipix-open/pull/105), [#111](https://github.com/amoai-tech/ipix-open/pull/111) | Two-company test |
+| 15 | [IPI-1517](https://linear.app/amo100/issue/IPI-1517) | Shoot database | 🟡 In Review | 30% | [#41](https://github.com/amoai-tech/ipix-open/pull/41) | Signed-in check |
+| 16 | [IPI-1532](https://linear.app/amo100/issue/IPI-1532) | First ten core tables | 🟡 In Review | 30% | [#40](https://github.com/amoai-tech/ipix-open/pull/40), [#41](https://github.com/amoai-tech/ipix-open/pull/41), [#42](https://github.com/amoai-tech/ipix-open/pull/42) | Accept after row 14 |
+| 17 | [IPI-1551](https://linear.app/amo100/issue/IPI-1551) | Block replay of saved shoots | 🟡 In Review | 15% | [#41](https://github.com/amoai-tech/ipix-open/pull/41), [#106](https://github.com/amoai-tech/ipix-open/pull/106) | Two-user test |
+| 18 | [IPI-1529](https://linear.app/amo100/issue/IPI-1529) | Company brands in OpenBot | 🟡 In Review | 30% | [#116](https://github.com/amoai-tech/ipix-open/pull/116), [#119](https://github.com/amoai-tech/ipix-open/pull/119), [#121](https://github.com/amoai-tech/ipix-open/pull/121), [#127](https://github.com/amoai-tech/ipix-open/pull/127) | Live on staging; accept |
+| 19 | [IPI-1518](https://linear.app/amo100/issue/IPI-1518) | Brand DNA storage | 🟡 In Review | 30% | [#130](https://github.com/amoai-tech/ipix-open/pull/130) | Connect the app to it |
+| 20 | [IPI-1520](https://linear.app/amo100/issue/IPI-1520) | Photo references | 🟡 In Review | 15% | [#45](https://github.com/amoai-tech/ipix-open/pull/45) | Signed-in check |
+| 21 | [IPI-1534](https://linear.app/amo100/issue/IPI-1534) | Sample photos and shoots | 🟡 In Review | 15% | [#44](https://github.com/amoai-tech/ipix-open/pull/44) | Accept |
+| 22 | [IPI-1543](https://linear.app/amo100/issue/IPI-1543) | iPix file structure | 🔵 Todo | 0% | — | Confirm still needed |
+| 23 | [IPI-1533](https://linear.app/amo100/issue/IPI-1533) | Faster database tests in CI | 🔵 Todo | 0% | — | Ready to start |
 
-### Native OpenBot implementation contract — verified Dec 21
+## 3. OpenBot upgrade
 
-Latest published upstream is [v1.3.1](https://github.com/CopilotKit/OpenBot/releases/tag/v1.3.1). iPix main package.json and .openbot-upstream.json match that version and upstream commit [78ce2d0](https://github.com/CopilotKit/OpenBot/commit/78ce2d02235fa42b78590fd6c4cb62bf0f4dfdd5). Source alignment is not deployment proof. Use tag-pinned references below, not main-only features. The following is a cross-reference implementation checklist, not additional scored tasks.
+| Order | Task | Short description | Status | % | PR | Proof / next gate |
+| --: | -- | -- | -- | --: | -- | -- |
+| 24 | [IPI-1514](https://linear.app/amo100/issue/IPI-1514) | Safe Mastra updates | 🟡 In Review | 15% | [#27](https://github.com/amoai-tech/ipix-open/pull/27), [#54](https://github.com/amoai-tech/ipix-open/pull/54), [#82](https://github.com/amoai-tech/ipix-open/pull/82) | Confirm what is left |
+| 25 | [IPI-1550](https://linear.app/amo100/issue/IPI-1550) | Mastra 1.91.0 compatibility | 🟡 In Review | 70% | [#90](https://github.com/amoai-tech/ipix-open/pull/90), [#148](https://github.com/amoai-tech/ipix-open/pull/148), [#152](https://github.com/amoai-tech/ipix-open/pull/152), [#154](https://github.com/amoai-tech/ipix-open/pull/154), [#180](https://github.com/amoai-tech/ipix-open/pull/180) | #90 and #180 merged; check on staging after row 27 |
+| 26 | [IPI-1579](https://linear.app/amo100/issue/IPI-1579) | Confirm server MCP version | 🔵 Backlog | 0% | — | Check during row 27 |
+| 27 | [IPI-1592](https://linear.app/amo100/issue/IPI-1592) | OpenBot v1.3.1 to v1.4.5 | 🟡 In Progress | 70% | [#179](https://github.com/amoai-tech/ipix-open/pull/179) | Merged 31 Dec, not deployed; staging next |
+| 28 | [IPI-1590](https://linear.app/amo100/issue/IPI-1590) | File storage for interactive pages | 🔵 Backlog | 0% | — | Deferred; not needed for core screens |
+
+## 4. Secure shoot pilot
+
+| Order | Task | Short description | Status | % | PR | Proof / next gate |
+| --: | -- | -- | -- | --: | -- | -- |
+| 29 | [IPI-1552](https://linear.app/amo100/issue/IPI-1552) | One private Mastra service | 🟡 In Review | 85% | [#91](https://github.com/amoai-tech/ipix-open/pull/91), [#92](https://github.com/amoai-tech/ipix-open/pull/92), [#94](https://github.com/amoai-tech/ipix-open/pull/94), [#98](https://github.com/amoai-tech/ipix-open/pull/98), [#101](https://github.com/amoai-tech/ipix-open/pull/101), [#126](https://github.com/amoai-tech/ipix-open/pull/126) | Signed-in check |
+| 30 | [IPI-1564](https://linear.app/amo100/issue/IPI-1564) | Mastra and native assistants together | 🟡 In Review | 30% | [#108](https://github.com/amoai-tech/ipix-open/pull/108) | Signed-in check |
+| 31 | [IPI-1493](https://linear.app/amo100/issue/IPI-1493) | Production Planner | 🟡 In Review | 85% | [#17](https://github.com/amoai-tech/ipix-open/pull/17), [#128](https://github.com/amoai-tech/ipix-open/pull/128), [#133](https://github.com/amoai-tech/ipix-open/pull/133), [#136](https://github.com/amoai-tech/ipix-open/pull/136), [#144](https://github.com/amoai-tech/ipix-open/pull/144), [#161](https://github.com/amoai-tech/ipix-open/pull/161) | Chat to saved shoot, two companies |
+| 32 | [IPI-1494](https://linear.app/amo100/issue/IPI-1494) | Planner reads brands and references | 🔵 Backlog | 30% | [#119](https://github.com/amoai-tech/ipix-open/pull/119), [#127](https://github.com/amoai-tech/ipix-open/pull/127) | Brands live; add shot references |
+| 33 | [IPI-1508](https://linear.app/amo100/issue/IPI-1508) | Fashion cards and forms | 🟡 In Review | 85% | [#156](https://github.com/amoai-tech/ipix-open/pull/156), [#161](https://github.com/amoai-tech/ipix-open/pull/161), [#162](https://github.com/amoai-tech/ipix-open/pull/162), [#165](https://github.com/amoai-tech/ipix-open/pull/165), [#169](https://github.com/amoai-tech/ipix-open/pull/169) | Live; two wording fixes |
+| 34 | [IPI-1495](https://linear.app/amo100/issue/IPI-1495) | Review and save a shoot once | 🟡 In Review | 85% | [#134](https://github.com/amoai-tech/ipix-open/pull/134), [#135](https://github.com/amoai-tech/ipix-open/pull/135), [#151](https://github.com/amoai-tech/ipix-open/pull/151) | 50/50 live checks; finish row 1 |
+| 35 | [IPI-1559](https://linear.app/amo100/issue/IPI-1559) | Reusable card templates | 🟡 In Progress | 0% | [#89](https://github.com/amoai-tech/ipix-open/pull/89) | Review draft #89 |
+| 36 | [IPI-1538](https://linear.app/amo100/issue/IPI-1538) | Certify chat and cards | 🔵 Todo | 0% | — | After row 27 |
+| 37 | [IPI-1496](https://linear.app/amo100/issue/IPI-1496) | Recover chats and approvals | 🔵 Todo | 0% | [#61](https://github.com/amoai-tech/ipix-open/pull/61) | Test reload, Stop, restart |
+| 38 | [IPI-1541](https://linear.app/amo100/issue/IPI-1541) | Chief of Staff agent | 🟡 In Review | 0% | [#55](https://github.com/amoai-tech/ipix-open/pull/55) | Plan only; build hand-offs |
+| 39 | [IPI-1509](https://linear.app/amo100/issue/IPI-1509) | Overview screen | 🟡 In Review | 0% | [#57](https://github.com/amoai-tech/ipix-open/pull/57), [#138](https://github.com/amoai-tech/ipix-open/pull/138) | After row 27, build like Brands |
+| 40 | [IPI-1497](https://linear.app/amo100/issue/IPI-1497) | Certify the full pilot | 🔵 Backlog | 0% | — | After rows 17, 34, 37 to 39 |
+
+## 5. Brand onboarding
+
+| Order | Task | Short description | Status | % | PR | Proof / next gate |
+| --: | -- | -- | -- | --: | -- | -- |
+| 41 | [IPI-1584](https://linear.app/amo100/issue/IPI-1584) | iPix branding on setup screens | 🔵 Backlog | 0% | — | Adapt existing designs |
+| 42 | [IPI-1586](https://linear.app/amo100/issue/IPI-1586) | Brand research with progress | 🔵 Backlog | 0% | — | After row 5 |
+| 43 | [IPI-1318](https://linear.app/amo100/issue/IPI-1318) | Website to Brand DNA draft | 🔵 Todo | 0% | — | Overlaps row 42 |
+| 44 | [IPI-1587](https://linear.app/amo100/issue/IPI-1587) | Approve Brand DNA | 🔵 Backlog | 0% | — | After rows 1, 42 |
+| 45 | [IPI-1588](https://linear.app/amo100/issue/IPI-1588) | Resume setup, open workspace | 🔵 Backlog | 0% | — | After row 44 |
+| 46 | [IPI-1589](https://linear.app/amo100/issue/IPI-1589) | Certify onboarding | 🔵 Backlog | 0% | — | Two-company test |
+
+## 6. Studio and talent booking
+
+| Order | Task | Short description | Status | % | PR | Proof / next gate |
+| --: | -- | -- | -- | --: | -- | -- |
+| 47 | [IPI-1594](https://linear.app/amo100/issue/IPI-1594) | Prevent double bookings | 🟡 In Review | 85% | [#163](https://github.com/amoai-tech/ipix-open/pull/163), [#164](https://github.com/amoai-tech/ipix-open/pull/164) | Signed-in check |
+| 48 | [IPI-1522](https://linear.app/amo100/issue/IPI-1522) | Talent and booking records | 🟡 In Review | 85% | [#160](https://github.com/amoai-tech/ipix-open/pull/160) | Signed-in check |
+| 49 | [IPI-1595](https://linear.app/amo100/issue/IPI-1595) | Availability across resources | 🟡 In Review | 30% | [#167](https://github.com/amoai-tech/ipix-open/pull/167), [#168](https://github.com/amoai-tech/ipix-open/pull/168) | Studio works; add people, equipment |
+| 50 | [IPI-1613](https://linear.app/amo100/issue/IPI-1613) | Approve a booking in chat | 🔵 Backlog | 0% | — | After row 1 |
+| 51 | [IPI-1597](https://linear.app/amo100/issue/IPI-1597) | Booking screens and calendar | 🔵 Backlog | 0% | — | After rows 3, 27 |
+| 52 | [IPI-1598](https://linear.app/amo100/issue/IPI-1598) | Certify booking | 🔵 Backlog | 0% | — | Two-company test |
+| 53 | [IPI-1599](https://linear.app/amo100/issue/IPI-1599) | External calendars, casting links | 🔵 Backlog | 0% | — | After row 52 |
+
+## 7. Dashboards and customer data
+
+| Order | Task | Short description | Status | % | PR | Proof / next gate |
+| --: | -- | -- | -- | --: | -- | -- |
+| 54 | [IPI-1427](https://linear.app/amo100/issue/IPI-1427) | AI panel on each page | 🟡 In Review | 0% | — | Recheck against native cards |
+| 55 | [IPI-1428](https://linear.app/amo100/issue/IPI-1428) | AI cards match real data | 🔵 Todo | 0% | — | After row 54 |
+| 56 | [IPI-1429](https://linear.app/amo100/issue/IPI-1429) | AI buttons respect approval | 🔵 Todo | 0% | — | After row 55 |
+| 57 | [IPI-1387](https://linear.app/amo100/issue/IPI-1387) | One component catalog | 🟡 In Review | 0% | — | Recheck against row 33 |
+| 58 | [IPI-1449](https://linear.app/amo100/issue/IPI-1449) | Protect overlapping edits | 🟡 In Review | 0% | — | Confirm still needed |
+| 59 | [IPI-1454](https://linear.app/amo100/issue/IPI-1454) | Image-first shoot planner | 🔵 Todo | 0% | — | Adapt existing design |
+| 60 | [IPI-1172](https://linear.app/amo100/issue/IPI-1172) | Shoots dashboard | 🔵 Backlog | 0% | — | After row 40 |
+| 61 | [IPI-1519](https://linear.app/amo100/issue/IPI-1519) | Schedules and tasks | 🔵 Backlog | 0% | — | After row 15 |
+| 62 | [IPI-1069](https://linear.app/amo100/issue/IPI-1069) | Asset library | 🔵 Backlog | 0% | — | After row 20 |
+| 63 | [IPI-1120](https://linear.app/amo100/issue/IPI-1120) | Deliver approved assets only | 🟡 In Progress | 0% | — | No proof yet |
+| 64 | [IPI-1392](https://linear.app/amo100/issue/IPI-1392) | Compare and shortlist assets | 🔵 Backlog | 0% | — | After row 62 |
+| 65 | [IPI-1360](https://linear.app/amo100/issue/IPI-1360) | Completed shoot dashboard | 🔵 Todo | 0% | — | After row 64 |
+| 66 | [IPI-1576](https://linear.app/amo100/issue/IPI-1576) | Store campaigns | 🔵 Backlog | 0% | — | Overlaps row 67 |
+| 67 | [IPI-1521](https://linear.app/amo100/issue/IPI-1521) | Campaign and brief records | 🔵 Backlog | 0% | — | After row 40 |
+| 68 | [IPI-42](https://linear.app/amo100/issue/IPI-42) | Campaign strategy | 🔵 Backlog | 0% | — | After row 67 |
+| 69 | [IPI-158](https://linear.app/amo100/issue/IPI-158) | Campaign moodboards | 🔵 Backlog | 0% | — | After row 68 |
+| 70 | [IPI-1444](https://linear.app/amo100/issue/IPI-1444) | Three creative directions | 🔵 Backlog | 0% | — | After row 40 |
+| 71 | [IPI-1445](https://linear.app/amo100/issue/IPI-1445) | Choose a direction | 🔵 Backlog | 0% | — | After row 70 |
+| 72 | [IPI-1446](https://linear.app/amo100/issue/IPI-1446) | Time, crew, asset estimates | 🔵 Backlog | 0% | — | After row 71 |
+| 73 | [IPI-1071](https://linear.app/amo100/issue/IPI-1071) | Talent directory | 🔵 Backlog | 0% | — | After row 48 |
+| 74 | [IPI-1523](https://linear.app/amo100/issue/IPI-1523) | Client and deal records | 🔵 Backlog | 0% | — | After row 40 |
+| 75 | [IPI-1070](https://linear.app/amo100/issue/IPI-1070) | Client screens | 🔵 Backlog | 0% | — | After row 74 |
+| 76 | [IPI-1451](https://linear.app/amo100/issue/IPI-1451) | Main studio dashboard | 🟡 In Progress | 0% | — | Overlaps row 39 |
+
+## 8. Faster AI answers
+
+| Order | Task | Short description | Status | % | PR | Proof / next gate |
+| --: | -- | -- | -- | --: | -- | -- |
+| 77 | [IPI-1566](https://linear.app/amo100/issue/IPI-1566) | Measure response time | 🔵 Backlog | 0% | — | After signed-in staging check |
+| 78 | [IPI-1567](https://linear.app/amo100/issue/IPI-1567) | Shorter prompts | 🔵 Backlog | 0% | — | After row 77 |
+| 79 | [IPI-1568](https://linear.app/amo100/issue/IPI-1568) | Reuse cached answers and reads | 🔵 Backlog | 0% | — | After row 78 |
+| 80 | [IPI-1569](https://linear.app/amo100/issue/IPI-1569) | Certify speed gains | 🔵 Backlog | 0% | — | After row 79 |
+
+## 9. Marketing assistants
+
+| Order | Task | Short description | Status | % | PR | Proof / next gate |
+| --: | -- | -- | -- | --: | -- | -- |
+| 81 | [IPI-1601](https://linear.app/amo100/issue/IPI-1601) | Check marketing templates | 🔵 Backlog | 0% | — | After row 40 |
+| 82 | [IPI-1602](https://linear.app/amo100/issue/IPI-1602) | Market research | 🔵 Backlog | 0% | — | After row 81 |
+| 83 | [IPI-1603](https://linear.app/amo100/issue/IPI-1603) | Marketing Director, Brand Strategist | 🔵 Backlog | 0% | — | After row 82 |
+| 84 | [IPI-1604](https://linear.app/amo100/issue/IPI-1604) | Campaign status updates | 🔵 Backlog | 0% | — | After row 83 |
+| 85 | [IPI-1605](https://linear.app/amo100/issue/IPI-1605) | Content calendar | 🔵 Backlog | 0% | — | After row 83 |
+| 86 | [IPI-1606](https://linear.app/amo100/issue/IPI-1606) | Publish approved content | 🔵 Backlog | 0% | — | After row 85 |
+| 87 | [IPI-1607](https://linear.app/amo100/issue/IPI-1607) | Marketing analytics | 🔵 Backlog | 0% | — | After row 83 |
+| 88 | [IPI-1608](https://linear.app/amo100/issue/IPI-1608) | Meeting briefings | 🔵 Backlog | 0% | — | After row 81 |
+| 89 | [IPI-1609](https://linear.app/amo100/issue/IPI-1609) | Certify marketing | 🔵 Backlog | 0% | — | After rows 82 to 88 |
+
+## 10. Optional AI providers and assistants
+
+| Order | Task | Short description | Status | % | PR | Proof / next gate |
+| --: | -- | -- | -- | --: | -- | -- |
+| 90 | [IPI-1557](https://linear.app/amo100/issue/IPI-1557) | NVIDIA model access | 🔴 In Progress | 0% | [#48](https://github.com/amoai-tech/ipix-open/pull/48) | Access refused; recheck |
+| 91 | [IPI-1535](https://linear.app/amo100/issue/IPI-1535) | Optional NVIDIA models | 🟡 In Review | 0% | [#48](https://github.com/amoai-tech/ipix-open/pull/48) | After row 90 |
+| 92 | [IPI-1558](https://linear.app/amo100/issue/IPI-1558) | Choose a model in OpenBot | 🔴 In Review | 0% | [#62](https://github.com/amoai-tech/ipix-open/pull/62), [#65](https://github.com/amoai-tech/ipix-open/pull/65), [#109](https://github.com/amoai-tech/ipix-open/pull/109) | Waits on OpenBot issue 4501 |
+| 93 | [IPI-1507](https://linear.app/amo100/issue/IPI-1507) | Verify Gemini | 🔵 Todo | 0% | — | Run provider tests |
+| 94 | [IPI-1577](https://linear.app/amo100/issue/IPI-1577) | Match OpenBot's Mastra setup | 🟡 In Review | 0% | [#125](https://github.com/amoai-tech/ipix-open/pull/125), [#131](https://github.com/amoai-tech/ipix-open/pull/131) | Recheck #131; #125 on hold |
+| 95 | [IPI-1510](https://linear.app/amo100/issue/IPI-1510) | Research and media tools | 🔵 Todo | 0% | — | After row 14 |
+| 96 | [IPI-1544](https://linear.app/amo100/issue/IPI-1544) | Shared native OpenBot features | 🔵 Todo | 0% | — | Before rows 97 to 99 |
+| 97 | [IPI-1546](https://linear.app/amo100/issue/IPI-1546) | Bots as fashion coworkers | 🔵 Backlog | 0% | — | After row 96 |
+| 98 | [IPI-1545](https://linear.app/amo100/issue/IPI-1545) | Routine briefings and alerts | 🔵 Backlog | 0% | — | After row 96 |
+| 99 | [IPI-1547](https://linear.app/amo100/issue/IPI-1547) | OpenBot computers for research | 🔵 Backlog | 0% | — | After row 96 |
+| 100 | [IPI-1561](https://linear.app/amo100/issue/IPI-1561) | Certify LangGraph | 🟡 In Review | 15% | [#102](https://github.com/amoai-tech/ipix-open/pull/102) | Accept |
+| 101 | [IPI-1562](https://linear.app/amo100/issue/IPI-1562) | Brand and campaign Bots | 🔵 Backlog | 0% | — | After row 100 |
+| 102 | [IPI-1563](https://linear.app/amo100/issue/IPI-1563) | Scheduled intelligence | 🔵 Backlog | 0% | — | After row 101 |
+
+## 11. Later
+
+| Order | Task | Short description | Status | % | PR | Proof / next gate |
+| --: | -- | -- | -- | --: | -- | -- |
+| 103 | [IPI-1525](https://linear.app/amo100/issue/IPI-1525) | Publishing records | 🔵 Backlog | 0% | — | After row 67 |
+| 104 | [IPI-338](https://linear.app/amo100/issue/IPI-338) | Preview before publishing | 🔵 Backlog | 0% | — | After row 63 |
+| 105 | [IPI-195](https://linear.app/amo100/issue/IPI-195) | Publish through Postiz | 🔵 Backlog | 0% | — | After row 104 |
+| 106 | [IPI-1526](https://linear.app/amo100/issue/IPI-1526) | Asset and campaign results | 🔵 Backlog | 0% | — | After row 67 |
+| 107 | [IPI-1073](https://linear.app/amo100/issue/IPI-1073) | Analytics workspace | 🔵 Backlog | 0% | — | Later |
+| 108 | [IPI-1096](https://linear.app/amo100/issue/IPI-1096) | Booking deposit | 🔵 Backlog | 0% | — | Later |
+| 109 | [IPI-1524](https://linear.app/amo100/issue/IPI-1524) | Link media to products | 🔵 Backlog | 0% | — | Later |
+| 110 | [IPI-1528](https://linear.app/amo100/issue/IPI-1528) | Image rules per channel | 🔵 Backlog | 0% | — | Later |
+| 111 | [IPI-1527](https://linear.app/amo100/issue/IPI-1527) | Brand research evidence | 🔵 Backlog | 0% | — | Later |
+| 112 | [IPI-1240](https://linear.app/amo100/issue/IPI-1240) | Wider assistant knowledge | 🔵 Backlog | 0% | — | Later |
+| 113 | [IPI-1396](https://linear.app/amo100/issue/IPI-1396) | Model contest dashboard | 🔵 Backlog | 0% | — | Later |
+| 114 | [IPI-994](https://linear.app/amo100/issue/IPI-994) | Reusable workflow base | 🔵 Backlog | 0% | — | Later |
+| 115 | [IPI-1003](https://linear.app/amo100/issue/IPI-1003) | Measure one workflow | 🔵 Backlog | 0% | — | After row 114 |
+| 116 | [IPI-997](https://linear.app/amo100/issue/IPI-997) | Run slow steps in parallel | 🔵 Backlog | 0% | — | After row 114 |
+| 117 | [IPI-1001](https://linear.app/amo100/issue/IPI-1001) | One configurable workflow | 🔵 Backlog | 0% | — | After row 115 |
+| 118 | [IPI-780](https://linear.app/amo100/issue/IPI-780) | Mastra data retention | 🔵 Backlog | 0% | — | Before first customer |
+
+## 12. Done in Linear
+
+| Order | Task | Short description | Status | % | PR | Proof / next gate |
+| --: | -- | -- | -- | --: | -- | -- |
+| 119 | [IPI-1505](https://linear.app/amo100/issue/IPI-1505) | Two QA companies | 🟡 Done | 15% | [#16](https://github.com/amoai-tech/ipix-open/pull/16) | Used in live checks 27 Dec |
+| 120 | [IPI-1506](https://linear.app/amo100/issue/IPI-1506) | Database migration ownership | 🟡 Done | 0% | [#34](https://github.com/amoai-tech/ipix-open/pull/34) | Link proof |
+| 121 | [IPI-1512](https://linear.app/amo100/issue/IPI-1512) | Old tables to keep | 🟡 Done | 0% | [#33](https://github.com/amoai-tech/ipix-open/pull/33) | Link proof |
+| 122 | [IPI-1513](https://linear.app/amo100/issue/IPI-1513) | Core brand and shoot database | 🟡 Done | 15% | [#42](https://github.com/amoai-tech/ipix-open/pull/42) | Link proof |
+| 123 | [IPI-1516](https://linear.app/amo100/issue/IPI-1516) | Companies, members, brands | 🟡 Done | 15% | [#40](https://github.com/amoai-tech/ipix-open/pull/40) | Link proof |
+| 124 | [IPI-882](https://linear.app/amo100/issue/IPI-882) | Payment scope decision | 🟡 Done | 0% | — | Link proof |
+| 125 | [IPI-1555](https://linear.app/amo100/issue/IPI-1555) | Upstream-only CI check | 🟡 Done | 70% | [#81](https://github.com/amoai-tech/ipix-open/pull/81) | Main CI passed |
+| 126 | [IPI-1539](https://linear.app/amo100/issue/IPI-1539) | Local code map | 🟡 Done | 15% | [#52](https://github.com/amoai-tech/ipix-open/pull/52) | Link proof |
+
+## 13. Old OpenBot releases
+
+| Order | Task | Short description | Status | % | PR | Proof / next gate |
+| --: | -- | -- | -- | --: | -- | -- |
+| 127 | [IPI-1530](https://linear.app/amo100/issue/IPI-1530) | v1.2.12 in GitHub | ⚪ Canceled | — | [#43](https://github.com/amoai-tech/ipix-open/pull/43) | Replaced by row 27 |
+| 128 | [IPI-1531](https://linear.app/amo100/issue/IPI-1531) | v1.2.12 on Railway | ⚪ Canceled | — | — | Replaced by row 27 |
+| 129 | [IPI-1537](https://linear.app/amo100/issue/IPI-1537) | v1.2.14 | ⚪ Canceled | — | [#49](https://github.com/amoai-tech/ipix-open/pull/49) | Replaced by row 27 |
+| 130 | [IPI-1540](https://linear.app/amo100/issue/IPI-1540) | v1.2.22 | ⚪ Canceled | — | [#53](https://github.com/amoai-tech/ipix-open/pull/53) | Replaced by row 27 |
+| 131 | [IPI-1549](https://linear.app/amo100/issue/IPI-1549) | v1.2.25 | ⚪ Canceled | — | [#59](https://github.com/amoai-tech/ipix-open/pull/59) | Replaced by row 27 |
+| 132 | [IPI-1554](https://linear.app/amo100/issue/IPI-1554) | v1.3.1, current version | 🟡 In Review | — | [#68](https://github.com/amoai-tech/ipix-open/pull/68) | Close after row 27 |
+| 133 | [IPI-1560](https://linear.app/amo100/issue/IPI-1560) | v1.3.3 | ⚪ Canceled | — | — | Replaced by row 27 |
+
+## 14. Developer tooling
+
+| Order | Task | Short description | Status | % | PR | Proof / next gate |
+| --: | -- | -- | -- | --: | -- | -- |
+| 134 | [IPI-1498](https://linear.app/amo100/issue/IPI-1498) | Adapted developer skills | 🟡 In Review | — | [#1](https://github.com/amoai-tech/ipix-open/pull/1) | Accept and close |
+| 135 | [IPI-1570](https://linear.app/amo100/issue/IPI-1570) | Simpler skills | 🟡 In Review | — | [#115](https://github.com/amoai-tech/ipix-open/pull/115) | Accept and close |
+| 136 | [IPI-1571](https://linear.app/amo100/issue/IPI-1571) | Read-only specialists | 🟡 In Review | — | [#117](https://github.com/amoai-tech/ipix-open/pull/117), [#118](https://github.com/amoai-tech/ipix-open/pull/118), [#153](https://github.com/amoai-tech/ipix-open/pull/153) | Certify automatic hand-off |
+| 137 | [IPI-1575](https://linear.app/amo100/issue/IPI-1575) | Railway guidance | 🟡 In Review | — | [#120](https://github.com/amoai-tech/ipix-open/pull/120) | Review #120 |
+| 138 | [IPI-1610](https://linear.app/amo100/issue/IPI-1610) | NVIDIA specialist | 🟡 In Review | — | [#166](https://github.com/amoai-tech/ipix-open/pull/166) | Accept and close |
+
+## 15. Parent epics
+
+| Order | Task | Short description | Status | % | PR | Proof / next gate |
+| --: | -- | -- | -- | --: | -- | -- |
+| 139 | [IPI-1511](https://linear.app/amo100/issue/IPI-1511) | New Supabase database | 🟡 In Review | — | [#31](https://github.com/amoai-tech/ipix-open/pull/31) | Rows 15, 16, 18 to 21 |
+| 140 | [IPI-1536](https://linear.app/amo100/issue/IPI-1536) | Supabase progress tracker | 🟡 In Progress | — | — | Overlaps this tracker; close? |
+| 141 | [IPI-1548](https://linear.app/amo100/issue/IPI-1548) | OpenBot and Mastra upgrades | 🟡 In Review | — | [#59](https://github.com/amoai-tech/ipix-open/pull/59), [#68](https://github.com/amoai-tech/ipix-open/pull/68) | Rows 24 to 28 |
+| 142 | [IPI-1553](https://linear.app/amo100/issue/IPI-1553) | AI agent platform | 🟡 In Review | — | [#60](https://github.com/amoai-tech/ipix-open/pull/60) | Rows 29 to 40 |
+| 143 | [IPI-1580](https://linear.app/amo100/issue/IPI-1580) | 14 dashboard pages | 🟡 In Review | — | [#137](https://github.com/amoai-tech/ipix-open/pull/137), [#147](https://github.com/amoai-tech/ipix-open/pull/147), [#159](https://github.com/amoai-tech/ipix-open/pull/159) | Rows 7, 39, 54 to 76 |
+| 144 | [IPI-1581](https://linear.app/amo100/issue/IPI-1581) | Brand onboarding | 🔵 Backlog | — | [#140](https://github.com/amoai-tech/ipix-open/pull/140), [#157](https://github.com/amoai-tech/ipix-open/pull/157), [#158](https://github.com/amoai-tech/ipix-open/pull/158) | Rows 4 to 6, 41 to 46 |
+| 145 | [IPI-1593](https://linear.app/amo100/issue/IPI-1593) | Studio booking | 🔵 Backlog | — | [#163](https://github.com/amoai-tech/ipix-open/pull/163) | Rows 3, 47 to 53 |
+| 146 | [IPI-1425](https://linear.app/amo100/issue/IPI-1425) | Interactive AI in workspaces | 🟡 In Review | — | [#77](https://github.com/amoai-tech/ipix-open/pull/77) | Rows 54 to 58 |
+| 147 | [IPI-1565](https://linear.app/amo100/issue/IPI-1565) | Faster AI answers | 🔵 Backlog | — | — | Rows 77 to 80 |
+| 148 | [IPI-1600](https://linear.app/amo100/issue/IPI-1600) | Fashion marketing | 🔵 Backlog | — | — | Rows 81 to 89 |
+| 149 | [IPI-1390](https://linear.app/amo100/issue/IPI-1390) | Production assistant | 🔵 Todo | — | — | Rows 90 to 102 |
+| 150 | [IPI-993](https://linear.app/amo100/issue/IPI-993) | Mastra workflow platform | 🔵 Backlog | — | — | Rows 114 to 118 |
+
+**Before the first customer:** separate staging database, two-company data test, restore rehearsal, your release approval.
+
+## Decisions and limits
+
+| Topic | Current position |
+| -- | -- |
+| Shoot approval in chat | OpenBot's approval record does not say which plan was approved, so a leftover approval could save a different plan ([#176](https://github.com/amoai-tech/ipix-open/pull/176)). The review page stays the only safe way to approve until row 1 is decided |
+| Upgrade order | Mastra 1.91.0 merged on 31 Dec (row 25). OpenBot is next (row 27) |
+| OpenBot v1.4.5 | LOCAL and CI: signed release verified, image builds, browser tests, database upgrade and restore pass on made-up data; merged in #179. NOT VERIFIED: sign-in, NVIDIA and approvals on staging. Details: [IPI-1592](https://linear.app/amo100/issue/IPI-1592) |
+| Interactive pages | Deferred. Core screens are native, like Brands |
+| Staging and production | Both use one Supabase project, accepted by the owner until launch |
+| Production gate | All of these must pass before any customer rollout: signed deployed commit, private native Mastra in `agent-mastra/`, two-account sign-in and data separation (RLS), real streaming and Stop, approval of the exact plan revision, retry tied to the same person, save once and read back, restart and recovery, staging acceptance, and explicit release approval |
+| AI provider and Planner gate | Must pass as well as the production gate: required CI, review and a conflict-free merge; exact model IDs and authorization; native defaults; trusted customer identity and two-brand isolation; a valid structured draft; streaming, Stop and recovery; the exact revision approved once; the exact Railway staging commit; and signed-in browser acceptance. No merge, deployment or paid AI calls without approval. Reuse existing PRs and OpenBot's own provider selection; do not add another gateway |
+| Merging and releases | Each merge, deployment and production change needs the owner's approval |
+
+## Native OpenBot implementation contract — verified Dec 21
+
+On Dec 21 the latest published upstream was [v1.3.1](https://github.com/CopilotKit/OpenBot/releases/tag/v1.3.1); on Dec 31 it is [v1.4.5](https://github.com/CopilotKit/OpenBot/releases/tag/v1.4.5), the target of row 27. iPix main has matched v1.4.5, upstream commit [59e0cf7](https://github.com/CopilotKit/OpenBot/commit/59e0cf7ec7142c917612fca52ab592ad85a42227), since #179 merged; staging and production still run older versions. Source alignment is not deployment proof. Use tag-pinned references below, not main-only features. The following is a cross-reference implementation checklist, not additional scored tasks.
 
 | Phase / existing tasks | Native reuse and official reference | iPix destination / action | PASS evidence / stop condition |
 |---|---|---|---|
@@ -30,261 +264,10 @@ Latest published upstream is [v1.3.1](https://github.com/CopilotKit/OpenBot/rele
 
 Release-specific acceptance: v1.3.1 fixes restricted tool exposure, deleted-conversation pending tasks, approval list performance (migration 0323), and server Node security updates. Verify these against the signed running distribution, not just package.json. Reference [release notes](https://github.com/CopilotKit/OpenBot/releases/tag/v1.3.1). Context7 returned current Mastra docs rather than 1.89.0; use installed types and pinned upstream source for implementation decisions. This is a targeted source/plan audit, not a complete code, CI or runtime certification. Keep existing evidence scores except independently verified corrections.
 
-### Priority execution — Dec 21 local engineering notes
-
-**Proposed priority queue — verify dependencies before execution.** The Dec 21 local engineering notes informed this proposal but are not repository evidence. Only linked GitHub CI, PR and Linear evidence may establish completion or change dependency order. Local observations are unverified leads for reproduction, not acceptance proof. Independent safe work may proceed in parallel after checking current dependencies. Priority rows are cross-references, not additional tasks for aggregation. Readiness labels describe next actions, not completion scores; use the master table for evidence-based percentages.
-
-| Order / priority | Task | Short description | Status | Readiness | PR | Confirmed | Missing / failing | Next action |
-|---:|---|---|---|---:|---|---|---|---|
-| 0 / P0 | [IPI-1491](https://linear.app/amo100/issue/IPI-1491) | Restore main CI (cross-reference) | 🔴 Failed | Required CI | [#84](https://github.com/amoai-tech/ipix-open/pull/84) | [Main CI](https://github.com/amoai-tech/ipix-open/actions/runs/50777656322) failed at a72c4402b; pipefail/grep -q line 90 present in validator; #84 clean | Merged fix and exact main CI not proven; WebKit failure reported, flake unverified | Review #84, obtain separate merge approval, verify main CI, then refresh affected PRs. |
-| 1 / P0 | [IPI-1491](https://linear.app/amo100/issue/IPI-1491) | Release validator | 🟡 In Review; PR open/mergeable | Review and edge cases | [#84](https://github.com/amoai-tech/ipix-open/pull/84) | Unverified local leads: sparse checkout, frozen install and validator edge cases; reproduce before credit. [CI](https://github.com/amoai-tech/ipix-open/actions/runs/50788967835) green; signed runtime/vendor smoke not independently verified. | Large output and partial search failure untested; local image revision unknown; human approval, merged CI, Railway and authenticated acceptance missing. | Finish edge cases; approve separately; verify merged SHA and existing deployment. |
-| 2 / P0 | [IPI-1514](https://linear.app/amo100/issue/IPI-1514) | Mastra upgrade | 🔴 In Review; conflicts | CI repair required | [#67](https://github.com/amoai-tech/ipix-open/pull/67) | [CI](https://github.com/amoai-tech/ipix-open/actions/runs/50515137860) failed; Model lock passed; individual job results not independently verified. | Unverified local leads: harness, Docker, browsers and build passed; provenance, shards 1/5 and aggregate failures reported. Conflict confirmed. | Compare #84 fix before duplicating; reconcile main; reproduce individual failures. |
-| 3 / P0 parallel | [IPI-1557](https://linear.app/amo100/issue/IPI-1557) | NVIDIA access and model IDs | 🔴 In Progress; provider blocked | Access blocked | [#48](https://github.com/amoai-tech/ipix-open/pull/48) (related) | Linked Linear task; offline tests and catalogue connectivity are unverified local leads. | HTTP 403, GLM 404, exact IDs and staging credential source unverified. | Read catalogue; verify credential permissions securely; no paid inference without approval. |
-| 4 / P0 | [IPI-1552](https://linear.app/amo100/issue/IPI-1552) | Planner foundation | 🔴 In Review; CI failed; blocked | CI required | [#61](https://github.com/amoai-tech/ipix-open/pull/61) | [Current checks](https://github.com/amoai-tech/ipix-open/pull/61/checks): 3 failures at 2caf5cdd5. | Required checks and trusted identity not proven. | After main CI repair, reconcile tests into native agent-mastra; verify approval, retry and Stop. |
-| 5 / P0 | [IPI-1552](https://linear.app/amo100/issue/IPI-1552) | Native model gateway | 🔴 In Review; draft; unstable | Identity and CI pending | [#65](https://github.com/amoai-tech/ipix-open/pull/65) | [Current checks](https://github.com/amoai-tech/ipix-open/pull/65/checks): 3 failures, 1 cancelled at 3fefa4597. | Customer identity and current CI incomplete. | Reuse native routing; validate server identity and two-org isolation. |
-| 6 / P1 | [IPI-1535](https://linear.app/amo100/issue/IPI-1535) | Optional provider switching | 🔴 In Review; conflicts | Conflict repair required | [#48](https://github.com/amoai-tech/ipix-open/pull/48) | Existing PR; conflict confirmed. | Preserve shared OpenAI defaults; provider authorization pending. | Reconcile main and run existing provider tests. |
-| 7 / P1 | [IPI-1514](https://linear.app/amo100/issue/IPI-1514) / [IPI-1535](https://linear.app/amo100/issue/IPI-1535) | NVIDIA structured draft certification | 🔴 Live failure reported; CI failed | Live certification required | [#62](https://github.com/amoai-tech/ipix-open/pull/62) | [Current checks](https://github.com/amoai-tech/ipix-open/pull/62/checks): 3 failures at b9bd54f71. | Unverified local lead: earlier CI pass and invalid structured draft; tool arguments/output, streaming and Stop unproven. | After provider access and Planner foundation, certify real draft and recovery. |
-| 8 / P1 parallel | [IPI-1552](https://linear.app/amo100/issue/IPI-1552) | Reconcile NVIDIA plan | 🔴 Open; blocked; checks pending | Plan reconciliation | [#63](https://github.com/amoai-tech/ipix-open/pull/63) | Existing documentation; current PR is not draft. | Temperature disagreement with #62; stale implementation claims. | Align with installed model API and actual evidence; no duplicate implementation. |
-| 9 / P1 | [IPI-1558](https://linear.app/amo100/issue/IPI-1558) | Authenticated multi-model staging | 🔴 Todo; dependencies | Dependencies pending | [#62](https://github.com/amoai-tech/ipix-open/pull/62) / [#65](https://github.com/amoai-tech/ipix-open/pull/65) (related) | Existing Linear task verified. | Authorized Google QA session, provider access, routing, tenant isolation and live tests pending. | After dependencies, verify selected model, defaults, valid draft, streaming, Stop, exact approval and persistence. |
-| 10 / P1 | [IPI-1514](https://linear.app/amo100/issue/IPI-1514) | AG-UI Mastra compatibility | 🟡 Open; mergeable | Compatibility pending | [#82](https://github.com/amoai-tech/ipix-open/pull/82) | Existing dependency PR verified. | Compatibility with #67 and exact-head CI not checked. | Reconcile lockfile and focused integration tests after #67. |
-| 11 / P1 | [IPI-1488](https://linear.app/amo100/issue/IPI-1488) | Fashion pilot and secure identity plan | 🟡 In Review | Foundation pending | [#64](https://github.com/amoai-tech/ipix-open/pull/64) / [#60](https://github.com/amoai-tech/ipix-open/pull/60) | Related plans from source notes. | Foundation and identity dependencies; latest PR status not refreshed here. | Reconcile with main after foundation; avoid overlapping ownership. |
-
-**Provider/Planner sub-gate (additional to the master production gate below; both must pass):** required CI, review, conflict-free merge, exact model IDs and authorization, native defaults, trusted customer identity, two-brand isolation, valid structured draft, streaming/Stop/recovery, exact revision approval once, exact Railway staging SHA and authenticated browser acceptance. No merge/deploy or paid inference without approval. Reuse existing PRs and native OpenBot provider selection; do not add another gateway. Reference: https://github.com/CopilotKit/OpenBot/blob/v1.3.1/docs/configuration.md ; https://github.com/CopilotKit/OpenBot/blob/v1.3.1/docs/upstream-upgrades.md ; https://docs.api.nvidia.com/nim/reference/llm-apis ; https://git-scm.com/docs/git-sparse-checkout ; https://bun.sh/docs/cli/install .
-
-### Core — platform
-
-| Order | Task | Short description | Status | % complete | PR | Confirmed | Missing / failing | Next action |
-|---:|---|---|---|---:|---|---|---|---|
-| 1 | [IPI-1489](https://linear.app/amo100/issue/IPI-1489/ipi-1489-openbot-001-approve-the-openbot-first-architecture) | Approve the OpenBot-first architecture | 🟡 In Review | 0% | [#83](https://github.com/amoai-tech/ipix-open/pull/83), [#50](https://github.com/amoai-tech/ipix-open/pull/50) | Planning/decision merge | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 2 | [IPI-1490](https://linear.app/amo100/issue/IPI-1490/ipi-1490-openbot-foundation-verify-the-current-signed-native-runtime) | Verify the current signed native runtime | 🟡 In Review | 15% | [#68](https://github.com/amoai-tech/ipix-open/pull/68), [#59](https://github.com/amoai-tech/ipix-open/pull/59), [#53](https://github.com/amoai-tech/ipix-open/pull/53) | Related merge evidence | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 3 | [IPI-1555](https://linear.app/amo100/issue/IPI-1555) | Run upstream required-checks comparison only in OpenBot, not iPix | 🟡 Done | 70% | [#81](https://github.com/amoai-tech/ipix-open/pull/81) | Implementation, merge and [exact merged CI](https://github.com/amoai-tech/ipix-open/actions/runs/50766757503) passed (30+25+15); CI-only change | No product deployment required; effective ruleset not rechecked | Preserve verify; recheck ruleset |
-| 4 | [IPI-1491](https://linear.app/amo100/issue/IPI-1491/ipi-1491-openbot-003-load-an-ipix-fashion-tenant-package-into-the) | Load an iPix fashion tenant package into the running OpenBot server | 🟡 In Review; PR #84 CI passed | 15% | [#84](https://github.com/amoai-tech/ipix-open/pull/84), [#5](https://github.com/amoai-tech/ipix-open/pull/5), [#14](https://github.com/amoai-tech/ipix-open/pull/14) | PRs #5 and #14 merged | Docker edge cases, human approval, merged CI and live acceptance | Finish #84 priority checklist |
-| 5 | [IPI-1514](https://linear.app/amo100/issue/IPI-1514/ipi-1514-mastra-auto-001-safely-update-and-certify-standalone-mastra) | Safely update and certify Mastra (native target; historical standalone scope) | 🔴 In Review; #67 conflicts and CI failure | 15% | [#54](https://github.com/amoai-tech/ipix-open/pull/54), [#67](https://github.com/amoai-tech/ipix-open/pull/67), [#82](https://github.com/amoai-tech/ipix-open/pull/82) | Related merge evidence | Provenance and test failures; conflicts | Reconcile #84 and repair #67 |
-| 6 | [IPI-1542](https://linear.app/amo100/issue/IPI-1542/ipi-1542-railway-001-connect-openbot-private-mastra-planner-and) | Connect OpenBot, private Mastra Planner and Supabase securely on Railway | 🟡 In Review | 15% | [#56](https://github.com/amoai-tech/ipix-open/pull/56) | Related merge evidence | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 7 | [IPI-1543](https://linear.app/amo100/issue/IPI-1543/ipi-1543-openbot-structure-001-define-the-ipix-file-structure-and) | Define the iPix file structure and verify the OpenBot Studio build | 🔵 Todo | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 8 | [IPI-1507](https://linear.app/amo100/issue/IPI-1507/ipi-1507-foundation-llm-verify-gemini-with-the-existing-shared) | Verify Gemini with the existing shared provider test matrix | 🔵 Todo | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 9 | [IPI-1535](https://linear.app/amo100/issue/IPI-1535/ipi-1535-openbot-nvidia-001-verify-optional-nvidia-inference-without) | Verify optional NVIDIA inference without changing production defaults | 🔴 In Review; provider access and conflicts | 0% | [#48](https://github.com/amoai-tech/ipix-open/pull/48) | No qualifying proof reviewed | HTTP 403/404; #48 conflicts | Resolve IPI-1557 independently |
-
-### Core — priority additions (existing Linear tasks)
-
-| Order | Task | Short description | Status | % complete | PR | Confirmed | Missing / failing | Next action |
-|---:|---|---|---|---:|---|---|---|---|
-| 9a | [IPI-1557](https://linear.app/amo100/issue/IPI-1557) | Resolve NVIDIA access and exact provider identifiers | 🔴 In Progress; provider blocked | 0% | [#48](https://github.com/amoai-tech/ipix-open/pull/48) (related) | No qualifying full criterion credit | Unverified local leads: 5/5 offline tests, HTTP 403/404; staging credentials unverified | Verify access independently |
-| 9b | [IPI-1558](https://linear.app/amo100/issue/IPI-1558) | Authenticated multi-model staging | 🔴 Todo; dependencies | 0% | [#62](https://github.com/amoai-tech/ipix-open/pull/62), [#65](https://github.com/amoai-tech/ipix-open/pull/65) (related) | Linear task verified | Provider access and authenticated acceptance | Execute after foundation and provider gates |
-
-
-### Core — identity and data
-
-| Order | Task | Short description | Status | % complete | PR | Confirmed | Missing / failing | Next action |
-|---:|---|---|---|---:|---|---|---|---|
-| 10 | [IPI-1512](https://linear.app/amo100/issue/IPI-1512/ipi-1512-db-open-001-identify-which-legacy-tables-and-database) | Identify which legacy tables and database features iPix Open needs | 🟡 Done | 0% | [#33](https://github.com/amoai-tech/ipix-open/pull/33) | Planning/decision merge | Acceptance evidence not rechecked | Link acceptance proof |
-| 11 | [IPI-1506](https://linear.app/amo100/issue/IPI-1506/ipi-1506-foundation-db-preserve-supabase-migration-history-and) | Preserve Supabase migration history and establish one database deployment owner | 🟡 Done | 0% | [#34](https://github.com/amoai-tech/ipix-open/pull/34) | Planning/decision merge | Acceptance evidence not rechecked | Link acceptance proof |
-| 12 | [IPI-1516](https://linear.app/amo100/issue/IPI-1516/ipi-1516-db-open-identity-core-create-profiles-organizations) | CORE: Create profiles, organizations, memberships and brands | 🟡 Done | 15% | [#40](https://github.com/amoai-tech/ipix-open/pull/40) | Related merge evidence | Acceptance evidence not rechecked | Link acceptance proof |
-| 13 | [IPI-1513](https://linear.app/amo100/issue/IPI-1513/ipi-1513-db-open-002-build-the-core-supabase-database-for-brands-and) | Build the core Supabase database for brands and shoots | 🟡 In Review | 15% | [#42](https://github.com/amoai-tech/ipix-open/pull/42) | Related merge evidence | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 14 | [IPI-1517](https://linear.app/amo100/issue/IPI-1517/ipi-1517-db-open-shoot-core-create-the-six-table-approved-photoshoot) | CORE: Create the six-table approved photoshoot database | 🟡 In Review | 15% | [#41](https://github.com/amoai-tech/ipix-open/pull/41) | Related merge evidence | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 15 | [IPI-1532](https://linear.app/amo100/issue/IPI-1532/ipi-1532-db-open-deploy-001-create-and-deploy-the-first-ten-core) | Create and deploy the first ten Core Supabase tables | 🟡 In Review | 15% | [#40](https://github.com/amoai-tech/ipix-open/pull/40), [#41](https://github.com/amoai-tech/ipix-open/pull/41), [#42](https://github.com/amoai-tech/ipix-open/pull/42) | Related merge evidence | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 16 | [IPI-1529](https://linear.app/amo100/issue/IPI-1529/ipi-1529-db-open-core-setup-set-up-the-first-supabase-tables-and) | Set up the first Supabase tables and connect OpenBot securely | 🔵 Todo | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 17 | [IPI-1533](https://linear.app/amo100/issue/IPI-1533/ipi-1533-ci-supabase-001-run-only-relevant-ci-tests-for-supabase) | Run Only Relevant CI Tests for Supabase Database Changes | 🔵 Todo | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 18 | [IPI-1504](https://linear.app/amo100/issue/IPI-1504/ipi-1504-openbot-auth-sign-in-once-with-supabase-and-securely-enter) | Sign in once with Supabase and securely enter OpenBot | 🔵 Todo | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 19 | [IPI-1492](https://linear.app/amo100/issue/IPI-1492/ipi-1492-openbot-security-restrict-administrator-mcp-and-enforce-per) | Restrict administrator MCP and enforce per-customer data access | 🟡 In Review | 0% | [#15](https://github.com/amoai-tech/ipix-open/pull/15) | No qualifying proof reviewed | Remaining acceptance not verified; read-only endpoint, live refusal and tenant isolation unverified | Verify enforcement and restrict management MCP to internal users |
-| 20 | [IPI-1505](https://linear.app/amo100/issue/IPI-1505/ipi-1505-foundation-qa-reuse-two-genuine-isolated-customer-test) | Reuse two genuine isolated customer test accounts | 🟡 In Review | 15% | [#16](https://github.com/amoai-tech/ipix-open/pull/16) | PR #16 merged | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 21 | [IPI-1534](https://linear.app/amo100/issue/IPI-1534/ipi-1534-db-open-seed-001-import-approved-legacy-references-and) | Import approved legacy references and prepare safe brand and shoot sample data | 🟡 In Review | 15% | [#44](https://github.com/amoai-tech/ipix-open/pull/44) | PR #44 merged | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 22 | [IPI-1520](https://linear.app/amo100/issue/IPI-1520/ipi-1520-db-open-media-core-persist-authorized-photo-and-cloudinary) | CORE: Persist authorized photo and Cloudinary asset references | 🟡 In Review | 15% | [#45](https://github.com/amoai-tech/ipix-open/pull/45) | Related merge evidence | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-
-### Core — AI and approval
-
-| Order | Task | Short description | Status | % complete | PR | Confirmed | Missing / failing | Next action |
-|---:|---|---|---|---:|---|---|---|---|
-| 23 | [IPI-1493](https://linear.app/amo100/issue/IPI-1493/ipi-1493-openbot-planner-connect-the-real-fashion-production-planner) | Connect the real fashion Production Planner through Mastra | 🟡 In Review | 15% | [#17](https://github.com/amoai-tech/ipix-open/pull/17) | Related merge evidence | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 24 | [IPI-1541](https://linear.app/amo100/issue/IPI-1541/ipi-1541-openbot-agents-001-make-chief-of-staff-the-main-ipix-agent) | Make Chief of Staff the main iPix agent with secure specialist delegation | 🟡 In Review | 0% | [#55](https://github.com/amoai-tech/ipix-open/pull/55) | Planning/decision merge | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 25 | [IPI-1538](https://linear.app/amo100/issue/IPI-1538/ipi-1538-copilotkit-certify-native-ai-chat-cards-and-streaming-on) | Certify native AI chat, cards and streaming on OpenBot | 🔵 Todo | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 26 | [IPI-1552](https://linear.app/amo100/issue/IPI-1552) | Consolidate Planner into native agent-mastra | 🟡 In Review | 0% | [#65](https://github.com/amoai-tech/ipix-open/pull/65), [#63](https://github.com/amoai-tech/ipix-open/pull/63), [#61](https://github.com/amoai-tech/ipix-open/pull/61) | No qualifying proof reviewed |  #61/#65 CI failed; identity pending; standalone is migration source only | Reuse audited logic and tests in native registry; reconcile #61/#65 |
-| 27 | [IPI-1494](https://linear.app/amo100/issue/IPI-1494/ipi-1494-planner-data-retrieve-real-authorized-brands-and-shot) | Retrieve real authorized brands and shot references | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 28 | [IPI-1510](https://linear.app/amo100/issue/IPI-1510/ipi-1510-foundation-tools-configure-governed-research-document-and) | Configure governed research, document and media tool access | 🔵 Todo | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 29 | [IPI-1551](https://linear.app/amo100/issue/IPI-1551/shoot-save-security-001-bind-approved-shoot-retries-to-the-original) | Bind approved shoot retries to the original actor and request | 🔵 Todo | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 29a | [IPI-1556](https://linear.app/amo100/issue/IPI-1556) | Verify approval card displays exact proposed values | 🔴 In Review; security defect | 0% | [#86](https://github.com/amoai-tech/ipix-open/pull/86) | Existing Linear issue; PR open | Displayed values and approved revision integrity unproven | Reproduce in isolated staging; verify native approval and exact revision before saving |
-| 30 | [IPI-1495](https://linear.app/amo100/issue/IPI-1495/ipi-1495-shoot-approval-review-the-exact-photoshoot-revision-and-save) | Review the exact photoshoot revision and save it once | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 31 | [IPI-1496](https://linear.app/amo100/issue/IPI-1496/ipi-1496-openbot-recovery-keep-conversations-stop-and-approvals) | Keep conversations, Stop and approvals reliable after interruptions | 🔵 Todo | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-
-### Core — workspace and pilot
-
-| Order | Task | Short description | Status | % complete | PR | Confirmed | Missing / failing | Next action |
-|---:|---|---|---|---:|---|---|---|---|
-| 32 | [IPI-1509](https://linear.app/amo100/issue/IPI-1509/ipi-1509-foundation-shell-give-fashion-customers-one-dashboard-wizard) | Give fashion customers one dashboard, wizard and contextual AI chat | 🟡 In Review | 0% | [#57](https://github.com/amoai-tech/ipix-open/pull/57) | Planning/decision merge | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 33 | [IPI-1508](https://linear.app/amo100/issue/IPI-1508/ipi-1508-foundation-genui-certify-one-native-interactive-fashion) | Certify one native interactive fashion component catalog | 🔵 Todo | 0% | [#57](https://github.com/amoai-tech/ipix-open/pull/57) | Planning/decision merge | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 34 | [IPI-1387](https://linear.app/amo100/issue/IPI-1387/ipi-1387-genui-catalog-001-build-one-official-copilotkit-component) | Build One Official CopilotKit Component Catalog for iPix | 🟡 In Review | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 35 | [IPI-1427](https://linear.app/amo100/issue/IPI-1427/ipi-1427-genui-surface-001-give-every-ipix-page-a-safe-place-for-ai) | Give Every iPix Page a Safe Place for AI-Generated Panels | 🟡 In Review | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 36 | [IPI-1428](https://linear.app/amo100/issue/IPI-1428/ipi-1428-genui-state-001-keep-ai-cards-synced-with-real-data-and) | Keep AI Cards Synced With Real Data and Preserve User Edits | 🔵 Todo | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 37 | [IPI-1429](https://linear.app/amo100/issue/IPI-1429/ipi-1429-genui-actions-001-make-ai-buttons-useful-without-bypassing) | Make AI Buttons Useful Without Bypassing Human Approval | 🔵 Todo | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 38 | [IPI-1449](https://linear.app/amo100/issue/IPI-1449/ipi-1449-genui-persist-001-save-overlapping-ai-comparison-edits) | Save overlapping AI comparison edits without losing changes | 🟡 In Review | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 39 | [IPI-1451](https://linear.app/amo100/issue/IPI-1451/ipi-1451-dash-main-playground-001-turn-the-a2ui-playground-design-into) | Turn the A2UI Playground Design into the iPix Fashion Studio Dashboard | 🟡 In Progress | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 40 | [IPI-1454](https://linear.app/amo100/issue/IPI-1454/ipi-1454-planner-v2-playground-001-build-the-new-image-first-ipix-ai) | Build the New Image-First iPix AI Production Planner from the V2 Design | 🔵 Todo | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 41 | [IPI-1497](https://linear.app/amo100/issue/IPI-1497/ipi-1497-openbot-pilot-certify-one-secure-fashion-workspace-and) | Certify one secure fashion workspace and recovery | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 42 | [IPI-1488](https://linear.app/amo100/issue/IPI-1488/ipi-1488-openbot-v3-epic-pilot-one-secure-ipix-fashion-ai-workspace) | Pilot One Secure iPix Fashion AI Workspace | 🟡 In Review | N/V | [#58](https://github.com/amoai-tech/ipix-open/pull/58), [#64](https://github.com/amoai-tech/ipix-open/pull/64) (related separate plan; no completion credit) | Planning/decision merge | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-
-### MVP — brand, campaign, shoot and assets
-
-| Order | Task | Short description | Status | % complete | PR | Confirmed | Missing / failing | Next action |
-|---:|---|---|---|---:|---|---|---|---|
-| 43 | [IPI-1518](https://linear.app/amo100/issue/IPI-1518/ipi-1518-db-open-brand-core-persist-approved-brand-dna-drafts-and) | CORE: Persist approved Brand DNA, drafts and intelligence scores | 🟡 In Review | 0% | [#47](https://github.com/amoai-tech/ipix-open/pull/47) | No qualifying proof reviewed | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 44 | [IPI-1318](https://linear.app/amo100/issue/IPI-1318/ipi-1318-brand-mastra-parity-001-restore-and-prove-exact-crawl-mastra) | Restore and Prove Exact Crawl → Mastra Resume → Brand DNA Draft | 🔵 Todo | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 45 | [IPI-1354](https://linear.app/amo100/issue/IPI-1354/ipi-1354-brand-profile-dash-001-turn-approved-brand-dna-into-a-visual) | Turn Approved Brand DNA Into a Visual Brand Dashboard | 🔵 Todo | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 46 | [IPI-1521](https://linear.app/amo100/issue/IPI-1521/ipi-1521-db-open-campaign-mvp-add-campaign-brief-and-moodboard) | MVP: Add campaign, brief and moodboard business records | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 47 | [IPI-42](https://linear.app/amo100/issue/IPI-42/ipi-42-campaign-strategy-001-turn-an-approved-opportunity-into-an) | Turn an Approved Opportunity Into an Interactive Campaign Strategy | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 48 | [IPI-158](https://linear.app/amo100/issue/IPI-158/ipi-158-camp-003-review-campaign-moodboards-in-safe-generative-ui) | Review Campaign Moodboards in Safe Generative UI | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 49 | [IPI-1444](https://linear.app/amo100/issue/IPI-1444/ipi-1444-concept-ux-001-show-three-fashion-directions-in-a-responsive) | Show Three Fashion Directions in a Responsive Comparison | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 50 | [IPI-1445](https://linear.app/amo100/issue/IPI-1445/ipi-1445-concept-state-001-let-operators-select-an-unsaved-creative) | Let Operators Select an Unsaved Creative Direction | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 51 | [IPI-1446](https://linear.app/amo100/issue/IPI-1446/ipi-1446-concept-estimate-001-show-trustworthy-duration-crew-and-asset) | Show Trustworthy Duration, Crew and Asset Estimates | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 52 | [IPI-1519](https://linear.app/amo100/issue/IPI-1519/ipi-1519-db-open-planner-persist-only-real-production-schedules-and) | Persist only real production schedules and approved tasks | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 53 | [IPI-1172](https://linear.app/amo100/issue/IPI-1172/ipi-1172-shoots-dash-001-turn-shoots-into-an-operational-dashboard) | Turn Shoots Into an Operational Dashboard | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 54 | [IPI-1069](https://linear.app/amo100/issue/IPI-1069/ipi-1069-assets-001-let-operators-browse-assets-and-manage-asset) | Let Operators Browse Assets and Manage Asset Records | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 55 | [IPI-1392](https://linear.app/amo100/issue/IPI-1392/ipi-1392-asset-genui-001-let-production-copilot-compare-and-shortlist) | Let Production Copilot Compare and Shortlist Trusted Assets Visually | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 56 | [IPI-1120](https://linear.app/amo100/issue/IPI-1120/ipi-1120-media-delivery-001-deliver-only-approved-named-transform) | Deliver Only Approved Named-Transform Asset Versions | 🟡 In Progress | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 57 | [IPI-1360](https://linear.app/amo100/issue/IPI-1360/shoot-complete-dash-001-turn-asset-review-into-a-completed-shoot) | Turn Asset Review Into a Completed Shoot Dashboard | 🔵 Todo | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 58 | [IPI-1522](https://linear.app/amo100/issue/IPI-1522/ipi-1522-db-open-talent-mvp-add-tenant-safe-casting-availability-and) | MVP: Add tenant-safe casting, availability and booking records | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 59 | [IPI-1071](https://linear.app/amo100/issue/IPI-1071/ipi-1071-talent-booking-001-let-operators-find-talent-and-manage) | Let Operators Find Talent and Manage Bookings | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 60 | [IPI-1523](https://linear.app/amo100/issue/IPI-1523/ipi-1523-db-open-crm-mvp-add-fashion-client-contact-deal-and-activity) | MVP: Add fashion client, contact, deal and activity records | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 61 | [IPI-1070](https://linear.app/amo100/issue/IPI-1070/ipi-1070-crm-001-bring-the-proven-ipix-crm-workspace-into-the-new-app) | Bring the Proven iPix CRM Workspace Into the New App | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-
-### Advanced — commerce, publishing and intelligence
-
-| Order | Task | Short description | Status | % complete | PR | Confirmed | Missing / failing | Next action |
-|---:|---|---|---|---:|---|---|---|---|
-| 62 | [IPI-882](https://linear.app/amo100/issue/IPI-882/stripe-native-001-decide-ipix-payment-scope-and-use-checkoutconnect) | Decide iPix Payment Scope and Use Checkout/Connect Prebuilt Components Before Custom Payment UI | 🟡 Done | 0% | Not mapped | No qualifying proof reviewed | Acceptance evidence not rechecked | Link acceptance proof |
-| 63 | [IPI-1096](https://linear.app/amo100/issue/IPI-1096/ipi-1096-payment-001-collect-and-confirm-a-shoot-booking-deposit) | Collect and Confirm a Shoot Booking Deposit Safely | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 64 | [IPI-1524](https://linear.app/amo100/issue/IPI-1524/ipi-1524-db-open-commerce-advanced-link-approved-media-to-real) | ADVANCED: Link approved media to real commerce products | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 65 | [IPI-1528](https://linear.app/amo100/issue/IPI-1528/ipi-1528-db-open-specs-advanced-reuse-channel-specific-image) | ADVANCED: Reuse channel-specific image requirements when needed | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 66 | [IPI-1525](https://linear.app/amo100/issue/IPI-1525/ipi-1525-db-open-publish-advanced-persist-approved-publication) | ADVANCED: Persist approved publication requests and provider receipts | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 67 | [IPI-338](https://linear.app/amo100/issue/IPI-338/ipi-338-channel-preview-001-preview-approved-campaign-content-before) | Preview Approved Campaign Content Before Publishing | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 68 | [IPI-195](https://linear.app/amo100/issue/IPI-195/ipi-195-publish-001-publish-only-approved-campaign-content-through) | Publish Only Approved Campaign Content Through Postiz | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 69 | [IPI-1526](https://linear.app/amo100/issue/IPI-1526/ipi-1526-db-open-analytics-advanced-store-provider-confirmed-asset-and) | ADVANCED: Store provider-confirmed asset and campaign performance | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 70 | [IPI-1073](https://linear.app/amo100/issue/IPI-1073/ipi-1073-analytics-001-bring-the-existing-analytics-workspace-into-the) | Bring the Existing Analytics Workspace Into the New App Without Fake Metrics | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 71 | [IPI-1527](https://linear.app/amo100/issue/IPI-1527/ipi-1527-db-open-research-advanced-retain-only-required-brand-research) | ADVANCED: Retain only required brand research and semantic evidence | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 72 | [IPI-1240](https://linear.app/amo100/issue/IPI-1240/intelligence-domains-002-extend-trusted-production-copilot) | Extend Trusted Production Copilot Intelligence Across Plans, Assets, CRM, Talent, Operations and Analytics | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 73 | [IPI-1396](https://linear.app/amo100/issue/IPI-1396/ipi-1396-contest-genui-01-show-real-model-entries-and-voting-facts-in) | Show real model entries and voting facts in a safe AI dashboard | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 74 | [IPI-994](https://linear.app/amo100/issue/IPI-994/ipi-994-mastra-wf-001-establish-reusable-ipix-workflow-foundation) | Establish Reusable iPix Workflow Foundation | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 75 | [IPI-997](https://linear.app/amo100/issue/IPI-997/ipi-997-mastra-wf-004-parallelize-only-proven-independent-workflow) | Parallelize Only Proven Independent Workflow Bottlenecks | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 76 | [IPI-1001](https://linear.app/amo100/issue/IPI-1001/ipi-1001-mastra-wf-008-prove-one-safe-configurable-workflow-only-when) | Prove One Safe Configurable Workflow Only When Product Need Exists | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 77 | [IPI-1003](https://linear.app/amo100/issue/IPI-1003/ipi-1003-mastra-wf-010-measure-one-real-workflow-with-native) | Measure One Real Workflow with Native Observability and Evals | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 78 | [IPI-780](https://linear.app/amo100/issue/IPI-780/ipi-780-mastra-pg-004-define-and-verify-safe-mastra-data-retention) | Define and Verify Safe Mastra Data Retention | 🔵 Backlog | 0% | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-
-### Coordination and historical releases
-
-| Order | Task | Short description | Status | % complete | PR | Confirmed | Missing / failing | Next action |
-|---:|---|---|---|---:|---|---|---|---|
-| 79 | [IPI-1511](https://linear.app/amo100/issue/IPI-1511/ipi-1511-new-supabase-epic-build-the-new-secure-ipix-open-database) | Build the new secure iPix Open database | 🟡 In Review | N/V | [#31](https://github.com/amoai-tech/ipix-open/pull/31) | No qualifying proof reviewed | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 80 | [IPI-1536](https://linear.app/amo100/issue/IPI-1536/ipi-1536-supabase-progress-001-verified-progress-tracker-what-is-done) | Verified progress tracker: what is done, missing and blocking iPix Open Supabase | 🟡 In Progress | N/V | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 81 | [IPI-1425](https://linear.app/amo100/issue/IPI-1425/ipi-1425-genui-epic-give-every-ipix-workspace-safe-interactive-ai) | Give Every iPix Workspace Safe Interactive AI | 🟡 In Review | N/V | [#77](https://github.com/amoai-tech/ipix-open/pull/77) | Planning/decision merge | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 82 | [IPI-1390](https://linear.app/amo100/issue/IPI-1390/ipi-1390-ai-coworker-epic-make-production-copilot-safe-persistent-and) | Make Production Copilot Safe, Persistent, and Actionable Across iPix | 🔵 Todo | N/V | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 83 | [IPI-993](https://linear.app/amo100/issue/IPI-993/ipi-993-mastra-wf-000-ipix-mastra-workflow-and-tool-orchestration) | iPix Mastra Workflow & Tool Orchestration Platform | 🔵 Backlog | N/V | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Confirm dependencies; implement smallest gap |
-| 84 | [IPI-1530](https://linear.app/amo100/issue/IPI-1530/ipi-1530-openbot-runtime-001-stage-1-upgrade-openbot-v1212-in-github) | Stage 1: Upgrade OpenBot v1.2.12 in GitHub | 🟡 In Review | N/V | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 85 | [IPI-1531](https://linear.app/amo100/issue/IPI-1531/ipi-1531-openbot-runtime-002-stage-2-deploy-openbot-v1212-to-railway) | Stage 2: Deploy OpenBot v1.2.12 to Railway and verify live | 🟡 In Progress | N/V | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 86 | [IPI-1537](https://linear.app/amo100/issue/IPI-1537/ipi-1537-openbot-upgrade-003-reconcile-the-completed-v1214-predecessor) | Reconcile the completed v1.2.14 predecessor release | 🟡 In Progress | N/V | [#49](https://github.com/amoai-tech/ipix-open/pull/49) | PR #49 merged; reconciliation pending | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 87 | [IPI-1540](https://linear.app/amo100/issue/IPI-1540/ipi-1540-openbot-upgrade-004-verify-the-deployed-openbot-v1222-release) | Verify the deployed OpenBot v1.2.22 release | 🟡 In Review | N/V | [#53](https://github.com/amoai-tech/ipix-open/pull/53) | PR #53 merged; live verification pending | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 88 | [IPI-1548](https://linear.app/amo100/issue/IPI-1548) | EPIC — upgrade ipix OpenBot and Mastra | 🟡 In Review | N/V | [#68](https://github.com/amoai-tech/ipix-open/pull/68), [#59](https://github.com/amoai-tech/ipix-open/pull/59) | PR #68 merged; [#76](https://github.com/amoai-tech/ipix-open/pull/76) roadmap and [#83](https://github.com/amoai-tech/ipix-open/pull/83) architecture merged; [#81](https://github.com/amoai-tech/ipix-open/pull/81) CI repair merged | Reported staging v1.3.1 migration 0323 and rollback; production v1.2.25; runtime not independently verified | Verify environment SHAs, native Mastra and authenticated acceptance |
-| 89 | [IPI-1549](https://linear.app/amo100/issue/IPI-1549) | Upgrade iPix to OpenBot v1.2.25 | 🟡 In Review | N/V | [#59](https://github.com/amoai-tech/ipix-open/pull/59) | PR #59 merged; live verification pending | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 90 | [IPI-1550](https://linear.app/amo100/issue/IPI-1550) | Upgrade standalone Mastra to 1.91.0 and certify compatibility | 🔵 Todo | N/V | Not mapped | No qualifying proof reviewed | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 91 | [IPI-1553](https://linear.app/amo100/issue/IPI-1553) | Connect and certify one secure fashion Production Planner | 🟡 In Review | N/V | [#60](https://github.com/amoai-tech/ipix-open/pull/60) | No qualifying proof reviewed | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-| 92 | [IPI-1539](https://linear.app/amo100/issue/IPI-1539) | Make local code graphs reliable for iPix development | 🟡 Done | 15% | [#52](https://github.com/amoai-tech/ipix-open/pull/52) | PR #52 merged; acceptance not rechecked | Remaining acceptance not verified | Verify owner criteria and exact evidence |
-
-**Production gate:** signed deployed SHA, private native Mastra in `agent-mastra/`, two-account auth/RLS, real streaming and Stop, exact revision approval, actor-bound retry, save once and readback, restart/recovery, staging acceptance and explicit release approval. No customer rollout until applicable gates pass.
-
-
-## Summary
-OpenBot and standalone Mastra upgrades merged (#53/#54); private Planner and secure customer workflow not certified. Prioritize signed-source security, deployable Planner and staging integration in parallel. Do not launch public multi-tenant SaaS on a shared execution computer.
-
-## Historical progress tracker (December 15; superseded by current tracker)
-🟢 Done in Linear (not independent production certification); 🟡 work/review; 🔴 known failure or technical/dependency/merge blocker (separate from workflow status); 🔵 not started in tracker. Percentages marked * are **status-based proxies**, not measured acceptance: Done=100, In Review=60, In Progress=40, Todo with a linked task-specific planning PR=20, Todo without such a link or Backlog=0. A blocked task retains its proxy. The PR column is the evidence for the 20% planning proxy; an unrelated reference does not qualify. Do not average parent epics or treat proxies as production readiness. Replace each proxy with passed applicable acceptance criteria / total applicable criteria ×100 when evidence is collected. Unverified criteria earn no credit. PR links include related evidence, not necessarily ownership. Not mapped means no matching PR established.
-
-| Order | Linear task | Outcome | Status | Progress | PR |
-|---:|---|---|---|---:|---|
-| 1 | [IPI-1489](https://linear.app/amo100/issue/IPI-1489) | Approve the OpenBot-first architecture | 🟡 In Review | 60%* | [#50](https://github.com/amoai-tech/ipix-open/pull/50), [#30](https://github.com/amoai-tech/ipix-open/pull/30), [#32](https://github.com/amoai-tech/ipix-open/pull/32), [#3](https://github.com/amoai-tech/ipix-open/pull/3) |
-| 2 | [IPI-1490](https://linear.app/amo100/issue/IPI-1490) | Verify the current signed native runtime | 🟡 In Review | 60%* | [#53](https://github.com/amoai-tech/ipix-open/pull/53), [#26](https://github.com/amoai-tech/ipix-open/pull/26), [#24](https://github.com/amoai-tech/ipix-open/pull/24) |
-| 3 | [IPI-1537](https://linear.app/amo100/issue/IPI-1537) | Reconcile the completed v1.2.14 predecessor release | 🟡 In Progress | 40%* | [#49](https://github.com/amoai-tech/ipix-open/pull/49) |
-| 4 | [IPI-1540](https://linear.app/amo100/issue/IPI-1540) | Verify the deployed OpenBot v1.2.22 release | 🟡 In Review | 60%* | [#53](https://github.com/amoai-tech/ipix-open/pull/53) |
-| 5 | [IPI-1491](https://linear.app/amo100/issue/IPI-1491) | Load an iPix fashion tenant package into the running OpenBot server | 🟡 In Review; 🔴 dependency blocker | 60%* | [#5](https://github.com/amoai-tech/ipix-open/pull/5), [#14](https://github.com/amoai-tech/ipix-open/pull/14) |
-| 6 | [IPI-1514](https://linear.app/amo100/issue/IPI-1514) | Safely update and certify standalone Mastra | 🟡 In Review | 60%* | [#54](https://github.com/amoai-tech/ipix-open/pull/54), [#27](https://github.com/amoai-tech/ipix-open/pull/27) |
-| 7 | [IPI-1506](https://linear.app/amo100/issue/IPI-1506) | Preserve Supabase migration history and establish one database deployment owner | 🟢 Done | 100%* | [#34](https://github.com/amoai-tech/ipix-open/pull/34) |
-| 8 | [IPI-1512](https://linear.app/amo100/issue/IPI-1512) | Identify which legacy tables and database features iPix Open needs | 🟢 Done | 100%* | [#33](https://github.com/amoai-tech/ipix-open/pull/33) |
-| 9 | [IPI-1516](https://linear.app/amo100/issue/IPI-1516) | CORE: Create profiles, organizations, memberships and brands | 🟢 Done | 100%* | [#40](https://github.com/amoai-tech/ipix-open/pull/40) |
-| 10 | [IPI-1513](https://linear.app/amo100/issue/IPI-1513) | Build the core Supabase database for brands and shoots | 🟡 In Review | 60%* | [#42](https://github.com/amoai-tech/ipix-open/pull/42) |
-| 11 | [IPI-1532](https://linear.app/amo100/issue/IPI-1532) | Create and deploy the first ten Core Supabase tables | 🟡 In Review | 60%* | [#40](https://github.com/amoai-tech/ipix-open/pull/40), [#41](https://github.com/amoai-tech/ipix-open/pull/41), [#42](https://github.com/amoai-tech/ipix-open/pull/42) |
-| 12 | [IPI-1517](https://linear.app/amo100/issue/IPI-1517) | CORE: Create the six-table approved photoshoot database | 🟡 In Review | 60%* | [#41](https://github.com/amoai-tech/ipix-open/pull/41) |
-| 13 | [IPI-1534](https://linear.app/amo100/issue/IPI-1534) | Import approved legacy references and prepare safe brand and shoot sample data | 🟡 In Review | 60%* | [#44](https://github.com/amoai-tech/ipix-open/pull/44) |
-| 14 | [IPI-1520](https://linear.app/amo100/issue/IPI-1520) | CORE: Persist authorized photo and Cloudinary asset references | 🟡 In Review | 60%* | [#45](https://github.com/amoai-tech/ipix-open/pull/45) |
-| 15 | [IPI-1505](https://linear.app/amo100/issue/IPI-1505) | Reuse two genuine isolated customer test accounts | 🟡 In Review | 60%* | [#16](https://github.com/amoai-tech/ipix-open/pull/16) |
-| 16 | [IPI-1504](https://linear.app/amo100/issue/IPI-1504) | Sign in once with Supabase and securely enter OpenBot | 🔵 Todo | 0%* | Not mapped |
-| 17 | [IPI-1492](https://linear.app/amo100/issue/IPI-1492) | Restrict administrator MCP and enforce per-customer data access | 🟡 In Review; 🔴 security/provenance blocker | 60%* | [#15](https://github.com/amoai-tech/ipix-open/pull/15) |
-| 18 | [IPI-1493](https://linear.app/amo100/issue/IPI-1493) | Connect the real fashion Production Planner through Mastra | 🟡 In Progress | 40%* | [#17](https://github.com/amoai-tech/ipix-open/pull/17) |
-| 19 | [IPI-1542](https://linear.app/amo100/issue/IPI-1542) | Connect OpenBot, private Mastra Planner and Supabase securely on Railway | 🟡 In Review | 60%* | [#56](https://github.com/amoai-tech/ipix-open/pull/56) |
-| 20 | [IPI-1529](https://linear.app/amo100/issue/IPI-1529) | Set up the first Supabase tables and connect OpenBot securely | 🔵 Todo | 0%* | Not mapped |
-| 21 | [IPI-1538](https://linear.app/amo100/issue/IPI-1538) | Certify native AI chat, cards and streaming on OpenBot | 🔵 Todo | 0%* | Not mapped |
-| 22 | [IPI-1541](https://linear.app/amo100/issue/IPI-1541) | Make Chief of Staff the main iPix agent with secure specialist delegation | 🟡 Todo | 20%* | [#55](https://github.com/amoai-tech/ipix-open/pull/55) |
-| 23 | [IPI-1494](https://linear.app/amo100/issue/IPI-1494) | Retrieve real authorized brands and shot references | 🔵 Backlog | 0%* | Not mapped |
-| 24 | [IPI-1509](https://linear.app/amo100/issue/IPI-1509) | Give fashion customers one dashboard, wizard and contextual AI chat | 🟡 Todo | 20%* | [#57](https://github.com/amoai-tech/ipix-open/pull/57) |
-| 25 | [IPI-1451](https://linear.app/amo100/issue/IPI-1451) | Turn the A2UI Playground Design into the iPix Fashion Studio Dashboard | 🟡 In Progress | 40%* | Not mapped |
-| 26 | [IPI-1508](https://linear.app/amo100/issue/IPI-1508) | Certify one native interactive fashion component catalog | 🟡 Todo | 20%* | [#57](https://github.com/amoai-tech/ipix-open/pull/57) |
-| 27 | [IPI-1172](https://linear.app/amo100/issue/IPI-1172) | Turn Shoots Into an Operational Dashboard | 🔵 Backlog | 0%* | Not mapped |
-| 28 | [IPI-1454](https://linear.app/amo100/issue/IPI-1454) | Build the New Image-First iPix AI Production Planner from the V2 Design | 🔵 Todo | 0%* | Not mapped |
-| 29 | [IPI-1495](https://linear.app/amo100/issue/IPI-1495) | Review the exact photoshoot revision and save it once | 🔵 Backlog | 0%* | Not mapped |
-| 30 | [IPI-1496](https://linear.app/amo100/issue/IPI-1496) | Keep conversations, Stop and approvals reliable after interruptions | 🔵 Todo | 0%* | Not mapped |
-| 31 | [IPI-1497](https://linear.app/amo100/issue/IPI-1497) | Certify one secure fashion workspace and recovery | 🔵 Backlog | 0%* | Not mapped |
-| 32 | [IPI-1518](https://linear.app/amo100/issue/IPI-1518) | CORE: Persist approved Brand DNA, drafts and intelligence scores | 🟡 In Review | 60%* | [#47](https://github.com/amoai-tech/ipix-open/pull/47) |
-| 33 | [IPI-1354](https://linear.app/amo100/issue/IPI-1354) | Turn Approved Brand DNA Into a Visual Brand Dashboard | 🔵 Todo | 0%* | Not mapped |
-| 34 | [IPI-1519](https://linear.app/amo100/issue/IPI-1519) | Persist only real production schedules and approved tasks | 🔵 Backlog | 0%* | Not mapped |
-| 35 | [IPI-1510](https://linear.app/amo100/issue/IPI-1510) | Configure governed research, document and media tool access | 🔵 Todo | 0%* | Not mapped |
-| 36 | [IPI-1507](https://linear.app/amo100/issue/IPI-1507) | Verify Gemini with the existing shared provider test matrix | 🔵 Todo | 0%* | Not mapped |
-| 37 | [IPI-1535](https://linear.app/amo100/issue/IPI-1535) | Verify optional NVIDIA inference without changing production defaults | 🟡 In Review | 60%* | [#48](https://github.com/amoai-tech/ipix-open/pull/48) |
-| 38 | [IPI-1069](https://linear.app/amo100/issue/IPI-1069) | Let Operators Browse Assets and Manage Asset Records | 🔵 Backlog | 0%* | Not mapped |
-| 39 | [IPI-1392](https://linear.app/amo100/issue/IPI-1392) | Let Production Copilot Compare and Shortlist Trusted Assets Visually | 🔵 Backlog | 0%* | Not mapped |
-| 40 | [IPI-1120](https://linear.app/amo100/issue/IPI-1120) | Deliver Only Approved Named-Transform Asset Versions | 🟡 In Progress | 40%* | Not mapped |
-| 41 | [IPI-1360](https://linear.app/amo100/issue/IPI-1360) | SHOOT-COMPLETE-DASH-001 — Turn Asset Review Into a Completed Shoot Dashboard | 🔵 Todo | 0%* | Not mapped |
-| 42 | [IPI-1521](https://linear.app/amo100/issue/IPI-1521) | MVP: Add campaign, brief and moodboard business records | 🔵 Backlog | 0%* | Not mapped |
-| 43 | [IPI-42](https://linear.app/amo100/issue/IPI-42) | Turn an Approved Opportunity Into an Interactive Campaign Strategy | 🔵 Backlog | 0%* | Not mapped |
-| 44 | [IPI-158](https://linear.app/amo100/issue/IPI-158) | Review Campaign Moodboards in Safe Generative UI | 🔵 Backlog | 0%* | Not mapped |
-| 45 | [IPI-1522](https://linear.app/amo100/issue/IPI-1522) | MVP: Add tenant-safe casting, availability and booking records | 🔵 Backlog | 0%* | Not mapped |
-| 46 | [IPI-1071](https://linear.app/amo100/issue/IPI-1071) | Let Operators Find Talent and Manage Bookings | 🔵 Backlog | 0%* | Not mapped |
-| 47 | [IPI-1523](https://linear.app/amo100/issue/IPI-1523) | MVP: Add fashion client, contact, deal and activity records | 🔵 Backlog | 0%* | Not mapped |
-| 48 | [IPI-1070](https://linear.app/amo100/issue/IPI-1070) | Bring the Proven iPix CRM Workspace Into the New App | 🔵 Backlog | 0%* | Not mapped |
-| 49 | [IPI-1524](https://linear.app/amo100/issue/IPI-1524) | ADVANCED: Link approved media to real commerce products | 🔵 Backlog | 0%* | Not mapped |
-| 50 | [IPI-1525](https://linear.app/amo100/issue/IPI-1525) | ADVANCED: Persist approved publication requests and provider receipts | 🔵 Backlog | 0%* | Not mapped |
-| 51 | [IPI-338](https://linear.app/amo100/issue/IPI-338) | Preview Approved Campaign Content Before Publishing | 🔵 Backlog | 0%* | Not mapped |
-| 52 | [IPI-195](https://linear.app/amo100/issue/IPI-195) | Publish Only Approved Campaign Content Through Postiz | 🔵 Backlog | 0%* | Not mapped |
-| 53 | [IPI-1526](https://linear.app/amo100/issue/IPI-1526) | ADVANCED: Store provider-confirmed asset and campaign performance | 🔵 Backlog | 0%* | Not mapped |
-| 54 | [IPI-1073](https://linear.app/amo100/issue/IPI-1073) | Bring the Existing Analytics Workspace Into the New App Without Fake Metrics | 🔵 Backlog | 0%* | Not mapped |
-| 55 | [IPI-1527](https://linear.app/amo100/issue/IPI-1527) | ADVANCED: Retain only required brand research and semantic evidence | 🔵 Backlog | 0%* | Not mapped |
-| 56 | [IPI-1528](https://linear.app/amo100/issue/IPI-1528) | ADVANCED: Reuse channel-specific image requirements when needed | 🔵 Backlog | 0%* | Not mapped |
-| 57 | [IPI-882](https://linear.app/amo100/issue/IPI-882) | STRIPE-NATIVE-001 — Decide iPix Payment Scope and Use Checkout/Connect Prebuilt Components Before Custom Payment UI | 🟢 Done | 100%* | Not mapped |
-| 58 | [IPI-1096](https://linear.app/amo100/issue/IPI-1096) | Collect and Confirm a Shoot Booking Deposit Safely | 🔵 Backlog | 0%* | Not mapped |
-| 59 | [IPI-1533](https://linear.app/amo100/issue/IPI-1533) | Run Only Relevant CI Tests for Supabase Database Changes | 🔵 Todo | 0%* | Not mapped |
-| 60 | [IPI-1536](https://linear.app/amo100/issue/IPI-1536) | Verified progress tracker: what is done, missing and blocking iPix Open Supabase | 🟡 In Progress | 40%* | Not mapped |
-| 61 | [IPI-1511](https://linear.app/amo100/issue/IPI-1511) | Build the new secure iPix Open database | 🟡 In Review | 60%* | [#31](https://github.com/amoai-tech/ipix-open/pull/31) |
-| 62 | [IPI-1539](https://linear.app/amo100/issue/IPI-1539) | GRAPHIFY-001 — Make local code graphs reliable for iPix development | 🟢 Done | 100%* | [#52](https://github.com/amoai-tech/ipix-open/pull/52) |
-| Epic | [IPI-1488](https://linear.app/amo100/issue/IPI-1488) | Pilot One Secure iPix Fashion AI Workspace | 🔵 Backlog | 0%* | Not mapped |
-
-## PR triage (historical Dec 15 snapshot; refreshed rows below dated Dec 16)
-| PR | GitHub state | Next action |
-|---|---|---|
-| #15 | Blocked; release image provenance and verify failed | Separate QA consent UI from signed vendor source; preserve OAuth actor binding. |
-| #17 | Open, non-draft; merge blocked (Dec 16) | Verify exact head checks; finish native registration and frozen service build. |
-| #14 | Draft, merge conflict | Reconcile with already deployed signed runtime; salvage only missing acceptance. |
-| #50 | Clean, open | Approve architecture; reconcile doc numbering with #55. |
-| #56 | Merged Dec 16 | Public staging and production smoke passed; private Planner deployment and authenticated acceptance remain separate. |
-| #55 | Draft, clean | Approve three core roles; do not count plan as implementation. |
-| #57 | Draft, blocked | Resolve nine previously reported findings; shared shell, catalog, approval, index. |
-| #47, #48 | Behind main | Update safely; brand migration requires approval; NVIDIA optional. |
-| #38 | Blocked | Review dependency CI independently. |
-| #2, #13 | Merge conflicts | Reconcile useful documentation only. |
-| #10, #11, #12 | Behind main | Reconcile skills against existing rules; no pilot blocker unless evidence. |
-
-GitHub open PR inventory: https://github.com/amoai-tech/ipix-open/pulls . Main observed: 716a7bb0e099e9e40d417ea6f553ed3879a85f4f. PR #17 head 6cff1eb053cc7c3536568889ca0fa3959b3fd914 (Dec 16); #15 f210d3d1e320b64d6dfb31d18b14710e7799f82b. Dec 16 check rollup returned no failed or unfinished checks for #17; required approval/merge gate remains blocked. Merge status is not runtime proof.
-
-**Dec 16 evidence:** [PR #56](https://github.com/amoai-tech/ipix-open/pull/56) merged at 933ed439; [staging smoke](https://github.com/amoai-tech/ipix-open/actions/runs/49739671977) and [production smoke](https://github.com/amoai-tech/ipix-open/actions/runs/49739676046) passed. These are anonymous checks only. IPI-1542 retains its historical In Review proxy; private Planner deployment and authenticated acceptance remain open. The 62 task rows remain a historical Linear snapshot, not a live tracker; use Linear for current status and dependencies. Architecture authority: [ADR 001 on main](https://github.com/amoai-tech/ipix-open/blob/933ed439264f60f30a17d8462dcd0183094fcd9a/docs/ipix/adr/001-migrate-ipix-into-openbot.md).
-
 ## Execution gates (parallel where independent)
 | Gate | Existing owners | PASS evidence / stop condition |
 |---|---|---|
-| A Architecture and release | 1489,1490,1540,1549,1491,1514,1550 | Approved ADR, signed image, exact deployed SHA, actual Bun/Mastra/AG-UI versions; stop on provenance or incompatible adapter. |
+| A Architecture and release | 1489,1490,1592,1491,1514,1550 | Approved ADR, signed image, exact deployed SHA, actual Bun/Mastra/AG-UI versions; stop on provenance or incompatible adapter. |
 | B Identity and data | 1504,1492,1505,1532,1517,1529 | Actual migration history, grants/RLS, two genuine accounts; mismatched OpenBot A / business credential B denied even same brand; stop on any leakage. |
 | C Private Planner | 1493,1542 | Existing compute reused; native agent entry point, Docker frozen build, private authenticated Railway endpoint, health and no public route. Verify managed Mastra before provisioning. |
 | D Native AI and UI | 1538,1541,1494,1509,1508 | One Chief of Staff, Brand Knowledge, Production Assistant backed by one Planner; streaming, tools, guidance exactly once including continuation, Stop, missing data, responsive UI. |
@@ -308,34 +291,7 @@ Example: Maaji six-look swimwear shoot under USD 5,000. Retrieve authorized refe
 ## Public SaaS boundary
 Private single-customer pilot first. Separate customer execution environments, credentials, platform databases and browser/files for private beta; shared Supabase only with verified tenant authorization. Public signup, provisioning, licensing, billing, quotas, offboarding and independent isolation certification remain future scope; reconcile existing tasks before proposing new ones. Kubernetes only after measured need.
 
-## Evidence and limitations
-Auditable sources: [Linear delivery epic](https://linear.app/amo100/issue/IPI-1488), [GitHub PR inventory](https://github.com/amoai-tech/ipix-open/pulls), [OpenBot release PR #53](https://github.com/amoai-tech/ipix-open/pull/53), [Mastra upgrade PR #54](https://github.com/amoai-tech/ipix-open/pull/54) and the PR #56 workflow evidence above. IPI-1529 owns Core Supabase setup; IPI-1497 owns pilot acceptance. No new live Railway/Supabase audit, Docker build or authenticated browser E2E is claimed by this document. Historical Linear statuses are not refreshed by documentation edits.
-
-## 2026-12-18 native-first addendum
-
-Historical tracker rows above remain a dated snapshot. Live Linear confirms IPI-1491 and IPI-1492 are In Review; yellow denotes workflow status, not clearance of their technical blockers. IPI-1491 still lists IPI-1490 as a formal blocker; IPI-1492 still requires actual OAuth issuance and grant read-back evidence.
-
-| Existing task | Current status | Outcome |
-| --- | --- | --- |
-| [IPI-1544](https://linear.app/amo100/issue/IPI-1544) | Todo | Inventory and configure shared native capabilities |
-| [IPI-1545](https://linear.app/amo100/issue/IPI-1545) | Backlog | Native routines for fashion briefings |
-| [IPI-1546](https://linear.app/amo100/issue/IPI-1546) | Backlog | Existing Bots as fashion coworkers |
-| [IPI-1547](https://linear.app/amo100/issue/IPI-1547) | Backlog | Native computers for secure research |
-
-Configure before extending; retired standalone apps are reference only, skins optional. These follow-ups do not introduce a new Core pilot gate. No new issues created by this PR.
-
-## 2026-12-19 evidence and dependency update
-
-The 62 historical rows and status proxies above are retained for audit, not current progress. Use live Linear for status and dependencies; do not average proxies or report them as acceptance.
-
-| Existing task | Status checked Dec 19 | Required outcome |
-| --- | --- | --- |
-| [IPI-1549](https://linear.app/amo100/issue/IPI-1549) | In Review | Certify signed OpenBot v1.2.25; main pin is not deployment proof. Migration target 0319; rollback incompatible, require backup and isolated restore proof. |
-| [IPI-1550](https://linear.app/amo100/issue/IPI-1550) | Todo | Standalone Mastra 1.91.0 compatibility after IPI-1549 and IPI-1514; preserve managed image pins. |
-| [IPI-1551](https://linear.app/amo100/issue/IPI-1551) | Todo | Prove original saving actor and request key/hash binding, unauthorized replay denial and lost-response recovery before IPI-1495 integrated save. |
-| [IPI-1509](https://linear.app/amo100/issue/IPI-1509) | In Review | Core dashboard slice; no full fourteen-dashboard rollout before pilot. |
-
-PR #50 merged at [f9f332b2](https://github.com/amoai-tech/ipix-open/commit/f9f332b2bb3e2115f2f14cd6799250a3397734ba); documentation only. IPI-1489 runtime acceptance remains separate. PR #57 merged at [3aa9acf7](https://github.com/amoai-tech/ipix-open/commit/3aa9acf7cd1bf1c1e0c5193a56f73d266fa77cb0); dashboard plans only, IPI-1509/1508 implementation acceptance remains separate. Current runtime authority: [configuration](../../config/openbot-runtime.json). Do not treat the historical PR triage as current merge eligibility.
-
 ## Maintenance
 For each task record acceptance criterion, PASS/FAIL/BLOCKED/NOT VERIFIED, exact commit, CI URL, environment, test command/result and next action in Linear. Recalculate percentages only from explicit criteria; never close based on docs or CI alone. Use existing scripts and worktrees; verify commands from package scripts. Merge and production changes require approval.
+
+Keep every task in the seven-column tables above and update its row; do not add comments or extra trackers. Update Linear first, then this page.

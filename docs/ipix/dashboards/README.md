@@ -21,16 +21,19 @@ Shared foundation: [15-dashboards.md](../15-dashboards.md). Its [shared architec
 
 Core pilot: Overview, Brands, Shoots, Planner and native Settings. MVP and Advanced remain gated. No new dashboard epic or schema changes are authorized; separately justified upgrade tasks follow the foundation.
 
-## Status, 30 Dec 2026
+## Status, 31 Dec 2026
 
 | Dashboard | Built so far |
 | --- | --- |
 | 01 Overview | Page prototype ([#138](https://github.com/amoai-tech/ipix-open/pull/138), draft) |
-| 02 Brands | Page prototype ([#141](https://github.com/amoai-tech/ipix-open/pull/141), draft) and a local, uncommitted native screen |
+| 02 Brands | Native screen, merged ([#147](https://github.com/amoai-tech/ipix-open/pull/147)) and in the staging build. Design approved; two-company check still to do. Replaces the closed page prototype ([#141](https://github.com/amoai-tech/ipix-open/pull/141)) |
 | 14 Settings | OpenBot's own screens |
 | 03–13 | No dashboard screen |
+| Booking | No screen yet ([plan](../15-dashboards.md#booking-screens-ipi-1597)) |
 
-No iPix dashboard is deployed as a native screen. Native screens are blocked by the release check ([review](../15-dashboards.md#review-30-dec-2026)).
+Native screens can now ship through the reviewed file list ([native screens](../native-screens.md)). Upgrade to OpenBot v1.4.5 ([IPI-1592](https://linear.app/amo100/issue/IPI-1592)) before adding the next one.
+
+For the release-specific native reuse matrix, examples and security gates, see [Native release reuse](../15-dashboards.md#native-release-reuse--target-v145-not-deployed-proof). Permanent business screens remain deterministic; native chat, approvals, tasks and routines are reused rather than duplicated.
 
 ## Shared execution playbook
 

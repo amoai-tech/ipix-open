@@ -1,6 +1,6 @@
 # 15 — iPix AI-native dashboards
 
-Status: Proposed product and engineering plan · 2026-12-15. Documentation only; not authorization to migrate legacy tasks, change schema, deploy or enable multi-customer production.
+Status: Proposed product and engineering plan · 2026-12-15; delivery status updated 2026-12-31. Documentation only; not authorization to migrate legacy tasks, change schema, deploy or enable multi-customer production.
 
 ## 1. Outcome and scope
 
@@ -16,7 +16,7 @@ Deliver Overview, Brands, Shoots and Production Planner as one Core vertical sli
 
 ## 1A. Shared dashboard architecture (direction set 29 Dec 2026; final approval follows a local proof)
 
-Applies to all 14 plans. Where this conflicts with later sections or a numbered plan, this section wins. Checked against the pinned v1.3.1 release, plus a partial local run of an uncommitted Brands screen (29 Dec 2026). **The proof is not complete:** real brand data and two-company isolation on the screen and in chat are not verified.
+Applies to all 14 plans. Where this conflicts with later sections or a numbered plan, this section wins. Checked against the pinned v1.3.1 release, plus a partial local run of an uncommitted Brands screen (29 Dec 2026). **Evidence update (31 Dec):** Brands is merged in #147 and included in staging; the read tool has live evidence. Two-company signed-in screen acceptance and refresh/sign-out checks remain open. Earlier local findings below are historical, not current blockers unless explicitly retained.
 
 ### Rules
 
@@ -35,7 +35,7 @@ Applies to all 14 plans. Where this conflicts with later sections or a numbered 
 | Chat beside the screen | Reuse `ChannelChat` in the screen's detail panel; do not mount CopilotKit's sidebar or popup |
 | Selected-brand context | CopilotKit `useAgentContext`. LOCAL: the connected Mastra Bot named and summarized the open sample brand from it |
 | Read brand data | `POST /api/plugins/call` with `{ ref, agentId, args }`, as the signed-in person. Verified live on staging, 30 Dec 2026 (see Data access). Call it from the screen's query factory, with no carrier Page. Component `/call` runs only OpenBot's own data functions |
-| Shipping | CI refuses any `app/src` change (`scripts/verify-ipix-release-pin.sh`), and `Dockerfile.railway` builds the frontend from the release archive. A native screen needs an approved exception in that check and an approved build change, both kept through upgrades |
+| Shipping | Solved by [#147](https://github.com/amoai-tech/ipix-open/pull/147), merged 30 Dec 2026: one reviewed list of files that CI accepts and `Dockerfile.railway` copies into the build. How to add a screen: [native screens](native-screens.md) |
 | Screen guide | The server's guide is in the upstream image, so a Bot cannot yet explain a new screen |
 
 Stop and ask the owner if reading data needs a server change, tenant isolation fails, or deployment would need more than the approved release-check exception and build change.
@@ -114,11 +114,11 @@ Other references, read on 30 Dec 2026 and not run:
 | [CopilotKit `integrations/mastra`](https://github.com/CopilotKit/CopilotKit/tree/main/examples/integrations/mastra) | Current starter app with its own runtime and page | A version reference for `@ag-ui/mastra` 2.1.1, which iPix already pins | The app shell |
 | [CopilotKit `canvas/mastra-pm`](https://github.com/CopilotKit/CopilotKit/tree/main/examples/canvas/mastra-pm) | Project board that follows the agent's working memory | A pattern for a later production task board | The app. Whether OpenBot draws a connected Bot's shared state is not verified |
 
-### Review, 30 Dec 2026
+### Historical review, 30 Dec 2026
 
 | Finding | Where | Fix |
 | --- | --- | --- |
-| A native screen added to this repository cannot merge or ship. CI requires `app/src` to be identical to the official release, and the image builds the web app from the release download | `scripts/verify-ipix-release-pin.sh` (`git diff --exit-code` against the baseline), `Dockerfile.railway` frontend stage | Built in draft [#147](https://github.com/amoai-tech/ipix-open/pull/147): one reviewed list of tracked single files, copied into the build. It takes effect only when the owner approves and merges it |
+| A native screen added to this repository could not merge or ship. CI required `app/src` to be identical to the official release, and the image built the web app from the release download | `scripts/verify-ipix-release-pin.sh` (`git diff --exit-code` against the baseline), `Dockerfile.railway` frontend stage | Fixed: [#147](https://github.com/amoai-tech/ipix-open/pull/147) merged 30 Dec 2026 with one reviewed list of tracked single files, copied into the build |
 | The local Brands screen read through a carrier Page, and did not check each brand | Local, uncommitted files, not in this repository: `app/src/lib/brands/queries.ts` and `app/src/routes/_authed/_app/brands.tsx` | Fixed locally, 30 Dec 2026: it calls `/api/plugins/call` with the person's Bot that has the app (if several do, the lowest Bot ID, so list order never changes which rules and audit record apply), and checks the answer. Not yet tried in a running OpenBot |
 | One brand without a name crashes the page (reproduced) | `app/ipix-pages/brands.tsx` `readBrands` (#141); same check in `overview.tsx` (#138) | Check each brand before accepting the answer |
 | In one shared test process all five Brands page tests fail; alone or isolated, 10 pass | #141 tests; CI runs files isolated | Load React after the DOM exists in the earlier file |
@@ -130,14 +130,40 @@ Other references, read on 30 Dec 2026 and not run:
 
 **Examples:** Business Intelligence is a Bot template that reads a connected data app in chat and draws on the canvas. Fintech is a tenant package of Bots and skills. Neither is a dashboard screen.
 
-### Plan
+### Plan — updated 31 Dec 2026
 
-1. **Native Brands.** Done locally with a stand-in server: tests for loading, a brand without a name, a refusal and no Bot with the app, plus typecheck and build. Real data on the screen still needs step 3.
-2. **Company A and B.** Each QA owner signs in on staging and connects iPix brands; check own brands only, then refresh, sign out and switch.
-3. **Packaging.** Approve the reviewed iPix file list in the release check and the `Dockerfile.railway` overlay; build the image and confirm the route is in it.
-4. **Design.** Apply the existing iPix Brands design and get visual approval before publishing.
-5. **Staging.** Deploy with approval; run the checks in step 2 on the screen.
-6. **Then** Overview, Shoots and Planner on the same factory. Keep #138 and #141 as drafts until the native screen replaces them.
+1. **Native Brands.** Done: merged in #147 and in the staging build. Reading brands is proven LIVE; the screen itself is not yet accepted.
+2. **Company A and B.** Each QA owner signs in on staging, opens Brands and sees only their own; then refresh, sign out and switch.
+3. **Packaging.** Done in #147.
+4. **Design.** Approved by the owner at 84/100. Small improvements come later ([IPI-1354](https://linear.app/amo100/issue/IPI-1354)).
+5. **Upgrade.** Move to OpenBot v1.4.5 ([IPI-1592](https://linear.app/amo100/issue/IPI-1592)) before adding screens. The upgrade changes `lib/navigation.ts`, `routeTree.gen.ts` and `-screen-guide.json`, which every native screen also edits.
+6. **Then** Overview, Shoots, the booking screens and Planner on the same factory. #141 is closed, replaced by the native screen; #138 is a reference until native Overview replaces it.
+
+### Booking screens ([IPI-1597](https://linear.app/amo100/issue/IPI-1597))
+
+Four native screens on the Brands pattern: Bookings, Studios, Calendar (one week per studio) and Pending approvals. They start after one full booking passes on staging ([IPI-1596](https://linear.app/amo100/issue/IPI-1596)).
+
+- **Reading.** The database functions `list_booking_spaces`, `list_pending_booking_requests` and `get_booking_request` already return the data. The connector offers only `find_studios` and `draft_studio_booking` (`supabase/functions/mcp/booking.ts`), so the screens first need read-only tools for them.
+- **Saving.** The database refuses booking writes from an app sign-in. Do not loosen that. The goal is approval in the same chat ([IPI-1613](https://linear.app/amo100/issue/IPI-1613)), reusing the shoot path. That path is blocked for now: OpenBot's approval record does not say which plan was approved ([IPI-1611](https://linear.app/amo100/issue/IPI-1611)).
+- **Counts** come from the same reads, never sample data.
+
+### Native release reuse — target v1.4.5 (not deployed proof)
+
+References: [v1.3.2 release](https://github.com/CopilotKit/OpenBot/releases/tag/v1.3.2), [v1.4.5 release](https://github.com/CopilotKit/OpenBot/releases/tag/v1.4.5), [human-in-the-loop](https://docs.copilotkit.ai/mastra/human-in-the-loop/index). REFERENCE ONLY until IPI-1592 verifies the signed release, installed APIs and authenticated staging. No new task or runtime is authorized here.
+
+| Native capability | iPix use and benefit | Example / acceptance |
+| --- | --- | --- |
+| Needs You and All Tasks | Reuse review and task navigation; no duplicate approval inbox | Producer opens pending shoot approval; correct conversation and exact revision are shown |
+| Conversations and reconnect | Resume work without a second chat shell | Reopen a draft after refresh; verify state and Stop |
+| UI Components and native forms | Reuse catalog and editable proposals | Edit a shoot budget; validate every field server-side |
+| Routines and prior-run context | Read-only proactive intelligence; avoid repeated work | Weekly campaign brief with source dates; no autonomous publishing |
+| Bot sharing and connector permissions | Reuse native team access and tool grants | Stylist can use the assistant but cannot read another company's assets |
+| Attachments and connected-Bot file exchange | Reuse supported transport; retain Cloudinary for durable authorized media | Review a moodboard; deny foreign files and expired access |
+| Business Intelligence template | Reuse authorized query and visualization pattern | Compare actual shoot costs; show source, units and empty state |
+
+Approval sequencing and review navigation improvements do not prove iPix exact-revision authorization. Keep editing, review, approval and confirmation inside the authenticated conversation; bind actor, tenant, approved revision and idempotency at the server. Reject stale, denied or replayed approvals; read back the durable result. IPI-1611 and IPI-1613 remain gates. CopilotKit frontend human-in-the-loop is not a substitute for a mandatory backend checkpoint; do not introduce a second approval authority.
+
+The v1.4.5 forwarded openbotThreadId/openbotPerson properties exclude Mastra-connected Bots. Neither these properties nor thread IDs authorize business access. Connected-Bot file endpoints use callback/run credentials, not customer identity; enforce separate tenant and media authorization. Verify installed support before use.
 
 ### Implementation sequence
 
@@ -146,7 +172,7 @@ Other references, read on 30 Dec 2026 and not run:
 3. Reuse native primitives.
 4. Adapt the original designs.
 5. Verify CopilotKit context or shared state, and component rendering.
-6. Add reusable AI components through the native component system (`app/src/components/gallery`, governed in `/admin/components`) only when a chat answer needs one.
+6. Add reusable AI components through the native component system (`app/src/components/gallery`, governed in `/admin/components`; v1.4.5 keeps that address and lists it as UI components under Organization) only when a chat answer needs one.
 7. Connect existing Mastra tools and workflows.
 8. In the same change as a new screen, add its screen guide entry and its passage in `docs/`. Each new job gets an OpenBot tool, or one of the guide's fixed reasons why not. The guide the server serves is upstream's, so Bots cannot explain an iPix screen until it accepts iPix entries: **open, owner decision**.
 9. Prove Brands locally before repeating the pattern.
@@ -157,7 +183,7 @@ References: [OpenBot v1.3.1 source](https://github.com/CopilotKit/OpenBot/tree/v
 
 | Step | Today |
 | --- | --- |
-| Open Brands, select Maaji | Native screen built locally (uncommitted); not yet with real data. Dashboard task: [IPI-1354](https://linear.app/amo100/issue/IPI-1354) |
+| Open Brands, select Maaji | Native screen merged (#147) and in the staging build; signed-in check with two companies pending. Dashboard task: [IPI-1354](https://linear.app/amo100/issue/IPI-1354) |
 | View Brand DNA | Missing: `show_brand_profile` returns no DNA content, scores or images |
 | Ask the assistant to analyze | Chat exists; no brand research tool |
 | Interactive answer | Native generated UI catalog exists; not proven with iPix data |
