@@ -61,6 +61,41 @@ OpenBot v1.4.5 sends no approval ID with a connector call, but its own database 
 
 **Status:** architecture recommendation and criteria only; no auth boundary, MCP policy, token custody, staging or production change was made. The PoC is pending owner approval.
 
+## 2027-01-01 — Native UX migration: six external pages and task map
+
+**Goal:** OpenBot is the only customer-facing iPix business UI. One login, native editable forms, native approval cards and in-chat confirmation — no external business URLs, new tabs, iframes or second sign-ins. Keep initial Google/Microsoft OAuth and third-party connections; keep the consent backend's validation, RLS and RPCs.
+
+The audit below was read-only on `origin/main` `770c16ed7`. Live staging sign-in behavior for each route is **NOT VERIFIED**.
+
+### Confirmed external routes → native owners
+
+| External route | Current source (origin/main) | Native replacement | Owner task | Phase |
+| --- | --- | --- | --- | --- |
+| `/oauth/plan` | `services/ipix-consent/person.ts` `PLAN_PATH`; `plan-form.ts`; external links from `supabase/functions/mcp/draft.ts` (`MCP_SHOOT_FORM_URL`), `agent-mastra/src/mastra/verified-costs.ts` (`IPIX_PLAN_FORM_URL`), `draft-form-view.ts` `sendLink` | Native `render_ui` editable shoot plan; reuse Planner/schema | IPI-1611, IPI-1508 | P0 |
+| `/oauth/review` | `person.ts` `REVIEW_PATH`; `review.ts`; plan-form/MCP links | Native full-plan review + explicit approve/reject; exact stored revision | IPI-1495, IPI-1611 | P0 |
+| `/oauth/booking` | `booking.ts` `BOOKING_PATH`; MCP `booking.ts` (`MCP_BOOKING_FORM_URL`) | Native editable booking form; existing availability/validation reads | IPI-1612, IPI-1596 | P0 |
+| `/oauth/booking/review` | `booking.ts` `BOOKING_REVIEW_PATH`; studios/booking links | Native booking approval/confirmation card; existing reservation/decision RPCs | IPI-1613 | P0 |
+| `/oauth/studios` | `studios.ts` `STUDIOS_PATH`; links in `booking.ts`/`studios.ts` | Native studio management, opening hours, closed days, availability | **IPI-1621** | P1 |
+| `/oauth/register-brand` | `brand-form.ts` `BRAND_FORM_PATH`; backend `brand-intake-handler.ts` `/oauth/brand-intake` | Native brand creation/intake; reuse brand intake API | **IPI-1620**, IPI-1581/1585 | P1 |
+
+### External link sources to remove/keep
+
+- **Remove from the target customer journey:** `sendLink`/form links from MCP draft/booking (`MCP_SHOOT_FORM_URL`, `MCP_BOOKING_FORM_URL`), `IPIX_PLAN_FORM_URL` evidence links, consent form links to `/oauth/review`, `/oauth/booking`, `/oauth/booking/review`, `/oauth/studios`, `/oauth/register-brand`; external-business buttons in apps/bots. Cutover is **IPI-1622** after native parity and owner approval.
+- **Keep:** initial OAuth/sign-in (`/oauth/login`, `/oauth/consent` as applicable and Google/Microsoft via Supabase), third-party connection authorization, and consent backend APIs used by native components. Do not delete fallback pages before approval.
+- **Do not add:** a second approval engine, frontend, Planner, auth system, generic write MCP tool, service-role browser access, or `client_id` stripping.
+
+### Task sequence (no duplicate work)
+
+1. **P0 shared identity:** IPI-1504 + PR #177 (choose A receipt / B hosted embedded bridge / C first-party review; see addendum and security criteria). PR #176 stays draft/blocked.
+2. **P0 shoots:** IPI-1611 (native plan/edit/display), IPI-1495 (review/save), IPI-1508 (catalog); PR #181/#175/#186 help.
+3. **P0 bookings:** IPI-1612 (request form), IPI-1613 (exact review/approval), IPI-1593 epic.
+4. **P1 management/onboarding:** IPI-1621 (studios), IPI-1620 (brand registration), IPI-1581 (onboarding epic), IPI-1587 (Brand DNA review).
+5. **Cutover:** IPI-1622 removes external business links and verifies no external URL/second sign-in after native parity; approvals required before decommission.
+
+### Acceptance (all six routes)
+
+Sign in once; generate/edit; recalculate costs/availability; search/select; submit; review the exact immutable revision; approve or reject inside OpenBot; save once; refresh/resume; deny cross-company access; no unauthorized writes; no external business URL, tab, iframe or additional sign-in. Capture authenticated staging evidence (deployed SHA/digest, screenshots/logs, readback) before calling a journey migrated. Local/mock tests do not establish staging success.
+
 ## Delivery gates (2026-12-31)
 
 | Order | Existing work | Required proof |
