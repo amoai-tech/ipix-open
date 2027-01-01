@@ -233,45 +233,15 @@ function handoff() {
   return { mapped, campaignContext, briefText };
 }
 
-test("a structured campaign brief maps to a valid draft_shoot_plan request and the existing Planner", async () => {
+test("a structured campaign brief becomes a valid draft_shoot_plan request", () => {
   const { mapped, campaignContext, briefText } = handoff();
-
   expect(ComposeShootPlanInputSchema.safeParse(mapped).success).toBe(true);
   expect(
     DraftRequestSchema.safeParse({ brand: "Coral & Salt", ...mapped }).success,
   ).toBe(true);
-
-  // The research fills only the Planner fields it owns, within the Planner's limits.
   expect(campaignContext.length).toBeLessThanOrEqual(2000);
   expect(briefText.length).toBeLessThanOrEqual(2000);
-  for (const brand of ["Coral & Salt", "Tide House", "Marlow Swim"]) {
-    expect(campaignContext).toContain(brand);
-  }
-  // Unselected campaigns and their sources do not leak into the handoff.
-  expect(campaignContext).not.toContain("Soluna");
-  expect(campaignContext).not.toContain("Wavecrest");
-  expect(campaignContext).not.toContain("https://soluna.example");
-  // Source URLs, retrieval dates, evidence, confidence and gaps travel with the selected campaigns.
-  expect(campaignContext).toContain("https://coralandsalt.example/summer-26");
-  expect(campaignContext).toContain("retrieved 2026-12-31");
-  expect(campaignContext).toContain("Image rights not granted");
-  expect(campaignContext).toContain("Image: none found");
-  expect(campaignContext).toContain(
-    "https://cdn.marlows.example/img/portraits.jpg",
-  );
-  expect(campaignContext).toContain(
-    "described by the source, not visually inspected",
-  );
-  expect(campaignContext).toContain("No performance, spend or engagement data");
-  expect(campaignContext).toContain("not verified performance");
-
-  // The selected direction and its shot types become the editable brief and style keywords.
-  expect(briefText).toContain("Creative direction: Sunlit movement");
-  expect(briefText).toContain("Proposal from this research");
-  expect(briefText).toContain("Shot types: hero, movement, lifestyle");
-  expect(briefText).toContain("Channel fit: instagram_feed, instagram_reel");
   expect(mapped.styleKeywords).toEqual(["hero", "movement", "lifestyle"]);
-  // Only the person's own fields pass through; nothing is invented.
   expect(mapped).toMatchObject({
     channels: ["instagram_feed", "instagram_reel"],
     shootName: "Summer 26 swim launch",
@@ -288,9 +258,41 @@ test("a structured campaign brief maps to a valid draft_shoot_plan request and t
   expect(mapped.risks).toContain(
     "Image rights not granted; campaign references are inspiration only.",
   );
+});
 
+test("the campaign context stays source-linked, selected and explicit about gaps", () => {
+  const { campaignContext, briefText } = handoff();
+  for (const brand of ["Coral & Salt", "Tide House", "Marlow Swim"]) {
+    expect(campaignContext).toContain(brand);
+  }
+  for (const absent of ["Soluna", "Wavecrest", "https://soluna.example"]) {
+    expect(campaignContext).not.toContain(absent);
+  }
+  for (const expected of [
+    "https://coralandsalt.example/summer-26",
+    "retrieved 2026-12-31",
+    "Image rights not granted",
+    "Image: none found",
+    "https://cdn.marlows.example/img/portraits.jpg",
+    "described by the source, not visually inspected",
+    "No performance, spend or engagement data",
+    "not verified performance",
+  ]) {
+    expect(campaignContext).toContain(expected);
+  }
+  for (const expected of [
+    "Creative direction: Sunlit movement",
+    "Proposal from this research",
+    "Shot types: hero, movement, lifestyle",
+    "Channel fit: instagram_feed, instagram_reel",
+  ]) {
+    expect(briefText).toContain(expected);
+  }
+});
+
+test("the existing Planner carries the campaign research in campaignContext and brief", async () => {
+  const { mapped, campaignContext, briefText } = handoff();
   const result = await composeShootPlan(mapped, readers, "model");
-  // The existing Planner carries the research in the same campaignContext/brief fields.
   expect(result.campaignContext).toEqual({
     status: "assumed",
     source: "model",
@@ -308,7 +310,6 @@ test("a structured campaign brief maps to a valid draft_shoot_plan request and t
   expect(result.risks).toContain(
     "Image rights not granted; campaign references are inspiration only.",
   );
-  // Counts, channels, budget and shoot type come from the Planner's own rules.
   expect(
     result.deliverablesResult.deliverables.map((d) => [d.channel, d.quantity]),
   ).toEqual([

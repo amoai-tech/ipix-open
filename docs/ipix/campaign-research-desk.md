@@ -177,8 +177,8 @@ Commands were run in the worktree on the branch. No live, staging or hosted proo
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Focused campaign, package and Planner tests | `bun test tests/ipix-campaign-research.test.ts tests/ipix-default-package.test.ts tests/ipix-tenant-package.test.ts agent-mastra/src/mastra/ipix/campaign-research.test.ts agent-mastra/src/mastra/ipix/compose-shoot-plan.test.ts agent-mastra/src/mastra/ipix/production-assistant.test.ts` | PASS — 72 tests, 0 fail, 648 assertions |
-| Full agent-mastra suite | `bun test agent-mastra` | PASS — 263 tests, 0 fail, 1534 assertions (19 files; requires `agent-mastra` dependencies installed from its own `bun.lock`) |
+| Focused campaign, package and Planner tests | `bun test tests/ipix-campaign-research.test.ts tests/ipix-default-package.test.ts tests/ipix-tenant-package.test.ts agent-mastra/src/mastra/ipix/campaign-research.test.ts agent-mastra/src/mastra/ipix/compose-shoot-plan.test.ts agent-mastra/src/mastra/ipix/production-assistant.test.ts` | PASS — 77 tests, 0 fail, 648 assertions |
+| Full agent-mastra suite | `bun test agent-mastra` | PASS — 265 tests, 0 fail, 1534 assertions (19 files; requires `agent-mastra` dependencies installed from its own `bun.lock`) |
 | Runtime pin and consent | `bun test tests/ipix-runtime-pin.test.ts tests/ipix-consent.test.ts` | PASS — 50 tests, 0 fail |
 | agent-mastra typecheck | `./node_modules/.bin/tsc -p agent-mastra/tsconfig.json` | PASS |
 | Repository lint | `bun run lint` | PASS — 6145 files checked, no fixes |

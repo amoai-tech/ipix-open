@@ -44,12 +44,7 @@ describe("explicit iPix tenant package", () => {
   test("ships the built-in coworkers including the Campaign Research Desk, and one remote that is off until its address is set", () => {
     const { agents } = read("agents.yaml");
     const roster = readAgents();
-    const { skills } = read("skills.yaml");
     const { channels } = read("channels.yaml");
-    const slugs = new Set(skills.map((s: { slug: string }) => s.slug));
-    const ids = new Set(roster.map((a: { id: string }) => a.id));
-    expect(ids.size).toBe(roster.length);
-    expect(slugs.size).toBe(skills.length);
     expect(
       roster
         .filter((a: { type: string }) => a.type === "built-in")
@@ -72,12 +67,22 @@ describe("explicit iPix tenant package", () => {
     ).toEqual([["production-assistant", `\${MANAGED_AGENT_AG_UI_URL:-}`]]);
     expect(agents).toHaveLength(3);
     expect(roster).toHaveLength(4);
-    expect(ids.has("ipix-production-planner")).toBe(false);
     expect(
       channels.flatMap(
         (c: { permitted_agents: string[] }) => c.permitted_agents,
       ),
     ).not.toContain("ipix-production-planner");
+  });
+
+  test("every coworker's skills, channel grants and the Research Desk directory agree", () => {
+    const roster = readAgents();
+    const { skills } = read("skills.yaml");
+    const { channels } = read("channels.yaml");
+    const slugs = new Set(skills.map((s: { slug: string }) => s.slug));
+    const ids = new Set(roster.map((a: { id: string }) => a.id));
+    expect(ids.size).toBe(roster.length);
+    expect(slugs.size).toBe(skills.length);
+    expect(ids.has("ipix-production-planner")).toBe(false);
     for (const a of roster) {
       for (const slug of a.skills ?? []) expect(slugs.has(slug)).toBe(true);
     }
@@ -92,6 +97,11 @@ describe("explicit iPix tenant package", () => {
     expect(
       readdirSync(join(dir, "agents")).filter((f) => f.endsWith(".yaml")),
     ).toEqual(["research-desk.yaml"]);
+  });
+
+  test("the assistant's skills name the planner and keep the made-up-plan rule", () => {
+    const { agents } = read("agents.yaml");
+    const { skills } = read("skills.yaml");
     const skill = (slug: string) =>
       skills.find((s: { slug: string }) => s.slug === slug);
     // Without these the assistant writes its own budget and form link instead of drafting.

@@ -115,7 +115,7 @@ test("the instructions keep the native Deep Research method and campaign boundar
   expect(text).toContain("public-web search and fetch tools you hold");
 });
 
-test("the campaign skills declare research and planner roles and the structured brief contract", () => {
+test("the campaign research skill declares the research and planner roles and the brief contract", () => {
   const campaign = skill("campaign-research");
   expect(campaign.tools).toEqual([
     "@research/search",
@@ -149,6 +149,14 @@ test("the campaign skills declare research and planner roles and the structured 
     "Image linked from <site>",
     "render_ui's Image",
     "Native UI holds web pictures",
+  ]) {
+    expect(campaign.instructions, rule).toContain(rule);
+  }
+});
+
+test("the campaign research skill keeps the canvas, handoff, limits and privacy rules", () => {
+  const campaign = skill("campaign-research");
+  for (const rule of [
     "artifact_create",
     "never create a second copy",
     "check-sources",
