@@ -104,7 +104,10 @@ const ComposeShootPlanInputSchema = z
   .refine(
     (input) =>
       input.budgetCeiling === undefined || input.currency !== undefined,
-    { path: ["currency"], message: "Specify a currency for the ceiling" },
+    {
+      path: ["currency"],
+      message: "A budget ceiling needs its currency, such as 4000 USD.",
+    },
   )
   .refine(
     ({ scheduleStartDate, scheduleEndDate }) =>
@@ -125,8 +128,15 @@ export { ComposeShootPlanInputSchema };
  * units and words it would otherwise guess. A person's own request is not held to these.
  */
 export const AssistantPlanInputSchema = ComposeShootPlanInputSchema.safeExtend({
+  channels: ComposeShootPlanInputSchema.shape.channels.describe(
+    "Where the images or videos will be used. If the person has not said, ask them that one question before drafting: never guess",
+  ),
+  // The rule that a ceiling needs a currency is not in the listed schema, so it is said on both.
   budgetCeiling: ComposeShootPlanInputSchema.shape.budgetCeiling.describe(
-    "The most the person will spend, in whole currency units, not cents: 5000 means 5,000",
+    "The most the person will spend, in whole currency units, not cents: 5000 means 5,000. Always pass currency with it: '4000 USD' is budgetCeiling 4000 and currency USD",
+  ),
+  currency: ComposeShootPlanInputSchema.shape.currency.describe(
+    "Required whenever budgetCeiling or expenses is given. If the person named an amount without a currency, ask which one",
   ),
   productNames: ComposeShootPlanInputSchema.shape.productNames.describe(
     "Names of real products the person or the brand gave. Never placeholders: leave out if unnamed",
