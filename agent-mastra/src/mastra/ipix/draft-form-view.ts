@@ -211,10 +211,14 @@ function watched(shoot: Shoot) {
   const values = fieldsOf(newestOf(shoot));
   const has = channelsIn(values);
   const fields = SHOWN.map((name) => {
-    const was = values.get(name) ?? "";
-    // OpenBot keeps a cleared number as 0, which no field here takes.
+    // Zero models is a real products-only shoot; every other count treats zero as cleared.
+    const zeroCount = name === "modelCount";
+    const was = values.get(name) ?? (zeroCount ? "0" : "");
+    // OpenBot keeps a cleared number as 0. Preserve it only for the model count.
     const now = isNumber(name)
-      ? `('' + ${name} == '0' ? '' : '' + ${name})`
+      ? zeroCount
+        ? `('' + ${name} == '' || '' + ${name} == 'undefined' || '' + ${name} == 'null' ? '0' : '' + ${name})`
+        : `('' + ${name} == '0' ? '' : '' + ${name})`
       : `'' + ${name}`;
     const same = `${now} == was_${name}`;
     const empty = `${now} == ''`;

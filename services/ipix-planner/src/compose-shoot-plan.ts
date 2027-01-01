@@ -77,6 +77,8 @@ const ComposeShootPlanInputSchema = z
     productRefs: z.array(ProductRefSchema).max(MAX_PRODUCT_REFS).optional(),
     shootType: ShootTypeSchema.optional(),
     mediaType: z.enum(["photo", "video", "both"]).optional(),
+    productCount: z.number().int().min(1).max(500).optional(),
+    modelCount: z.number().int().min(0).max(100).optional(),
     crewCount: z.number().int().min(1).max(MAX_CREW_COUNT).optional(),
     studioType: z.enum(["rental", "owned", "location", "outdoor"]).optional(),
     shootDays: z.number().int().min(1).max(MAX_SHOOT_DAYS).optional(),
@@ -376,6 +378,11 @@ export async function composeShootPlan(
   const talent = input.talent
     ? provided(input.talent)
     : needsInputField<string>();
+  // Left out when nobody said, so plans saved before these read the same.
+  const productCount =
+    input.productCount === undefined ? undefined : provided(input.productCount);
+  const modelCount =
+    input.modelCount === undefined ? undefined : provided(input.modelCount);
   const crew = input.crew ? provided(input.crew) : needsInputField<string>();
   const studio = input.studio
     ? provided(input.studio)
@@ -411,6 +418,8 @@ export async function composeShootPlan(
     lighting,
     setBackground,
     talent,
+    ...(productCount === undefined ? {} : { productCount }),
+    ...(modelCount === undefined ? {} : { modelCount }),
     crew,
     studio,
     equipment,
@@ -468,6 +477,8 @@ export async function composeShootPlan(
     lighting,
     setBackground,
     talent,
+    ...(productCount === undefined ? {} : { productCount }),
+    ...(modelCount === undefined ? {} : { modelCount }),
     crew,
     studio,
     equipment,

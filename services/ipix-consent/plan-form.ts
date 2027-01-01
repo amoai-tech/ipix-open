@@ -173,7 +173,8 @@ function control(name: PlanFieldName, field: PlanField, value: string) {
   const input = element("input");
   input.type =
     field.kind === "count" || field.kind === "money" ? "number" : field.kind;
-  if (field.kind === "count") input.min = "1";
+  // Zero models is a products-only shoot; every other count needs at least one.
+  if (field.kind === "count") input.min = name === "modelCount" ? "0" : "1";
   if (field.kind === "money") {
     input.min = "0";
     input.step = "0.01";

@@ -60,7 +60,9 @@ const said = (field: { status: string; value?: string }) =>
   field.status === "assumed" ? `${field.value} (not confirmed)` : field.value;
 
 const counted = (field?: { status: string; value?: number }) =>
-  field && said({ ...field, value: String(field.value) });
+  field?.value === undefined
+    ? undefined
+    : said({ status: field.status, value: String(field.value) });
 
 function planDetails(plan: Stored["plan"]) {
   const { budgetResult: budget, schedule } = plan;

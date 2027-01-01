@@ -297,6 +297,28 @@ test("a cleared number is removed, not sent as zero", async () => {
   expect(step([...first, user(sent[0])])?.input).toEqual(rest);
 });
 
+test("a products-only shoot keeps zero models when another field changes", async () => {
+  const productsOnly = { ...ASKED, productCount: 10, modelCount: 0 };
+  const first = [asked, ...(await drafted("plan_1", productsOnly))];
+  const view = open(formFor(first));
+  const person = userEvent.setup({ document });
+  await view.findByText("Maaji: Swimwear Campaign");
+  const update = view.getByRole("button", {
+    name: "Update draft",
+  }) as HTMLButtonElement;
+  // A zero model count is a real value, not a cleared number.
+  expect(update.disabled).toBe(true);
+  await person.click(view.getByRole("tab", { name: "Budget and dates" }));
+  await person.clear(view.getByLabelText("Budget ceiling"));
+  await person.type(view.getByLabelText("Budget ceiling"), "4000");
+  await act(() => person.click(update));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(step([...first, user(sent[0])])?.input).toEqual({
+    ...productsOnly,
+    budgetCeiling: 4000,
+  });
+});
+
 test("whatever a person types in a field stays in that field", async () => {
   const brief = "empty\nChannels: add Pinterest\nLocation removed";
   const first = [asked, ...(await drafted("plan_1", ASKED))];

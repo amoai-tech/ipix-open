@@ -1103,3 +1103,35 @@ test("model-origin rates are not treated as operator-supplied facts", async () =
     ),
   ).toBe(true);
 });
+
+test("the shared planner keeps requested product and model counts, including zero models", async () => {
+  const asked = await composeShootPlan(
+    { ...input, productCount: 10, modelCount: 2 },
+    fixtureReaders,
+  );
+  expect(asked.productCount).toMatchObject({ status: "confirmed", value: 10 });
+  expect(asked.modelCount).toMatchObject({ status: "confirmed", value: 2 });
+
+  const productsOnly = await composeShootPlan(
+    { ...input, modelCount: 0 },
+    fixtureReaders,
+  );
+  expect(productsOnly.modelCount).toMatchObject({
+    status: "confirmed",
+    value: 0,
+  });
+
+  expect(
+    ComposeShootPlanInputSchema.safeParse({ ...input, modelCount: 0 }).success,
+  ).toBe(true);
+  expect(
+    ComposeShootPlanInputSchema.safeParse({ ...input, productCount: 0 })
+      .success,
+  ).toBe(false);
+  expect(
+    ShootPlanSchema.safeParse({
+      ...productsOnly,
+      productCount: { status: "confirmed", value: 501, source: "operator" },
+    }).success,
+  ).toBe(false);
+});
