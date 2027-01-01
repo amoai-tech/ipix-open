@@ -36,6 +36,16 @@ Fintech example. Upstream examples remain unchanged for upgrades and comparison.
   OneDrive is not supported by the pinned server; no ingestion is promised.
 - The model and built-in skill instructions retain the upstream supported
   schema; verify the configured credential can access the model at runtime.
+- The Campaign Research Desk (`agents/research-desk.yaml`, IPI-1602 / IPI-1614) is
+  loaded from `agents/` with the `Campaign Research` channel and the
+  `campaign-research`, `check-sources` and `campaign-whats-changed` skills. Its
+  skills declare `@research/search`, `@research/fetch` and
+  `ipix-brands/draft_shoot_plan`; declaring them grants nothing and adds no
+  research provider, router, Planner or table. An administrator grants the
+  research tools the deployment already offers and the existing iPix brands
+  tools for the Planner handoff. `research-desk.yaml` replaces the optional
+  catalog template; `docs/ipix/campaign-research-desk.md` holds the journey,
+  brief contract and visual-evidence limits.
 - Rollback: restore the previous TENANT_PACKAGE_DIR and rebuild/restart the
   frontend and server. Use the verified backup for state restoration only if
   necessary; never delete existing volumes to switch packages.
@@ -50,7 +60,7 @@ flowchart TD
     A["Explicit config/ipix selection"] --> B["Generate iPix web brand"]
     A --> C["Read-only packaged config"]
     C --> D["Packaged OpenBot tenant loader"]
-    D --> E["Production Assistant and Brand Knowledge"]
+    D --> E["Production Assistant, Brand Knowledge and Campaign Research Desk"]
     D --> F["No remote Planner in shipped roster or channel grants"]
     F -.-> G["Future reviewed registration after IPI-1492/1493"]
 ```

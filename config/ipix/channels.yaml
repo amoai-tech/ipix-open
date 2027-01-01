@@ -9,3 +9,8 @@ channels:
     description: Find authorized brand guidelines and research.
     permitted_agents: [knowledge]
     allowed_groups: [all]
+  - id: campaign-research
+    name: Campaign Research
+    description: Research recent campaigns and turn sourced references into creative directions.
+    permitted_agents: [research-desk]
+    allowed_groups: [all]

@@ -102,6 +102,7 @@ docker run --rm --pull=never --network none --user apiuser --entrypoint /bin/sh 
     done
     grep -q "name: Production Assistant" /app/config/ipix/agents.yaml
     grep -q "name: Brand Knowledge" /app/config/ipix/agents.yaml
+    grep -q "name: Campaign Research Desk" /app/config/ipix/agents/research-desk.yaml
     test ! -e /src
     test ! -e /app/.env
     test ! -e /app/config/ipix/.env
