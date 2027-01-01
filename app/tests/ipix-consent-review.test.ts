@@ -188,6 +188,22 @@ test("rates nobody supplied are shown as assumed before approval", async () => {
   expect(page.root.textContent).toContain("Estimate only");
 });
 
+test("a requested count that is still unknown is omitted, never shown as undefined", async () => {
+  database({
+    plan: {
+      ...plan,
+      productCount: { status: "needs_input" },
+      modelCount: { status: "needs_input" },
+    },
+  });
+  const page = await open();
+  const terms = [...page.root.querySelectorAll("dt")].map(
+    (term) => term.textContent,
+  );
+  expect(terms).not.toContain("Products");
+  expect(terms).not.toContain("Models");
+});
+
 test("rejecting saves nothing", async () => {
   const db = database();
   const page = await open();

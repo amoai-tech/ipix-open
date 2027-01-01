@@ -6,6 +6,7 @@ import {
   ComposeShootPlanInputSchema,
   composeShootPlan,
 } from "./compose-shoot-plan";
+import { fromFieldValues, toFieldValues } from "./plan-fields";
 import { ShootPlanSchema } from "./plan-schema";
 import {
   type ChannelSpec,
@@ -1467,4 +1468,68 @@ test("approved Brand DNA reaches the rules without its evidence", async () => {
   expect(brandDnaFrom({ ok: true, revision: null, profile: null })).toBeNull();
   expect(brandDnaSummary(null)).toBeUndefined();
   expect(() => brandDnaFrom({ ok: false, code: "NOT_FOUND" })).toThrow();
+});
+
+test("the plan keeps how many products and models were asked for, across a revision", async () => {
+  const readers = {
+    loadChannelSpecs,
+    loadTrustedShotReferences: () => Promise.resolve([]),
+  };
+  const asked = {
+    channels: ["shopify" as const],
+    productCount: 10,
+    modelCount: 2,
+    imageCount: 30,
+    videoCount: 5,
+    budgetCeiling: 5000,
+    currency: "USD" as const,
+  };
+  const first = await composeShootPlan(asked, readers);
+  expect(first.productCount).toMatchObject({ status: "confirmed", value: 10 });
+  expect(first.modelCount).toMatchObject({ status: "confirmed", value: 2 });
+  // A revision through the form keeps both counts.
+  const { request: revisedRequest } = fromFieldValues({
+    ...toFieldValues(asked),
+    budgetCeiling: "4000",
+    shootDays: "1",
+  });
+  const revised = await composeShootPlan(
+    revisedRequest as ComposeShootPlanInput,
+    readers,
+  );
+  expect(revised.budgetCeiling).toBe(4000);
+  expect(revised.productCount).toMatchObject({
+    status: "confirmed",
+    value: 10,
+  });
+  expect(revised.modelCount).toMatchObject({ status: "confirmed", value: 2 });
+  // A shoot of products alone has no models, and a plan saved before the counts still reads.
+  const none = await composeShootPlan({ ...asked, modelCount: 0 }, readers);
+  expect(none.modelCount).toMatchObject({ status: "confirmed", value: 0 });
+  // The form does not clear a zero model count when another field is revised.
+  const { request: noneRequest } = fromFieldValues({
+    ...toFieldValues({ ...asked, modelCount: 0 }),
+    budgetCeiling: "4000",
+  });
+  const noneRevised = await composeShootPlan(
+    noneRequest as ComposeShootPlanInput,
+    readers,
+  );
+  expect(noneRevised.modelCount).toMatchObject({ value: 0 });
+  const before: Partial<typeof none> = { ...none };
+  delete before.productCount;
+  delete before.modelCount;
+  expect(ShootPlanSchema.safeParse(before).success).toBe(true);
+  expect(
+    ShootPlanSchema.safeParse({
+      ...none,
+      productCount: { status: "confirmed", value: 501, source: "operator" },
+    }).success,
+  ).toBe(false);
+  expect(
+    ShootPlanSchema.safeParse({
+      ...none,
+      modelCount: { status: "confirmed", value: 101, source: "operator" },
+    }).success,
+  ).toBe(false);
 });

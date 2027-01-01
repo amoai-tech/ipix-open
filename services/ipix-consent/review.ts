@@ -59,6 +59,11 @@ function bullets(title: string, items: string[], tag: "ul" | "ol" = "ul") {
 const said = (field: { status: string; value?: string }) =>
   field.status === "assumed" ? `${field.value} (not confirmed)` : field.value;
 
+const counted = (field?: { status: string; value?: number }) =>
+  field?.value === undefined
+    ? undefined
+    : said({ status: field.status, value: String(field.value) });
+
 function planDetails(plan: Stored["plan"]) {
   const { budgetResult: budget, schedule } = plan;
   const cost = (amount?: number) =>
@@ -96,6 +101,8 @@ function planDetails(plan: Stored["plan"]) {
       ["Location", said(plan.location)],
       ["Lighting", said(plan.lighting)],
       ["Background", said(plan.setBackground)],
+      ["Products", counted(plan.productCount)],
+      ["Models", counted(plan.modelCount)],
       ["Talent", said(plan.talent)],
       ["Crew", said(plan.crew)],
       ["Studio", said(plan.studio)],

@@ -37,6 +37,8 @@ const request = {
   brief: "Sunlit coast\nBarefoot",
   imageCount: 30,
   videoCount: 5,
+  productCount: 10,
+  modelCount: 0,
   currency: "USD",
   budgetCeiling: 5000,
   expenses: [
@@ -140,6 +142,19 @@ test("an assistant is held to the shot library's words", () => {
       AssistantPlanInputSchema.safeParse({ ...asked, ...own }).success,
     ).toBe(false);
   }
+});
+
+test("the review form accepts a products-only shoot with zero models", async () => {
+  service(ok);
+  window.location.hash = `#${new URLSearchParams({
+    brand: "m1",
+    channels: "shopify",
+    productCount: "10",
+    modelCount: "0",
+  })}`;
+  const page = await open();
+  expect(page.field("modelCount").min).toBe("0");
+  expect(page.field("productCount").min).toBe("1");
 });
 
 test("saying clothing still counts as fashion when a shoot type is suggested", async () => {

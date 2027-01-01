@@ -78,6 +78,20 @@ const ComposeShootPlanInputSchema = z
     videoCount: AssetCountSchema.optional().describe(
       "Finished videos wanted in total, across all channels",
     ),
+    productCount: z
+      .number()
+      .int()
+      .min(1)
+      .max(500)
+      .optional()
+      .describe("How many different products or looks are photographed"),
+    modelCount: z
+      .number()
+      .int()
+      .min(0)
+      .max(100)
+      .optional()
+      .describe("How many models appear: 0 for products alone"),
     crewCount: z.number().int().min(1).max(MAX_CREW_COUNT).optional(),
     studioType: z.enum(["rental", "owned", "location", "outdoor"]).optional(),
     shootDays: z.number().int().min(1).max(MAX_SHOOT_DAYS).optional(),
@@ -465,6 +479,13 @@ export async function composeShootPlan(
     lighting,
     setBackground,
     talent,
+    // Left out when nobody said, so plans saved before these read the same.
+    ...(input.productCount === undefined
+      ? {}
+      : { productCount: provided(input.productCount) }),
+    ...(input.modelCount === undefined
+      ? {}
+      : { modelCount: provided(input.modelCount) }),
     crew,
     studio,
     equipment,

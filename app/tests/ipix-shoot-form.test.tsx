@@ -297,6 +297,90 @@ test("a cleared number is removed, not sent as zero", async () => {
   expect(step([...first, user(sent[0])])?.input).toEqual(rest);
 });
 
+test("a products-only shoot keeps zero models when another field changes", async () => {
+  const productsOnly = { ...ASKED, productCount: 10, modelCount: 0 };
+  const first = [asked, ...(await drafted("plan_1", productsOnly))];
+  const view = open(formFor(first));
+  const person = userEvent.setup({ document });
+  await view.findByText("Maaji: Swimwear Campaign");
+  const update = view.getByRole("button", {
+    name: "Update draft",
+  }) as HTMLButtonElement;
+  // A zero model count is a real value, not a cleared number.
+  expect(update.disabled).toBe(true);
+  await person.click(view.getByRole("tab", { name: "Budget and dates" }));
+  await person.clear(view.getByLabelText("Budget ceiling"));
+  await person.type(view.getByLabelText("Budget ceiling"), "4000");
+  await act(() => person.click(update));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(step([...first, user(sent[0])])?.input).toEqual({
+    ...productsOnly,
+    budgetCeiling: 4000,
+  });
+});
+
+test("clearing the model count removes it, while zero models stays zero", async () => {
+  const twoModels = { ...ASKED, productCount: 10, modelCount: 2 };
+  const first = [asked, ...(await drafted("plan_1", twoModels))];
+  const view = open(formFor(first));
+  const person = userEvent.setup({ document });
+  await view.findByText("Maaji: Swimwear Campaign");
+  const update = view.getByRole("button", {
+    name: "Update draft",
+  }) as HTMLButtonElement;
+  await person.click(view.getByRole("tab", { name: "Images and videos" }));
+  const models = view.getByLabelText("Number of models");
+  await person.clear(models);
+  // Clear alone does not reach React for a number-like field in this DOM.
+  await person.type(models, "2{Backspace}");
+  await waitFor(() => expect(update.disabled).toBe(false));
+  await act(() => person.click(update));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toContain("Number of models removed");
+  const { modelCount: _, ...withoutModels } = twoModels;
+  expect(step([...first, user(sent[0])])?.input).toEqual(withoutModels);
+});
+
+test("an older plan without a model count can gain one", async () => {
+  const first = [asked, ...(await drafted("plan_1", ASKED))];
+  const view = open(formFor(first));
+  const person = userEvent.setup({ document });
+  await view.findByText("Maaji: Swimwear Campaign");
+  const update = view.getByRole("button", {
+    name: "Update draft",
+  }) as HTMLButtonElement;
+  await person.click(view.getByRole("tab", { name: "Images and videos" }));
+  await person.type(view.getByLabelText("Number of models"), "2");
+  await waitFor(() => expect(update.disabled).toBe(false));
+  await act(() => person.click(update));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toContain("Number of models: empty → 2");
+  expect(step([...first, user(sent[0])])?.input).toEqual({
+    ...ASKED,
+    modelCount: 2,
+  });
+});
+
+test("an older plan without a model count can explicitly choose zero", async () => {
+  const first = [asked, ...(await drafted("plan_1", ASKED))];
+  const view = open(formFor(first));
+  const person = userEvent.setup({ document });
+  await view.findByText("Maaji: Swimwear Campaign");
+  const update = view.getByRole("button", {
+    name: "Update draft",
+  }) as HTMLButtonElement;
+  await person.click(view.getByRole("tab", { name: "Images and videos" }));
+  await person.type(view.getByLabelText("Number of models"), "0");
+  await waitFor(() => expect(update.disabled).toBe(false));
+  await act(() => person.click(update));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toContain("Number of models: empty → 0");
+  expect(step([...first, user(sent[0])])?.input).toEqual({
+    ...ASKED,
+    modelCount: 0,
+  });
+});
+
 test("whatever a person types in a field stays in that field", async () => {
   const brief = "empty\nChannels: add Pinterest\nLocation removed";
   const first = [asked, ...(await drafted("plan_1", ASKED))];

@@ -31,7 +31,12 @@ const TABS: [title: string, rows: PlanFieldName[][]][] = [
   ["Brief", [["shootName", "location"], ["objective"], ["brief"]]],
   [
     "Images and videos",
-    [["imageCount", "videoCount"], ["talent", "shootType"], ["channels"]],
+    [
+      ["productCount", "modelCount"],
+      ["imageCount", "videoCount"],
+      ["talent", "shootType"],
+      ["channels"],
+    ],
   ],
   [
     "Budget and dates",
@@ -196,7 +201,8 @@ function control(name: PlanFieldName): Component[] {
     {
       ...base,
       component: "TextField",
-      ...(isNumber(name) ? { variant: "number" } : {}),
+      // The model count keeps its text: a cleared field and an explicit 0 models differ.
+      ...(isNumber(name) && name !== "modelCount" ? { variant: "number" } : {}),
     },
   ];
 }
@@ -207,10 +213,11 @@ function watched(shoot: Shoot) {
   const has = channelsIn(values);
   const fields = SHOWN.map((name) => {
     const was = values.get(name) ?? "";
-    // OpenBot keeps a cleared number as 0, which no field here takes.
-    const now = isNumber(name)
-      ? `('' + ${name} == '0' ? '' : '' + ${name})`
-      : `'' + ${name}`;
+    // A numeric control keeps a cleared number as 0; the text-backed model count preserves "" vs "0".
+    const now =
+      isNumber(name) && name !== "modelCount"
+        ? `('' + ${name} == '0' ? '' : '' + ${name})`
+        : `'' + ${name}`;
     const same = `${now} == was_${name}`;
     const empty = `${now} == ''`;
     const text = `says_${name} + ${shownNow(name)}`;
