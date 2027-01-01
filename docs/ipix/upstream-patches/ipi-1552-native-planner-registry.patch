@@ -3253,10 +3253,10 @@ index 0000000000000000000000000000000000000000..83fbcd7735ace90aa5f260b3a69a36b0
 +});
 diff --git a/agent-mastra/src/mastra/ipix/compose-shoot-plan.ts b/agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..aa6d1e664d0820e1f384e4215ab8be9f5ffd7a33
+index 0000000000000000000000000000000000000000..b83d8212bcbd56fce8626db83ac113c48140d1d4
 --- /dev/null
 +++ b/agent-mastra/src/mastra/ipix/compose-shoot-plan.ts
-@@ -0,0 +1,481 @@
+@@ -0,0 +1,491 @@
 +import { z } from "zod";
 +import { MODEL_TYPES, PRODUCT_CATEGORIES } from "./plan-fields.ts";
 +import {
@@ -3363,7 +3363,10 @@ index 0000000000000000000000000000000000000000..aa6d1e664d0820e1f384e4215ab8be9f
 +  .refine(
 +    (input) =>
 +      input.budgetCeiling === undefined || input.currency !== undefined,
-+    { path: ["currency"], message: "Specify a currency for the ceiling" },
++    {
++      path: ["currency"],
++      message: "A budget ceiling needs its currency, such as 4000 USD.",
++    },
 +  )
 +  .refine(
 +    ({ scheduleStartDate, scheduleEndDate }) =>
@@ -3384,8 +3387,15 @@ index 0000000000000000000000000000000000000000..aa6d1e664d0820e1f384e4215ab8be9f
 + * units and words it would otherwise guess. A person's own request is not held to these.
 + */
 +export const AssistantPlanInputSchema = ComposeShootPlanInputSchema.safeExtend({
++  channels: ComposeShootPlanInputSchema.shape.channels.describe(
++    "Where the images or videos will be used. If the person has not said, ask them that one question before drafting: never guess",
++  ),
++  // The rule that a ceiling needs a currency is not in the listed schema, so it is said on both.
 +  budgetCeiling: ComposeShootPlanInputSchema.shape.budgetCeiling.describe(
-+    "The most the person will spend, in whole currency units, not cents: 5000 means 5,000",
++    "The most the person will spend, in whole currency units, not cents: 5000 means 5,000. Always pass currency with it: '4000 USD' is budgetCeiling 4000 and currency USD",
++  ),
++  currency: ComposeShootPlanInputSchema.shape.currency.describe(
++    "Required whenever budgetCeiling or expenses is given. If the person named an amount without a currency, ask which one",
 +  ),
 +  productNames: ComposeShootPlanInputSchema.shape.productNames.describe(
 +    "Names of real products the person or the brand gave. Never placeholders: leave out if unnamed",
@@ -7910,7 +7920,7 @@ index 0000000000000000000000000000000000000000..73721abf26f3fe45a6643f9ec75af59c
 +});
 diff --git a/agent-mastra/src/mastra/ipix/production-assistant.ts b/agent-mastra/src/mastra/ipix/production-assistant.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2ad140c3d5249eae7b8fd8c17529abc28f84fb25
+index 0000000000000000000000000000000000000000..81510f91a945b54a023d12386dc4ca68a67d7b64
 --- /dev/null
 +++ b/agent-mastra/src/mastra/ipix/production-assistant.ts
 @@ -0,0 +1,17 @@
@@ -7926,7 +7936,7 @@ index 0000000000000000000000000000000000000000..2ad140c3d5249eae7b8fd8c17529abc2
 +
 +export const productionAssistantInstructions = [
 +  "Help fashion producers plan campaigns and photoshoots: research authorized sources, identify assumptions, and draft creative briefs and shot lists. Use existing evidence before asking for more.",
-+  "When someone wants images, videos or reels made, or asks what a shoot would cost, follow the shoot-plan skill and draft with the iPix brands tool draft_shoot_plan before any other research. Pass it only what the person said, for the brand they named; if they named none, list theirs with show_brand_profile and ask which one.",
++  "When someone wants images, videos or reels made, or asks what a shoot would cost, follow the shoot-plan skill, load no other skill before the draft, and draft with the iPix brands tool draft_shoot_plan before any other research. Pass it only what the person said, for the brand they named; if they named none, list theirs with show_brand_profile and ask which one.",
 +  "Costs come only from draft_shoot_plan, never from an estimate. A budget the person gives is the most they will spend, not a cost. When the planner could not work out a cost, say which inputs it needs. If the tool is not connected, refuses or fails, say so and give no plan, budget, price or dates of your own.",
 +  "In a chat that can show interfaces, each draft appears by itself as a form the person can change, with its costs and the link to check and send it. Do not draw it again or repeat its fields: say in one or two sentences what the planner still needs, and any warning that matters. When the person asks in words for a change to a drafted shoot, draft it again from its last request with that change, and keep its title. Never make up a title.",
 +  "Never claim a booking, saved plan, publication or payment succeeded without a verified result. Never expose private brand data or work around a denied tool. Humans review plans and consequential actions.",
