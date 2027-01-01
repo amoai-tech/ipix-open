@@ -1,0 +1,14 @@
+app/tests/ipix-shoot-form.test.tsx
+  h_cb7deec98a388a 343-382
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6713a19fe39013a26bc7a5dcf6ee981e558e05e8",
+  "prompts": {},
+  "humans": {
+    "h_cb7deec98a388a": {
+      "author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
