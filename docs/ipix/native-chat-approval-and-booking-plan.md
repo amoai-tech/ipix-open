@@ -111,6 +111,115 @@ Identity does **not** block independent native forms and **read-only** managemen
 
 Local/mock tests, a healthy Railway service, a green release workflow, or a publisher job do not substitute for authenticated staging evidence. Screenshots/logs and deployed SHA/digest are required for a migration claim. No merge/deploy/auth change is authorized by this document.
 
+## 8. Reference map and reading order
+
+Use the **pinned v1.4.5 source** for compatibility and `main` only for researching future improvements. These are the references an implementation worker must inspect before changing behavior; a link alone is not proof that a capability exists in the deployed build.
+
+### OpenBot — read in this order
+
+| Order | Official source | What to verify before implementation |
+| --- | --- | --- |
+| 1 | [Architecture](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/architecture.md) | React UI, Hono API, PostgreSQL, AG-UI, MCP and security boundaries; where each iPix component belongs |
+| 2 | [Approvals](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/approvals.md) | Manual/Auto, Skip, Always ask, Allow once/Deny, connector rules and audit; which actions cannot bypass |
+| 3 | [Configuration / authentication](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/configuration.md) | Embedded sign-in, host-token exchange, OAuth/session handling and permissions; how the actual customer is authenticated |
+| 4 | [Agent frameworks](https://github.com/CopilotKit/OpenBot/blob/v1.4.5/docs/agent-frameworks.md) | Connected Mastra agents, AG-UI streaming and governed tool execution; Mastra cannot bypass approval policy |
+| 5 | [Native agent-mastra source (v1.4.5)](https://github.com/CopilotKit/OpenBot/tree/v1.4.5/agent-mastra) | Existing registration/streaming architecture; compare with pinned version before copying |
+| 6 | [Development](https://github.com/CopilotKit/OpenBot/blob/main/docs/development.md) | Existing scripts, tests and conventions; no duplicate frameworks (research/main reference) |
+| 7 | [Deployment](https://github.com/CopilotKit/OpenBot/blob/main/docs/deployment.md) | Image signatures, migrations, environment, deployment and rollback (research/main reference) |
+| 8 | [Upstream upgrades](https://github.com/CopilotKit/OpenBot/blob/main/docs/upstream-upgrades.md) | Keep vendor integration separate from deployment; no unnecessary version changes (research/main reference) |
+
+Additional official sources: [OpenBot repository](https://github.com/CopilotKit/OpenBot), [releases](https://github.com/CopilotKit/OpenBot/releases), [Mastra agents in OpenBot](https://open.bot/guides/mastra-agents-openbot). The v1.4.5 approvals doc is the primary reference for native approval behavior; the v1.4.5 source wins over `main` when they differ.
+
+### iPix — mandatory project references
+
+| Reference | Instruction |
+| --- | --- |
+| [iPix documentation index](https://github.com/amoai-tech/ipix-open/blob/main/docs/ipix/README.md) | Start here; discover existing behavior and project architecture |
+| [AGENTS.md](https://github.com/amoai-tech/ipix-open/blob/main/AGENTS.md) and [docs/README.md](https://github.com/amoai-tech/ipix-open/blob/main/docs/README.md) | Read before changes; API-first compatibility and testing rules |
+| [iPix engineering rules](https://github.com/amoai-tech/ipix-open/blob/main/docs/ipix/engineering-rules.md) | Isolated worktrees; preserve tenant security and approval gates |
+| [api-and-migrations](https://github.com/amoai-tech/ipix-open/blob/main/docs/api-and-migrations.md), [app-guidelines](https://github.com/amoai-tech/ipix-open/blob/main/docs/app-guidelines.md), [design-system](https://github.com/amoai-tech/ipix-open/blob/main/docs/design-system.md) | Read before API/DB, screen or design changes |
+| [openbot-data-access SKILL.md](https://github.com/amoai-tech/ipix-open/blob/main/.claude/skills/openbot-data-access/SKILL.md) | Read before screen reads/writes; reuse generated API clients/server contracts |
+| [openbot-screen-layout SKILL.md](https://github.com/amoai-tech/ipix-open/blob/main/.claude/skills/openbot-screen-layout/SKILL.md) | Read before native booking/management screens |
+| [openbot-copy SKILL.md](https://github.com/amoai-tech/ipix-open/blob/main/.claude/skills/openbot-copy/SKILL.md) | Form labels, buttons, errors, approval messages and confirmations |
+| [Runtime pin](https://github.com/amoai-tech/ipix-open/blob/main/config/openbot-runtime.json), [PR #177](https://github.com/amoai-tech/ipix-open/pull/177) | Compare pinned/installed/deployed versions separately; this is the current architecture plan |
+
+### CopilotKit, Mastra and Supabase
+
+| Official reference | What to inspect / use |
+| --- | --- |
+| [CopilotKit repository](https://github.com/CopilotKit/CopilotKit) | Inspect installed components and existing OpenBot integrations before creating UI; reuse native React patterns |
+| [Which hook?](https://docs.copilotkit.ai/mastra/concepts/which-hook) | Compare `useRenderTool`, `useFrontendTool`, `useHumanInTheLoop`, `useInterrupt` before choosing |
+| [Tool-based human review](https://docs.copilotkit.ai/mastra/human-in-the-loop/tool-based) | `useHumanInTheLoop` + `respond()` pattern; response is UI intent, **not** business authorization |
+| [CopilotKit Mastra integration](https://docs.copilotkit.ai/mastra) and [examples](https://github.com/CopilotKit/CopilotKit/tree/main/examples/integrations/mastra) | Reuse existing AG-UI connection/streaming; no new runtime |
+| [Mastra suspend/resume](https://mastra.ai/docs/workflows/suspend-and-resume) | Only when durable workflow checkpoints are needed; avoid duplicate approval gates |
+| [Mastra agent approvals](https://mastra.ai/docs/agents/agent-approvals) | Compare with OpenBot governance; do not create a second approval engine |
+| [Supabase OAuth token security](https://supabase.com/docs/guides/auth/oauth-server/token-security) | Preserve `client_id` distinctions and verified identity |
+| [Supabase sessions](https://supabase.com/docs/guides/auth/sessions) | Prove valid first-party sessions, expiry and revocation |
+| [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) and [functions](https://supabase.com/docs/guides/database/functions) | Company membership/permissions on every write; reuse existing RPCs |
+
+## 9. Exact source map — native vertical slice (`origin/main` `770c16ed7`)
+
+These links are the source to inspect/adapt before writing new code. They are `REUSE`/`ADAPT`/`REFERENCE ONLY` as marked; none authorizes a new approval engine or auth bypass.
+
+### Native forms and surfaces
+
+| Exact source | Use |
+| --- | --- |
+| [`draft-form.ts` L189–216](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/agent-mastra/src/mastra/ipix/draft-form.ts#L189-L216) | **REUSE:** existing shoot form generation and `render_ui` calls; extend rather than create another planner |
+| [`native-ui-guidance.ts`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/shared/native-ui-guidance.ts) | **REUSE:** native A2UI component guidance; supported catalog and `target: "chat"` |
+| [`a2ui-guidance.ts`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/app/src/lib/copilot/a2ui-guidance.ts) | **REFERENCE:** how OpenBot supplies UI instructions to connected agents |
+| [`chat-messages.ts` L138](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/app/src/components/channels/chat-messages.ts#L138) | **REFERENCE:** how native UI tool messages enter the conversation |
+| [`drawn-answers.ts`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/app/src/components/channels/drawn-answers.ts) | **REFERENCE:** how native generated surfaces are recognized |
+| [`canvas.tsx` L43–45](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/app/src/components/channels/canvas.tsx#L43-L45) | **REUSE:** native side canvas for larger plans, schedules and budgets |
+
+Chat for short forms and explicit decisions; native canvas for detailed plan/budget/schedule editing. No separate customer-facing app.
+
+### Native approval / HITL components
+
+| Exact source | Use |
+| --- | --- |
+| [`inline-approval.tsx`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/app/src/components/approvals/inline-approval.tsx) | **REUSE:** native approval-card interaction pattern |
+| [`action-details.tsx`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/app/src/components/approvals/action-details.tsx) | **ADAPT:** current vs proposed values; reconcile with PR #181 |
+| [`approvals.yaml`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/api/openapi/approvals.yaml) | **REFERENCE:** approval API contracts; trace decisions to server |
+| [`generated approvals.ts`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/app/src/lib/api/generated/approvals/approvals.ts) | **REUSE:** generated client; no duplicate fetch calls |
+| [`skill-tools.tsx`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/app/src/lib/copilot/skill-tools.tsx) / [`bot-tools.tsx`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/app/src/lib/copilot/bot-tools.tsx) | **ADAPT:** existing `useHumanInTheLoop` proposal-card patterns; a dedicated business review renderer still needs genuine first-party identity |
+| [`approval-tools.tsx`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/app/src/lib/copilot/approval-tools.tsx) | **REFERENCE ONLY:** computer-step approval; do not repurpose as business authorization |
+
+### Supabase security boundary (must remain)
+
+| Exact source | Requirement |
+| --- | --- |
+| [`20261224224545_block_app_token_writes.sql` L3–36](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/supabase/migrations/20261224224545_block_app_token_writes.sql#L3-L36) | `decide_shoot_plan_revision` requires first-party session, rejects `client_id`, approval ID, revision, exact plan hash, idempotency key and human decision. **Do not remove this protection.** |
+| [`20261230125233_booking_api.sql` L89–125](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/supabase/migrations/20261230125233_booking_api.sql#L89-L125) | `begin_booking_command` already enforces session, app-token rejection, org membership, owner/editor role, request hash, advisory lock and idempotency. Reuse; do not build another booking backend. |
+
+### External routes and link configuration
+
+| Route / config | Source | Native owner |
+| --- | --- | --- |
+| `/oauth/plan` | [`plan-form.ts`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/services/ipix-consent/plan-form.ts) | IPI-1611 / IPI-1508 |
+| `/oauth/review` | [`review.ts`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/services/ipix-consent/review.ts) | IPI-1495 / IPI-1611 |
+| `/oauth/booking` + `/oauth/booking/review` | [`booking.ts`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/services/ipix-consent/booking.ts) | IPI-1612 / IPI-1613 |
+| `/oauth/studios` | [`studios.ts`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/services/ipix-consent/studios.ts) | IPI-1621 |
+| `/oauth/register-brand` | [`brand-form.ts`](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/services/ipix-consent/brand-form.ts) | IPI-1620 / IPI-1622 |
+| External form URLs | [`mcp/index.ts` L89–93](https://github.com/amoai-tech/ipix-open/blob/770c16ed7/supabase/functions/mcp/index.ts#L89-L93): `MCP_SHOOT_FORM_URL`, `MCP_BOOKING_FORM_URL`; `IPIX_PLAN_FORM_URL` in `verified-costs.ts` | Remove business-facing usage progressively after native parity |
+
+## 10. Source-audit technical assessment
+
+| Capability | Source-audit result |
+| --- | --- |
+| Native generative UI infrastructure | **PASS** — chat/canvas exist and are used by iPix |
+| Existing shoot form generation | **PASS** — native draft form + round-trip tests |
+| Native approval components | **PASS** — approval cards and generated API exist |
+| Existing human-in-the-loop patterns | **PASS** — `useHumanInTheLoop` proposal patterns exist |
+| Database approval protections | **PASS (source)** — first-party, `client_id`, revision/hash, idempotency guards present |
+| Booking idempotency/availability infrastructure | **PASS (source)** — `begin_booking_command` protections present |
+| Secure single-login business execution | **BLOCKED** — identity bridge/verifiable approval boundary not proven |
+| Complete native booking journey | **NOT VERIFIED** — PR #173 still opens external review |
+| All six external pages migrated | **NOT COMPLETE** — source audit only; no cutover |
+| Authenticated staging acceptance | **NOT VERIFIED** — no deployed/authenticated test evidence |
+
+**Smallest safe next action:** approve the bounded identity PoC investigation (Option B first; Option A upstream in parallel), keep native forms/read-only management moving independently, and do not enable first-party business writes until the shoot approval/save path passes the gates in §4–§7. Source inspection and local tests are not a substitute for authenticated staging evidence.
+
 ## Appendix A — Historical and rejected approaches (do not execute)
 
 - **Rejected #176 direct-read/OTLP path.** The December 30 approach that read OpenBot's internal PostgreSQL approval tables (or trusted OTLP/`openbotRun` as approval evidence) and rewrote JWT `client_id` was rejected. It was reproduced locally with an unapproved different plan saved (SECURITY REGRESSION), and the migration is not applied. **#176 is now a security rollback draft and stays blocked**; do not merge it as a native approval feature, do not apply `20261230183000_openbot_approvals.sql`, do not enable `MCP_OPENBOT_*`, and do not strip `client_id`. The old “Decision (2026-12-31)” and “correction order” text is preserved in [approval-and-save.md](approval-and-save.md) and git history only; it is not an instruction.
