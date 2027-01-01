@@ -1,0 +1,14 @@
+agent-mastra/src/mastra/ipix/compose-shoot-plan.test.ts
+  h_cb7deec98a388a 1497-1499
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "28104bda101598d501b79af44e167ae0fb2fea4e",
+  "prompts": {},
+  "humans": {
+    "h_cb7deec98a388a": {
+      "author": "MDE Agent <agent@mde.local>"
+    }
+  }
+}
