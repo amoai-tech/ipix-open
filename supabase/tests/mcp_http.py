@@ -281,6 +281,18 @@ def check_drafting():
     fields = tool["inputSchema"]["properties"]
     # Costs are in cents and the ceiling is not; unsaid, $5,000 was sent as 500000.
     assert "not cents" in fields["budgetCeiling"]["description"]
+    # Every assistant reads this, also a private copy whose own instructions are older.
+    assert "again for each change" in tool["description"]
+    # Told only in the tool's own text, a ceiling came without its currency four times on staging.
+    assert "currency USD" in fields["budgetCeiling"]["description"]
+    assert "Required whenever budgetCeiling" in fields["currency"]["description"]
+    assert "ask them that one question" in fields["channels"]["description"], "a channel nobody named would be guessed"
+    miami = {"location": "Miami", "imageCount": 12, "shootDays": 1, "budgetCeiling": 4000}
+    miami |= {"channels": ["website"], "currency": "USD"}
+    for images in (12, 8):  # A change is a new draft that keeps what the person said before.
+        asked = draft(a, "Maaji", **{**miami, "imageCount": images})["plan"]
+        assert asked["budgetCeiling"] == 4000, "the ceiling was lost"
+        assert asked["deliverablesResult"]["totalAssets"] == images
     assert "clothing" in fields["productCategory"]["enum"]
     assert "full_body" in fields["modelType"]["enum"]
     draft(a, "Maaji", True, productCategory="Swimwear / fashion")
@@ -317,7 +329,7 @@ def check_drafting():
     for forged in ({"org_id": str(uuid.uuid4())}, {"brandDnaSummary": "Approved"},
                    {"channels": ["billboard"]}):
         draft(a, "Maaji", True, **forged)
-    assert draft(a, "Maaji", True, budgetCeiling=5000) == "Specify a currency for the ceiling"
+    assert "needs its currency, such as 4000 USD" in draft(a, "Maaji", True, budgetCeiling=5000)
     assert draft(a, "Maaji", True, scheduleStartDate="2027-06-02", scheduleEndDate="2027-06-01"
                  ) == "Schedule end date cannot precede start date"
     mixed = draft(a, "Maaji", **budget(480_000, rates={"crewDayRate": 100}))["plan"]["budgetResult"]
