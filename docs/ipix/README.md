@@ -21,6 +21,8 @@ Numbers identify navigation categories, not filenames or release order. Keep pub
 | [02-openbot-implementation-roadmap](02-openbot-implementation-roadmap.md) | Canonical proposed product roadmap |
 | [22-booking-system-master-plan](22-booking-system-master-plan.md) | Proposed booking product, architecture and delivery roadmap |
 
+| [Creative Force competitor research and adaptation PRD](competitors/creative-force/README.md) | Proposed competitor research; not implementation authority |
+
 ### 20 — Architecture
 
 | Document | Purpose / authority |
