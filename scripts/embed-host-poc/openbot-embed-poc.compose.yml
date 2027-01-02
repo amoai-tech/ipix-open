@@ -1,0 +1,35 @@
+# Isolated local OpenBot v1.4.5 for the embedded-sign-in PoC. DEV ONLY.
+#
+# Starts one OpenBot container with its own embedded PostgreSQL volume and embedded sign-in.
+# It does not read or mount the repository `.env`; pass a temp env file via --project-directory
+# (see README). It needs a temp local entitlement: COPILOTKIT_LICENSE_TOKEN, or
+# INTELLIGENCE_API_URL + INTELLIGENCE_GATEWAY_WS_URL + CPK_INTELLIGENCE_API_KEY.
+#
+# Guardrails: OPENBOT_SINGLE_USER is deliberately absent; OPENBOT_ORGANIZATION_AUTHORITY=local;
+# OPENBOT_EMBED_HOST_TOKEN_KEY and OPENBOT_ORGANIZATION_AUTH_URL are deliberately absent.
+services:
+  openbot:
+    image: ghcr.io/copilotkit/openbot@sha256:8dcf055c81049ac29dbaddb1f640f907561a12a65b438ed2118ca1f708562f9d
+    env_file:
+      - ./openbot-embed-poc.env
+    environment:
+      PORT: "3001"
+      SERVER_PORT: "3001"
+      EMBEDDED_POSTGRES: "on"
+      NODE_ENV: production
+      OPENBOT_ORGANIZATION_AUTHORITY: local
+      OPENBOT_EMBED_ISSUER: http://127.0.0.1:4180
+      OPENBOT_EMBED_JWKS_URL: http://127.0.0.1:4180/.well-known/jwks.json
+      OPENBOT_EMBED_AUDIENCE: http://127.0.0.1:3301
+      OPENBOT_EMBED_ORIGINS: http://127.0.0.1:4180
+      OPENBOT_EMBED_COOKIE: lax
+      BETTER_AUTH_URL: http://127.0.0.1:3301
+      OPENBOT_PUBLIC_URL: http://127.0.0.1:3301
+      OPENBOT_APP_URL: http://127.0.0.1:4180
+      TRUSTED_ORIGINS: http://127.0.0.1:4180,http://127.0.0.1:3301
+    ports:
+      - "127.0.0.1:3301:3001"
+    volumes:
+      - openbot-embed-poc-data:/var/lib/postgresql
+volumes:
+  openbot-embed-poc-data:
