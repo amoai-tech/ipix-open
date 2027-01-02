@@ -1,6 +1,6 @@
 # Soona competitor research and iPix adaptation
 
-Status: proposed research, not implementation authority. Historical evidence: [UX research](historical-ux.md) and [26-image inventory](screenshots/README.md). Current public links below are user-supplied research leads, not independently verified current capabilities or pricing.
+Status: proposed research, not implementation authority. Historical evidence: [UX research](historical-ux.md) and [26-image inventory](screenshots/README.md). See [verified deep research and implementation plan](deep-research-and-plan.md) for current public evidence, sitemap, workflows, AI roles and acceptance gates. Remaining public links below are research leads; authenticated functionality and pricing are not independently verified.
 
 ## Product lessons and proposed features
 
